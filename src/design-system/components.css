@@ -146,6 +146,26 @@
     border-radius: var(--radius-control-sm);
   }
 
+  .badge:empty {
+    background-color: var(--foreground);
+
+    &.badge--accent {
+      background-color: var(--accent);
+    }
+
+    &.badge--success {
+      background-color: var(--success);
+    }
+
+    &.badge--warning {
+      background-color: var(--warning);
+    }
+
+    &.badge--danger {
+      background-color: var(--danger);
+    }
+  }
+
   .badge-anchor:has(> .avatar) {
     --avatar-count-badge-size: 0.875rem;
 

@@ -74,6 +74,14 @@ describe.each(["light", "dark"] as const)("%s theme contrast", (mode) => {
     expect(measure("muted", surface)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(["foreground", ...statuses])("keeps the solid %s badge dot visible", (fill) => {
+    for (const background of [...neutralSurfaces, ...softFills]) {
+      expect(measure(fill, background), `--${fill} dot on --${background}`).toBeGreaterThanOrEqual(
+        3,
+      );
+    }
+  });
+
   it("keeps text readable on a secondary fill", () => {
     expect(measure("secondary-foreground", "secondary")).toBeGreaterThanOrEqual(4.5);
   });
