@@ -139,7 +139,7 @@ export function Surfaces() {
         <div className="grid content-start gap-3">
           <h3 className="font-display text-h3 font-bold">Avatar and Badge</h3>
           {(["primary", "secondary", "soft"] as const).map((variant) => (
-            <div className="flex flex-wrap items-center gap-4" key={variant}>
+            <div className="flex flex-wrap items-center gap-x-7 gap-y-5 pt-2" key={variant}>
               {colors.map((color, index) => (
                 <Badge.Anchor key={color}>
                   <Avatar
@@ -149,7 +149,12 @@ export function Surfaces() {
                   >
                     <Avatar.Fallback>{color.slice(0, 2).toUpperCase()}</Avatar.Fallback>
                   </Avatar>
-                  <Badge color={color} size={sizes[index % sizes.length]} variant={variant}>
+                  <Badge
+                    className="translate-x-1/2 -translate-y-1/4"
+                    color={color}
+                    size={sizes[index % sizes.length]}
+                    variant={variant}
+                  >
                     {index + 1}
                   </Badge>
                 </Badge.Anchor>
