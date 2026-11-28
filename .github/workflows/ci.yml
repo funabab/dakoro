@@ -1,11 +1,16 @@
-# Checks on every pull request and on main (TECH-STACK 12).
-# Deploys are added once Firebase Hosting and its service-account secret are set up.
+# CI and deployment (TECH-STACK 12).
+# - Pull requests and pushes to development and main run the checks.
+# - A push to development deploys with the "development" environment.
+# - A push to main deploys with the "production" environment.
+# Each environment holds its own VITE_* Firebase config as secrets. Until the
+# separate development Firebase project exists, both point at the same project
+# and site, so a development deploy also replaces the live site.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, development]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -51,8 +56,57 @@ jobs:
         run: pnpm test
 
       - name: Build
-        # The example values pass validation; real Firebase config isn't needed to build.
+        # The example values pass validation; the deploy job builds with real config.
         run: cp .env.example .env.local && pnpm build
 
       - name: Firestore rules tests
         run: pnpm test:rules
+
+  deploy:
+    needs: checks
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+    concurrency:
+      # Never cancel a deploy halfway; queue the next one instead.
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        # Vite reads VITE_* values from the process environment; the schema in
+        # src/config/env.ts fails the build if any is missing or invalid.
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_RECAPTCHA_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_SITE_KEY }}
+          VITE_APPCHECK_PROVIDER: ${{ secrets.VITE_APPCHECK_PROVIDER }}
+          VITE_APPCHECK_DEBUG: ${{ secrets.VITE_APPCHECK_DEBUG }}
+        run: pnpm build
+
+      - name: Deploy to Firebase Hosting
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRYDAKORO }}
+          PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+        run: |
+          key="$RUNNER_TEMP/firebase-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          trap 'rm -f "$key"' EXIT
+          GOOGLE_APPLICATION_CREDENTIALS="$key" pnpm exec firebase deploy \
+            --only hosting --project "$PROJECT_ID" --non-interactive \
+            --message "${GITHUB_REF_NAME} ${GITHUB_SHA::7}"
