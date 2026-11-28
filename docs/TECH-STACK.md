@@ -234,7 +234,7 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 
 | Group | Formats | Widths | Why |
 |---|---|---|---|
-| Hero scenes (5) | AVIF + WebP | 640, 1024, 1600 (2400 skipped: above the source width) | AVIF first for its smaller files at the same quality; WebP as the fallback |
+| Hero scenes (5) | AVIF + WebP | 640, 1024, 1600 (2400 skipped: above the source width) | AVIF is served first for higher fidelity at a similar size budget, and can be larger than WebP on smooth-gradient scenes; WebP as the fallback |
 | CTA band | AVIF + WebP | 640, 1024, 1600, 1913 (the source width) | Same pairing; the top width keeps full source detail |
 | Section paintings (4) | AVIF + WebP | 480, 800, 1200 | Same pairing, smaller widths for smaller slots |
 | Eri stickers (5) | WebP with alpha | 256, 512 | Small overlays; alpha preserved |
