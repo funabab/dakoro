@@ -15,8 +15,6 @@ import {
   Label,
   Link,
   ListBox,
-  Modal,
-  Popover,
   ProgressBar,
   Radio,
   RadioGroup,
@@ -30,7 +28,6 @@ import {
   Tabs,
   TextArea,
   TextField,
-  Tooltip,
   toast,
 } from "@heroui/react";
 import type { ComponentProps, ReactNode } from "react";
@@ -467,63 +464,6 @@ export function Navigation() {
         ))}
       </div>
     </>
-  );
-}
-
-export function Overlays() {
-  const modalExamples = [
-    { variant: "opaque", size: "xs" },
-    { variant: "blur", size: "sm" },
-    { variant: "transparent", size: "md" },
-    { variant: "opaque", size: "lg" },
-    { variant: "opaque", size: "cover" },
-    { variant: "opaque", size: "full" },
-  ] as const;
-
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      {modalExamples.map(({ variant, size }) => (
-        <Modal key={size}>
-          <Button variant="secondary">{`Modal · ${size} ${variant}`}</Button>
-          <Modal.Backdrop isDismissable variant={variant}>
-            <Modal.Container size={size}>
-              <Modal.Dialog>
-                <Modal.CloseTrigger />
-                <Modal.Header>
-                  <Modal.Heading>End this session?</Modal.Heading>
-                </Modal.Header>
-                <Modal.Body>
-                  <p>You can start another session when you’re ready.</p>
-                </Modal.Body>
-                <Modal.Footer>
-                  <Button slot="close">Keep working</Button>
-                </Modal.Footer>
-              </Modal.Dialog>
-            </Modal.Container>
-          </Modal.Backdrop>
-        </Modal>
-      ))}
-      <Popover>
-        <Button variant="secondary">Popover</Button>
-        <Popover.Content className="max-w-64">
-          <Popover.Arrow />
-          <Popover.Dialog>
-            <Popover.Heading>Focus mode</Popover.Heading>
-            <p className="mt-2">Choose how often Buddy checks in.</p>
-          </Popover.Dialog>
-        </Popover.Content>
-      </Popover>
-      <Tooltip delay={0}>
-        <Button variant="outline">Tooltip</Button>
-        <Tooltip.Content showArrow>
-          <Tooltip.Arrow />A short hint.
-        </Tooltip.Content>
-      </Tooltip>
-      <Tooltip isDisabled>
-        <Button variant="outline">Disabled tooltip</Button>
-        <Tooltip.Content>A hidden hint.</Tooltip.Content>
-      </Tooltip>
-    </div>
   );
 }
 

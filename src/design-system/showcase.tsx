@@ -1,7 +1,8 @@
 import { Link, Toast, Typography } from "@heroui/react";
 import type { ReactNode } from "react";
-import { Actions, Feedback, Fields, Navigation, Overlays, Surfaces } from "./showcase-components";
+import { Actions, Feedback, Fields, Navigation, Surfaces } from "./showcase-components";
 import { Palette, Treatments, TypeScale } from "./showcase-foundations";
+import { Overlays } from "./showcase-overlays";
 import { ThemeToggle } from "./theme";
 
 const sections = [

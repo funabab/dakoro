@@ -45,19 +45,52 @@
   }
 
   .card:not(.card--transparent),
-  .accordion--surface,
-  .modal__dialog:not(.modal__dialog--full),
-  .popover,
-  .tooltip,
-  .toast,
-  .select__popover {
+  .accordion--surface {
     border: 2px solid var(--print-ink);
     border-radius: var(--paper-radius);
   }
 
+  .alert-dialog__dialog,
+  .autocomplete__popover,
+  .color-picker__popover,
+  .combo-box__popover,
+  .date-picker__popover,
+  .date-range-picker__popover,
+  .drawer__dialog[data-placement],
+  .dropdown__popover,
+  .modal__dialog,
+  .popover,
+  .select__popover,
+  .sheet__dialog,
+  .sheet__content[data-detached] .sheet__dialog,
+  .toast,
+  .tooltip {
+    border: 2px solid var(--print-ink);
+    border-radius: var(--paper-radius);
+    box-shadow: var(--paper-panel-shadow, var(--overlay-shadow));
+  }
+
+  .sheet__content {
+    overflow-clip-margin: 4px;
+  }
+
+  /* Edge-mounted panels cast their shadow into the viewport. */
+  .drawer__dialog[data-placement="right"],
+  .sheet__dialog--right {
+    --paper-panel-shadow: -4px 4px 0 var(--print-ink);
+  }
+
+  .drawer__dialog[data-placement="bottom"],
+  .sheet__dialog--bottom {
+    --paper-panel-shadow: 4px -4px 0 var(--print-ink);
+  }
+
+  .alert-dialog__heading,
   .card__title,
+  .drawer__heading,
   .modal__heading,
-  .popover__heading {
+  .popover__heading,
+  .sheet__heading {
     color: var(--foreground);
     font: 700 var(--text-h3) / 1.05 var(--font-display);
     letter-spacing: -0.02em;
@@ -182,7 +215,8 @@
     @apply text-small;
   }
 
-  .popover [data-slot="popover-overlay-arrow"],
+  :is(.popover, .dropdown__popover, .combo-box__popover, .autocomplete__popover)
+    [data-slot="popover-overlay-arrow"],
   .tooltip [data-slot="overlay-arrow"] {
     stroke: var(--print-ink);
     stroke-width: 1.5px;
