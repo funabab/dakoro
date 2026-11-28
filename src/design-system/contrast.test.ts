@@ -21,6 +21,10 @@ const neutralSurfaces = [
 ];
 
 const statuses = ["accent", "success", "warning", "danger"];
+const softFills = ["default", ...statuses].flatMap((token) => [
+  `${token}-soft`,
+  `${token}-soft-hover`,
+]);
 
 function readTheme(mode: "light" | "dark") {
   const tokens = new Map<string, string>();
@@ -55,6 +59,23 @@ describe.each(["light", "dark"] as const)("%s theme contrast", (mode) => {
 
   it.each(["secondary", "peel", ...statuses])("keeps %s readable on paper", (token) => {
     expect(measure(token, "background")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([...neutralSurfaces, ...softFills])(
+    "keeps teal and peel ink readable on %s",
+    (surface) => {
+      for (const token of ["secondary-ink", "peel-ink"]) {
+        expect(measure(token, surface), `--${token} on --${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it.each(softFills)("keeps muted text readable on %s", (surface) => {
+    expect(measure("muted", surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps text readable on a secondary fill", () => {
+    expect(measure("secondary-foreground", "secondary")).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(statuses)("keeps %s labels readable on solid, soft and hover fills", (token) => {

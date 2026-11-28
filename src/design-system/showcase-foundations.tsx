@@ -5,7 +5,7 @@ const swatches = [
   { name: "Paper", token: "--background", against: "--foreground", sample: "--foreground" },
   { name: "Ink", token: "--foreground", against: "--background", sample: "--background" },
   { name: "Plum", token: "--accent", against: "--background", sample: "--accent-foreground" },
-  { name: "Teal", token: "--secondary", against: "--background", sample: "--background" },
+  { name: "Teal", token: "--secondary", against: "--background", sample: "--secondary-foreground" },
   { name: "Peel", token: "--peel", against: "--background", sample: "--background" },
   { name: "Success", token: "--success", against: "--background", sample: "--success-foreground" },
   { name: "Warning", token: "--warning", against: "--background", sample: "--warning-foreground" },
@@ -106,7 +106,11 @@ const specimens = [
   { name: "Body", className: "text-body", text: "Buddy will keep you company while you work." },
   { name: "Small", className: "text-small", text: "Focus time can be changed before you start." },
   { name: "Caption", className: "font-bold text-caption", text: "Last session · 25 minutes" },
-  { name: "Hand accent", className: "font-hand font-bold text-h2 text-peel", text: "One thing" },
+  {
+    name: "Hand accent",
+    className: "font-hand font-bold text-h2 text-peel-ink",
+    text: "One thing",
+  },
 ];
 
 export function TypeScale() {

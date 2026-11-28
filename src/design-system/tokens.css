@@ -7,6 +7,9 @@
     --foreground: #281e33;
     --accent: #6236b0;
     --secondary: #1e7a5e;
+    /* Deeper inks for text on tinted surfaces. Keep the palette hues for fills. */
+    --secondary-ink: #185d49;
+    --peel-ink: #94340f;
     --peel: #a83e14;
     --success: #1e7a5e;
     --warning: #7a5a00;
@@ -57,6 +60,8 @@
     --foreground: #f5ebdd;
     --accent: #b79cff;
     --secondary: #6fc7ad;
+    --secondary-ink: var(--secondary);
+    --peel-ink: var(--peel);
     --peel: #ff9e7d;
     --success: #7bc48d;
     --warning: #ffb35c;
@@ -115,6 +120,7 @@
     --default-soft-hover: var(--surface-hover);
     --segment-foreground: var(--foreground);
     --accent-foreground: var(--background);
+    --secondary-foreground: var(--background);
     --success-foreground: var(--background);
     --warning-foreground: var(--background);
     --danger-foreground: var(--background);
@@ -153,7 +159,10 @@
 
 @theme inline {
   --color-secondary: var(--secondary);
+  --color-secondary-ink: var(--secondary-ink);
+  --color-secondary-foreground: var(--secondary-foreground);
   --color-peel: var(--peel);
+  --color-peel-ink: var(--peel-ink);
   --color-peel-fill: var(--peel-fill);
   --font-sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
   --font-display: "Baloo 2", ui-rounded, system-ui, sans-serif;
