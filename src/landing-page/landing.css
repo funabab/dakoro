@@ -156,14 +156,14 @@
 
   .l-nav {
     position: fixed;
-    inset: 0 0 auto;
+    inset: 12px 0 auto;
     z-index: 50;
     pointer-events: none;
     transition: translate 320ms var(--l-ease-out);
   }
 
   .l-nav[data-hidden="true"] {
-    translate: 0 -100%;
+    translate: 0 calc(-100% - 16px);
   }
 
   .l-nav-bar {
@@ -172,10 +172,9 @@
     align-items: center;
     gap: 8px;
     height: var(--l-nav-h);
-    padding-inline: var(--l-margin);
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
+    padding-inline: 10px;
+    border: 2px solid transparent;
+    border-radius: var(--radius-control-md);
     background: transparent;
     transition:
       background-color 240ms var(--l-ease-out),
@@ -186,6 +185,7 @@
   .l-nav[data-raised="true"] .l-nav-bar {
     border-color: var(--print-ink);
     background: color-mix(in srgb, var(--background) 88%, transparent);
+    box-shadow: 3px 3px 0 var(--print-ink);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
   }
@@ -301,6 +301,80 @@
     outline: 2px solid var(--focus);
     outline-offset: 4px;
     border-radius: var(--radius-control-sm);
+  }
+
+  /*
+   * Nav shape variants (owner round 2, item 11c). The groups are transparent
+   * in A and C (display: contents, so A matches the old bar exactly) and
+   * become the floating islands in B. Meet Buddy is the unchanged primary
+   * Button in all three.
+   */
+  .l-nav-group {
+    display: contents;
+  }
+
+  .l-nav-spacer {
+    flex: 1 1 auto;
+  }
+
+  /* Variant B: three separate floating islands, no bar. */
+  .l-nav[data-nav="b"] .l-nav-bar {
+    gap: 12px;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .l-nav[data-nav="b"] .l-nav-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: stretch;
+    padding-inline: 10px;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-md);
+    background: var(--background);
+  }
+
+  .l-nav[data-nav="b"][data-raised="true"] .l-nav-group {
+    box-shadow: 3px 3px 0 var(--print-ink);
+  }
+
+  @media (max-width: 767px) {
+    /* The links island would be empty on phones: hide it. */
+    .l-nav[data-nav="b"] .l-nav-group-links {
+      display: none;
+    }
+
+    /* Tighten the islands so logo + CTA + menu fit at 360px. */
+    .l-nav[data-nav="b"] .l-nav-bar {
+      gap: 8px;
+    }
+
+    .l-nav[data-nav="b"] .l-nav-group {
+      gap: 4px;
+      padding-inline: 6px;
+    }
+
+    .l-nav[data-nav="b"] .l-nav-logo img {
+      height: 22px;
+    }
+  }
+
+  /* Variant C: no container; items float, scrolled state is a soft band. */
+  .l-nav[data-nav="c"] .l-nav-bar {
+    border-color: transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .l-nav[data-nav="c"][data-raised="true"] .l-nav-bar {
+    background: color-mix(in srgb, var(--background) 88%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
   }
 
   /* ---------- Hero ---------- */

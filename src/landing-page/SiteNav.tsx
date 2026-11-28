@@ -1,6 +1,7 @@
 import { Drawer } from "@heroui/react";
 import { ClientOnly } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
+import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import lockupDark from "../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../assets/brand/logo-lockup-light.svg";
@@ -176,31 +177,57 @@ function useNavState() {
   return { raised, hidden };
 }
 
+function NavGroup({ className, children }: { className?: string; children: ReactNode }) {
+  return <span className={`l-nav-group${className ? ` ${className}` : ""}`}>{children}</span>;
+}
+
+/**
+ * Nav shape explorer (owner round 2, item 11c): `?nav=a` (default, rounded
+ * rectangle), `?nav=b` (islands), `?nav=c` (no container). The param is read
+ * after mount so the prerender always matches the default.
+ */
+function useNavVariant(): "a" | "b" | "c" {
+  const [variant, setVariant] = useState<"a" | "b" | "c">("a");
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("nav");
+    setVariant(param === "b" || param === "c" ? param : "a");
+  }, []);
+  return variant;
+}
+
 export function SiteNav() {
   const { raised, hidden } = useNavState();
+  const variant = useNavVariant();
   return (
-    <header className="l-nav" data-hidden={hidden} data-raised={raised}>
-      <nav aria-label="Site" className="l-nav-bar">
-        <Wordmark />
-        <ul className="ml-2 hidden items-center md:flex">
-          {NAV_LINKS.map(({ href, label }) => (
-            <li className="l-nav-item" key={label}>
-              <a className="l-nav-link" href={href}>
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <div className="ms-auto flex items-center gap-2">
-          <span className="hidden md:contents">
-            <SafeThemeSwitch />
-          </span>
-          <span className="l-nav-item">
-            <LandingCta />
-          </span>
-          <MobileMenu />
-        </div>
-      </nav>
+    <header className="l-nav" data-hidden={hidden} data-nav={variant} data-raised={raised}>
+      <div className="l-container">
+        <nav aria-label="Site" className="l-nav-bar">
+          <NavGroup className="l-nav-group-logo">
+            <Wordmark />
+          </NavGroup>
+          <NavGroup className="l-nav-group-links">
+            <ul className="ml-2 hidden items-center md:flex">
+              {NAV_LINKS.map(({ href, label }) => (
+                <li className="l-nav-item" key={label}>
+                  <a className="l-nav-link" href={href}>
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </NavGroup>
+          <span className="l-nav-spacer" aria-hidden="true" />
+          <NavGroup className="l-nav-group-actions">
+            <span className="hidden md:contents">
+              <SafeThemeSwitch />
+            </span>
+            <span className="l-nav-item">
+              <LandingCta />
+            </span>
+            <MobileMenu />
+          </NavGroup>
+        </nav>
+      </div>
     </header>
   );
 }
