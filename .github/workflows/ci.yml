@@ -9,18 +9,25 @@
 #   into three jobs: splitting further (for example one job per check)
 #   costs more in setup than it saves in parallelism.
 # - `checks` is a gate, not a check: it succeeds only when every check job
-#   succeeded or was legitimately skipped. Branch protection may require a
-#   status check named `checks`, and the deploy job depends on it, so the
-#   name must stay exactly `checks`.
-# - `rules` is skipped on pull requests whose diff cannot affect the rules
-#   (see the "Detect rules changes" step): the emulator download and run is
-#   the slowest step (~20 s). It always runs on pushes to development and
-#   main, because the deploy ships the rules.
-# - Speed-ups inside each job: shallow checkouts (only `lint` needs the
-#   full history, for commitlint), Java setup only where the emulator runs,
-#   the Firebase emulator download cached on the lockfile (with an older
-#   cache as fallback), and `pnpm install --prefer-offline` against the
-#   setup-node store cache.
+#   succeeded. No check job can be skipped at the job level, so only
+#   `success` is accepted. Branch protection may require a status check
+#   named `checks`, and the deploy job depends on it, so the name must stay
+#   exactly `checks`.
+# - `rules` always runs its steps, but on pull requests whose diff cannot
+#   affect the rules the steps after "Detect rules changes" are skipped
+#   (the emulator download and run is the slowest step, ~20 s). The
+#   detection fails closed: any error runs the tests. `rules` always runs
+#   in full on pushes to development and main, because the deploy ships
+#   the rules.
+# - Speed-ups inside each job: full history only on pull requests in `lint`
+#   (for commitlint) and `rules` (for the relevance diff) — pushes, which
+#   run neither, check out shallow; Java setup only where the emulator runs;
+#   the Firebase emulator download cached on the firebase-tools version
+#   (with any older cache as fallback); and `pnpm install --prefer-offline`
+#   against the setup-node store cache.
+# - Token scope: `contents: read` at the top level. Jobs that save caches
+#   (setup-node's store cache, the emulator download) additionally allow
+#   `actions: write`; nothing needs more than that.
 #
 # - Pull requests and pushes to development and main run the checks.
 # - A push to development deploys with the "development" environment.
@@ -36,6 +43,11 @@ on:
   push:
     branches: [main, development]
 
+# Least privilege: everything here only reads the repo, except the cache
+# saves, which the caching jobs allow explicitly below.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -43,11 +55,23 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    # setup-node saves its store cache, which needs actions: write.
+    permissions:
+      contents: read
+      actions: write
     steps:
+      # commitlint needs the base and head SHAs present, so pull requests
+      # check out the full history. Pushes run no history-based check, so
+      # they check out shallow.
       - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
         with:
-          # commitlint diffs base...head, so the full history is needed.
           fetch-depth: 0
+
+      - uses: actions/checkout@v5
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 1
 
       - uses: pnpm/action-setup@v6
 
@@ -78,6 +102,10 @@ jobs:
 
   unit:
     runs-on: ubuntu-latest
+    # setup-node saves its store cache, which needs actions: write.
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -98,15 +126,33 @@ jobs:
 
   rules:
     runs-on: ubuntu-latest
+    # setup-node and the emulator step save caches, which need actions: write.
+    permissions:
+      contents: read
+      actions: write
     steps:
+      # The relevance diff needs the PR's base, head and merge base, so
+      # pull requests check out the full history directly instead of
+      # fetching by SHA (which runners can refuse). Pushes skip the
+      # detection entirely (see below), so they check out shallow.
       - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
         with:
-          # The full history lets the next step diff base...head directly,
-          # without fetching by SHA (which runners can refuse).
           fetch-depth: 0
+
+      - uses: actions/checkout@v5
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 1
 
       - name: Detect rules changes
         id: changes
+        # Fails closed: the diff output and its exit status are captured
+        # separately, so any diff error (unreachable base SHA, missing
+        # history, ...) runs the rules tests instead of skipping them.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ "${GITHUB_EVENT_NAME}" != 'pull_request' ]; then
             # Pushes to development and main always run the rules tests:
@@ -114,9 +160,13 @@ jobs:
             echo 'rules=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          base='${{ github.event.pull_request.base.sha }}'
-          head='${{ github.event.pull_request.head.sha }}'
-          if git diff --name-only "$base" "$head" -- firestore.rules firestore.indexes.json firebase.json tests/rules vitest.rules.config.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/ci.yml | grep -q .; then
+          # Three-dot diff: the changes the PR introduces relative to the
+          # merge base with its base branch.
+          if ! changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- firestore.rules firestore.indexes.json firebase.json tests/rules vitest.rules.config.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/ci.yml); then
+            echo 'rules=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if printf '%s' "$changed" | grep -q .; then
             echo 'rules=true' >> "$GITHUB_OUTPUT"
           else
             echo 'rules=false' >> "$GITHUB_OUTPUT"
@@ -137,18 +187,25 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Install
+        if: steps.changes.outputs.rules == 'true'
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Resolve firebase-tools version
+        if: steps.changes.outputs.rules == 'true'
+        id: firebase-tools
+        # Ground truth for the emulator cache key: the installed tools
+        # version, so the entry only churns when the emulator changes.
+        run: echo "version=$(pnpm exec firebase --version)" >> "$GITHUB_OUTPUT"
+
       - name: Restore Firebase emulators
         if: steps.changes.outputs.rules == 'true'
         uses: actions/cache@v5
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: firebase-emulators-${{ runner.os }}-firebase-tools-${{ steps.firebase-tools.outputs.version }}
           restore-keys: |
             firebase-emulators-${{ runner.os }}-
-
-      - name: Install
-        if: steps.changes.outputs.rules == 'true'
-        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Firestore rules tests
         if: steps.changes.outputs.rules == 'true'
@@ -157,8 +214,11 @@ jobs:
   checks:
     # Gate job: branch protection may require a status check named exactly
     # `checks`, and the deploy job depends on it. It succeeds only when
-    # every check job succeeded or was legitimately skipped (`rules` on a
-    # pull request that cannot affect the rules).
+    # every check job succeeded. No check job can be skipped at the job
+    # level (the `rules` skip happens inside its steps, which still report
+    # success), so only `success` is accepted. `always()` — rather than
+    # `!cancelled()` — lets the gate run and fail loudly even when a check
+    # job failed, instead of going silently skipped.
     needs: [lint, unit, rules]
     if: always()
     runs-on: ubuntu-latest
@@ -168,7 +228,7 @@ jobs:
           failed=0
           for result in ${{ join(needs.*.result, ' ') }}; do
             case "$result" in
-              success|skipped) ;;
+              success) ;;
               *) echo "check job result: $result"; failed=1 ;;
             esac
           done
@@ -178,6 +238,12 @@ jobs:
     needs: checks
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    # setup-node saves its store cache, which needs actions: write. The
+    # deploy itself authenticates with the service-account secret, not the
+    # token, so nothing here needs more than this.
+    permissions:
+      contents: read
+      actions: write
     environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
     concurrency:
       # Never cancel a deploy halfway; queue the next one instead.
