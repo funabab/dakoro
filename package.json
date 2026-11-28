@@ -47,6 +47,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@date-fns/tz": "^1.5.0",
     "@dicebear/core": "^10.7.0",
     "@dicebear/styles": "^10.6.0",
     "@heroui/react": "^3.2.8",
