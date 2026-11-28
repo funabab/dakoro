@@ -77,7 +77,7 @@ export function Actions() {
         </Kbd>
       </div>
       <div
-        className="paper-shape bg-surface grid items-end gap-3 p-4 sm:grid-cols-[auto_minmax(0,1fr)]"
+        className="rounded-control-lg border-foreground bg-surface grid items-end gap-3 border-2 p-4 sm:grid-cols-[auto_minmax(0,1fr)]"
         id="keyboard-focus"
       >
         <Button onPress={() => document.getElementById("keyboard-preview")?.focus()}>

@@ -1,3 +1,4 @@
+import { Button, Card } from "@heroui/react";
 import { useEffect, useState } from "react";
 import { contrastRatio } from "./contrast";
 
@@ -53,7 +54,7 @@ export function Palette() {
             <li className="min-w-0" key={token}>
               <div
                 aria-hidden="true"
-                className="paper-shape font-display text-h2 flex min-h-20 items-center px-3 font-bold"
+                className="rounded-control-lg border-foreground font-display text-h2 flex min-h-20 items-center border-2 px-3 font-bold"
                 style={{ backgroundColor: `var(${token})`, color: sample && `var(${sample})` }}
               >
                 {sample ? "Aa" : null}
@@ -132,24 +133,101 @@ export function TypeScale() {
   );
 }
 
+export function UsageRules() {
+  return (
+    <div className="grid gap-7 xl:grid-cols-2">
+      <div>
+        <h3 className="font-display text-h3 font-bold">Corners</h3>
+        <p className="mt-2 mb-4">
+          Keep control corners even and upright. Reserve uneven corners and tilt for decoration.
+        </p>
+        <dl className="rounded-control-lg bg-surface grid grid-cols-2 gap-4 p-4">
+          <div>
+            <dt className="text-small mb-3 font-bold">Do · Even corners</dt>
+            <dd>
+              <Button variant="secondary">Start session</Button>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-small mb-3 font-bold">Don’t · Tilt a control</dt>
+            <dd>
+              <span
+                aria-hidden="true"
+                className="deco-sticker bg-default text-small inline-block -rotate-2 px-3 py-1.5 font-bold"
+              >
+                Start session
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </div>
+      <div>
+        <h3 className="font-display text-h3 font-bold">Shadows</h3>
+        <p className="mt-2 mb-4">
+          Use solid print on primary buttons, cards, focused inputs and overlays. Save dither for
+          Buddy’s voice and decorative pieces.
+        </p>
+        <dl className="rounded-control-lg bg-surface grid grid-cols-2 gap-4 p-4">
+          <div>
+            <dt className="text-small mb-3 font-bold">Do · Print the main action</dt>
+            <dd>
+              <Button>Start session</Button>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-small mb-3 font-bold">Don’t · Dither a control</dt>
+            <dd>
+              <span
+                aria-hidden="true"
+                className="deco-sticker deco-dither-shadow bg-accent text-accent-foreground text-small inline-block px-3 py-1.5 font-bold"
+              >
+                Start session
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  );
+}
+
 export function Treatments() {
   return (
-    <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
       <div>
         <dt className="font-bold">Paper grain</dt>
-        <dd className="paper-grain paper-shape bg-accent-soft mt-2 min-h-20" />
+        <dd className="paper-grain deco-frame bg-accent-soft mt-2 min-h-20" />
+        <dd className="text-muted text-small mt-2">Page backgrounds and decorative surfaces.</dd>
+      </div>
+      <div>
+        <dt className="font-bold">Control radius</dt>
+        <dd className="rounded-control-md border-border bg-field mt-2 min-h-20 border-2" />
+        <dd className="text-muted text-small mt-2">Buttons, fields and other controls.</dd>
+      </div>
+      <div>
+        <dt className="font-bold">Decorative radius</dt>
+        <dd className="deco-sticker bg-accent-soft mt-2 min-h-20" />
+        <dd className="text-muted text-small mt-2">
+          Bubbles, stickers, frames and marketing panels.
+        </dd>
       </div>
       <div>
         <dt className="font-bold">Printed shadow</dt>
-        <dd className="paper-shape printed-shadow bg-surface mt-2 min-h-20" />
+        <dd>
+          <Card aria-hidden="true" className="mt-2 min-h-20">
+            <Card.Content>Session notes</Card.Content>
+          </Card>
+        </dd>
+        <dd className="text-muted text-small mt-2">
+          Primary buttons, cards, focused inputs and overlays.
+        </dd>
       </div>
       <div>
         <dt className="font-bold">Dithered shadow</dt>
-        <dd className="dither-shadow paper-shape bg-accent-soft mt-2 min-h-20" />
-      </div>
-      <div>
-        <dt className="font-bold">Field radius</dt>
-        <dd className="rounded-field border-border bg-field mt-2 min-h-20 border-2" />
+        <dd className="deco-bubble deco-dither-shadow bg-accent-soft mt-2 min-h-20" />
+        <dd className="text-muted text-small mt-2">
+          Bubbles, stickers, floating examples and marquee chips.
+        </dd>
       </div>
     </dl>
   );

@@ -147,17 +147,47 @@
     --field-border-width: 2px;
     --disabled-opacity: 0.66;
     --ring-offset-width: 3px;
-    --radius: 8px;
-    --field-radius: 12px 9px 11px 8px;
-    --paper-radius: 16px 12px 15px 11px;
-    --print-shadow: 3px 3px 0 var(--print-ink);
-    --surface-shadow: var(--print-shadow);
-    --overlay-shadow: 4px 4px 0 var(--print-ink);
-    --field-shadow: 1px 1px 0 var(--border);
+    --radius: var(--radius-control-md);
+    --field-radius: var(--radius-control-md);
+
+    --radius-deco-bubble: 16px 12px 15px 11px;
+    --radius-deco-sticker: 12px 8px 11px 7px;
+    --radius-deco-frame: 14px 18px 15px 19px;
+    --radius-deco-example-card: 16px 12px 15px 11px;
+    --radius-deco-marketing-panel: 20px 16px 21px 17px;
+    --radius-deco-marquee-chip: 10px 8px 9px 7px;
+
+    --print-button-shadow: 3px 3px 0 var(--print-ink);
+    --print-card-shadow: 3px 3px 0 var(--print-ink);
+    --print-focused-field-shadow: 3px 3px 0 var(--print-ink);
+    --print-overlay-shadow: 4px 4px 0 var(--print-ink);
+
+    /* Keep HeroUI's shared shadow slots neutral so only the intended components use print. */
+    --surface-shadow: 0 0 0 0 transparent;
+    --overlay-shadow: 0 0 0 0 transparent;
+    --field-shadow: 0 0 0 0 transparent;
   }
 }
 
+@theme static {
+  --radius-control-xs: 4px;
+  --radius-control-sm: 6px;
+  --radius-control-md: 10px;
+  --radius-control-lg: 14px;
+  --radius-control-xl: 18px;
+  --radius-control-pill: 9999px;
+}
+
 @theme inline {
+  /* Keep HeroUI's rounded-* utility consumers on the same control scale. */
+  --radius-xs: var(--radius-control-xs);
+  --radius-sm: var(--radius-control-xs);
+  --radius-md: var(--radius-control-sm);
+  --radius-lg: var(--radius-control-sm);
+  --radius-xl: var(--radius-control-md);
+  --radius-2xl: var(--radius-control-lg);
+  --radius-3xl: var(--radius-control-lg);
+  --radius-4xl: var(--radius-control-xl);
   --color-secondary: var(--secondary);
   --color-secondary-ink: var(--secondary-ink);
   --color-secondary-foreground: var(--secondary-foreground);

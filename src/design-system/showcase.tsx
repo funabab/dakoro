@@ -1,11 +1,12 @@
 import { Link, Toast, Typography } from "@heroui/react";
 import type { ReactNode } from "react";
 import { Actions, Feedback, Fields, Navigation, Surfaces } from "./showcase-components";
-import { Palette, Treatments, TypeScale } from "./showcase-foundations";
+import { Palette, Treatments, TypeScale, UsageRules } from "./showcase-foundations";
 import { Overlays } from "./showcase-overlays";
 import { ThemeToggle } from "./theme";
 
 const sections = [
+  { id: "usage-rules", title: "Usage rules", content: <UsageRules /> },
   { id: "palette", title: "Colour", content: <Palette /> },
   { id: "type", title: "Type", content: <TypeScale /> },
   { id: "materials", title: "Materials", content: <Treatments /> },

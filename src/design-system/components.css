@@ -1,18 +1,25 @@
 @layer components {
   .button {
     border: 2px solid transparent;
-    border-radius: var(--paper-radius);
+    border-radius: var(--radius-control-md);
     font-weight: 700;
+  }
+
+  .button-group .button,
+  .button-group .button:is(:first-child, :last-child),
+  .toggle-button-group .toggle-button,
+  .toggle-button-group .toggle-button:is(:first-child, :last-child) {
+    border-radius: var(--radius-control-md);
   }
 
   .button--primary {
     border-color: var(--print-ink);
-    box-shadow: var(--print-shadow);
+    box-shadow: var(--print-button-shadow);
 
     &:focus-visible:not([data-focused]),
     &[data-focus-visible="true"] {
       /* The outline clears the printed edge and lets the parent surface show through. */
-      box-shadow: var(--print-shadow);
+      box-shadow: var(--print-button-shadow);
       outline: 2px solid var(--focus);
       outline-offset: 5px;
     }
@@ -20,7 +27,7 @@
     &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
       translate: 2px 2px;
       transform: none;
-      --print-shadow: 1px 1px 0 var(--print-ink);
+      --print-button-shadow: 1px 1px 0 var(--print-ink);
     }
 
     @media (prefers-reduced-motion: no-preference) {
@@ -47,7 +54,11 @@
   .card:not(.card--transparent),
   .accordion--surface {
     border: 2px solid var(--print-ink);
-    border-radius: var(--paper-radius);
+    border-radius: var(--radius-control-lg);
+  }
+
+  .card:not(.card--transparent) {
+    box-shadow: var(--print-card-shadow);
   }
 
   .alert-dialog__dialog,
@@ -66,23 +77,24 @@
   .toast,
   .tooltip {
     border: 2px solid var(--print-ink);
-    border-radius: var(--paper-radius);
-    box-shadow: var(--paper-panel-shadow, var(--overlay-shadow));
+    border-radius: var(--radius-control-lg);
+    box-shadow: var(--print-overlay-shadow);
   }
 
   .sheet__content {
+    border-radius: var(--radius-control-lg);
     overflow-clip-margin: 4px;
   }
 
   /* Edge-mounted panels cast their shadow into the viewport. */
   .drawer__dialog[data-placement="right"],
   .sheet__dialog--right {
-    --paper-panel-shadow: -4px 4px 0 var(--print-ink);
+    --print-overlay-shadow: -4px 4px 0 var(--print-ink);
   }
 
   .drawer__dialog[data-placement="bottom"],
   .sheet__dialog--bottom {
-    --paper-panel-shadow: 4px -4px 0 var(--print-ink);
+    --print-overlay-shadow: 4px -4px 0 var(--print-ink);
   }
 
   .alert-dialog__heading,
@@ -98,7 +110,7 @@
 
   .surface,
   .alert {
-    border-radius: var(--paper-radius);
+    border-radius: var(--radius-control-lg);
   }
 
   .alert {
@@ -108,18 +120,17 @@
 
   .avatar {
     border: 1px solid var(--border);
-    border-radius: 46% 54% 49% 51%;
+    border-radius: var(--radius-control-pill);
   }
 
   .badge,
   .chip {
-    border-radius: 10px 8px 9px 7px;
+    border-radius: var(--radius-control-sm);
   }
 
   .kbd {
     border: 1px solid var(--border);
-    border-radius: 5px 4px 6px 4px;
-    box-shadow: 0 1px 0 var(--border);
+    border-radius: var(--radius-control-xs);
     color: var(--foreground);
     font-weight: 700;
   }
@@ -134,6 +145,23 @@
     font-size: var(--text-body);
   }
 
+  /* Add print beneath HeroUI’s focus and invalid rings without changing their colours. */
+  :is(.input, .textarea):is(:focus, [data-focused="true"]),
+  .input-group:has(:is(input, textarea):focus),
+  .search-field__group:has(input:focus),
+  .number-field__group:has(input:focus),
+  .date-input-group:has(.date-input-group__segment:focus),
+  .color-input-group:has(input:focus) {
+    --tw-shadow: var(--print-focused-field-shadow);
+  }
+
+  .number-field__increment-button,
+  .number-field__decrement-button,
+  .input-group:has([data-slot="input-group-prefix"], [data-slot="input-group-suffix"])
+    .input-group__input {
+    border-radius: var(--radius-control-md);
+  }
+
   .description,
   .field-error {
     font-size: var(--text-small);
@@ -146,7 +174,7 @@
   }
 
   .checkbox__control {
-    border-radius: 5px 4px 5px 3px;
+    border-radius: var(--radius-control-xs);
   }
 
   .switch__control {
@@ -176,10 +204,13 @@
     color: var(--foreground);
   }
 
+  .tabs__list-container {
+    border-radius: var(--radius-control-lg);
+  }
+
   .tabs:not(.tabs--secondary) .tabs__indicator {
     border: 1px solid var(--border);
-    border-radius: var(--field-radius);
-    box-shadow: 1px 1px 0 var(--border);
+    border-radius: var(--radius-control-md);
   }
 
   .spinner--current {
