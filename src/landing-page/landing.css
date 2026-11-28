@@ -93,7 +93,7 @@
   }
 
   .t-hero {
-    font-size: clamp(3.75rem, 13.2vw, 12.5rem);
+    font-size: clamp(3.75rem, 15vw, 14.25rem);
     line-height: 0.84;
     letter-spacing: -0.045em;
   }
@@ -489,21 +489,19 @@
 
   /* ---------- Film overlay ---------- */
 
-  .film-panel.modal__dialog {
-    position: relative;
-    width: 100%;
-    max-width: min(80rem, 94vw);
-    padding: 0;
-    border-color: transparent;
-    background: transparent;
-    box-shadow: none;
+  .film-backdrop.modal__backdrop {
+    background: color-mix(in srgb, black 92%, transparent);
   }
 
-  .film-close {
-    position: absolute;
-    top: -3.5rem;
-    right: 0;
-    z-index: 1;
+  .film-panel.modal__dialog {
+    position: relative;
+    width: min(94vw, calc((100svh - 9rem) * 16 / 9));
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   @media (prefers-reduced-motion: no-preference) {

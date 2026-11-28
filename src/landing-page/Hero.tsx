@@ -50,7 +50,7 @@ function growOf(p: number) {
 function HeroFrame({ id, active, eager }: { id: HeroArtId; active: boolean; eager: boolean }) {
   const entry = HERO_ART[id];
   return (
-    <div aria-hidden="true" className="hero-frame" data-active={active}>
+    <span aria-hidden="true" className="hero-frame" data-active={active}>
       <picture>
         <source sizes="100vw" srcSet={entry.avifSrcset} type="image/avif" />
         <source sizes="100vw" srcSet={entry.webpSrcset} type="image/webp" />
@@ -64,7 +64,7 @@ function HeroFrame({ id, active, eager }: { id: HeroArtId; active: boolean; eage
           width={entry.width}
         />
       </picture>
-    </div>
+    </span>
   );
 }
 
@@ -177,6 +177,30 @@ export function Hero() {
       w.radius * k
     }px)`;
   });
+  // At rest the whole painting is framed inside the window (scaled down and
+  // centred on it); it eases back to full bleed as the window grows.
+  const frameX = useTransform(() => {
+    const w = rect.get();
+    const { w: sw } = stageSize.get();
+    const centre = w.left + (sw - w.left - w.right) / 2;
+    return (centre - sw / 2) * (1 - grow.get());
+  });
+  const frameY = useTransform(() => {
+    const w = rect.get();
+    const { h: sh } = stageSize.get();
+    const centre = w.top + (sh - w.top - w.bottom) / 2;
+    return (centre - sh / 2) * (1 - grow.get());
+  });
+  const frameScale = useTransform(() => {
+    const w = rect.get();
+    const { w: sw, h: sh } = stageSize.get();
+    if (!sw || !sh) {
+      return 1;
+    }
+    // Cover the window with a little room to drift.
+    const rest = Math.max((sw - w.left - w.right) / sw, (sh - w.top - w.bottom) / sh) * 1.15;
+    return rest + (1 - rest) * grow.get();
+  });
   const chipX = useTransform(() => rect.get().left * (1 - grow.get()));
   const chipY = useTransform(() => -rect.get().bottom * (1 - grow.get()));
 
@@ -231,9 +255,15 @@ export function Hero() {
           style={{ clipPath }}
           type="button"
         >
-          {HERO_ORDER.map((id, i) => (
-            <HeroFrame active={i === index} eager={i === 0} id={id} key={id} />
-          ))}
+          <motion.span
+            aria-hidden="true"
+            className="absolute inset-0 block"
+            style={{ x: frameX, y: frameY, scale: frameScale }}
+          >
+            {HERO_ORDER.map((id, i) => (
+              <HeroFrame active={i === index} eager={i === 0} id={id} key={id} />
+            ))}
+          </motion.span>
           <motion.span
             aria-hidden="true"
             className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"
@@ -245,7 +275,7 @@ export function Hero() {
           </motion.span>
         </motion.button>
 
-        <div className="l-container relative z-[2] flex h-full flex-col justify-center pt-[calc(var(--l-nav-h)+24px)] pb-10 md:justify-end md:pb-[clamp(40px,7vh,88px)]">
+        <div className="l-container pointer-events-none relative z-[2] flex h-full flex-col justify-center pt-[calc(var(--l-nav-h)+24px)] pb-10 md:justify-end md:pb-[clamp(40px,7vh,88px)]">
           <h1 className="t-hero hero-title">
             <span className="sr-only">Your quiet work buddy.</span>
             {/* Desktop and tablet: "Your [window] quiet / work buddy." */}

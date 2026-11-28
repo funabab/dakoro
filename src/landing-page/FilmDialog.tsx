@@ -44,25 +44,30 @@ export type FilmDialogState = ReturnType<typeof useFilmDialog>;
 export function FilmDialog({ dialog }: { dialog: FilmDialogState }) {
   return (
     <Modal.Backdrop
-      className="film-overlay"
+      className="film-overlay film-backdrop"
       isDismissable
       isOpen={dialog.isOpen}
       onOpenChange={dialog.setOpen}
       variant="opaque"
     >
-      <Modal.Container className="film-overlay" size="full">
-        <Modal.Dialog aria-label={FILM_TITLE} className="film-panel">
-          <Button
-            autoFocus
-            className="film-close"
-            onPress={() => {
-              dialog.setOpen(false);
-            }}
-            variant="secondary"
-          >
-            Close
-          </Button>
-          <div className="rounded-control-lg mx-auto aspect-video w-full overflow-hidden border-2 border-white/25 bg-black">
+      <Modal.Container className="film-overlay" placement="center">
+        <Modal.Dialog aria-label={FILM_TITLE} className="film-panel" data-placement="center">
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <span className="font-display text-h3 font-extrabold text-[var(--l-on-art)]">
+              {FILM_TITLE}
+            </span>
+            <Button
+              autoFocus
+              className="film-close"
+              onPress={() => {
+                dialog.setOpen(false);
+              }}
+              variant="secondary"
+            >
+              Close
+            </Button>
+          </div>
+          <div className="rounded-control-lg aspect-video w-full overflow-hidden bg-black">
             {dialog.isOpen ? (
               <iframe
                 allow="autoplay; encrypted-media; fullscreen; picture-in-picture"

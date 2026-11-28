@@ -77,6 +77,7 @@ export function Actions() {
           <Kbd.Content>Tab</Kbd.Content>
         </Kbd>
       </div>
+      <ButtonPhysics />
       <div
         className="rounded-control-lg border-foreground bg-surface grid items-end gap-3 border-2 p-4 sm:grid-cols-[auto_minmax(0,1fr)]"
         id="keyboard-focus"
@@ -585,5 +586,65 @@ export function Feedback() {
         </div>
       </div>
     </>
+  );
+}
+
+function ArrowGlyph() {
+  return (
+    <svg
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={2.2}
+      viewBox="0 0 24 24"
+    >
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+/**
+ * Before/after for the button physics. "Before" pins the old behaviour
+ * (static shadow, uniform scale on press, no lift) with inline overrides so
+ * the difference can be felt side by side; "After" is the live component.
+ */
+function ButtonPhysics() {
+  const before = {
+    translate: "none",
+    scale: "none",
+    transition: "background-color 100ms ease-out",
+    boxShadow: "3px 3px 0 var(--print-ink)",
+  } as const;
+  return (
+    <div className="rounded-control-lg grid gap-4 border-2 border-dashed border-[var(--border)] p-4 sm:grid-cols-2">
+      <div className="grid content-start gap-3">
+        <p className="text-small font-bold">Before: colour change only</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button style={before}>Meet Buddy</Button>
+          <Button style={{ ...before, boxShadow: "none" }} variant="secondary">
+            Secondary
+          </Button>
+        </div>
+      </div>
+      <div className="grid content-start gap-3">
+        <p className="text-small font-bold">
+          After: lift with a growing print, spring, squash on press, icon nudge
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button>
+            Meet Buddy
+            <ArrowGlyph />
+          </Button>
+          <Button variant="secondary">Secondary</Button>
+          <Button variant="outline">
+            Outline
+            <ArrowGlyph />
+          </Button>
+          <Button variant="ghost">Ghost</Button>
+        </div>
+      </div>
+    </div>
   );
 }
