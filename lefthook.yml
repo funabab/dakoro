@@ -3,7 +3,7 @@ pre-commit:
   parallel: true
   jobs:
     - name: biome
-      glob: "*.{js,mjs,ts,tsx,json,jsonc,css}"
+      glob: "*.{js,mjs,ts,tsx,json,jsonc,css,yml,yaml}"
       run: pnpm biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
     - name: typecheck
       run: pnpm typecheck

@@ -13,7 +13,8 @@
       "!.agents",
       "!.claude",
       "!skills-lock.json",
-      "!**/*.md"
+      "!**/*.md",
+      "!pnpm-workspace.yaml"
     ]
   },
   "formatter": {
