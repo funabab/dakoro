@@ -228,15 +228,18 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 
 ## 15. Landing art
 
-**Where it lives.** The generated images sit under `src/assets/landing/` (`hero/`, `sections/`, `stickers/`, `icons/`), so Vite fingerprints and hashes them into the build. The typed manifest is `src/landing/art.ts`: one entry per asset with its dimensions, AVIF and WebP `srcset` strings built from Vite imports, a fallback `src`, alt text, and a tiny blurred placeholder for the paintings. A unit test checks every entry has dimensions, both formats and alt text (stickers and icons are marked decorative with `alt=""`).
+**Where it lives.** The generated images sit under `src/assets/landing/` (`hero/`, `sections/`, `stickers/`, `icons/`). Every manifest import carries `?no-inline`, so Vite always emits hashed files instead of inlining the small ones as base64 into JS; hashed images reach the build output once a page imports the manifest. The manifest is split per group (`src/landing/hero-art.ts`, `section-art.ts`, `sticker-art.ts`, `icon-art.ts`, with shared types and id unions in `src/landing/art.ts`): one entry per asset with its dimensions, AVIF/WebP `srcset` strings built from Vite imports, a fallback `src`, alt text (scene alts name Eri, the mascot; stickers and icons are decorative with `alt=""`), and a tiny blurred placeholder for the paintings. Import only the group needed, so the other groups stay out of the chunk. A unit test checks every entry against `src/landing/art-files.generated.json`, which the build script probes from the actual files.
 
-**Formats and sizes.** Scenes are painted edge to edge and work in both light and dark mode; fades are added in CSS by the page, never baked in. Stickers and icons keep real alpha.
+**Formats and sizes.** Scenes are painted edge to edge and work in both light and dark mode; fades are added in CSS by the page, never baked in. Stickers and icons keep real alpha and are WebP-only; only the paintings ship AVIF + WebP.
 
 | Group | Formats | Widths | Why |
 |---|---|---|---|
-| Hero scenes (5) and the CTA band | AVIF + WebP | 640, 1024, 1600 (2400 skipped: above the source width) | AVIF first for its smaller grain at the same quality; WebP as the fallback |
+| Hero scenes (5) | AVIF + WebP | 640, 1024, 1600 (2400 skipped: above the source width) | AVIF first for its smaller files at the same quality; WebP as the fallback |
+| CTA band | AVIF + WebP | 640, 1024, 1600, 1913 (the source width) | Same pairing; the top width keeps full source detail |
 | Section paintings (4) | AVIF + WebP | 480, 800, 1200 | Same pairing, smaller widths for smaller slots |
-| Companion stickers (5) | WebP with alpha | 256, 512 | Small overlays; alpha preserved |
+| Eri stickers (5) | WebP with alpha | 256, 512 | Small overlays; alpha preserved |
 | Marquee icons (20) | WebP with alpha | 96, 192 | They render at about 48px; 192 covers 2x displays |
 
-**How to regenerate.** The 35 source PNGs are the owner's copy and are not committed. With them on disk, from the repository root run `node scripts/build-landing-art.mjs --src <art-dir>` (needs `ffmpeg`, `cwebp` and `avifenc` on PATH). It rewrites the images and the generated placeholders module; the build itself never runs it. Quality is fixed in the script (AVIF q50 10-bit, WebP q80 for scenes and q85 for stickers/icons) so the painterly grain survives without visible banding.
+**Quality per group.** AVIF quality and chroma are fixed per scene in the script: the CTA dusk sky gets q70 with 4:4:4 (it smears at q50); hero scenes range from q50 with 4:2:0 for the densest grain up to q65 with 4:4:4 where the size budget allows; section paintings stay at q50 with 4:2:0. WebP is q80 for scenes and q85 for stickers/icons throughout. The largest files stay within the targets (hero 1600w AVIF ≤ ~180 KB, section 800w AVIF ≤ ~90 KB, icon 96w ≤ ~8 KB).
+
+**How to regenerate.** The source PNGs are not stored in the repository; images are regenerated from the best available reference when needed with `node scripts/build-landing-art.mjs --src <art-dir>` from the repository root (needs `ffmpeg`, `cwebp` and `avifenc` on PATH). `scripts/landing-art-sources.sha256` lists the checksums of the approved originals, and the script warns when a source no longer matches. The script rewrites the images, the placeholders module and the file list; the build itself never runs it.
