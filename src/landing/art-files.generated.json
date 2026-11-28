@@ -1,0 +1,674 @@
+[
+  {
+    "file": "hero/hero-1-desk-night-1024w.avif",
+    "width": 1024,
+    "height": 576,
+    "bytes": 73122
+  },
+  {
+    "file": "hero/hero-1-desk-night-1024w.webp",
+    "width": 1024,
+    "height": 576,
+    "bytes": 58242
+  },
+  {
+    "file": "hero/hero-1-desk-night-1600w.avif",
+    "width": 1600,
+    "height": 900,
+    "bytes": 142108
+  },
+  {
+    "file": "hero/hero-1-desk-night-1600w.webp",
+    "width": 1600,
+    "height": 900,
+    "bytes": 127106
+  },
+  {
+    "file": "hero/hero-1-desk-night-640w.avif",
+    "width": 640,
+    "height": 360,
+    "bytes": 32458
+  },
+  {
+    "file": "hero/hero-1-desk-night-640w.webp",
+    "width": 640,
+    "height": 360,
+    "bytes": 24208
+  },
+  {
+    "file": "hero/hero-2-cooking-1024w.avif",
+    "width": 1024,
+    "height": 576,
+    "bytes": 78814
+  },
+  {
+    "file": "hero/hero-2-cooking-1024w.webp",
+    "width": 1024,
+    "height": 576,
+    "bytes": 156428
+  },
+  {
+    "file": "hero/hero-2-cooking-1600w.avif",
+    "width": 1600,
+    "height": 900,
+    "bytes": 159025
+  },
+  {
+    "file": "hero/hero-2-cooking-1600w.webp",
+    "width": 1600,
+    "height": 900,
+    "bytes": 316338
+  },
+  {
+    "file": "hero/hero-2-cooking-640w.avif",
+    "width": 640,
+    "height": 360,
+    "bytes": 28503
+  },
+  {
+    "file": "hero/hero-2-cooking-640w.webp",
+    "width": 640,
+    "height": 360,
+    "bytes": 60044
+  },
+  {
+    "file": "hero/hero-3-homework-1024w.avif",
+    "width": 1024,
+    "height": 576,
+    "bytes": 99783
+  },
+  {
+    "file": "hero/hero-3-homework-1024w.webp",
+    "width": 1024,
+    "height": 576,
+    "bytes": 124070
+  },
+  {
+    "file": "hero/hero-3-homework-1600w.avif",
+    "width": 1600,
+    "height": 900,
+    "bytes": 182973
+  },
+  {
+    "file": "hero/hero-3-homework-1600w.webp",
+    "width": 1600,
+    "height": 900,
+    "bytes": 243078
+  },
+  {
+    "file": "hero/hero-3-homework-640w.avif",
+    "width": 640,
+    "height": 360,
+    "bytes": 41347
+  },
+  {
+    "file": "hero/hero-3-homework-640w.webp",
+    "width": 640,
+    "height": 360,
+    "bytes": 51804
+  },
+  {
+    "file": "hero/hero-4-stretch-1024w.avif",
+    "width": 1024,
+    "height": 576,
+    "bytes": 90333
+  },
+  {
+    "file": "hero/hero-4-stretch-1024w.webp",
+    "width": 1024,
+    "height": 576,
+    "bytes": 89434
+  },
+  {
+    "file": "hero/hero-4-stretch-1600w.avif",
+    "width": 1600,
+    "height": 900,
+    "bytes": 166434
+  },
+  {
+    "file": "hero/hero-4-stretch-1600w.webp",
+    "width": 1600,
+    "height": 900,
+    "bytes": 183116
+  },
+  {
+    "file": "hero/hero-4-stretch-640w.avif",
+    "width": 640,
+    "height": 360,
+    "bytes": 40894
+  },
+  {
+    "file": "hero/hero-4-stretch-640w.webp",
+    "width": 640,
+    "height": 360,
+    "bytes": 37376
+  },
+  {
+    "file": "hero/hero-5-cheer-1024w.avif",
+    "width": 1024,
+    "height": 576,
+    "bytes": 95603
+  },
+  {
+    "file": "hero/hero-5-cheer-1024w.webp",
+    "width": 1024,
+    "height": 576,
+    "bytes": 112718
+  },
+  {
+    "file": "hero/hero-5-cheer-1600w.avif",
+    "width": 1600,
+    "height": 902,
+    "bytes": 181667
+  },
+  {
+    "file": "hero/hero-5-cheer-1600w.webp",
+    "width": 1600,
+    "height": 902,
+    "bytes": 225314
+  },
+  {
+    "file": "hero/hero-5-cheer-640w.avif",
+    "width": 640,
+    "height": 360,
+    "bytes": 41159
+  },
+  {
+    "file": "hero/hero-5-cheer-640w.webp",
+    "width": 640,
+    "height": 360,
+    "bytes": 45198
+  },
+  {
+    "file": "icons/icon-bill-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 5374
+  },
+  {
+    "file": "icons/icon-bill-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2198
+  },
+  {
+    "file": "icons/icon-bug-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 7444
+  },
+  {
+    "file": "icons/icon-bug-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2918
+  },
+  {
+    "file": "icons/icon-car-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 4292
+  },
+  {
+    "file": "icons/icon-car-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 1918
+  },
+  {
+    "file": "icons/icon-cook-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 6044
+  },
+  {
+    "file": "icons/icon-cook-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2246
+  },
+  {
+    "file": "icons/icon-email-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 5064
+  },
+  {
+    "file": "icons/icon-email-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 1872
+  },
+  {
+    "file": "icons/icon-exam-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 3622
+  },
+  {
+    "file": "icons/icon-exam-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 1540
+  },
+  {
+    "file": "icons/icon-garage-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 6428
+  },
+  {
+    "file": "icons/icon-garage-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2460
+  },
+  {
+    "file": "icons/icon-guitar-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 6004
+  },
+  {
+    "file": "icons/icon-guitar-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2400
+  },
+  {
+    "file": "icons/icon-homework-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 4372
+  },
+  {
+    "file": "icons/icon-homework-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 1852
+  },
+  {
+    "file": "icons/icon-laundry-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 6584
+  },
+  {
+    "file": "icons/icon-laundry-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2434
+  },
+  {
+    "file": "icons/icon-letter-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 5148
+  },
+  {
+    "file": "icons/icon-letter-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2210
+  },
+  {
+    "file": "icons/icon-moodboard-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 5594
+  },
+  {
+    "file": "icons/icon-moodboard-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2430
+  },
+  {
+    "file": "icons/icon-plan-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 6480
+  },
+  {
+    "file": "icons/icon-plan-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2400
+  },
+  {
+    "file": "icons/icon-plants-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 6172
+  },
+  {
+    "file": "icons/icon-plants-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2396
+  },
+  {
+    "file": "icons/icon-reading-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 5810
+  },
+  {
+    "file": "icons/icon-reading-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2244
+  },
+  {
+    "file": "icons/icon-review-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 6196
+  },
+  {
+    "file": "icons/icon-review-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2454
+  },
+  {
+    "file": "icons/icon-sketch-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 6624
+  },
+  {
+    "file": "icons/icon-sketch-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2496
+  },
+  {
+    "file": "icons/icon-taxes-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 7614
+  },
+  {
+    "file": "icons/icon-taxes-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2910
+  },
+  {
+    "file": "icons/icon-thesis-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 7216
+  },
+  {
+    "file": "icons/icon-thesis-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2788
+  },
+  {
+    "file": "icons/icon-video-192w.webp",
+    "width": 192,
+    "height": 192,
+    "bytes": 7528
+  },
+  {
+    "file": "icons/icon-video-96w.webp",
+    "width": 96,
+    "height": 96,
+    "bytes": 2798
+  },
+  {
+    "file": "sections/cta-dusk-1024w.avif",
+    "width": 1024,
+    "height": 440,
+    "bytes": 65066
+  },
+  {
+    "file": "sections/cta-dusk-1024w.webp",
+    "width": 1024,
+    "height": 440,
+    "bytes": 44078
+  },
+  {
+    "file": "sections/cta-dusk-1600w.avif",
+    "width": 1600,
+    "height": 688,
+    "bytes": 140865
+  },
+  {
+    "file": "sections/cta-dusk-1600w.webp",
+    "width": 1600,
+    "height": 688,
+    "bytes": 100778
+  },
+  {
+    "file": "sections/cta-dusk-1913w.avif",
+    "width": 1913,
+    "height": 822,
+    "bytes": 182352
+  },
+  {
+    "file": "sections/cta-dusk-1913w.webp",
+    "width": 1913,
+    "height": 822,
+    "bytes": 138962
+  },
+  {
+    "file": "sections/cta-dusk-640w.avif",
+    "width": 640,
+    "height": 276,
+    "bytes": 27349
+  },
+  {
+    "file": "sections/cta-dusk-640w.webp",
+    "width": 640,
+    "height": 276,
+    "bytes": 17708
+  },
+  {
+    "file": "sections/privacy-1200w.avif",
+    "width": 1200,
+    "height": 900,
+    "bytes": 82998
+  },
+  {
+    "file": "sections/privacy-1200w.webp",
+    "width": 1200,
+    "height": 900,
+    "bytes": 195850
+  },
+  {
+    "file": "sections/privacy-480w.avif",
+    "width": 480,
+    "height": 360,
+    "bytes": 11625
+  },
+  {
+    "file": "sections/privacy-480w.webp",
+    "width": 480,
+    "height": 360,
+    "bytes": 29176
+  },
+  {
+    "file": "sections/privacy-800w.avif",
+    "width": 800,
+    "height": 600,
+    "bytes": 34225
+  },
+  {
+    "file": "sections/privacy-800w.webp",
+    "width": 800,
+    "height": 600,
+    "bytes": 91458
+  },
+  {
+    "file": "sections/step-1-say-1200w.avif",
+    "width": 1200,
+    "height": 900,
+    "bytes": 113339
+  },
+  {
+    "file": "sections/step-1-say-1200w.webp",
+    "width": 1200,
+    "height": 900,
+    "bytes": 233306
+  },
+  {
+    "file": "sections/step-1-say-480w.avif",
+    "width": 480,
+    "height": 360,
+    "bytes": 18183
+  },
+  {
+    "file": "sections/step-1-say-480w.webp",
+    "width": 480,
+    "height": 360,
+    "bytes": 38770
+  },
+  {
+    "file": "sections/step-1-say-800w.avif",
+    "width": 800,
+    "height": 600,
+    "bytes": 53226
+  },
+  {
+    "file": "sections/step-1-say-800w.webp",
+    "width": 800,
+    "height": 600,
+    "bytes": 112714
+  },
+  {
+    "file": "sections/step-2-work-1200w.avif",
+    "width": 1200,
+    "height": 900,
+    "bytes": 81075
+  },
+  {
+    "file": "sections/step-2-work-1200w.webp",
+    "width": 1200,
+    "height": 900,
+    "bytes": 179512
+  },
+  {
+    "file": "sections/step-2-work-480w.avif",
+    "width": 480,
+    "height": 360,
+    "bytes": 14195
+  },
+  {
+    "file": "sections/step-2-work-480w.webp",
+    "width": 480,
+    "height": 360,
+    "bytes": 34202
+  },
+  {
+    "file": "sections/step-2-work-800w.avif",
+    "width": 800,
+    "height": 600,
+    "bytes": 39367
+  },
+  {
+    "file": "sections/step-2-work-800w.webp",
+    "width": 800,
+    "height": 600,
+    "bytes": 94426
+  },
+  {
+    "file": "sections/step-3-done-1200w.avif",
+    "width": 1200,
+    "height": 900,
+    "bytes": 140152
+  },
+  {
+    "file": "sections/step-3-done-1200w.webp",
+    "width": 1200,
+    "height": 900,
+    "bytes": 265724
+  },
+  {
+    "file": "sections/step-3-done-480w.avif",
+    "width": 480,
+    "height": 360,
+    "bytes": 24329
+  },
+  {
+    "file": "sections/step-3-done-480w.webp",
+    "width": 480,
+    "height": 360,
+    "bytes": 46718
+  },
+  {
+    "file": "sections/step-3-done-800w.avif",
+    "width": 800,
+    "height": 600,
+    "bytes": 73403
+  },
+  {
+    "file": "sections/step-3-done-800w.webp",
+    "width": 800,
+    "height": 600,
+    "bytes": 131572
+  },
+  {
+    "file": "stickers/eri-cheer-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10526
+  },
+  {
+    "file": "stickers/eri-cheer-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 36720
+  },
+  {
+    "file": "stickers/eri-point-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10682
+  },
+  {
+    "file": "stickers/eri-point-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 37246
+  },
+  {
+    "file": "stickers/eri-sleep-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11294
+  },
+  {
+    "file": "stickers/eri-sleep-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 39230
+  },
+  {
+    "file": "stickers/eri-think-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11108
+  },
+  {
+    "file": "stickers/eri-think-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 37890
+  },
+  {
+    "file": "stickers/eri-wave-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11180
+  },
+  {
+    "file": "stickers/eri-wave-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 37480
+  }
+]
