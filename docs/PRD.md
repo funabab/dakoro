@@ -119,7 +119,7 @@ A feature request that doesn't help S1 to S4 waits for a later version. Anything
 - Sign-in methods other than Google (email and password, other providers).
 - Server-sent reminders, such as a push notification when a routine is about to start. These would need a server-side scheduler; reminders in the ICS file cover this.
 - A Dakoro backend server. The browser talks to Firebase directly.
-- Server time for dates and streaks. The first version uses the device's clock and time zone (see 10); moving to server time may come later.
+- Server-side code for time. The Spark plan can't run server code, so the first version takes trusted time from Google's servers through a temporary workaround instead (see 10). Time moves fully server-side once server code is possible.
 - Error tracking and crash reporting (such as Sentry). It may be added once the first version works.
 - Pausing a session. An idle "Still there?" covers short breaks.
 - More than one active session per account, or taking over a running session from another tab or device.
@@ -256,6 +256,7 @@ Acceptance:
 - Signed-in users can sign out, which returns them to the sign-in or guest choice. **Guests have no sign-out**: signing out would cut them off from their data for good.
 - Every user, guest or signed in, can delete their account and data (see 9.15).
 - Settings are saved to the account and follow the user across devices (see 9.15). After signing in, the app reloads so the account's settings, including model loading, take effect.
+- **The user's time zone is recorded at their first sign-in**, guest or Google, from the device's system setting. It is stored as a named zone (such as "Africa/Lagos"), not a fixed offset, so daylight saving time is handled. Days, streaks and routines are worked out in this recorded zone, not in whatever zone the device is set to later. It can be changed only through Settings, with limits (see 9.15). A guest who upgrades keeps their zone; signing in to an existing account uses that account's zone.
 
 Acceptance:
 - A guest with 3 completed sessions signs in with a new Google account and keeps the 3 sessions, the streak and the awards.
@@ -500,7 +501,7 @@ A log of everything the user has done in Dakoro, newest first. Entries include:
 - routine created, changed or deleted;
 - achievement earned or upgraded (bronze to silver, and so on).
 
-Streaks, the check-in graph and achievements are all worked out from this log. Days are worked out in the device's time zone (see 10).
+Streaks, the check-in graph and achievements are all worked out from this log. Days are worked out from trusted server time, in the user's recorded time zone (see 10).
 
 The log is permanent. There is no way to clear it; deleting the account is the only way to remove it. This keeps streaks and awards honest.
 
@@ -528,6 +529,11 @@ All settings are saved to the user's account and follow them across devices, inc
 **Appearance**
 - Theme: System (default), Light or Dark.
 - Reduce motion: follows the system setting by default; calms Buddy's emoji animations and award celebrations.
+
+**Time zone**
+- Shows the recorded time zone (see 9.2).
+- It can be changed at most once per time zone change interval (a developer setting, default 30 days). A change applies from the next day: today finishes in the old zone, and past days are never recalculated.
+- Settings shows when the next change is allowed. The limit is enforced on Google's servers, not only in the app.
 
 **You and Buddy**
 - Your name (default "Friend").
@@ -568,11 +574,29 @@ A public page that explains Dakoro, with a call to action that opens the app. It
 
 An optional music control in the session view, off by default. It plays a small set of bundled, royalty-free tracks on a loop. The project owner will provide the tracks. The default on or off and the volume come from Settings, and the control in the session view changes them live for that session only.
 
+### 9.18 Offline mode (P1)
+
+Trusted time needs the network (see 10). Without it, Dakoro keeps working but nothing that depends on time takes effect.
+
+- A notice says the app is offline and that some actions need an internet connection.
+- **Paused until the connection returns:** starting a session, joining or skipping a routine occurrence, changing the time zone, and anything else that records a time. Streaks, the check-in graph and awards stay as they were; nothing is recorded or recalculated.
+- **Still available:** viewing the dashboard, activity, routines, awards and settings already loaded.
+- When the connection returns, Dakoro checks the time again, records any occurrences missed in the meantime (9.11), and everything works normally.
+
+Acceptance:
+- With the network off, the offline notice shows, Start session is unavailable, and the streak doesn't change.
+- Turning the network back on removes the notice without a reload.
+
 ## 10. Constraints and technical notes
 
 - **Tech stack:** the full list of technologies, versions and reasons is in `TECH-STACK.md`, next to this document. In short: TanStack Start in SPA mode with React and strict TypeScript; HeroUI and Tailwind CSS for the UI; XState for the session lifecycle; TanStack Query and TanStack Form with Zod for data and forms; Firebase (Authentication, Firestore, AI Logic, App Check, Hosting); `phonon-tts` for Buddy's voice; rrule and ics for routines; Biome, Vitest and Playwright for quality and tests.
 - **Platform:** TanStack Start in SPA mode, client-only, React, served from Firebase Hosting. No Dakoro backend.
-- **Time:** dates, day boundaries, streaks, the check-in graph and time-based awards ("Early Bird", "Night Owl", "Double Shift", "Weekend Warrior") use the device's clock and its current time zone. A session belongs to the day on which it started, in the time zone in effect at that moment. This keeps the first version free of a backend. The cost: a user who changes their clock or time zone can shift which day a session counts for. That is acceptable for now, and server time may replace it later.
+- **Time (temporary workaround):** the device's clock is never trusted. Dates, day boundaries, streaks, the check-in graph, routine schedules and time-based awards ("Early Bird", "Night Owl", "Double Shift", "Weekend Warrior") use trusted server time, shown in the user's recorded time zone (9.2). A session belongs to the day on which it started.
+  - **Why it's a workaround:** the right design is to keep and check time in server-side code. Dakoro is on Firebase's Spark plan, which can't run server code (Cloud Functions or App Hosting need the Blaze plan), and upgrading isn't possible right now. Until it is, trusted time comes from Google's servers in two ways:
+    - **Recorded times** (session start and end, completions, extensions, joins, skips, time zone changes) are stamped by Firestore's servers when they're saved, and the security rules reject any record whose time doesn't match. This can't be faked from the browser.
+    - **The current time in the app** (whether a routine is due, the join window, today's streak) comes from the date that Firebase Hosting's servers put on every response, re-checked when the app opens and when it comes back into focus. A determined user could fake this in their own browser by editing the app, but it can't change the recorded times above, which are what streaks and awards are built from.
+  - **Time during a session** is measured with a clock that doesn't follow the computer's clock, so changing the clock mid-session can't stretch or shrink a session.
+  - **When server code becomes possible,** move time fully server-side and remove this workaround.
 - **Session log in memory:** the activity log for an on-screen session is kept in memory only, sent to the judge at the end and then discarded. It has to stay small enough for sessions lasting hours (S6).
 - **Browser:** desktop Chrome with the Prompt API and Gemini Nano. **The minimum tested version is Chrome 158.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
 - **Voice model:** single-thread build of `phonon-tts`, so no cross-origin isolation headers are needed; about 66 MB, downloaded once from Hugging Face.
@@ -593,6 +617,7 @@ An optional music control in the session view, off by default. It plays a small 
 | Text on screen tries to steer the model ("mark this as done") | Fake completions or wrong nudges | Treat screen text and user input as data in every prompt; injection tests in 9.4 and 9.7 |
 | Prompt API, picture-in-picture or speech APIs change in Chrome | Broken onboarding or sessions | Feature-detect every API; record the Chrome versions tested |
 | Gemini Nano is a multi-gigabyte download with minimum disk, memory and graphics requirements, plus the 66 MB voice model | Drop-off during onboarding; some devices can't run Nano at all | Show sizes before downloading; a clear "This device can't run Gemini Nano" message |
+| Someone fakes the current time by editing the app in their own browser | The app may show a routine as due at the wrong time | Recorded times are stamped and checked by Firestore's servers (10), so streaks and awards can't be faked this way; the full fix is server-side time |
 | Users don't grant notifications | Nudges missed when the picture-in-picture window is closed | Ask on the first dashboard visit; explain why it matters if declined; check again on every visit |
 | The on-device model is lost mid-session | Session can't continue | Reload attempt, then end as "technical issue" without counting against the user (9.6) |
 | Hours-long sessions leak memory | Tab crash and lost session | S6 test; keep only what watching needs; save session state as it goes |
@@ -624,6 +649,7 @@ All live in the build configuration.
 | Routine join window | 10 minutes after the start time |
 | Spoken reply limit | 30 seconds (what was heard so far is sent as is) |
 | Minimum session length for awards | 10 minutes |
+| Time zone change interval (shortest gap between two time zone changes) | 30 days. Set in two places that must match: the developer setting, and a constant in the Firestore security rules (`firestore.rules`), which can't read settings. Change both and redeploy the rules |
 | Cloud judge model | Gemini 3.5 Flash-Lite. The on-device model (Gemini Nano) is fixed and not configurable |
 
 ## Appendix B. Achievements
@@ -639,7 +665,7 @@ Every achievement is worked out from the activity log and each session's details
 - A deleted routine stops counting for "Routine Builder" from the moment it is deleted. Awards it helped earn, including "Creature of Habit", are kept.
 - Awards and tiers are never taken away. Only deleting the account removes them.
 - **One exception, "Meet Buddy":** it is about meeting Buddy, not finishing work, so it ignores the completed-session and 10-minute rules (see B.2).
-- Dates and times of day are worked out from the device's clock and time zone, as with the streak.
+- Dates and times of day come from trusted server time, in the user's recorded time zone, as with the streak (PRD 10).
 - A session must be at least 10 minutes long to count (a developer setting). This stops anyone earning awards with a run of 1-minute sessions.
 - Sessions the user confirmed with "I actually finished" count as completed, except for "Buddy Noticed", which is for completions Buddy detected on its own.
 - Tiers follow the same order everywhere: Bronze, Silver, Gold, Diamond. Reaching a new tier upgrades the badge and adds an "achievement upgraded" entry to the activity log.
@@ -756,6 +782,8 @@ For generating badge images so the set stays consistent:
 - **Verdict:** done, not done or unclear.
 - **Summary:** 1 to 3 sentences from the judge on how the session went. Stored.
 - **Check-in:** a day with at least one completed session.
+- **Recorded time zone:** the time zone saved at the user's first sign-in, in which their days are worked out.
+- **Trusted time:** time taken from Google's servers instead of the device's clock (PRD 10).
 - **Routine:** a saved, fixed session setup on a repeating schedule.
 - **Occurrence:** one scheduled time slot of a routine: upcoming, due, joined, skipped or missed.
 - **Join window:** from an occurrence's start time until a set number of minutes after it.

@@ -66,7 +66,7 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 |---|---|
 | Firebase JS SDK | **Exactly 13.4.0**, with no `^` or `~` in `package.json`. Hybrid on-device inference relies on internal SDK code (see 7.1) that may change between releases. Before any upgrade, re-run the privacy check and the model evaluation (11) |
 | Authentication | Google sign-in (popup) and anonymous guests. Upgrading a guest links the Google credential to the anonymous user. Signing in to an account that already has data deletes the guest's data (PRD 9.2). **Delete the guest's Firestore records while still signed in as the guest, before switching accounts**; afterwards the security rules would block the delete |
-| Cloud Firestore | All stored records. Security rules limit each user to their own records by user ID. **Claim the one-active-session slot in a transaction**, so two tabs starting at the same moment can't both win |
+| Cloud Firestore | All stored records. Security rules limit each user to their own records by user ID. **Claim the one-active-session slot in a transaction**, so two tabs starting at the same moment can't both win. **Every stored time is `serverTimestamp()`, and the rules require it to equal `request.time`** (8.1) |
 | Firebase AI Logic | Every model call (see 7). `InferenceMode.ONLY_ON_DEVICE` for Gemini Nano, `InferenceMode.ONLY_IN_CLOUD` for the judge |
 | App Check | reCAPTCHA Enterprise token on every **cloud** AI Logic call. On-device calls never carry a token: the SDK adds App Check and sign-in headers only on the cloud path. The provider is reCAPTCHA Enterprise or v3 (`VITE_APPCHECK_PROVIDER`), and `VITE_APPCHECK_DEBUG` prints a debug token for local testing. Use **one Firebase app instance** for everything (`src/lib/firebase.ts`, created lazily in the browser, never during prerendering): the judge needs Authentication on the same app, because the SDK attaches the user's sign-in token to cloud calls only from that app, and per-user rate limits depend on it |
 | AI Logic rate limits | Per-user cap on calls to the cloud model |
@@ -115,9 +115,21 @@ These come from reading the SDK's own code (13.4.0) and from tests. They are why
 |---|---|
 | rrule | Routine schedules stored as calendar-standard repeat rules (RFC 5545). Also used to work out occurrences, missed occurrences and the next start time. Because ICS uses the same standard, the calendar file and Dakoro's occurrences can't disagree |
 | ics | Writes the downloadable ICS file, with a reminder at the start time |
-| date-fns | Date arithmetic and formatting. Days use the device's clock and time zone (PRD 10) |
+| date-fns | Date arithmetic and formatting |
+| `@date-fns/tz` | Converts trusted server time into the user's recorded IANA time zone, including daylight saving time (8.1) |
 
 The Google Calendar "add event" link is built by hand from the routine's details. No library is needed.
+
+### 8.1 Trusted time (temporary workaround)
+
+The device's clock is never trusted (PRD 10). The proper design is server-side time in Cloud Functions or App Hosting, which the Spark plan can't run. Until the project can move to the Blaze plan, use these, and replace them with server-side time when it does.
+
+- **Recorded times come from Firestore's servers.** Every stored time (session start and end, completions, extensions, joins, skips, time zone changes) is written as `serverTimestamp()`, never as a client `Date`. The security rules reject any write whose time field isn't exactly `request.time`, for example `request.resource.data.startedAt == request.time`. Streaks and awards are worked out only from these times.
+- **The current time comes from Hosting's `Date` header.** Fetch it with `` fetch(`/?t=${Date.now()}`, { method: "HEAD", cache: "no-store" }) ``. The changing query and `no-store` stop the browser replaying a cached response with an old `Date`; Hosting's CDN puts the current time on every response, cached or not. Keep the offset `serverNow - Date.now()`, corrected by half the request's round-trip time, and get "now" as `Date.now() + offset`. Re-sync when the app opens, when the tab regains focus, when the browser comes back online, and after the computer wakes. Precision is one second.
+- **Elapsed time in a session uses `performance.now()`,** which doesn't follow the computer's clock, so changing the clock can't stretch or shrink a session. The Worker-driven session timers (7) use it too.
+- **The time zone** is stored as an IANA name (`Intl.DateTimeFormat().resolvedOptions().timeZone`) on the user's record at their first sign-in. The rules allow a change only when at least the time zone change interval has passed since the last change, measured with `request.time`. A change applies from the next day in that zone.
+- **Where to change the interval:** the rules can't read environment variables, so the limit is written as a named constant near the top of `firestore.rules` (`timeZoneChangeDays()`), with a comment pointing here. The app reads the same number from `VITE_TIME_ZONE_CHANGE_DAYS` to show when the next change is allowed. **To change the interval, change both, then redeploy the rules.** A unit test fails if the rules constant and the setting's default disagree.
+- **Offline:** without a successful time sync, every action that records a time is unavailable and the offline notice shows (PRD 9.18). Don't rely on Firestore's offline write queue for these records.
 
 ## 9. Configuration (developer settings)
 
@@ -144,6 +156,7 @@ The Google Calendar "add event" link is built by hand from the routine's details
 | `VITE_JOIN_WINDOW_MINUTES` | 10 | Routine join window |
 | `VITE_SPOKEN_REPLY_LIMIT_SECONDS` | 30 | Spoken reply limit |
 | `VITE_AWARD_MIN_SESSION_MINUTES` | 10 | Minimum session length for awards |
+| `VITE_TIME_ZONE_CHANGE_DAYS` | 30 | Shortest gap between two time zone changes. **Must match `timeZoneChangeDays()` in `firestore.rules`** (8.1) |
 
 Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPTCHA_SITE_KEY`), `VITE_APPCHECK_PROVIDER`, `VITE_APPCHECK_DEBUG` and `VITE_USE_EMULATORS` are environment variables too. The Firebase values are public identifiers, not secrets. `.env.example` lists every variable; real values go in `.env.local`, which git ignores.
 
@@ -163,7 +176,7 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 |---|---|---|
 | Unit and component | Vitest, Testing Library | The XState session machine, frame counting and nudge rules, streak and award calculations, routine occurrence maths, Zod schemas, components |
 | End to end | Playwright, the installed Chrome (`channel: "chrome"`), run locally only | Full flows: onboarding, sessions in both modes, routines, accounts. Gemini Nano, Phonon, speech recognition and screen capture sit behind small adapters with fakes, since they aren't available in CI |
-| Security rules | Firebase Emulator Suite, `@firebase/rules-unit-testing` | Each user can only read and write their own records |
+| Security rules | Firebase Emulator Suite, `@firebase/rules-unit-testing` | Each user can only read and write their own records; stored times must equal `request.time`; the time zone change limit holds (8.1) |
 | Model evaluation | Our own script and our own labelled screen recordings, run locally with the real Gemini Nano | Measures ship criteria S2 to S4b: false nudges, "done" on finished sessions, wrong "not done", and "done" on off-task sessions and on success screens for the wrong item. Run it before changing any prompt, schema, check or threshold, and before upgrading `firebase` or after a new stable Chrome |
 | Privacy | Playwright with the real Chrome, plus the network log | Ship criterion S1: no request carries image data, and no request to the AI Logic (Gemini) service starts during an on-device call |
 | Prompt contamination | Vitest | No prompt example may match an entity in the evaluation recordings or a list of banned brand names, so scores can't be inflated by tuning to the test set (7.1) |
@@ -184,7 +197,7 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 
 | Left out | Why |
 |---|---|
-| Any backend or server functions | Not needed for the first version (PRD 6) |
+| Any backend or server functions | Not possible on the Spark plan. Trusted time uses the workaround in 8.1 until the project moves to the Blaze plan |
 | Error tracking (such as Sentry) | Deferred until the first version works |
 | Product analytics | Not until there is a first version to measure |
 | DiceBear HTTP API, remote fonts or assets that track users | Privacy |
