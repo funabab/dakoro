@@ -12,30 +12,127 @@
     border-radius: var(--radius-control-md);
   }
 
+  /*
+   * Button physics. Every button is a printed object on paper:
+   * - primary lifts off its printed shadow on hover (the shadow grows), springs
+   *   with a small overshoot, and squashes into the shadow when pressed;
+   * - flat variants (secondary, tertiary, outline, ghost, danger) have no
+   *   shadow (Usage rules), so they rise a pixel and dip on press instead;
+   * - a trailing icon nudges forward on hover.
+   * Movement uses the individual `translate`/`scale` properties so it never
+   * fights HeroUI's own `transform` rules. Reduced motion keeps colour
+   * feedback only.
+   */
+  .button {
+    --button-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --button-press-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --button-lift: 0px;
+    --button-squash-x: 1;
+    --button-squash-y: 1;
+    translate: 0 var(--button-lift);
+    scale: var(--button-squash-x) var(--button-squash-y);
+
+    & > svg:last-child:not(:first-child),
+    & [data-slot="button-icon-end"] {
+      transition: translate 220ms var(--button-spring);
+    }
+
+    &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
+      /* Our squash replaces HeroUI's uniform scale-down. */
+      transform: none;
+      --button-lift: 1px;
+      --button-squash-x: 0.98;
+      --button-squash-y: 0.96;
+    }
+
+    @media (hover: hover) {
+      &:is(:hover, [data-hovered="true"]):not(
+          :disabled,
+          [aria-disabled="true"],
+          :active,
+          [data-pressed="true"]
+        ) {
+        --button-lift: -1px;
+
+        & > svg:last-child:not(:first-child),
+        & [data-slot="button-icon-end"] {
+          translate: 3px 0;
+        }
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        translate 220ms var(--button-spring),
+        scale 220ms var(--button-spring),
+        background-color 120ms ease-out,
+        border-color 120ms ease-out,
+        box-shadow 220ms var(--button-spring),
+        color 120ms ease-out;
+
+      &:is(:active, [data-pressed="true"]) {
+        transition-duration: 90ms;
+        transition-timing-function: var(--button-press-ease);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition:
+        background-color 120ms ease-out,
+        border-color 120ms ease-out,
+        color 120ms ease-out;
+
+      &,
+      &:is(:hover, [data-hovered="true"], :active, [data-pressed="true"]) {
+        translate: none;
+        scale: none;
+        transform: none;
+      }
+
+      & > svg:last-child:not(:first-child),
+      & [data-slot="button-icon-end"] {
+        transition: none;
+        translate: none !important;
+      }
+    }
+  }
+
   .button--primary {
+    --button-shadow-offset: 3px;
     border-color: var(--print-ink);
-    box-shadow: var(--print-button-shadow);
+    box-shadow: var(--button-shadow-offset) var(--button-shadow-offset) 0 var(--print-ink);
 
     &:focus-visible:not([data-focused]),
     &[data-focus-visible="true"] {
       /* The outline clears the printed edge and lets the parent surface show through. */
-      box-shadow: var(--print-button-shadow);
+      box-shadow: var(--button-shadow-offset) var(--button-shadow-offset) 0 var(--print-ink);
       outline: 2px solid var(--focus);
       outline-offset: 5px;
     }
 
-    &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
-      translate: 2px 2px;
-      transform: none;
-      --print-button-shadow: 1px 1px 0 var(--print-ink);
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      &:is(:hover, [data-hovered="true"]):not(
+          :disabled,
+          [aria-disabled="true"],
+          :active,
+          [data-pressed="true"]
+        ) {
+        /* Lift up and left off the paper; the printed shadow grows to match. */
+        --button-shadow-offset: 5px;
+        translate: -2px -2px;
+      }
     }
 
-    @media (prefers-reduced-motion: no-preference) {
-      transition-property: translate, background-color, box-shadow;
+    &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
+      /* Pressed into the shadow: the face moves onto its print. */
+      --button-shadow-offset: 1px;
+      translate: 2px 2px;
     }
 
     @media (prefers-reduced-motion: reduce) {
-      transition: none;
+      &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
+        --button-shadow-offset: 3px;
+      }
     }
   }
 
