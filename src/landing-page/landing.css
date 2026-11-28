@@ -1,126 +1,801 @@
 /**
- * Landing-page motion. Everything here animates transform/opacity only.
- * All loops are gated on `prefers-reduced-motion: no-preference`; under
- * reduced motion the hero shows one still, marquees render static wrapped
- * rows, and the overlay fades without scale.
+ * Landing-page layout, type and motion.
+ *
+ * Grid: 12 columns, fluid margins and gutters (see .l-container/.l-grid).
+ * Type: Baloo 2 800 display at poster sizes; Atkinson body; Caveat accents.
+ * Motion animates transform/opacity (and the hero's clip-path) only, and
+ * every loop is gated on `prefers-reduced-motion: no-preference`.
  */
 
-.landing-marquee {
-  overflow: clip;
-}
-
-.landing-marquee-track {
-  display: flex;
-  width: max-content;
-  padding-inline: 0.375rem;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .landing-marquee-track {
-    animation: landing-marquee-scroll var(--marquee-duration, 60s) linear infinite;
+@layer components {
+  :root {
+    --l-margin: clamp(16px, 4vw, 56px);
+    --l-gutter: clamp(12px, 1.6vw, 24px);
+    --l-max: 1440px;
+    --l-section: clamp(96px, 14vw, 200px);
+    --l-nav-h: 64px;
+    --l-control: 44px;
+    --l-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --l-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --l-gridline: color-mix(in srgb, var(--foreground) 6%, transparent);
+    /* Text set over paintings: the light paper colour in both themes. */
+    --l-on-art: #faf0e6;
   }
 
-  .landing-marquee-track[data-direction="reverse"] {
-    animation-direction: reverse;
+  .dark,
+  [data-theme="dark"] {
+    --l-gridline: color-mix(in srgb, var(--foreground) 8%, transparent);
   }
 
-  .landing-marquee:hover .landing-marquee-track,
-  .landing-marquee-track[data-paused="true"] {
-    animation-play-state: paused;
+  /* Horizontal overflow from tilted rows and bleeding art never scrolls the page. */
+  .landing-root {
+    overflow-x: clip;
   }
 
-  .landing-hero-frame {
-    animation: landing-hero-drift 26s ease-in-out infinite alternate;
-  }
-}
+  /* ---------- Grid ---------- */
 
-@media (prefers-reduced-motion: reduce) {
-  .landing-marquee-track {
-    width: auto;
-    flex-wrap: wrap;
+  .l-container {
+    width: 100%;
+    max-width: calc(var(--l-max) + 2 * var(--l-margin));
+    margin-inline: auto;
+    padding-inline: var(--l-margin);
   }
 
-  .landing-marquee-copy-second {
-    display: none;
-  }
-}
-
-@keyframes landing-marquee-scroll {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    /* The track holds exactly two copies; -50% loops seamlessly. */
-    transform: translateX(-50%);
-  }
-}
-
-@keyframes landing-hero-drift {
-  from {
-    transform: scale(1) translate(0, 0);
-  }
-  to {
-    transform: scale(1.08) translate(-1.5%, 1%);
-  }
-}
-
-/* Hide the system cursor over the hero only for fine pointers, where the
-   "Play film" pill follows the pointer 1:1 instead. */
-@media (hover: hover) and (pointer: fine) {
-  .landing-hero-play {
-    cursor: none;
-  }
-}
-
-/* Chromeless film panel: the player floats on the dark overlay. */
-.film-panel.modal__dialog {
-  position: relative;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  max-width: min(72rem, 94vw);
-  width: 100%;
-  padding: 0;
-}
-
-.film-close.modal__close-trigger {
-  position: absolute;
-  top: -3.25rem;
-  right: 0;
-  z-index: 1;
-}
-
-/* Koto-like overlay timing: ~480 ms, ease [0.65, 0, 0.35, 1]. */
-@media (prefers-reduced-motion: no-preference) {
-  .film-overlay[data-entering] {
-    animation-duration: 0.48s;
-    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  .l-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: var(--l-gutter);
   }
 
-  .film-overlay[data-exiting] {
-    animation-duration: 0.4s;
-    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  /* Faint column lines on paper (sebg.ch). Purely decorative. */
+  .l-gridlines {
+    position: relative;
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .film-overlay[data-entering],
-  .film-overlay[data-exiting] {
-    animation-duration: 0.01s;
+  .l-gridlines::before {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    content: "";
+    --col: calc(
+      (min(100vw, var(--l-max) + 2 * var(--l-margin)) - 2 * var(--l-margin) + var(--l-gutter)) /
+      12
+    );
+    background-image: repeating-linear-gradient(
+      to right,
+      var(--l-gridline) 0 1px,
+      transparent 1px var(--col)
+    );
+    background-position: max(var(--l-margin), calc((100vw - var(--l-max)) / 2)) 0;
+    background-size: calc(100% - 2 * max(var(--l-margin), calc((100vw - var(--l-max)) / 2)) + 1px)
+      100%;
+    background-repeat: no-repeat;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
   }
-}
 
-/* Soft edges so full-bleed paintings melt into the paper. */
-.landing-fade-edges {
-  mask-image: linear-gradient(to bottom, transparent, black 8%, black 92%, transparent);
-}
+  .l-section {
+    padding-block: var(--l-section);
+  }
 
-/* Bottom-left legibility gradient over the hero montage, in both themes. */
-.landing-hero-scrim {
-  background: linear-gradient(
-    to top,
-    rgb(20 12 28 / 72%) 0%,
-    rgb(20 12 28 / 38%) 34%,
-    transparent 62%
-  );
+  /* ---------- Type ---------- */
+
+  .t-hero,
+  .t-statement,
+  .t-title,
+  .t-step,
+  .t-wordmark {
+    font-family: var(--font-display);
+    font-weight: 800;
+    text-wrap: balance;
+    font-kerning: normal;
+  }
+
+  .t-hero {
+    font-size: clamp(3.75rem, 13.2vw, 12.5rem);
+    line-height: 0.84;
+    letter-spacing: -0.045em;
+  }
+
+  .t-statement {
+    font-size: clamp(3.25rem, 11.2vw, 10.5rem);
+    line-height: 0.86;
+    letter-spacing: -0.04em;
+  }
+
+  .t-title {
+    font-size: clamp(3rem, 9vw, 8.5rem);
+    line-height: 0.88;
+    letter-spacing: -0.04em;
+  }
+
+  .t-step {
+    font-size: clamp(2.5rem, 6.2vw, 6rem);
+    line-height: 0.92;
+    letter-spacing: -0.035em;
+  }
+
+  .t-wordmark {
+    font-size: clamp(5.5rem, 30.6vw, 28rem);
+    line-height: 0.8;
+    letter-spacing: -0.05em;
+    text-wrap: nowrap;
+  }
+
+  .t-lede {
+    font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+    line-height: 1.5;
+  }
+
+  .t-scribble {
+    font-family: var(--font-hand);
+    font-weight: 700;
+    font-size: clamp(1.75rem, 1.2rem + 1.6vw, 2.75rem);
+    line-height: 1;
+    color: var(--peel-ink);
+  }
+
+  .t-eyebrow {
+    font-family: var(--font-hand);
+    font-weight: 700;
+    font-size: clamp(1.5rem, 1.1rem + 1vw, 2.25rem);
+    line-height: 1;
+    color: var(--peel-ink);
+  }
+
+  .t-accent {
+    color: var(--accent);
+  }
+
+  .t-peel {
+    color: var(--peel-ink);
+  }
+
+  /* ---------- Nav ---------- */
+
+  .l-nav {
+    position: fixed;
+    inset: 12px 0 auto;
+    z-index: 50;
+    pointer-events: none;
+    transition: translate 320ms var(--l-ease-out);
+  }
+
+  .l-nav[data-hidden="true"] {
+    translate: 0 calc(-100% - 16px);
+  }
+
+  .l-nav-bar {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--l-nav-h);
+    padding-inline: 10px;
+    border: 2px solid transparent;
+    border-radius: var(--radius-control-pill);
+    background: transparent;
+    transition:
+      background-color 240ms var(--l-ease-out),
+      border-color 240ms var(--l-ease-out),
+      box-shadow 240ms var(--l-ease-out);
+  }
+
+  .l-nav[data-raised="true"] .l-nav-bar {
+    border-color: var(--print-ink);
+    background: color-mix(in srgb, var(--background) 88%, transparent);
+    box-shadow: 3px 3px 0 var(--print-ink);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  /* Every nav child shares one control height and one centre line. */
+  .l-nav-item {
+    display: inline-flex;
+    align-items: center;
+    height: var(--l-control);
+  }
+
+  .l-nav-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: var(--l-control);
+    padding-inline: 16px;
+    border-radius: var(--radius-control-pill);
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--foreground);
+    text-decoration: none;
+    isolation: isolate;
+  }
+
+  .l-nav-link::before {
+    position: absolute;
+    inset: 4px 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--accent-soft);
+    opacity: 0;
+    scale: 0.7 0.5;
+    content: "";
+    transition:
+      opacity 160ms ease-out,
+      scale 260ms var(--l-spring);
+  }
+
+  .l-nav-link:hover::before {
+    opacity: 1;
+    scale: 1;
+  }
+
+  .l-nav-link:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .l-icon-button {
+    display: inline-grid;
+    place-items: center;
+    width: var(--l-control);
+    height: var(--l-control);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-control-pill);
+    background: var(--background);
+    color: var(--foreground);
+    cursor: pointer;
+    transition:
+      translate 220ms var(--l-spring),
+      rotate 320ms var(--l-spring),
+      background-color 120ms ease-out;
+  }
+
+  .l-icon-button:hover {
+    translate: 0 -1px;
+    background: var(--default);
+  }
+
+  .l-icon-button:active {
+    translate: 0 1px;
+    scale: 0.94;
+  }
+
+  .l-icon-button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  .l-icon-button[data-spin="true"] svg {
+    rotate: -40deg;
+  }
+
+  .l-icon-button svg {
+    transition: rotate 420ms var(--l-spring);
+  }
+
+  /* Nav CTA: the same 44px control height as everything else. */
+  .l-nav .button {
+    height: var(--l-control);
+    padding-inline: 20px;
+    font-size: 1rem;
+  }
+
+  /* Mobile menu sheet */
+  .l-menu-link {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 6px;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(2.75rem, 13vw, 4rem);
+    line-height: 1;
+    letter-spacing: -0.035em;
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  .l-menu-link:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-control-sm);
+  }
+
+  /* ---------- Hero ---------- */
+
+  .hero {
+    position: relative;
+    height: 250svh;
+  }
+
+  .hero-stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    min-height: 560px;
+    overflow: clip;
+  }
+
+  .hero-media {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    border: 0;
+    padding: 0;
+    background: var(--foreground);
+    clip-path: inset(
+      var(--clip-t, 0px) var(--clip-r, 0px) var(--clip-b, 0px) var(--clip-l, 0px) round
+        var(--clip-radius, 0px)
+    );
+    cursor: pointer;
+  }
+
+  /* Until the window is measured, keep the media hidden rather than full-bleed. */
+  .hero-media[data-measured="false"] {
+    opacity: 0;
+  }
+
+  .hero-media:focus-visible {
+    outline: none;
+  }
+
+  .hero-window-slot {
+    display: inline-block;
+    position: relative;
+    vertical-align: baseline;
+    width: 1.92em;
+    height: 0.74em;
+    margin-inline: 0.06em;
+    translate: 0 0.04em;
+    border-radius: 0.14em;
+  }
+
+  /* Keyboard focus ring drawn around the window (the clipped button can't show its own). */
+  .hero:has(.hero-media:focus-visible) .hero-window-slot {
+    outline: 3px solid var(--focus);
+    outline-offset: 6px;
+  }
+
+  .hero-title {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .hero-word {
+    display: inline-block;
+    will-change: transform, opacity;
+  }
+
+  .hero-frame {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 1200ms ease-in-out;
+  }
+
+  .hero-frame[data-active="true"] {
+    opacity: 1;
+  }
+
+  .hero-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-frame[data-active="true"] img {
+      animation: hero-drift 9s ease-out both;
+    }
+  }
+
+  @keyframes hero-drift {
+    from {
+      transform: scale(1.12) translate(1.5%, 0.5%);
+    }
+    to {
+      transform: scale(1.02) translate(0, 0);
+    }
+  }
+
+  /* Static play chip inside the window: always visible for touch and keyboard. */
+  .hero-chip {
+    position: absolute;
+    z-index: 3;
+    left: calc(var(--clip-l, 0px) + 14px);
+    bottom: calc(var(--clip-b, 0px) + 14px);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding-inline: 14px 16px;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-pill);
+    background: var(--accent);
+    color: var(--accent-foreground);
+    font-weight: 700;
+    font-size: 0.95rem;
+    box-shadow: 3px 3px 0 var(--print-ink);
+    pointer-events: none;
+    transition: opacity 160ms ease-out;
+  }
+
+  .hero[data-pointer-inside="true"] .hero-chip {
+    opacity: 0;
+  }
+
+  /* Hide the system cursor over the window on fine pointers: the pill replaces it. */
+  @media (hover: hover) and (pointer: fine) {
+    .hero-media {
+      cursor: none;
+    }
+  }
+
+  .play-pill {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding-inline: 16px 20px;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-pill);
+    background: var(--accent);
+    color: var(--accent-foreground);
+    font-weight: 700;
+    font-size: 1rem;
+    white-space: nowrap;
+    box-shadow: 4px 4px 0 var(--print-ink);
+    pointer-events: none;
+    opacity: 0;
+    /* Position is written straight to `translate` on every pointermove (1:1, no lag). */
+    will-change: translate;
+  }
+
+  .play-pill-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    scale: 0.6;
+    transition: scale 200ms var(--l-spring);
+  }
+
+  .play-pill[data-visible="true"] {
+    opacity: 1;
+  }
+
+  .play-pill[data-visible="true"] .play-pill-inner {
+    scale: 1;
+  }
+
+  /* Reduced motion: no pin, no growth; a still window in the headline. */
+  @media (prefers-reduced-motion: reduce) {
+    .hero {
+      height: auto;
+    }
+
+    .hero-stage {
+      position: relative;
+    }
+  }
+
+  /* ---------- Film overlay ---------- */
+
+  .film-panel.modal__dialog {
+    position: relative;
+    width: 100%;
+    max-width: min(80rem, 94vw);
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .film-close {
+    position: absolute;
+    top: -3.5rem;
+    right: 0;
+    z-index: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .film-overlay[data-entering] {
+      animation-duration: 0.48s;
+      animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+    }
+
+    .film-overlay[data-exiting] {
+      animation-duration: 0.4s;
+      animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .film-overlay[data-entering],
+    .film-overlay[data-exiting] {
+      animation-duration: 0.01s;
+    }
+  }
+
+  /* ---------- Marquee ---------- */
+
+  .marquee-band {
+    /* Tape strips: wider than the viewport so the tilt never shows an edge. */
+    width: 112vw;
+    margin-inline: -6vw;
+  }
+
+  .marquee {
+    overflow: clip;
+    /* Room inside the clip for the chips' 6px dithered plates and the tilt. */
+    padding-block: 12px 18px;
+  }
+
+  .marquee-track {
+    display: flex;
+    width: max-content;
+  }
+
+  .marquee-list {
+    display: flex;
+    gap: 14px;
+    padding-inline-end: 14px;
+    list-style: none;
+  }
+
+  .marquee-chip {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 10px;
+    height: 60px;
+    padding-inline: 12px 22px;
+    background: var(--surface);
+    font-weight: 700;
+    font-size: 1.125rem;
+    white-space: nowrap;
+  }
+
+  .marquee-chip img {
+    width: 40px;
+    height: 40px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .marquee-track {
+      animation: marquee-scroll var(--marquee-duration, 70s) linear infinite;
+    }
+
+    .marquee-track[data-direction="reverse"] {
+      animation-direction: reverse;
+    }
+
+    .marquee:hover .marquee-track {
+      animation-play-state: paused;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .marquee-band {
+      width: auto;
+      margin-inline: 0;
+      rotate: none !important;
+    }
+
+    .marquee-track {
+      width: auto;
+    }
+
+    .marquee-list {
+      flex-wrap: wrap;
+      padding-inline: var(--l-margin);
+    }
+
+    .marquee-copy {
+      display: none;
+    }
+  }
+
+  @keyframes marquee-scroll {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      /* The track holds exactly two copies; -50% loops seamlessly. */
+      transform: translateX(-50%);
+    }
+  }
+
+  /* ---------- Steps ---------- */
+
+  .steps-stage {
+    position: relative;
+  }
+
+  @media (min-width: 1024px) {
+    .steps-track {
+      height: 420svh;
+    }
+
+    .steps-stage {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      min-height: 720px;
+      display: flex;
+      align-items: center;
+    }
+  }
+
+  .scene-art {
+    -webkit-mask-image: radial-gradient(closest-side, black 62%, transparent);
+    mask-image: radial-gradient(closest-side, black 62%, transparent);
+  }
+
+  .caret {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    margin-left: 1px;
+    vertical-align: -0.15em;
+    background: var(--accent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .caret {
+      animation: caret-blink 1s steps(1) infinite;
+    }
+  }
+
+  @keyframes caret-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  /* A pretend browser window for step 2 (decorative frame, not a control). */
+  .mock-browser {
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-lg);
+    background: var(--surface);
+    box-shadow: var(--print-card-shadow);
+    overflow: hidden;
+  }
+
+  /* ---------- Eri ---------- */
+
+  @media (prefers-reduced-motion: no-preference) {
+    .eri-bob {
+      animation: eri-bob 3.2s ease-in-out infinite;
+    }
+
+    .eri-wiggle {
+      animation: eri-wiggle 560ms var(--l-ease-out);
+    }
+  }
+
+  @keyframes eri-bob {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    50% {
+      translate: 0 -6px;
+    }
+  }
+
+  @keyframes eri-wiggle {
+    0% {
+      rotate: 0deg;
+    }
+    25% {
+      rotate: -8deg;
+    }
+    50% {
+      rotate: 6deg;
+    }
+    75% {
+      rotate: -3deg;
+    }
+    100% {
+      rotate: 0deg;
+    }
+  }
+
+  /* Speech bubble tail for Eri's lines (decorative). */
+  .bubble-tail {
+    position: relative;
+  }
+
+  .bubble-tail::before {
+    position: absolute;
+    bottom: -11px;
+    left: var(--tail-x, 28px);
+    width: 18px;
+    height: 18px;
+    border-right: 2px solid var(--print-ink);
+    border-bottom: 2px solid var(--print-ink);
+    background: inherit;
+    rotate: 45deg;
+    content: "";
+  }
+
+  /* ---------- Final CTA ---------- */
+
+  .cta-band {
+    position: relative;
+    min-height: clamp(640px, 120svh, 1100px);
+    overflow: clip;
+    isolation: isolate;
+  }
+
+  .cta-scrim {
+    background: linear-gradient(
+      to bottom,
+      rgb(29 23 41 / 62%) 0%,
+      rgb(29 23 41 / 30%) 40%,
+      rgb(29 23 41 / 0%) 58%,
+      rgb(29 23 41 / 55%) 100%
+    );
+  }
+
+  /* Soft paper fade at both edges so the band melts into the page. */
+  .cta-edge-top {
+    background: linear-gradient(to bottom, var(--background), transparent);
+  }
+
+  /* The large CTA: a poster-sized printed button. */
+  .button.landing-cta-lg {
+    height: 64px;
+    padding-inline: 32px 28px;
+    border-radius: var(--radius-control-lg);
+    font-size: 1.25rem;
+  }
+
+  /* ---------- Prose pages ---------- */
+
+  .landing-prose a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  @media (max-width: 767px) {
+    .t-hero {
+      font-size: 16.6vw;
+    }
+
+    .l-nav .button {
+      padding-inline: 14px 12px;
+      font-size: 0.9375rem;
+    }
+
+    .l-nav-bar {
+      gap: 6px;
+      padding-inline: 6px;
+    }
+  }
+
+  .hero-window-slot--phone {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    margin-block: 0.1em 0.06em;
+    margin-inline: 0;
+    translate: none;
+    border-radius: 22px;
+  }
+
+  .hero[data-measured="true"] .hero-window-slot {
+    background-image: none !important;
+  }
 }

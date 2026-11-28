@@ -1,7 +1,6 @@
-import { Button } from "@heroui/react";
-import { useState } from "react";
 import { ICON_ART, type IconArtId } from "../landing/icon-art";
-import { usePrefersReducedMotion } from "./FilmDialog";
+import { STICKER_ART } from "../landing/sticker-art";
+import { RiseText } from "./RiseText";
 
 interface MarqueeItem {
   readonly label: string;
@@ -34,89 +33,124 @@ const ROW_2: readonly MarqueeItem[] = [
   { label: "Reading two chapters", icon: "icon-reading" },
 ];
 
-function MarqueeChip({ item }: { item: MarqueeItem }) {
+function MarqueeChip({ item, tilt }: { item: MarqueeItem; tilt: number }) {
   const icon = ICON_ART[item.icon];
   return (
-    <li className="deco-marquee-chip deco-dither-shadow inline-flex shrink-0 items-center gap-2 bg-[var(--surface)] px-4 py-2.5 font-bold">
-      <img alt="" className="h-8 w-8" height={48} loading="lazy" src={icon.src} width={48} />
+    <li
+      className="marquee-chip deco-marquee-chip deco-dither-shadow"
+      style={{ rotate: `${tilt}deg` }}
+    >
+      <img
+        alt=""
+        height={48}
+        loading="lazy"
+        sizes="40px"
+        src={icon.src}
+        srcSet={icon.webpSrcset}
+        width={48}
+      />
       {item.label}
     </li>
   );
 }
 
+// A small, fixed wobble per chip so the strip reads as hand-placed stickers.
+const WOBBLE = [-1.2, 0.8, -0.4, 1.1, -0.9, 0.5, -1.4, 0.9, -0.3, 1.3];
+
 function MarqueeRow({
   items,
   direction,
-  paused,
   label,
+  duration,
+  tilt,
 }: {
   items: readonly MarqueeItem[];
   direction: "forward" | "reverse";
-  paused: boolean;
   label: string;
+  duration: string;
+  tilt: number;
 }) {
   return (
-    <div className="landing-marquee">
-      <div
-        className="landing-marquee-track"
-        data-direction={direction}
-        data-paused={paused || undefined}
-        style={{ ["--marquee-duration" as string]: "60s" }}
-      >
-        <ul aria-label={label} className="flex list-none gap-3 pe-3">
-          {items.map((item) => (
-            <MarqueeChip item={item} key={item.label} />
-          ))}
-        </ul>
-        <ul aria-hidden="true" className="landing-marquee-copy-second flex list-none gap-3 pe-3">
-          {items.map((item) => (
-            <MarqueeChip item={item} key={item.label} />
-          ))}
-        </ul>
+    <div className="marquee-band" style={{ rotate: `${tilt}deg` }}>
+      <div className="marquee">
+        <div
+          className="marquee-track"
+          data-direction={direction}
+          style={{ ["--marquee-duration" as string]: duration }}
+        >
+          <ul aria-label={label} className="marquee-list">
+            {items.map((item, i) => (
+              <MarqueeChip item={item} key={item.label} tilt={WOBBLE[i % WOBBLE.length] ?? 0} />
+            ))}
+          </ul>
+          <ul aria-hidden="true" className="marquee-list marquee-copy">
+            {items.map((item, i) => (
+              <MarqueeChip item={item} key={item.label} tilt={WOBBLE[i % WOBBLE.length] ?? 0} />
+            ))}
+          </ul>
+        </div>
       </div>
     </div>
   );
 }
 
 /**
- * Two task marquee rows scrolling in opposite directions. The second copy
- * is hidden from assistive tech; motion pauses on hover, on the toggle, and
- * entirely under reduced motion (static wrapped rows).
+ * The lead-in at statement size, then two tilted strips of task stickers
+ * moving in opposite directions. Hovering a strip pauses it; reduced motion
+ * shows static wrapped rows. The second copy is hidden from assistive tech.
+ * (No pause button: owner decision, round 1 feedback item 3.)
  */
 export function WhoFor() {
-  const prefersReduced = usePrefersReducedMotion();
-  const [paused, setPaused] = useState(false);
+  const eri = STICKER_ART["eri-think"];
   return (
-    <section aria-labelledby="who-for-title" className="py-20 sm:py-28">
-      <div className="mx-auto w-full max-w-7xl px-5 sm:px-10">
-        <p className="font-display text-h1 font-bold" id="who-for-title">
-          For anyone who&apos;d rather not do it alone.
-        </p>
-        {!prefersReduced && (
-          <Button
-            aria-pressed={paused}
-            className="mt-4"
-            onPress={() => {
-              setPaused((p) => !p);
-            }}
-            variant="secondary"
-          >
-            {paused ? "Play tasks" : "Pause tasks"}
-          </Button>
-        )}
+    <section aria-labelledby="who-for-title" className="l-section relative">
+      <div className="l-container">
+        <RiseText
+          as="h2"
+          className="t-statement"
+          id="who-for-title"
+          label="For anyone who'd rather not do it alone."
+          words={[
+            "For",
+            "anyone",
+            "who’d",
+            "rather",
+            "not",
+            "do",
+            "it",
+            {
+              text: "alone.",
+              className: "t-peel",
+              after: (
+                <img
+                  alt=""
+                  className="eri-bob ml-[0.05em] inline-block h-[0.95em] w-[0.95em] -translate-y-[0.06em] align-bottom"
+                  height={eri.height}
+                  loading="lazy"
+                  sizes="200px"
+                  src={eri.src}
+                  srcSet={eri.webpSrcset}
+                  width={eri.width}
+                />
+              ),
+            },
+          ]}
+        />
       </div>
-      <div className="mt-8 grid gap-4">
+      <div className="mt-[clamp(48px,7vw,112px)] grid gap-[clamp(8px,1.4vw,20px)]">
         <MarqueeRow
           direction="forward"
+          duration="70s"
           items={ROW_1}
           label="Things people do on the computer"
-          paused={paused}
+          tilt={-2}
         />
         <MarqueeRow
           direction="reverse"
+          duration="80s"
           items={ROW_2}
           label="Things people do away from the computer"
-          paused={paused}
+          tilt={1.2}
         />
       </div>
     </section>

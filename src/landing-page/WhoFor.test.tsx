@@ -1,5 +1,4 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePrefersReducedMotion } from "./FilmDialog";
 import { WhoFor } from "./WhoFor";
@@ -29,19 +28,24 @@ function Probe() {
 
 beforeEach(() => {
   setMatchMedia(false);
+  // jsdom has no IntersectionObserver; Motion's whileInView needs one.
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    },
+  );
 });
 
 describe("WhoFor marquee", () => {
-  it("pauses and resumes both rows from the labelled toggle", async () => {
-    const user = userEvent.setup();
+  it("has no pause button (owner decision; hover pauses instead)", () => {
     render(<WhoFor />);
-    const toggle = screen.getByRole("button", { name: "Pause tasks" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await user.click(toggle);
-    expect(screen.getByRole("button", { name: "Play tasks" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("hides the duplicated copy from assistive tech", () => {
@@ -51,10 +55,14 @@ describe("WhoFor marquee", () => {
     expect(copies[1]?.closest("[aria-hidden]")).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("hides the pause toggle under reduced motion", () => {
-    setMatchMedia(true);
+  it("labels both task rows for screen readers", () => {
     render(<WhoFor />);
-    expect(screen.queryByRole("button", { name: /tasks/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Things people do on the computer" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Things people do away from the computer" }),
+    ).toBeInTheDocument();
   });
 });
 

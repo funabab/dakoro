@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { HERO_ART, type HeroArtId } from "../landing/hero-art";
 import {
-  FilmDialog,
-  useFilmDialog,
-  useHeroFrame,
-  usePausedWhileOpen,
-  usePrefersReducedMotion,
-} from "./FilmDialog";
+  type MotionValue,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from "motion/react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { HERO_ART, type HeroArtId } from "../landing/hero-art";
+import { FilmDialog, useFilmDialog, useHeroFrame, useMediaQuery } from "./FilmDialog";
+import { PlayIcon } from "./icons";
 
 const HERO_ORDER: readonly HeroArtId[] = [
   "hero-1-desk-night",
@@ -18,142 +21,295 @@ const HERO_ORDER: readonly HeroArtId[] = [
 
 const FRAME_MS = 4000;
 
+/** The window's resting box inside the sticky stage, in px. */
+interface WindowRect {
+  readonly top: number;
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly radius: number;
+}
+
+const NO_RECT: WindowRect = { top: 0, left: 0, right: 0, bottom: 0, radius: 0 };
+
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+function clamp01(v: number) {
+  return Math.min(1, Math.max(0, v));
+}
+
+function easeInOut(t: number) {
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
+
+/** Growth of the window, 0 (in the headline) → 1 (full bleed). */
+function growOf(p: number) {
+  return easeInOut(clamp01((p - 0.04) / 0.5));
+}
+
 function HeroFrame({ id, active, eager }: { id: HeroArtId; active: boolean; eager: boolean }) {
   const entry = HERO_ART[id];
   return (
-    <div
-      aria-hidden="true"
-      className="absolute inset-0 transition-opacity duration-1000"
-      style={{ opacity: active ? 1 : 0 }}
-    >
-      <div className={active ? "landing-hero-frame h-full w-full" : "h-full w-full"}>
-        <picture>
-          <source sizes="100vw" srcSet={entry.avifSrcset} type="image/avif" />
-          <source sizes="100vw" srcSet={entry.webpSrcset} type="image/webp" />
-          <img
-            alt=""
-            className="h-full w-full object-cover"
-            decoding="async"
-            fetchPriority={eager ? "high" : "auto"}
-            height={entry.height}
-            loading={eager ? "eager" : "lazy"}
-            src={entry.src}
-            width={entry.width}
-          />
-        </picture>
-      </div>
+    <div aria-hidden="true" className="hero-frame" data-active={active}>
+      <picture>
+        <source sizes="100vw" srcSet={entry.avifSrcset} type="image/avif" />
+        <source sizes="100vw" srcSet={entry.webpSrcset} type="image/webp" />
+        <img
+          alt=""
+          decoding="async"
+          fetchPriority={eager ? "high" : "auto"}
+          height={entry.height}
+          loading={eager ? "eager" : "lazy"}
+          src={entry.src}
+          width={entry.width}
+        />
+      </picture>
     </div>
   );
 }
 
-function PlayPill({ x, y, visible }: { x: number; y: number; visible: boolean }) {
-  if (!visible) {
-    return null;
-  }
+function Word({
+  children,
+  x,
+  y,
+  opacity,
+}: {
+  children: string;
+  x?: MotionValue<string>;
+  y?: MotionValue<string>;
+  opacity: MotionValue<number>;
+}) {
   return (
-    <span
-      aria-hidden="true"
-      className="rounded-control-pill pointer-events-none fixed top-1/2 left-1/2 z-50 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 bg-[var(--accent)] px-4 py-2 font-bold whitespace-nowrap text-[var(--accent-foreground)] shadow-[3px_3px_0_var(--print-ink)]"
-      style={{ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` }}
-    >
-      <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 16 16">
-        <path d="M4 2.5v11l9-5.5z" />
-      </svg>
-      Play film
-    </span>
+    <motion.span className="hero-word" style={{ x, y, opacity }}>
+      {children}
+    </motion.span>
   );
 }
 
 /**
- * Full-screen painted montage (koto.com pattern) as one real button.
- * Headline + subline sit bottom-left over a legibility gradient; a
- * "Play film" pill follows fine pointers 1:1. Reduced motion: one still.
+ * The hero: "Your quiet [window] work buddy." The painted montage plays in a
+ * window set into the headline. On scroll the section pins, the words part,
+ * and the window's clip grows to full bleed, then the page releases.
+ *
+ * The window is ONE real button ("Play the Dakoro film"). On fine pointers a
+ * "Play film" pill replaces the cursor over it, centred exactly on the
+ * pointer; a static chip in the window's corner is always visible for touch
+ * and keyboard. Reduced motion: no pin, no growth, a still painting.
  */
 export function Hero() {
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const dialog = useFilmDialog(triggerRef);
-  const pausedRef = usePausedWhileOpen(dialog.isOpen);
-  const index = useHeroFrame(HERO_ORDER.length, FRAME_MS, pausedRef);
-  const prefersReduced = usePrefersReducedMotion();
-  const [pill, setPill] = useState<{ x: number; y: number; inside: boolean }>({
-    x: 0,
-    y: 0,
-    inside: false,
-  });
-  const [finePointer, setFinePointer] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const desktopSlotRef = useRef<HTMLSpanElement>(null);
+  const phoneSlotRef = useRef<HTMLSpanElement>(null);
+  const mediaRef = useRef<HTMLButtonElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
-    const query = window.matchMedia("(hover: hover) and (pointer: fine)");
-    setFinePointer(query.matches);
-    const onChange = (event: MediaQueryListEvent) => {
-      setFinePointer(event.matches);
-    };
-    query.addEventListener("change", onChange);
+  const dialog = useFilmDialog(mediaRef);
+  const reduced = useReducedMotion() ?? false;
+  const finePointer = useMediaQuery("(hover: hover) and (pointer: fine)");
+  const [measured, setMeasured] = useState(false);
+  const [pointerInside, setPointerInside] = useState(false);
+  const [onScreen, setOnScreen] = useState(true);
+  const index = useHeroFrame(HERO_ORDER.length, FRAME_MS, dialog.isOpen || !onScreen);
+
+  const rect = useMotionValue<WindowRect>(NO_RECT);
+  const stageSize = useMotionValue({ w: 0, h: 0 });
+  const { scrollYProgress } = useScroll({ target: sectionRef, offset: ["start start", "end end"] });
+
+  const measure = useCallback(() => {
+    const stage = stageRef.current;
+    if (!stage) {
+      return;
+    }
+    // Whichever slot is laid out at this width (desktop inline or phone block).
+    const slot = [desktopSlotRef.current, phoneSlotRef.current].find(
+      (el) => el && el.getClientRects().length > 0,
+    );
+    if (!slot) {
+      return;
+    }
+    const s = stage.getBoundingClientRect();
+    const r = slot.getBoundingClientRect();
+    stageSize.set({ w: s.width, h: s.height });
+    rect.set({
+      top: r.top - s.top,
+      left: r.left - s.left,
+      right: s.right - r.right,
+      bottom: s.bottom - r.bottom,
+      radius: Number.parseFloat(getComputedStyle(slot).borderTopLeftRadius) || 16,
+    });
+    setMeasured(true);
+  }, [rect, stageSize]);
+
+  useIsoLayoutEffect(() => {
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (stageRef.current) {
+      observer.observe(stageRef.current);
+    }
+    void document.fonts?.ready.then(measure);
     return () => {
-      query.removeEventListener("change", onChange);
+      observer.disconnect();
+    };
+  }, [measure]);
+
+  // Pause the montage when the hero is off screen.
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) {
+      return;
+    }
+    const io = new IntersectionObserver(([entry]) => {
+      setOnScreen(entry?.isIntersecting ?? true);
+    });
+    io.observe(el);
+    return () => {
+      io.disconnect();
     };
   }, []);
 
-  const showPill = finePointer && pill.inside && !dialog.isOpen;
+  const grow = useTransform(scrollYProgress, (p) => (reduced ? 0 : growOf(p)));
+  // Function-form transforms track every motion value they read.
+  const clipPath = useTransform(() => {
+    const k = 1 - grow.get();
+    const w = rect.get();
+    return `inset(${w.top * k}px ${w.right * k}px ${w.bottom * k}px ${w.left * k}px round ${
+      w.radius * k
+    }px)`;
+  });
+  const chipX = useTransform(() => rect.get().left * (1 - grow.get()));
+  const chipY = useTransform(() => -rect.get().bottom * (1 - grow.get()));
+
+  // Words part as the window grows; text fades before the window fills the screen.
+  const part = useTransform(scrollYProgress, (p) => (reduced ? 0 : easeInOut(clamp01(p / 0.5))));
+  const textOpacity = useTransform(scrollYProgress, (p) =>
+    reduced ? 1 : 1 - clamp01((p - 0.06) / 0.2),
+  );
+  const subOpacity = useTransform(scrollYProgress, (p) => (reduced ? 1 : 1 - clamp01(p / 0.08)));
+  const leftX = useTransform(part, (v) => `${-v * 34}vw`);
+  const rightX = useTransform(part, (v) => `${v * 34}vw`);
+  const downY = useTransform(part, (v) => `${v * 40}vh`);
+  const upY = useTransform(part, (v) => `${-v * 30}vh`);
+  // A soft scrim arrives once the painting is big, so the chip stays legible.
+  const scrimOpacity = useTransform(grow, [0.6, 1], [0, 1]);
+
+  const movePill = (event: React.PointerEvent) => {
+    const pill = pillRef.current;
+    if (pill) {
+      // 1:1 with the pointer, centred on the hotspot: no offset, no easing.
+      pill.style.translate = `calc(${event.clientX}px - 50%) calc(${event.clientY}px - 50%)`;
+    }
+  };
+
+  const showPill = finePointer && pointerInside && !dialog.isOpen;
 
   return (
-    <section aria-label="Dakoro film preview" className="relative">
-      <button
-        aria-label="Play the Dakoro film"
-        className="landing-hero-play group relative block h-[100svh] min-h-[36rem] w-full overflow-hidden text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)]"
-        onClick={() => {
-          dialog.open();
-        }}
-        onPointerEnter={() => {
-          setPill((p) => ({ ...p, inside: true }));
-        }}
-        onPointerLeave={() => {
-          setPill((p) => ({ ...p, inside: false }));
-        }}
-        onPointerMove={(event) => {
-          setPill({ x: event.clientX, y: event.clientY, inside: true });
-        }}
-        ref={triggerRef}
-        type="button"
-      >
-        {HERO_ORDER.map((id, i) => (
-          <HeroFrame
-            active={prefersReduced ? i === 0 : i === index}
-            eager={i === 0}
-            id={id}
-            key={id}
+    <section
+      aria-label="Introduction"
+      className="hero"
+      data-measured={measured}
+      data-pointer-inside={showPill}
+      ref={sectionRef}
+    >
+      <div className="hero-stage l-gridlines" ref={stageRef}>
+        <motion.button
+          aria-label="Play the Dakoro film"
+          className="hero-media"
+          data-measured={measured}
+          onClick={() => {
+            dialog.open();
+          }}
+          onPointerEnter={(event) => {
+            movePill(event);
+            setPointerInside(true);
+          }}
+          onPointerLeave={() => {
+            setPointerInside(false);
+          }}
+          onPointerMove={movePill}
+          ref={mediaRef}
+          style={{ clipPath }}
+          type="button"
+        >
+          {HERO_ORDER.map((id, i) => (
+            <HeroFrame active={i === index} eager={i === 0} id={id} key={id} />
+          ))}
+          <motion.span
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"
+            style={{ opacity: scrimOpacity }}
           />
-        ))}
-        <span aria-hidden="true" className="landing-hero-scrim absolute inset-0" />
-        <span className="absolute inset-x-0 bottom-0 pb-14 sm:pb-20">
-          <span className="mx-auto block w-full max-w-7xl px-5 sm:px-10">
-            <span className="block max-w-2xl">
-              <span className="font-display text-display-l block font-extrabold text-white">
-                Your quiet work buddy.
+          <motion.span aria-hidden="true" className="hero-chip" style={{ x: chipX, y: chipY }}>
+            <PlayIcon className="h-4 w-4" />
+            Play film
+          </motion.span>
+        </motion.button>
+
+        <div className="l-container relative z-[2] flex h-full flex-col justify-center pt-[calc(var(--l-nav-h)+24px)] pb-10 md:justify-end md:pb-[clamp(40px,7vh,88px)]">
+          <h1 className="t-hero hero-title">
+            <span className="sr-only">Your quiet work buddy.</span>
+            {/* Desktop and tablet: "Your [window] quiet / work buddy." */}
+            <span aria-hidden="true" className="hidden md:block">
+              <span className="block whitespace-nowrap">
+                <Word opacity={textOpacity} x={leftX}>
+                  Your
+                </Word>
+                <span className="hero-window-slot" ref={desktopSlotRef} style={slotPlaceholder} />
+                <Word opacity={textOpacity} x={rightX}>
+                  quiet
+                </Word>
               </span>
-              <span className="text-body-l mt-4 block max-w-xl text-white/90">
-                Tell Buddy what you&apos;re doing and for how long. It keeps you company, notices
-                when you drift, and checks in at the end.{" "}
-                <span className="font-hand text-h3 text-peel-fill align-baseline">
-                  your screen never leaves your laptop
-                </span>
+              <span className="block whitespace-nowrap">
+                <Word opacity={textOpacity} y={downY}>
+                  work buddy.
+                </Word>
               </span>
             </span>
-          </span>
-        </span>
-        {/* Touch affordance: no cursor to follow on coarse pointers. */}
-        <span
-          aria-hidden="true"
-          className="rounded-control-pill absolute right-5 bottom-5 hidden items-center gap-2 bg-white/15 px-4 py-2 font-bold text-white backdrop-blur-md [@media(hover:none)]:inline-flex"
-        >
-          <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 16 16">
-            <path d="M4 2.5v11l9-5.5z" />
-          </svg>
+            {/* Phones: "Your quiet / [window] / work buddy." */}
+            <span aria-hidden="true" className="block md:hidden">
+              <Word opacity={textOpacity} y={upY}>
+                Your quiet
+              </Word>
+              <span
+                className="hero-window-slot hero-window-slot--phone"
+                ref={phoneSlotRef}
+                style={slotPlaceholder}
+              />
+              <Word opacity={textOpacity} y={downY}>
+                work buddy.
+              </Word>
+            </span>
+          </h1>
+
+          <motion.div
+            className="l-grid pointer-events-none mt-6 items-end md:mt-8"
+            style={{ opacity: subOpacity }}
+          >
+            <p className="t-lede col-span-12 max-w-[34ch] text-pretty md:col-span-5 md:col-start-8">
+              Tell Buddy what you&apos;re doing and for how long. It keeps you company, notices when
+              you drift, and checks in at the end.
+            </p>
+            <p className="t-scribble col-span-12 mt-4 -rotate-[5deg] md:col-span-6 md:col-start-1 md:row-start-1 md:mt-0">
+              your screen never leaves your laptop
+            </p>
+          </motion.div>
+        </div>
+      </div>
+
+      <span aria-hidden="true" className="play-pill" data-visible={showPill} ref={pillRef}>
+        <span className="play-pill-inner">
+          <PlayIcon className="h-4 w-4" />
           Play film
         </span>
-      </button>
-      <PlayPill visible={showPill} x={pill.x} y={pill.y} />
+      </span>
       <FilmDialog dialog={dialog} />
     </section>
   );
 }
+
+/** Before hydration the window shows the first painting's blurred placeholder. */
+const slotPlaceholder: React.CSSProperties = {
+  backgroundImage: `url("${HERO_ART["hero-1-desk-night"].placeholder}")`,
+  backgroundSize: "cover",
+  backgroundPosition: "center",
+};

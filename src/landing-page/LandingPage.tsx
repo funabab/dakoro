@@ -10,7 +10,7 @@ import "./landing.css";
 
 export function LandingPage() {
   return (
-    <>
+    <div className="landing-root">
       <a
         className="focus:rounded-control-md sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[60] focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:font-bold focus:text-[var(--accent-foreground)]"
         href="#main"
@@ -27,6 +27,6 @@ export function LandingPage() {
         <FinalCta />
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }

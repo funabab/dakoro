@@ -1,6 +1,7 @@
-import { Button, Card } from "@heroui/react";
+import { Button, Popover } from "@heroui/react";
 import { useState } from "react";
 import { STICKER_ART } from "../landing/sticker-art";
+import { ArrowIcon } from "./icons";
 import { useDesktopChrome } from "./use-desktop-chrome";
 
 async function copyLandingLink(): Promise<boolean> {
@@ -28,34 +29,37 @@ async function copyLandingLink(): Promise<boolean> {
 /** Small panel for phones and non-Chrome browsers: no sessions there. */
 export function GetLinkPanel() {
   const [copied, setCopied] = useState(false);
+  const eri = STICKER_ART["eri-wave"];
 
   return (
-    <Card className="max-w-sm p-5">
+    <div className="grid gap-4">
       <div className="flex items-start gap-3">
         <img
           alt=""
-          className="h-12 w-12 shrink-0"
-          height={STICKER_ART["eri-wave"].height}
-          src={STICKER_ART["eri-wave"].src}
-          width={STICKER_ART["eri-wave"].width}
+          className="-mt-1 -ml-1 h-16 w-16 shrink-0 -rotate-6"
+          height={eri.height}
+          src={eri.src}
+          width={eri.width}
         />
         <p className="text-body">
-          Dakoro runs in Chrome on a computer. It uses the AI built into desktop Chrome, so your
-          screen never leaves your machine. Open this page there to start.
+          <strong className="font-display text-h3 block leading-tight">
+            Dakoro runs in Chrome on a computer.
+          </strong>
+          It uses the AI built into desktop Chrome, so your screen never leaves your machine. Open
+          this page there to start.
         </p>
       </div>
       <Button
-        className="mt-4"
+        className="justify-self-start"
         onPress={() => {
           void copyLandingLink().then((ok) => {
             setCopied(ok);
           });
         }}
-        variant="secondary"
       >
         {copied ? "Link copied" : "Copy link"}
       </Button>
-    </Card>
+    </div>
   );
 }
 
@@ -66,31 +70,32 @@ export function GetLinkPanel() {
  * Get-the-link panel. The first render always offers "Meet Buddy" so the
  * prerendered HTML matches hydration.
  */
-export function LandingCta({ label = "Meet Buddy" }: { label?: string }) {
+export function LandingCta({ size = "md" }: { size?: "md" | "lg" }) {
   const desktop = useDesktopChrome();
-  const [panelOpen, setPanelOpen] = useState(false);
+  const sizeClass = size === "lg" ? "button--lg landing-cta-lg" : "button--md";
 
   if (desktop === false) {
     return (
-      <span className="inline-flex flex-col items-start gap-3">
-        <Button
-          aria-expanded={panelOpen}
-          onPress={() => {
-            setPanelOpen((open) => !open);
-          }}
-        >
+      <Popover>
+        <Button className={size === "lg" ? "landing-cta-lg" : undefined} size={size}>
           Get the link
+          <ArrowIcon />
         </Button>
-        {panelOpen ? <GetLinkPanel /> : null}
-      </span>
+        <Popover.Content className="w-[min(24rem,calc(100vw-2rem))]" placement="bottom end">
+          <Popover.Dialog aria-label="Get the link">
+            <GetLinkPanel />
+          </Popover.Dialog>
+        </Popover.Content>
+      </Popover>
     );
   }
 
   // A plain anchor with the design-system button classes: HeroUI's Button
   // is a <button> only, and this link must work with JS disabled.
   return (
-    <a className="button button--md button--primary" href="/app">
-      {label}
+    <a className={`button ${sizeClass} button--primary`} href="/app">
+      Meet Buddy
+      <ArrowIcon />
     </a>
   );
 }
