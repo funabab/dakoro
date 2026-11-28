@@ -364,15 +364,15 @@ function ModeSelect({ label, ...props }: ComponentProps<typeof Select> & { label
       </Select.Trigger>
       <Select.Popover>
         <ListBox>
-          <ListBox.Item id="relaxed">
+          <ListBox.Item id="relaxed" textValue="Relaxed">
             Relaxed
             <ListBox.ItemIndicator />
           </ListBox.Item>
-          <ListBox.Item id="focused">
+          <ListBox.Item id="focused" textValue="Focused">
             Focused
             <ListBox.ItemIndicator />
           </ListBox.Item>
-          <ListBox.Item id="locked">
+          <ListBox.Item id="locked" textValue="Locked in">
             Locked in
             <ListBox.ItemIndicator />
           </ListBox.Item>
