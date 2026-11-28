@@ -128,12 +128,17 @@ export function SetupScene({ t }: { t: number }) {
 
 /* ---------------- Step 2: work ---------------- */
 
+/**
+ * Explicit scroll ranges for step 2 (fractions of the step's ~200vh):
+ * the bill holds, the drift lands, each emoji holds, and the nudge holds
+ * ~36vh before Buddy returns to the bill. Round 2, item 5.
+ */
 const EMOJI_STAGES = [
   { at: 0, emoji: "😌", label: "calm" },
-  { at: 0.42, emoji: "🧐", label: "curious" },
-  { at: 0.54, emoji: "🤔", label: "thinking" },
-  { at: 0.64, emoji: "💬", label: "talking" },
-  { at: 0.86, emoji: "😌", label: "calm" },
+  { at: 0.4, emoji: "🧐", label: "curious" },
+  { at: 0.52, emoji: "🤔", label: "thinking" },
+  { at: 0.62, emoji: "💬", label: "talking" },
+  { at: 0.8, emoji: "😌", label: "calm" },
 ] as const;
 
 function stageAt(t: number) {
@@ -166,7 +171,7 @@ function BrowserTab({ title, active }: { title: string; active: boolean }) {
 }
 
 export function WorkScene({ t }: { t: number }) {
-  const drifted = t > 0.34 && t < 0.86;
+  const drifted = t > 0.3 && t < 0.8;
   const stage = stageAt(t);
   const nudge = stage.label === "talking";
   // 25:00 session; the scene covers about six minutes of it.

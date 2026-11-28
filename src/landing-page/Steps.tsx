@@ -23,6 +23,8 @@ interface Step {
   readonly Scene: ComponentType<{ t: number }>;
   /** Where the scene rests when it plays once (phones, reduced motion). */
   readonly rest: number;
+  /** Seconds the once-play takes on phones, so each state stays readable. */
+  readonly play: number;
 }
 
 const STEPS: readonly Step[] = [
@@ -33,6 +35,7 @@ const STEPS: readonly Step[] = [
     body: "Type or say the task and how long you need. Pick how watchful Buddy should be: Relaxed, Focused or Locked in.",
     Scene: SetupScene,
     rest: 1,
+    play: 5,
   },
   {
     id: "step-2",
@@ -42,6 +45,9 @@ const STEPS: readonly Step[] = [
     Scene: WorkScene,
     // Rest on the nudge: the moment this step is about.
     rest: 0.76,
+    // Step 2 runs five states (bill, drift, wondering, nudge, back),
+    // so it gets more seconds than the others.
+    play: 7,
   },
   {
     id: "step-3",
@@ -50,6 +56,7 @@ const STEPS: readonly Step[] = [
     body: "When time's up, Buddy works out whether you finished. Not sure? It asks. Wrong? Tell it, and it takes your word for it.",
     Scene: EndScene,
     rest: 1,
+    play: 5,
   },
 ];
 
@@ -258,14 +265,14 @@ function StackedStep({ step, index }: { step: Step; index: number }) {
       return;
     }
     const controls = animate(value, step.rest, {
-      duration: 5 * step.rest,
+      duration: step.play * step.rest,
       ease: "linear",
       delay: 0.3,
     });
     return () => {
       controls.stop();
     };
-  }, [inView, reduced, value, step.rest]);
+  }, [inView, reduced, value, step.rest, step.play]);
 
   return (
     <li className="grid grid-cols-1 gap-8 py-[clamp(48px,10vw,96px)] [&>*]:min-w-0" ref={ref}>
