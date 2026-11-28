@@ -111,6 +111,10 @@ export function Hero() {
   const [pointerInside, setPointerInside] = useState(false);
   const [onScreen, setOnScreen] = useState(true);
   const index = useHeroFrame(HERO_ORDER.length, FRAME_MS, dialog.isOpen || !onScreen);
+  // Last pointer position, so scroll/resize can re-resolve the target under
+  // it: a fast scroll must never leave a stale pill behind.
+  const lastPointer = useRef({ x: 0, y: 0 });
+  const insideRef = useRef(false);
 
   const rect = useMotionValue<WindowRect>(NO_RECT);
   const stageSize = useMotionValue({ w: 0, h: 0 });
@@ -168,6 +172,32 @@ export function Hero() {
     };
   }, []);
 
+  // Re-resolve the hover target after scroll/resize from the last pointer
+  // position: the pill must never be visible outside the play region.
+  useEffect(() => {
+    let frame = 0;
+    const recheck = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!insideRef.current || dialog.isOpen) {
+          return;
+        }
+        const el = document.elementFromPoint(lastPointer.current.x, lastPointer.current.y);
+        if (!(el instanceof Element) || !el.closest(".hero-media")) {
+          insideRef.current = false;
+          setPointerInside(false);
+        }
+      });
+    };
+    window.addEventListener("scroll", recheck, { passive: true });
+    window.addEventListener("resize", recheck);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", recheck);
+      window.removeEventListener("resize", recheck);
+    };
+  }, [dialog.isOpen]);
+
   const grow = useTransform(scrollYProgress, (p) => (reduced ? 0 : growOf(p)));
   // Function-form transforms track every motion value they read.
   const clipPath = useTransform(() => {
@@ -217,7 +247,13 @@ export function Hero() {
   // A soft scrim arrives once the painting is big, so the chip stays legible.
   const scrimOpacity = useTransform(grow, [0.6, 1], [0, 1]);
 
+  const setInside = (v: boolean) => {
+    insideRef.current = v;
+    setPointerInside(v);
+  };
+
   const movePill = (event: React.PointerEvent) => {
+    lastPointer.current = { x: event.clientX, y: event.clientY };
     const pill = pillRef.current;
     if (pill) {
       // 1:1 with the pointer, centred on the hotspot: no offset, no easing.
@@ -225,7 +261,7 @@ export function Hero() {
     }
   };
 
-  const showPill = finePointer && pointerInside && !dialog.isOpen;
+  const showPill = finePointer && pointerInside && !dialog.isOpen && !reduced;
 
   return (
     <section
@@ -245,10 +281,10 @@ export function Hero() {
           }}
           onPointerEnter={(event) => {
             movePill(event);
-            setPointerInside(true);
+            setInside(true);
           }}
           onPointerLeave={() => {
-            setPointerInside(false);
+            setInside(false);
           }}
           onPointerMove={movePill}
           ref={mediaRef}

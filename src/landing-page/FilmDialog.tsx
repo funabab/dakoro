@@ -9,6 +9,7 @@ import {
   FILM_WATCH_URL,
   filmEmbedUrl,
 } from "./film";
+import { FILM_OPEN_EVENT } from "./SiteCursor";
 
 /**
  * Open/close state for the film overlay. Closing returns focus to the
@@ -42,6 +43,12 @@ export type FilmDialogState = ReturnType<typeof useFilmDialog>;
  * happens before the visitor clicks play.
  */
 export function FilmDialog({ dialog }: { dialog: FilmDialogState }) {
+  // Let the site cursor stand down while the demo plays (the pointer is
+  // often over the YouTube iframe, where it cannot follow).
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(FILM_OPEN_EVENT, { detail: dialog.isOpen }));
+  }, [dialog.isOpen]);
+
   return (
     <Modal.Backdrop
       className="film-overlay film-backdrop"
