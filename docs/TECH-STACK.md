@@ -225,3 +225,18 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 | TanStack Start's static output for Firebase Hosting | **Confirmed** with a test build (Start 1.169.7, Vite 8.4, SPA mode): `dist/client/_shell.html` plus `dist/client/assets/`, and no `index.html`. Deploy `dist/client` with a catch-all rewrite to `/_shell.html` (see 3) |
 | Exact judge model ID | **Agreed**: `gemini-3.5-flash-lite`, configurable through `VITE_JUDGE_MODEL` |
 | Biome's Tailwind class sorting | Experimental, accepted. It only affects development; if it misbehaves, turn the rule off |
+
+## 15. Landing art
+
+**Where it lives.** The generated images sit under `src/assets/landing/` (`hero/`, `sections/`, `stickers/`, `icons/`), so Vite fingerprints and hashes them into the build. The typed manifest is `src/landing/art.ts`: one entry per asset with its dimensions, AVIF and WebP `srcset` strings built from Vite imports, a fallback `src`, alt text, and a tiny blurred placeholder for the paintings. A unit test checks every entry has dimensions, both formats and alt text (stickers and icons are marked decorative with `alt=""`).
+
+**Formats and sizes.** Scenes are painted edge to edge and work in both light and dark mode; fades are added in CSS by the page, never baked in. Stickers and icons keep real alpha.
+
+| Group | Formats | Widths | Why |
+|---|---|---|---|
+| Hero scenes (5) and the CTA band | AVIF + WebP | 640, 1024, 1600 (2400 skipped: above the source width) | AVIF first for its smaller grain at the same quality; WebP as the fallback |
+| Section paintings (4) | AVIF + WebP | 480, 800, 1200 | Same pairing, smaller widths for smaller slots |
+| Companion stickers (5) | WebP with alpha | 256, 512 | Small overlays; alpha preserved |
+| Marquee icons (20) | WebP with alpha | 96, 192 | They render at about 48px; 192 covers 2x displays |
+
+**How to regenerate.** The 35 source PNGs are the owner's copy and are not committed. With them on disk, from the repository root run `node scripts/build-landing-art.mjs --src <art-dir>` (needs `ffmpeg`, `cwebp` and `avifenc` on PATH). It rewrites the images and the generated placeholders module; the build itself never runs it. Quality is fixed in the script (AVIF q50 10-bit, WebP q80 for scenes and q85 for stickers/icons) so the painterly grain survives without visible banding.
