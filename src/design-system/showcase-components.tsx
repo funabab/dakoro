@@ -78,6 +78,7 @@ export function Actions() {
         </Kbd>
       </div>
       <ButtonPhysics />
+      <ButtonOptions />
       <div
         className="rounded-control-lg border-foreground bg-surface grid items-end gap-3 border-2 p-4 sm:grid-cols-[auto_minmax(0,1fr)]"
         id="keyboard-focus"
@@ -602,6 +603,88 @@ function ArrowGlyph() {
     >
       <path d="M5 12h14M13 6l6 6-6 6" />
     </svg>
+  );
+}
+
+/**
+ * Round-2 playful treatments (owner item 1). Hover each button to feel it;
+ * the pinned states show rest, hover and pressed side by side.
+ * Recommendation: Option B (wipe). It is the only one that needs no markup,
+ * works with icons and long labels, and reads in both themes — so it is the
+ * primary default. A is the most award-like but needs a wrapped label; C is
+ * the bounciest, best kept for the big CTA.
+ */
+function ButtonOptions() {
+  return (
+    <div className="grid gap-4">
+      <p className="text-small font-bold">
+        Round 2 options: hover to feel each treatment (pinned rest / hover / pressed)
+      </p>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="rounded-control-lg grid content-start gap-3 border-2 border-dashed border-[var(--border)] p-4">
+          <p className="text-small font-bold">Option A — Roll: label slides up, copy slides in</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button className="btn-roll">
+              <span className="roll">
+                <span>Meet Buddy</span>
+                <span aria-hidden="true">Meet Buddy</span>
+              </span>
+              <ArrowGlyph />
+            </Button>
+            <Button className="btn-roll is-hovered">
+              <span className="roll">
+                <span>Meet Buddy</span>
+                <span aria-hidden="true">Meet Buddy</span>
+              </span>
+              <ArrowGlyph />
+            </Button>
+            <Button className="btn-roll is-pressed">
+              <span className="roll">
+                <span>Meet Buddy</span>
+                <span aria-hidden="true">Meet Buddy</span>
+              </span>
+              <ArrowGlyph />
+            </Button>
+          </div>
+          <p className="text-small text-muted">
+            Needs a wrapped label; best for short CTAs. Most award-like.
+          </p>
+        </div>
+        <div className="rounded-control-lg grid content-start gap-3 border-2 border-dashed border-[var(--border)] p-4">
+          <p className="text-small font-bold">
+            Option B — Wipe: peel fill sweeps in (recommended, now the primary default)
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button>
+              Meet Buddy
+              <ArrowGlyph />
+            </Button>
+            <Button className="is-hovered">
+              Meet Buddy
+              <ArrowGlyph />
+            </Button>
+            <Button className="is-pressed">
+              Meet Buddy
+              <ArrowGlyph />
+            </Button>
+          </div>
+          <p className="text-small text-muted">
+            One class, no markup, icon-safe, AA in both themes. Applied to every primary button.
+          </p>
+        </div>
+        <div className="rounded-control-lg grid content-start gap-3 border-2 border-dashed border-[var(--border)] p-4">
+          <p className="text-small font-bold">Option C — Jelly: squash-and-stretch spring</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button className="btn-jelly">Meet Buddy</Button>
+            <Button className="btn-jelly is-hovered">Meet Buddy</Button>
+            <Button className="btn-jelly is-pressed">Meet Buddy</Button>
+          </div>
+          <p className="text-small text-muted">
+            Bounciest; hover to feel it. Best kept for the big CTA, not forms.
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
 

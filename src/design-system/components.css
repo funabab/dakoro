@@ -37,7 +37,7 @@
       transition: translate 220ms var(--button-spring);
     }
 
-    &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
+    &:is(:active, [data-pressed="true"], .is-pressed):not(:disabled, [aria-disabled="true"]) {
       /* Our squash replaces HeroUI's uniform scale-down. */
       transform: none;
       --button-lift: 1px;
@@ -46,7 +46,7 @@
     }
 
     @media (hover: hover) {
-      &:is(:hover, [data-hovered="true"]):not(
+      &:is(:hover, [data-hovered="true"], .is-hovered):not(
           :disabled,
           [aria-disabled="true"],
           :active,
@@ -70,7 +70,7 @@
         box-shadow 220ms var(--button-spring),
         color 120ms ease-out;
 
-      &:is(:active, [data-pressed="true"]) {
+      &:is(:active, [data-pressed="true"], .is-pressed) {
         transition-duration: 90ms;
         transition-timing-function: var(--button-press-ease);
       }
@@ -111,7 +111,7 @@
     }
 
     @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-      &:is(:hover, [data-hovered="true"]):not(
+      &:is(:hover, [data-hovered="true"], .is-hovered):not(
           :disabled,
           [aria-disabled="true"],
           :active,
@@ -123,16 +123,155 @@
       }
     }
 
-    &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
+    &:is(:active, [data-pressed="true"], .is-pressed):not(:disabled, [aria-disabled="true"]) {
       /* Pressed into the shadow: the face moves onto its print. */
       --button-shadow-offset: 1px;
       translate: 2px 2px;
     }
 
     @media (prefers-reduced-motion: reduce) {
-      &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
+      &:is(:active, [data-pressed="true"], .is-pressed):not(:disabled, [aria-disabled="true"]) {
         --button-shadow-offset: 3px;
       }
+    }
+  }
+
+  /*
+   * Playful primary treatments (landing round 2, owner item 1). Three
+   * options live here; the winner is folded into .button--primary below.
+   * To switch the winner, move the folded block (marked WINNER) to another
+   * option and give primary buttons that option's class instead: one spot.
+   *
+   * - Option A .btn-roll: the label slides up and a copy slides in.
+   *   Needs the label wrapped in .roll with two copies (second aria-hidden).
+   * - Option B .btn-wipe: a peel fill sweeps in from the left on hover.
+   *   Pure CSS, no markup, works with icons and long labels. WINNER.
+   * - Option C .btn-jelly: squash-and-stretch bounce on hover, deep squash
+   *   on press. Pure CSS; the liveliest, so use sparingly outside CTAs.
+   * All three keep the 2px border, printed shadow, focus rings and the
+   * corner/shadow Usage rules. Reduced motion: instant colour feedback only.
+   */
+
+  /* Option A: label roll. */
+  .btn-roll .roll {
+    display: inline-grid;
+    overflow: hidden;
+    vertical-align: -0.12em;
+  }
+
+  .btn-roll .roll > span {
+    grid-area: 1 / 1;
+  }
+
+  .btn-roll .roll > span:last-child {
+    translate: 0 110%;
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .btn-roll .roll > span {
+      transition: translate 240ms var(--button-spring);
+    }
+
+    .btn-roll:is(:hover, [data-hovered="true"], .is-hovered):not(:disabled, [aria-disabled="true"])
+      .roll
+      > span:first-child {
+      translate: 0 -110%;
+    }
+
+    .btn-roll:is(:hover, [data-hovered="true"], .is-hovered):not(:disabled, [aria-disabled="true"])
+      .roll
+      > span:last-child {
+      translate: 0 0;
+    }
+  }
+
+  /* Option B: peel wipe. WINNER: folded into .button--primary. */
+  .button--primary,
+  .btn-wipe {
+    background-image: linear-gradient(to right, var(--peel-fill) 50%, transparent 50%);
+    background-size: 200% 100%;
+    background-position: 100% 0;
+    background-repeat: no-repeat;
+  }
+
+  .button--primary:is(:hover, [data-hovered="true"], .is-hovered):not(
+    :disabled,
+    [aria-disabled="true"]
+  ),
+  .btn-wipe:is(:hover, [data-hovered="true"], .is-hovered):not(:disabled, [aria-disabled="true"]) {
+    background-position: 0 0;
+    color: var(--foreground);
+  }
+
+  .dark
+    .button--primary:is(:hover, [data-hovered="true"], .is-hovered):not(
+      :disabled,
+      [aria-disabled="true"]
+    ),
+  .dark
+    .btn-wipe:is(:hover, [data-hovered="true"], .is-hovered):not(:disabled, [aria-disabled="true"]),
+  [data-theme="dark"]
+    .button--primary:is(:hover, [data-hovered="true"], .is-hovered):not(
+      :disabled,
+      [aria-disabled="true"]
+    ),
+  [data-theme="dark"]
+    .btn-wipe:is(:hover, [data-hovered="true"], .is-hovered):not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    color: var(--background);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .button--primary,
+    .btn-wipe {
+      transition:
+        translate 220ms var(--button-spring),
+        scale 220ms var(--button-spring),
+        background-color 120ms ease-out,
+        background-position 260ms ease-out,
+        border-color 120ms ease-out,
+        box-shadow 220ms var(--button-spring),
+        color 120ms ease-out;
+    }
+  }
+
+  /* Option C: jelly squash-and-stretch. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .btn-jelly:is(:hover, [data-hovered="true"], .is-hovered):not(
+        :disabled,
+        [aria-disabled="true"],
+        :active,
+        [data-pressed="true"]
+      ) {
+      animation: jelly-bounce 520ms var(--button-press-ease);
+    }
+
+    .btn-jelly:is(:active, [data-pressed="true"], .is-pressed):not(
+        :disabled,
+        [aria-disabled="true"]
+      ) {
+      --button-squash-x: 0.9;
+      --button-squash-y: 0.86;
+    }
+  }
+
+  @keyframes jelly-bounce {
+    0% {
+      scale: 1 1;
+    }
+    25% {
+      scale: 1.07 0.93;
+    }
+    45% {
+      scale: 0.95 1.05;
+    }
+    65% {
+      scale: 1.03 0.97;
+    }
+    100% {
+      scale: 1 1;
     }
   }
 
