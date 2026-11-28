@@ -183,9 +183,10 @@ export function WhoFor() {
       <div className="l-container">
         <RiseText
           as="h2"
-          className="t-statement inline"
+          className="t-statement"
           id="who-for-title"
           label="For anyone who'd rather not do it alone."
+          trailing={<WhoForEri />}
           words={[
             "For",
             "anyone",
@@ -196,8 +197,7 @@ export function WhoFor() {
             "it",
             { text: "alone.", className: "t-peel" },
           ]}
-        />{" "}
-        <WhoForEri />
+        />
       </div>
       <div className="mt-[clamp(48px,7vw,112px)] grid gap-[clamp(8px,1.4vw,20px)]">
         <MarqueeRow

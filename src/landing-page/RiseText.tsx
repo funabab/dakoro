@@ -22,6 +22,7 @@ export function RiseText({
   as: Tag = "p",
   id,
   stagger = 0.06,
+  trailing,
 }: {
   words: readonly (string | RiseWord)[];
   label: string;
@@ -29,6 +30,12 @@ export function RiseText({
   as?: "h2" | "h3" | "p";
   id?: string;
   stagger?: number;
+  /**
+   * Optional interactive content after the words. It renders inside the
+   * tag but outside the aria-hidden copy, so it keeps the tag's font-size
+   * context (em sizing) without being hidden from assistive tech.
+   */
+  trailing?: ReactNode;
 }) {
   const reduced = useReducedMotion();
   return (
@@ -62,6 +69,7 @@ export function RiseText({
           );
         })}
       </span>
+      {trailing}
     </Tag>
   );
 }

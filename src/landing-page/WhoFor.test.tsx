@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePrefersReducedMotion } from "./FilmDialog";
@@ -48,6 +48,15 @@ describe("WhoFor marquee", () => {
     render(<WhoFor />);
     expect(screen.queryByRole("button", { name: /pause/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Say hi to Eri" })).toBeInTheDocument();
+  });
+
+  it("keeps Eri inside the headline so it inherits the statement size", () => {
+    // Regression: the button once sat outside the h2, where 0.95em resolved
+    // against body text and Eri shrank to ~16px. Inside the headline it keeps
+    // the designer's large sticker size (the sweep script asserts ≥40px).
+    render(<WhoFor />);
+    const heading = screen.getByRole("heading", { name: /For anyone/ });
+    expect(within(heading).getByRole("button", { name: "Say hi to Eri" })).toBeInTheDocument();
   });
 
   it("rotates Eri lines on click and announces them", async () => {
