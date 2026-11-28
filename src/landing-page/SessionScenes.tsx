@@ -56,25 +56,25 @@ export function SetupScene({ t }: { t: number }) {
 
   return (
     <SceneShell className="w-full max-w-[30rem]">
-      <Card className="w-full p-2">
-        <Card.Header className="flex-row items-center justify-between gap-3">
+      <Card className="w-full p-4 sm:p-6">
+        <Card.Header className="flex-row items-center justify-between gap-4">
           <Card.Title>New session</Card.Title>
           <Chip color="accent" size="sm" variant="soft">
             On screen
           </Chip>
         </Card.Header>
-        <Card.Content className="grid gap-5">
+        <Card.Content className="grid gap-4">
           <TextField value={typed}>
             <Label>What are you trying to get done?</Label>
             <Input fullWidth placeholder="Say it or type it" readOnly />
           </TextField>
           <p
-            className="text-small -mt-3 flex items-center gap-2 text-[var(--muted)] transition-opacity duration-300"
+            className="text-small flex min-h-[1.5rem] items-center gap-2 text-[var(--muted)] transition-opacity duration-300"
             style={{ opacity: watching ? 1 : 0 }}
           >
             <span className="font-bold">Watching for:</span> electricity bill · billing page
           </p>
-          <div className="grid gap-2">
+          <div className="grid gap-4">
             <span className="text-small font-bold">Where is the task?</span>
             <ToggleButtonGroup selectedKeys={["device"]} selectionMode="single" size="sm">
               <ToggleButton id="device">On this device</ToggleButton>
@@ -89,7 +89,7 @@ export function SetupScene({ t }: { t: number }) {
               <Slider.Thumb />
             </Slider.Track>
           </Slider>
-          <div className="grid gap-2">
+          <div className="grid gap-4">
             <span className="text-small font-bold">How watchful should Buddy be?</span>
             <div className="flex flex-wrap gap-2">
               {MODES.map((m) => (
@@ -181,7 +181,7 @@ export function WorkScene({ t }: { t: number }) {
         </div>
         <div className="relative aspect-[16/10] bg-[var(--background)]">
           <div
-            className="absolute inset-0 grid content-start gap-3 p-6 transition-opacity duration-300"
+            className="absolute inset-0 grid content-start gap-4 p-6 transition-opacity duration-300"
             style={{ opacity: drifted ? 0 : 1 }}
           >
             <span className="font-display text-h3 font-bold">Your electricity bill</span>
@@ -197,10 +197,10 @@ export function WorkScene({ t }: { t: number }) {
             className="absolute inset-0 grid place-items-center bg-[var(--surface-tertiary)] transition-opacity duration-300"
             style={{ opacity: drifted ? 1 : 0 }}
           >
-            <span className="grid h-16 w-16 place-items-center rounded-full bg-[var(--foreground)] text-[var(--background)]">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--foreground)] text-[var(--background)]">
               <svg
                 aria-hidden="true"
-                className="ml-1 h-7 w-7"
+                className="h-7 w-7 translate-x-[2px]"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -212,8 +212,8 @@ export function WorkScene({ t }: { t: number }) {
       </div>
 
       {/* Buddy's picture-in-picture window, floating in the screen's corner. */}
-      <Card className="absolute right-0 bottom-0 w-52 p-1 sm:w-60">
-        <Card.Content className="grid gap-3 p-3">
+      <Card className="absolute right-0 bottom-0 w-52 p-2 sm:w-60">
+        <Card.Content className="grid gap-4 p-4">
           <div className="flex items-center gap-3">
             <BuddyAvatar seed={BUDDY_SEED} />
             <span className="font-bold">Buddy</span>
@@ -261,7 +261,7 @@ function BuddyLine({ children }: { children: ReactNode }) {
   return (
     <motion.div
       animate={{ opacity: 1, y: 0 }}
-      className="flex items-end gap-3"
+      className="flex items-end gap-4"
       initial={{ opacity: 0, y: 12 }}
       transition={POP}
     >
@@ -279,12 +279,12 @@ export function EndScene({ t }: { t: number }) {
 
   return (
     <SceneShell className="w-full max-w-[30rem]">
-      <Card className="w-full p-2">
-        <Card.Header className="flex-row items-center justify-between">
+      <Card className="w-full p-4 sm:p-6">
+        <Card.Header className="flex-row items-center justify-between gap-4">
           <Card.Title>Time&apos;s up</Card.Title>
           <span className="text-small text-[var(--muted)] tabular-nums">25:00</span>
         </Card.Header>
-        <Card.Content className="grid min-h-[15rem] content-start gap-4">
+        <Card.Content className="grid min-h-[16rem] content-start gap-4">
           {asking ? (
             <BuddyLine>Did you finish?</BuddyLine>
           ) : (
