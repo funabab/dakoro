@@ -1,0 +1,5 @@
+{
+  "devDependencies": {
+    "@tanstack/intent": "^0.5.6"
+  }
+}

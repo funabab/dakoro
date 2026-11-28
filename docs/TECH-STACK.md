@@ -1,0 +1,198 @@
+# Dakoro tech stack
+
+| | |
+|---|---|
+| **Status** | Agreed, 28 November 2026 |
+| **Goes with** | `PRD.md` (what Dakoro does and why) |
+
+This document lists every technology Dakoro uses, what each is for, and why it was chosen. Major versions are fixed here. Exact versions are pinned in `pnpm-lock.yaml` when the project is set up; take the latest stable release of each major version at that point. **The exception is `firebase`**, pinned exactly (see 6).
+
+## 1. Principles behind the choices
+
+- **No backend.** The app is static files on Firebase Hosting. The browser talks to Firebase directly. Nothing in this stack needs a server.
+- **Privacy is enforced in code.** Screenshots, the activity log, the plan and the answer to "What got in the way?" never leave memory, except the activity log going to the cloud judge. Libraries that phone home (avatar APIs, analytics, error trackers) are not used.
+- **On-device first.** Gemini Nano, Phonon and Chrome's on-device speech recognition run in the browser. Only the end-of-session judge runs in the cloud.
+- **Stay in one family where it helps.** Routing, data fetching and forms all come from TanStack, so they share conventions.
+- **Rules become types and states.** TypeScript, Zod schemas and an XState machine carry the PRD's rules, so a wrong path fails to compile, fails validation or doesn't exist.
+
+## 2. Runtime and tooling
+
+| Tool | Version | Use |
+|---|---|---|
+| Node.js | 26 (LTS) | Pinned in `.nvmrc` and `package.json` `engines` |
+| pnpm | latest stable | Package manager. Strict about undeclared dependencies |
+| TypeScript | latest stable 5.x or later | Strict mode everywhere. No `any` without a comment explaining why |
+| Vite | as used by TanStack Start | Dev server and build |
+
+## 3. App framework
+
+| Technology | Version | Use and notes |
+|---|---|---|
+| React | 19 | UI |
+| TanStack Start | 1.x, **SPA mode** | App framework, with `spa: { enabled: true }`. The build is static files plus a prerendered shell. Kept over plain TanStack Router so a server can be added later (for example, server time) without switching frameworks |
+| TanStack Router | as bundled with Start | File-based, type-safe routes and loaders |
+
+**Deploying SPA mode to Firebase Hosting.** Per TanStack's SPA mode and hosting docs:
+- The build prerenders the root route into a shell file, **`/_shell.html`** by default (`spa.prerender.outputPath`). Keep the default shell mask path `/` (`spa.maskPath`).
+- Static hosts must serve existing files first, then rewrite every other path to the shell: **`/_shell.html`, not `/index.html`**. Firebase Hosting already serves existing files before applying rewrites, so one catch-all rewrite is enough: `{ "source": "**", "destination": "/_shell.html" }`.
+- `vite build` writes the static files to **`dist/client`**: `_shell.html` plus `assets/`. No `index.html` is produced. Set `hosting.public` to `dist/client`.
+- The build also writes a server bundle to `dist/server`, even in SPA mode. It isn't used and isn't deployed.
+- Firebase Hosting isn't one of TanStack's documented hosts; the setup above follows their generic static-host rules.
+
+## 4. UI
+
+| Technology | Version | Use and notes |
+|---|---|---|
+| HeroUI | 3 | Component library. Built on React Aria Components, so accessibility comes from it |
+| Tailwind CSS | 4 | Styling. Required by HeroUI v3. Theming uses CSS variables, which also cover the PRD's light, dark and system themes |
+| tw-animate-css | latest | Simple CSS animations (fades, slides) for micro-interactions, without adding JavaScript |
+| Motion (formerly Framer Motion) | latest | Only for the animations that need it: Buddy's emoji stages and award celebrations. Its reduced-motion support covers the PRD's "Reduce motion" setting |
+| Hugeicons | `@hugeicons/react` + `@hugeicons/core-free-icons` | Icons. The free pack has one style (Stroke Rounded); use only that style |
+| DiceBear | 10: `@dicebear/core` + `@dicebear/styles` | Buddy's avatar, drawn in the browser. There is no official React component, so wrap it in one small `<BuddyAvatar>` component (`useMemo` on the seed and style). Never use DiceBear's HTTP API: it would send data to an outside server |
+
+## 5. State, data and validation
+
+| Technology | Version | Use and notes |
+|---|---|---|
+| XState | 5 | **The session lifecycle**: setup, intro, sharing, watching, nudge states, end prompts, Extend or Continue, the reminder and Interrupted timers, and the heartbeat. Every rule in PRD 9.4 to 9.7 maps to a state or a transition. The machine is tested without a browser |
+| TanStack Query | 5 | Firestore reads and writes for the dashboard, activity, routines, awards and settings: caching, loading states and integration with Router loaders |
+| Firestore live listeners | (Firebase SDK) | Only where live updates are needed, such as the "A session is in progress" check |
+| TanStack Form | latest | Forms: routine creation and editing, settings, session setup |
+| Zod | 4 | One schema per Firestore document type, form, model output (frame readings, judge verdicts) and the environment configuration. Validate every model response before use |
+
+## 6. Firebase
+
+| Service | Use and notes |
+|---|---|
+| Firebase JS SDK | **Exactly 13.4.0**, with no `^` or `~` in `package.json`. Hybrid on-device inference relies on internal SDK code (see 7.1) that may change between releases. Before any upgrade, re-run the privacy check and the model evaluation (11) |
+| Authentication | Google sign-in (popup) and anonymous guests. Upgrading a guest links the Google credential to the anonymous user. Signing in to an account that already has data deletes the guest's data (PRD 9.2). **Delete the guest's Firestore records while still signed in as the guest, before switching accounts**; afterwards the security rules would block the delete |
+| Cloud Firestore | All stored records. Security rules limit each user to their own records by user ID. **Claim the one-active-session slot in a transaction**, so two tabs starting at the same moment can't both win |
+| Firebase AI Logic | Every model call (see 7). `InferenceMode.ONLY_ON_DEVICE` for Gemini Nano, `InferenceMode.ONLY_IN_CLOUD` for the judge |
+| App Check | reCAPTCHA Enterprise token on every **cloud** AI Logic call. On-device calls never carry a token: the SDK adds App Check and sign-in headers only on the cloud path. Use **one Firebase app instance** for everything: the judge needs Authentication on the same app, because the SDK attaches the user's sign-in token to cloud calls only from that app, and per-user rate limits depend on it |
+| AI Logic rate limits | Per-user cap on calls to the cloud model |
+| Hosting | Static SPA files. A preview channel for each pull request, production from `main` |
+| Emulator Suite | Local Auth and Firestore for development and the security-rules tests |
+| firebase-tools | CLI for emulators and deploys |
+
+**Environments.** Two environments, `dev` and `prod`, each with its own Firebase config in its own env file. For now both point at the same Firebase project. A separate production project will be set up later, and switching to it should be a config change only.
+
+## 7. On-device AI and browser APIs
+
+| Capability | How | Notes |
+|---|---|---|
+| Reading screenshots, Key names, Buddy's replies | Gemini Nano through Firebase AI Logic, `ONLY_ON_DEVICE` | Never called through Chrome's Prompt API directly. The on-device model is fixed; it can't be configured. Rules in 7.1 |
+| The judge | Cloud model through Firebase AI Logic, `ONLY_IN_CLOUD` | **The model is a developer setting** (`VITE_JUDGE_MODEL`), default `gemini-3.5-flash-lite` (Gemini 3.5 Flash-Lite). AI Logic's own default is `gemini-2.0-flash-lite`, so always pass the configured model explicitly. With a hybrid `mode` set, the SDK ignores top-level `model` and `generationConfig`: put them in `inCloudParams` |
+| Buddy's voice | `phonon-tts` (Phonon 31M English, Apache 2.0, about 66 MB from Hugging Face) | Runs in its own Web Worker on the CPU; WebGPU is optional. Single-thread build, so no cross-origin isolation headers. The "Model unloading" setting unloads it through the SDK's own method |
+| Voice input | Web Speech API, on-device mode | Chrome's speech pack, installed during onboarding. Never fall back to server recognition |
+| Screen sharing | Screen Capture API (`getDisplayMedia`) | Check that the shared surface is the whole screen (`displaySurface: "monitor"`) and stop any other share |
+| Buddy window | Document Picture-in-Picture API | React content rendered into the picture-in-picture window through a portal. `requestWindow()` needs a recent user interaction, which may have expired by the time Chrome's screen picker closes. Try to open it automatically; if that fails, fail quietly and rely on the "Open Buddy window" button (PRD 9.5, 9.6) |
+| Nudges and reminders | Notifications API | Sent by the open tab |
+| Screen-change detection | Our own code: `OffscreenCanvas` in a Web Worker | Every change-check interval, compare a small, downscaled frame with the last one. Send a frame to Nano only when at least the change threshold changed, or the still-screen interval passed. No library |
+| Session timers | A Web Worker | Chrome throttles timers in background tabs, and the session tab is in the background for hours. Drive the heartbeat, the end-prompt reminder and Interrupted timers and the still-screen interval from the Worker, and prove with a test (11) that they stay on time in a background tab |
+| Calming music | `HTMLAudioElement` | Bundled royalty-free tracks on a loop (provided by the project owner) |
+
+Browser support is desktop Chrome only. **The minimum tested version is Chrome 158.** Chrome updates itself, so re-run the privacy check and the model evaluation (11) when a new stable Chrome ships. Every API above is feature-detected.
+
+### 7.1 Rules for Gemini Nano through AI Logic
+
+These come from reading the SDK's own code (13.4.0) and from tests. They are why `firebase` is pinned exactly.
+
+- **Only `InferenceMode.ONLY_ON_DEVICE` for on-device calls. `PREFER_ON_DEVICE` and `PREFER_IN_CLOUD` must never appear in the codebase**, and CI fails if they do (10). In `PREFER_ON_DEVICE` mode the SDK silently sends the request, screenshot included, to the cloud model when the on-device model isn't exactly "available", when the prompt is empty, or when the image isn't JPEG or PNG. In `ONLY_ON_DEVICE` mode it has no cloud route at all: it runs on the device or throws. That mode is the privacy guarantee.
+- **Check availability before every call**: refuse unless `'LanguageModel' in window` and `await LanguageModel.availability(createOptions) === 'available'`, exactly. This protects the experience, not privacy: on "downloadable" or "downloading", a call would start or wait for a multi-gigabyte download in the middle of a session.
+- **Images** go as JPEG or PNG, base64 in `inlineData`.
+- **Inputs:** create the model with text and image inputs (`onDeviceParams.createOptions.expectedInputs`).
+- **Configuration goes in `onDeviceParams`.** `generationConfig` is ignored on the device. Output schemas go in `onDeviceParams.promptOptions.responseConstraint`, and system text in `onDeviceParams.createOptions.initialPrompts`.
+- **One model instance per output schema**, because the schema is fixed when the model is created.
+- **One call at a time per model, through a single queue.** Each call creates a new on-device session and destroys the previous one, so a second call kills the first mid-answer. Drop stale requests before they start: for example, prepare key names only once the user stops typing.
+- **Calls can't be cancelled.** The cancel signal only reaches cloud requests, so a call that has started runs to the end (about 5 seconds for a frame, and longer on a busy machine). When the end flow starts, stop sending frames; Buddy's end message waits for the call already running (PRD 9.7).
+- **`countTokens()` isn't available on the device.**
+- **Loading:** `initializeDeviceModel()` alone doesn't load the model into memory (see 14). Follow it with a tiny warm-up prompt, through the same queue. Chrome can unload Nano on its own, and the SDK has no unload method, so warm it up again when the user opens session setup (PRD 9.10).
+- **Prompts work on any site** (PRD principle 6): no app-, site- or brand-specific wording, examples or tuning, and no hand-kept lists of names. A test enforces it (11).
+
+## 8. Dates and routines
+
+| Technology | Use and notes |
+|---|---|
+| rrule | Routine schedules stored as calendar-standard repeat rules (RFC 5545). Also used to work out occurrences, missed occurrences and the next start time. Because ICS uses the same standard, the calendar file and Dakoro's occurrences can't disagree |
+| ics | Writes the downloadable ICS file, with a reminder at the start time |
+| date-fns | Date arithmetic and formatting. Days use the device's clock and time zone (PRD 10) |
+
+The Google Calendar "add event" link is built by hand from the routine's details. No library is needed.
+
+## 9. Configuration (developer settings)
+
+- Developer settings are Vite environment variables (`VITE_*`), set per environment in env files.
+- One Zod schema validates them all at build time and again at app start. A missing or invalid value fails the build: a wrong timing must never quietly ship.
+- Defaults live in the schema, matching PRD Appendix A.
+
+| Variable | Default | PRD setting |
+|---|---|---|
+| `VITE_JUDGE_MODEL` | `gemini-3.5-flash-lite` | Cloud judge model |
+| `VITE_IDLE_NUDGE_SECONDS` | 120 | Idle before a nudge |
+| `VITE_FOCUSED_OFF_TASK_SECONDS` | 120 | Off task before a nudge, Focused |
+| `VITE_LOCKED_IN_OFF_TASK_FRAMES` | 5 | Off-task frames before a nudge, Locked in |
+| `VITE_LOCKED_IN_OFF_TASK_SECONDS` | 60 | Off-task time before a nudge, Locked in |
+| `VITE_STILL_FRAME_INTERVAL_SECONDS` | 30 | Frame interval on a still screen |
+| `VITE_CHANGE_CHECK_INTERVAL_MS` | 1000 | How often the screen is checked for change (starting value, tuned by evaluation) |
+| `VITE_CHANGE_THRESHOLD_PERCENT` | 2 | Share of the downscaled frame that must change before a frame is read (starting value, tuned by evaluation) |
+| `VITE_MAX_SESSION_MINUTES` | 180 | Maximum duration at setup |
+| `VITE_SESSION_CAP_MINUTES` | 240 | Session cap, extensions included |
+| `VITE_END_PROMPT_REMINDER_SECONDS` | 300 | Reminder after an unanswered end prompt |
+| `VITE_END_PROMPT_INTERRUPT_SECONDS` | 60 | Interrupted after the reminder |
+| `VITE_HEARTBEAT_SECONDS` | 60 | Session heartbeat |
+| `VITE_HEARTBEAT_TIMEOUT_SECONDS` | 180 | Interrupted after no heartbeat |
+| `VITE_JOIN_WINDOW_MINUTES` | 10 | Routine join window |
+| `VITE_SPOKEN_REPLY_LIMIT_SECONDS` | 30 | Spoken reply limit |
+| `VITE_AWARD_MIN_SESSION_MINUTES` | 10 | Minimum session length for awards |
+
+Firebase config values (`VITE_FIREBASE_*`) and the reCAPTCHA Enterprise site key are environment variables too. They are public identifiers, not secrets.
+
+## 10. Code quality
+
+| Tool | Use and notes |
+|---|---|
+| Biome | Linting and formatting in one tool, used instead of ESLint and Prettier. Turn on its accessibility and React rules, and `useSortedClasses` for Tailwind class order. That rule is still experimental and its fix is marked unsafe, so check it against Tailwind v4 classes before relying on it |
+| `tsc --noEmit` | Type check |
+| Banned inference modes | A CI check (Biome rule or a simple search) fails the build on any use of `PREFER_ON_DEVICE` or `PREFER_IN_CLOUD` (7.1) |
+| Lefthook | Git hooks: Biome check and type check on commit (`pre-commit`), and the commit message check below (`commit-msg`). Needs the project to be a git repository first |
+| commitlint | `@commitlint/cli` with `@commitlint/config-conventional`, run by Lefthook's `commit-msg` hook. Rejects any commit message that doesn't follow Conventional Commits, as set out in `CLAUDE.md`. Add a CI step that checks the messages in each pull request too, since hooks can be skipped locally |
+
+## 11. Testing
+
+| Layer | Tools | What it covers |
+|---|---|---|
+| Unit and component | Vitest, Testing Library | The XState session machine, frame counting and nudge rules, streak and award calculations, routine occurrence maths, Zod schemas, components |
+| End to end | Playwright, Chrome | Full flows: onboarding, sessions in both modes, routines, accounts. Gemini Nano, Phonon, speech recognition and screen capture sit behind small adapters with fakes, since they aren't available in CI |
+| Security rules | Firebase Emulator Suite, `@firebase/rules-unit-testing` | Each user can only read and write their own records |
+| Model evaluation | Our own script and our own labelled screen recordings, run locally with the real Gemini Nano | Measures ship criteria S2 to S4b: false nudges, "done" on finished sessions, wrong "not done", and "done" on off-task sessions and on success screens for the wrong item. Run it before changing any prompt, schema, check or threshold, and before upgrading `firebase` or after a new stable Chrome |
+| Privacy | Playwright with the real Chrome, plus the network log | Ship criterion S1: no request carries image data, and no request to the AI Logic (Gemini) service starts during an on-device call |
+| Prompt contamination | Vitest | No prompt example may match an entity in the evaluation recordings or a list of banned brand names, so scores can't be inflated by tuning to the test set (7.1) |
+| Background timers | Playwright, long-running | The heartbeat, reminder and still-screen timers stay on time with the session tab in the background for hours (7) |
+
+## 12. CI and deployment
+
+- The code lives on GitHub.
+- GitHub Actions on every pull request: install, Biome check, type check, unit tests, rules tests, end-to-end tests, then deploy to a Firebase Hosting preview channel.
+- Merging to `main` deploys to production.
+
+## 13. Not in the stack
+
+| Left out | Why |
+|---|---|
+| Any backend or server functions | Not needed for the first version (PRD 6) |
+| Error tracking (such as Sentry) | Deferred until the first version works |
+| Product analytics | Not until there is a first version to measure |
+| DiceBear HTTP API, remote fonts or assets that track users | Privacy |
+| Firebase Remote Config | Not needed yet. It's an option later for switching the judge model without a redeploy |
+
+## 14. Checked before building
+
+| Question | Result |
+|---|---|
+| Does Gemini Nano accept screenshots through Firebase AI Logic in `ONLY_ON_DEVICE` mode? | **Yes**, confirmed in internal tests |
+| Can the on-device model load before the user clicks anything? | **Yes, confirmed** with a test page in Chrome 158 (Firebase JS SDK 13.4), with no user interaction on the page (`navigator.userActivation.hasBeenActive` stayed `false`): `initializeDeviceModel()`, `generateContent()` in `ONLY_ON_DEVICE` mode and a direct `LanguageModel.create()` all succeeded. The SDK's docs say a user interaction is needed only when the call **requires a download**. In Dakoro the download happens in onboarding, behind a button, so loading on app open works. No first-interaction fallback is needed |
+| SDK behaviour behind 7.1 | **Confirmed by reading the SDK source (13.4.0)**: `PREFER_ON_DEVICE` falls back to the cloud as described; `ONLY_ON_DEVICE` has no cloud route; each call creates a session and destroys the previous one; the cancel signal only reaches cloud requests; `countTokens()` throws on the device; top-level config is ignored when a hybrid mode is set; App Check and sign-in headers are added only on the cloud path |
+| Does `initializeDeviceModel()` warm the model? | **No.** In the test it resolved in 63 ms, but the first prompt after Chrome had the model unloaded took about 16 seconds; later prompts took about 0.25 seconds. To load the model for real (PRD 9.10), send a tiny warm-up prompt after `initializeDeviceModel()` |
+| TanStack Start's static output for Firebase Hosting | **Confirmed** with a test build (Start 1.169.7, Vite 8.4, SPA mode): `dist/client/_shell.html` plus `dist/client/assets/`, and no `index.html`. Deploy `dist/client` with a catch-all rewrite to `/_shell.html` (see 3) |
+| Exact judge model ID | **Agreed**: `gemini-3.5-flash-lite`, configurable through `VITE_JUDGE_MODEL` |
+| Biome's Tailwind class sorting | Experimental, accepted. It only affects development; if it misbehaves, turn the rule off |
