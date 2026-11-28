@@ -1,44 +1,5 @@
-# Project instructions
+# Claude Code instructions
 
-## Source documents
+The project instructions for every coding agent are in `AGENTS.md`:
 
-- `docs/PRD.md` is the source of truth for what the product does and why.
-- `docs/TECH-STACK.md` is the source of truth for technologies, versions and implementation rules.
-- When a decision changes, update the document it belongs in, with the reason next to it. Product rules go in the PRD; implementation detail goes in the tech stack.
-
-## Commits
-
-Every commit follows [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/), with a clear title and a body that explains the change.
-
-```
-<type>(<optional scope>): <title>
-
-<body: what changed and why, wrapped at 72 characters>
-
-<optional footer: BREAKING CHANGE: …, Refs: #123>
-```
-
-**Title**
-- `type` is one of: `feat` (new behaviour), `fix` (bug fix), `docs`, `style` (formatting only), `refactor` (no behaviour change), `perf`, `test`, `build` (dependencies, build setup), `ci`, `chore` (anything else that doesn't touch app code), `revert`.
-- `scope` is the area changed, in lowercase: for example `session`, `onboarding`, `routines`, `awards`, `settings`, `auth`, `nano`, `judge`, `voice`, `firestore`, `prd`, `tech-stack`.
-- Imperative mood, lowercase after the colon, no full stop, at most 72 characters: `feat(session): add continue after ending early`.
-- A breaking change adds `!` after the type or scope (`feat(session)!: …`) and a `BREAKING CHANGE:` footer.
-
-**Body**
-- Required for every commit except trivial ones (typo fixes, formatting).
-- Say what changed and why, not how the code works line by line. Mention the PRD or tech stack section when the change implements or alters one.
-- Separate it from the title with a blank line, and wrap lines at 72 characters.
-
-**Scope of a commit**
-- One logical change per commit. Don't mix a refactor with a feature, or formatting with a fix.
-
-Example:
-
-```
-feat(session): resume remaining time with continue
-
-When a session ends early and is not completed, Buddy now offers
-Continue, which resumes the time that was left instead of asking for
-a new amount. On-screen sessions ask for the whole screen again before
-resuming. Implements PRD 9.7, "The next step".
-```
+@AGENTS.md
