@@ -7,6 +7,8 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { ThemeProvider } from "../design-system/theme";
+import themeInitScript from "../design-system/theme-init.js?raw";
 import appCss from "../styles.css?url";
 
 export interface RouterContext {
@@ -41,7 +43,9 @@ function RootComponent() {
           upstream fix ships.
         */}
         <ClientOnly fallback={null}>
-          <Outlet />
+          <ThemeProvider>
+            <Outlet />
+          </ThemeProvider>
         </ClientOnly>
       </QueryClientProvider>
     </RootDocument>
@@ -50,8 +54,10 @@ function RootComponent() {
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: Static, local theme script must run before hydration. */}
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <HeadContent />
       </head>
       <body>

@@ -1,0 +1,187 @@
+@layer components {
+  .button {
+    border: 2px solid transparent;
+    border-radius: var(--paper-radius);
+    font-weight: 700;
+  }
+
+  .button--primary {
+    border-color: var(--print-ink);
+    box-shadow: var(--print-shadow);
+
+    &:is(:focus-visible, [data-focus-visible="true"]) {
+      /* Keep the printed edge while leaving HeroUI's ring in the box-shadow stack. */
+      --tw-shadow: var(--print-shadow);
+    }
+
+    &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
+      translate: 2px 2px;
+      transform: none;
+      --print-shadow: 1px 1px 0 var(--print-ink);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition-property: translate, background-color, box-shadow;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  .button--outline,
+  .button--secondary {
+    border-color: var(--border);
+  }
+
+  .link {
+    font-weight: 650;
+    text-decoration: underline;
+    text-decoration-thickness: 0.09em;
+    text-underline-offset: 0.2em;
+  }
+
+  .card:not(.card--transparent),
+  .accordion--surface,
+  .modal__dialog:not(.modal__dialog--full),
+  .popover,
+  .tooltip,
+  .toast,
+  .select__popover {
+    border: 2px solid var(--print-ink);
+    border-radius: var(--paper-radius);
+  }
+
+  .card__title,
+  .modal__heading,
+  .popover__heading {
+    color: var(--foreground);
+    font: 700 var(--text-h3) / 1.05 var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .surface,
+  .alert {
+    border-radius: var(--paper-radius);
+  }
+
+  .alert {
+    border: 1px solid var(--border);
+    box-shadow: none;
+  }
+
+  .avatar {
+    border: 1px solid var(--border);
+    border-radius: 46% 54% 49% 51%;
+  }
+
+  .badge,
+  .chip {
+    border-radius: 10px 8px 9px 7px;
+  }
+
+  .kbd {
+    border: 1px solid var(--border);
+    border-radius: 5px 4px 6px 4px;
+    box-shadow: 0 1px 0 var(--border);
+    color: var(--foreground);
+    font-weight: 700;
+  }
+
+  .input,
+  .textarea,
+  .select__trigger,
+  .label,
+  .checkbox__content,
+  .radio__content,
+  .switch__content {
+    font-size: var(--text-body);
+  }
+
+  .description,
+  .field-error {
+    font-size: var(--text-small);
+  }
+
+  .checkbox__control,
+  .radio__control,
+  .switch__control {
+    border-color: var(--border);
+  }
+
+  .checkbox__control {
+    border-radius: 5px 4px 5px 3px;
+  }
+
+  .switch__control {
+    border: 1px solid var(--border);
+  }
+
+  .switch__thumb {
+    background-color: var(--foreground);
+    color: var(--background);
+  }
+
+  .switch:is([data-selected="true"], [aria-checked="true"], :has(input:checked)) .switch__thumb {
+    background-color: var(--background);
+    color: var(--accent);
+  }
+
+  .switch:is([data-invalid="true"], :has([aria-invalid="true"])) .switch__control {
+    border-color: var(--danger);
+  }
+
+  .slider__track,
+  .progress-bar__track {
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+
+  .slider__thumb::after {
+    color: var(--foreground);
+  }
+
+  .tabs:not(.tabs--secondary) .tabs__indicator {
+    border: 1px solid var(--border);
+    border-radius: var(--field-radius);
+    box-shadow: 1px 1px 0 var(--border);
+  }
+
+  .spinner--current {
+    color: inherit;
+  }
+
+  .typography--h1,
+  .typography-prose h1 {
+    @apply font-display font-bold text-h1;
+  }
+
+  .typography--h2,
+  .typography-prose h2 {
+    @apply font-display font-bold text-h2;
+  }
+
+  .typography--h3,
+  .typography--h4,
+  .typography--h5,
+  .typography--h6,
+  .typography-prose :is(h3, h4, h5, h6) {
+    @apply font-display font-semibold text-h3;
+  }
+
+  .typography--body,
+  .typography-prose :is(p, li) {
+    @apply text-body;
+  }
+
+  .typography--body-sm,
+  .typography--body-xs,
+  .tooltip {
+    @apply text-small;
+  }
+
+  .popover [data-slot="popover-overlay-arrow"],
+  .tooltip [data-slot="overlay-arrow"] {
+    stroke: var(--print-ink);
+    stroke-width: 1.5px;
+  }
+}

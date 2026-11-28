@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-// Placeholder so the app builds; no screens yet.
+// Placeholder for the landing page.
 export const Route = createFileRoute("/")({
   component: () => <main />,
 });
