@@ -1,0 +1,126 @@
+/**
+ * Landing-page motion. Everything here animates transform/opacity only.
+ * All loops are gated on `prefers-reduced-motion: no-preference`; under
+ * reduced motion the hero shows one still, marquees render static wrapped
+ * rows, and the overlay fades without scale.
+ */
+
+.landing-marquee {
+  overflow: clip;
+}
+
+.landing-marquee-track {
+  display: flex;
+  width: max-content;
+  padding-inline: 0.375rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-marquee-track {
+    animation: landing-marquee-scroll var(--marquee-duration, 60s) linear infinite;
+  }
+
+  .landing-marquee-track[data-direction="reverse"] {
+    animation-direction: reverse;
+  }
+
+  .landing-marquee:hover .landing-marquee-track,
+  .landing-marquee-track[data-paused="true"] {
+    animation-play-state: paused;
+  }
+
+  .landing-hero-frame {
+    animation: landing-hero-drift 26s ease-in-out infinite alternate;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-marquee-track {
+    width: auto;
+    flex-wrap: wrap;
+  }
+
+  .landing-marquee-copy-second {
+    display: none;
+  }
+}
+
+@keyframes landing-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    /* The track holds exactly two copies; -50% loops seamlessly. */
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes landing-hero-drift {
+  from {
+    transform: scale(1) translate(0, 0);
+  }
+  to {
+    transform: scale(1.08) translate(-1.5%, 1%);
+  }
+}
+
+/* Hide the system cursor over the hero only for fine pointers, where the
+   "Play film" pill follows the pointer 1:1 instead. */
+@media (hover: hover) and (pointer: fine) {
+  .landing-hero-play {
+    cursor: none;
+  }
+}
+
+/* Chromeless film panel: the player floats on the dark overlay. */
+.film-panel.modal__dialog {
+  position: relative;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  max-width: min(72rem, 94vw);
+  width: 100%;
+  padding: 0;
+}
+
+.film-close.modal__close-trigger {
+  position: absolute;
+  top: -3.25rem;
+  right: 0;
+  z-index: 1;
+}
+
+/* Koto-like overlay timing: ~480 ms, ease [0.65, 0, 0.35, 1]. */
+@media (prefers-reduced-motion: no-preference) {
+  .film-overlay[data-entering] {
+    animation-duration: 0.48s;
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  .film-overlay[data-exiting] {
+    animation-duration: 0.4s;
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .film-overlay[data-entering],
+  .film-overlay[data-exiting] {
+    animation-duration: 0.01s;
+  }
+}
+
+/* Soft edges so full-bleed paintings melt into the paper. */
+.landing-fade-edges {
+  mask-image: linear-gradient(to bottom, transparent, black 8%, black 92%, transparent);
+}
+
+/* Bottom-left legibility gradient over the hero montage, in both themes. */
+.landing-hero-scrim {
+  background: linear-gradient(
+    to top,
+    rgb(20 12 28 / 72%) 0%,
+    rgb(20 12 28 / 38%) 34%,
+    transparent 62%
+  );
+}
