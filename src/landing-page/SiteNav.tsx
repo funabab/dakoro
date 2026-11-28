@@ -1,26 +1,35 @@
-import { Drawer } from "@heroui/react";
+import { Modal } from "@heroui/react";
 import { ClientOnly } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import lockupDark from "../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../assets/brand/logo-lockup-light.svg";
 import { useThemeState } from "../design-system/theme";
+import { SECTION_ART } from "../landing/section-art";
 import { STICKER_ART } from "../landing/sticker-art";
-import { MenuIcon, MoonIcon, SunIcon } from "./icons";
+import { MoonIcon, SunIcon } from "./icons";
 import { LandingCta } from "./LandingCta";
 
 const NAV_LINKS = [
-  { href: "/#how", label: "How it works" },
-  { href: "/#privacy", label: "Privacy" },
-  { href: "/#faq", label: "FAQ" },
+  { href: "#how", label: "How it works", preview: "how" },
+  { href: "#privacy", label: "Privacy", preview: "privacy" },
+  { href: "#faq", label: "FAQ", preview: "faq" },
 ] as const;
+
+type PreviewKey = (typeof NAV_LINKS)[number]["preview"];
 
 function Wordmark() {
   return (
     <a
       aria-label="Dakoro home"
-      className="l-nav-item focus-visible:rounded-control-md shrink-0 px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
+      className="l-nav-chip l-nav-logo shrink-0 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--focus)]"
       href="/"
     >
       <img
@@ -41,7 +50,7 @@ function Wordmark() {
   );
 }
 
-/** Light/dark switch in the nav's 44px control size. Reads the theme on the client only. */
+/** Light/dark switch in the menu overlay. Reads the theme on the client only. */
 function ThemeSwitch() {
   const state = useThemeState();
   const dark = state?.resolvedTheme === "dark";
@@ -77,75 +86,281 @@ function SafeThemeSwitch() {
   );
 }
 
-function MobileMenu() {
-  const [open, setOpen] = useState(false);
+/** Tiny magnetic pull toward the pointer (fine pointers, motion OK). */
+function useMagnetic<T extends HTMLElement>(strength = 6) {
+  const ref = useRef<T>(null);
   const reduced = useReducedMotion();
-  const eri = STICKER_ART["eri-wave"];
+  return {
+    ref,
+    onPointerMove: (event: ReactPointerEvent) => {
+      const el = ref.current;
+      if (!el || reduced || event.pointerType !== "mouse") {
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      const dx = event.clientX - (r.left + r.width / 2);
+      const dy = event.clientY - (r.top + r.height / 2);
+      const clampTo = (v: number) => Math.max(-strength, Math.min(strength, v / 6));
+      el.style.translate = `${clampTo(dx)}px ${clampTo(dy)}px`;
+    },
+    onPointerLeave: () => {
+      if (ref.current) {
+        ref.current.style.translate = "0px 0px";
+      }
+    },
+  };
+}
+
+/**
+ * Crafted Menu/Close toggle: two crayon lines morph into an X while the
+ * label rolls between Menu and Close. Magnetic pull + wipe hover match the
+ * approved button treatment.
+ */
+function MenuToggle({
+  open,
+  expanded,
+  onPress,
+  buttonRef,
+  label,
+}: {
+  open: boolean;
+  expanded?: boolean;
+  onPress: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
+  label: string;
+}) {
+  const mag = useMagnetic<HTMLButtonElement>(6);
   return (
-    <>
-      <button
-        aria-expanded={open}
-        aria-label={open ? "Close menu" : "Open menu"}
-        className="l-icon-button md:hidden"
-        onClick={() => {
-          setOpen(true);
-        }}
-        type="button"
-      >
-        <MenuIcon className="h-5 w-5" open={open} />
-      </button>
-      <Drawer.Backdrop isDismissable isOpen={open} onOpenChange={setOpen}>
-        <Drawer.Content className="landing-menu" placement="top">
-          <Drawer.Dialog aria-label="Menu" className="relative overflow-hidden px-5 pt-5 pb-8">
-            <div className="flex h-11 items-center justify-between">
-              <span className="t-eyebrow">Where to?</span>
-              <Drawer.CloseTrigger aria-label="Close menu" className="l-icon-button" />
-            </div>
-            <nav aria-label="Site sections" className="mt-4">
-              <ul className="grid">
-                {NAV_LINKS.map(({ href, label }, i) => (
-                  <motion.li
-                    animate={{ opacity: 1, x: 0 }}
-                    initial={reduced ? false : { opacity: 0, x: -24 }}
-                    key={label}
-                    transition={{
-                      delay: 0.08 + i * 0.06,
-                      type: "spring",
-                      stiffness: 380,
-                      damping: 26,
-                    }}
-                  >
-                    <a
-                      className="l-menu-link border-b-2 border-[var(--border)]"
-                      href={href}
-                      onClick={() => {
-                        setOpen(false);
+    <button
+      aria-expanded={expanded}
+      aria-label={label}
+      className="l-menu-btn"
+      data-open={open || undefined}
+      onClick={onPress}
+      onPointerLeave={mag.onPointerLeave}
+      onPointerMove={mag.onPointerMove}
+      ref={(node) => {
+        mag.ref.current = node;
+        if (typeof buttonRef === "function") {
+          buttonRef(node);
+        } else if (buttonRef) {
+          buttonRef.current = node;
+        }
+      }}
+      type="button"
+    >
+      <span aria-hidden="true" className="menu-lines" data-open={open || undefined}>
+        <span />
+        <span />
+      </span>
+      <span aria-hidden="true" className="menu-roll">
+        <span>{open ? "Close" : "Menu"}</span>
+        <span>{open ? "Menu" : "Close"}</span>
+      </span>
+    </button>
+  );
+}
+
+const PREVIEW_COPY: Record<PreviewKey, { title: string; body: string }> = {
+  how: { title: "How a session goes", body: "Setup, work, check-in." },
+  privacy: { title: "Private by design", body: "Screens never leave." },
+  faq: { title: "Questions, answered", body: "Eri has thoughts." },
+};
+
+function PreviewArt({ active }: { active: PreviewKey }) {
+  return (
+    <div aria-hidden="true" className="nav-preview">
+      <PreviewPicture art="how" label="Buddy watching over a session" shown={active === "how"} />
+      <PreviewPicture art="privacy" label="Eri hugging a padlock" shown={active === "privacy"} />
+      <img
+        alt=""
+        className={`nav-preview-img nav-preview-sticker ${active === "faq" ? "is-shown" : ""}`}
+        height={STICKER_ART["eri-think"].height}
+        loading="lazy"
+        sizes="320px"
+        src={STICKER_ART["eri-think"].src}
+        srcSet={STICKER_ART["eri-think"].webpSrcset}
+        width={STICKER_ART["eri-think"].width}
+      />
+      <div className="nav-preview-caption">
+        <p className="font-display text-h3 font-extrabold">{PREVIEW_COPY[active].title}</p>
+        <p className="text-body text-[var(--muted)]">{PREVIEW_COPY[active].body}</p>
+      </div>
+    </div>
+  );
+}
+
+function PreviewPicture({
+  art,
+  label,
+  shown,
+}: {
+  art: "how" | "privacy";
+  label: string;
+  shown: boolean;
+}) {
+  const entry = art === "how" ? SECTION_ART["step-2-work"] : SECTION_ART.privacy;
+  return (
+    <picture className={`nav-preview-img ${shown ? "is-shown" : ""}`}>
+      <source sizes="30vw" srcSet={entry.avifSrcset} type="image/avif" />
+      <source sizes="30vw" srcSet={entry.webpSrcset} type="image/webp" />
+      <img
+        alt={label}
+        className="h-full w-full object-cover"
+        decoding="async"
+        height={entry.height}
+        loading="lazy"
+        src={entry.src}
+        width={entry.width}
+      />
+    </picture>
+  );
+}
+
+/** Full-screen menu (owner round 2, item 11f). */
+function NavMenu({
+  state,
+  origin,
+  current,
+  onClose,
+}: {
+  state: "open" | "closing";
+  origin: { x: number; y: number };
+  current: string | null;
+  onClose: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const [hovered, setHovered] = useState<PreviewKey>("how");
+  const eri = STICKER_ART["eri-wave"];
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
+
+  const go = (event: ReactMouseEvent, href: string) => {
+    event.preventDefault();
+    onClose();
+    window.setTimeout(
+      () => {
+        document.querySelector(href)?.scrollIntoView();
+        window.location.hash = href;
+      },
+      reduced ? 0 : 250,
+    );
+  };
+
+  return (
+    <Modal.Backdrop
+      className="nav-menu-overlay"
+      data-state={state}
+      isDismissable
+      isOpen
+      onOpenChange={(v) => {
+        if (!v) {
+          onClose();
+        }
+      }}
+    >
+      <Modal.Container className="nav-menu-wrap" placement="center">
+        <Modal.Dialog
+          aria-label="Menu"
+          className="nav-menu-panel paper-grain"
+          data-state={state}
+          style={{
+            ["--menu-x" as string]: `${origin.x}px`,
+            ["--menu-y" as string]: `${origin.y}px`,
+          }}
+        >
+          <div className="nav-menu-top">
+            <MenuToggle buttonRef={closeRef} label="Close menu" onPress={onClose} open />
+          </div>
+          <div className="nav-menu-grid">
+            <div className="nav-menu-links">
+              <p className="t-eyebrow">Where to?</p>
+              <nav aria-label="Site sections">
+                <ul className="grid">
+                  {NAV_LINKS.map(({ href, label, preview }, i) => (
+                    <motion.li
+                      animate={state === "open" ? { opacity: 1, x: 0 } : { opacity: 0, x: -24 }}
+                      initial={false}
+                      key={label}
+                      transition={{
+                        delay: reduced ? 0 : 0.15 + i * 0.07,
+                        type: "spring",
+                        stiffness: 380,
+                        damping: 30,
                       }}
                     >
-                      {label}
-                      <span aria-hidden="true" className="text-h3 font-sans text-[var(--accent)]">
-                        →
-                      </span>
-                    </a>
-                  </motion.li>
-                ))}
-              </ul>
-            </nav>
-            <div className="mt-8 flex items-center gap-3">
+                      <a
+                        aria-current={current === href ? "true" : undefined}
+                        className="nav-menu-link"
+                        data-current={current === href || undefined}
+                        href={href}
+                        onClick={(event) => {
+                          go(event, href);
+                        }}
+                        onFocus={() => {
+                          setHovered(preview);
+                        }}
+                        onPointerEnter={() => {
+                          setHovered(preview);
+                        }}
+                      >
+                        <span aria-hidden="true" className="nav-menu-dot" />
+                        {label}
+                      </a>
+                    </motion.li>
+                  ))}
+                </ul>
+              </nav>
+            </div>
+            <div className="nav-menu-side">
+              <PreviewArt active={hovered} />
+            </div>
+          </div>
+          <div className="nav-menu-strip">
+            <span className="flex items-center gap-3">
               <SafeThemeSwitch />
               <span className="text-small text-[var(--muted)]">Light or dark</span>
-            </div>
+            </span>
+            <LandingCta />
+            <span className="nav-menu-links-row">
+              <a href="https://github.com/funabab/dakoro">Source code</a>
+            </span>
             <img
               alt=""
-              className="pointer-events-none absolute -right-4 -bottom-6 h-36 w-36 -rotate-6"
+              className="eri-bob h-16 w-16 -rotate-6"
               height={eri.height}
+              loading="lazy"
+              sizes="64px"
               src={eri.src}
               width={eri.width}
             />
-          </Drawer.Dialog>
-        </Drawer.Content>
-      </Drawer.Backdrop>
-    </>
+          </div>
+          <div className="nav-menu-artstrip" aria-hidden="true">
+            {(["step-2-work", "privacy"] as const).map((id) => (
+              <img
+                alt=""
+                className="deco-frame h-20 w-20 object-cover"
+                height={SECTION_ART[id].height}
+                key={id}
+                loading="lazy"
+                src={SECTION_ART[id].src}
+                width={SECTION_ART[id].width}
+              />
+            ))}
+            <img
+              alt=""
+              className="h-20 w-20 object-contain"
+              height={STICKER_ART["eri-think"].height}
+              loading="lazy"
+              src={STICKER_ART["eri-think"].src}
+              width={STICKER_ART["eri-think"].width}
+            />
+          </div>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -177,57 +392,88 @@ function useNavState() {
   return { raised, hidden };
 }
 
-function NavGroup({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={`l-nav-group${className ? ` ${className}` : ""}`}>{children}</span>;
-}
-
-/**
- * Nav shape explorer (owner round 2, item 11c): `?nav=a` (default, rounded
- * rectangle), `?nav=b` (islands), `?nav=c` (no container). The param is read
- * after mount so the prerender always matches the default.
- */
-function useNavVariant(): "a" | "b" | "c" {
-  const [variant, setVariant] = useState<"a" | "b" | "c">("a");
+/** Current section for the aria-current mark. */
+function useCurrentSection(): string | null {
+  const [current, setCurrent] = useState<string | null>(null);
   useEffect(() => {
-    const param = new URLSearchParams(window.location.search).get("nav");
-    setVariant(param === "b" || param === "c" ? param : "a");
+    const sections = ["#how", "#privacy", "#faq"]
+      .map((id) => document.querySelector(id))
+      .filter((el): el is Element => el !== null);
+    if (sections.length === 0) {
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setCurrent(`#${entry.target.id}`);
+          }
+        }
+      },
+      { rootMargin: "-40% 0px -55% 0px" },
+    );
+    for (const section of sections) {
+      io.observe(section);
+    }
+    return () => {
+      io.disconnect();
+    };
   }, []);
-  return variant;
+  return current;
 }
 
 export function SiteNav() {
   const { raised, hidden } = useNavState();
-  const variant = useNavVariant();
+  const current = useCurrentSection();
+  const reduced = useReducedMotion();
+  const [menuState, setMenuState] = useState<"closed" | "open" | "closing">("closed");
+  const [origin, setOrigin] = useState({ x: 0, y: 0 });
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+
+  const openMenu = () => {
+    const r = menuBtnRef.current?.getBoundingClientRect();
+    if (r) {
+      setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    }
+    setMenuState("open");
+  };
+
+  const closeMenu = () => {
+    const done = () => {
+      setMenuState("closed");
+      menuBtnRef.current?.focus({ preventScroll: true });
+    };
+    if (reduced) {
+      done();
+      return;
+    }
+    setMenuState("closing");
+    window.setTimeout(done, 320);
+  };
+
   return (
-    <header className="l-nav" data-hidden={hidden} data-nav={variant} data-raised={raised}>
-      <div className="l-container">
-        <nav aria-label="Site" className="l-nav-bar">
-          <NavGroup className="l-nav-group-logo">
-            <Wordmark />
-          </NavGroup>
-          <NavGroup className="l-nav-group-links">
-            <ul className="ml-2 hidden items-center md:flex">
-              {NAV_LINKS.map(({ href, label }) => (
-                <li className="l-nav-item" key={label}>
-                  <a className="l-nav-link" href={href}>
-                    {label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </NavGroup>
-          <span className="l-nav-spacer" aria-hidden="true" />
-          <NavGroup className="l-nav-group-actions">
-            <span className="hidden md:contents">
-              <SafeThemeSwitch />
-            </span>
-            <span className="l-nav-item">
-              <LandingCta />
-            </span>
-            <MobileMenu />
-          </NavGroup>
-        </nav>
-      </div>
-    </header>
+    <>
+      <header className="l-nav" data-hidden={hidden} data-raised={raised}>
+        <Wordmark />
+        <div className="l-nav-chip l-nav-controls">
+          <MenuToggle
+            buttonRef={menuBtnRef}
+            expanded={menuState !== "closed"}
+            label="Open menu"
+            onPress={openMenu}
+            open={false}
+          />
+          <LandingCta />
+        </div>
+      </header>
+      {menuState !== "closed" ? (
+        <NavMenu
+          current={current}
+          onClose={closeMenu}
+          origin={origin}
+          state={menuState === "closing" ? "closing" : "open"}
+        />
+      ) : null}
+    </>
   );
 }

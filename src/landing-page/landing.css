@@ -152,87 +152,182 @@
     color: var(--peel-ink);
   }
 
-  /* ---------- Nav ---------- */
+  /* ---------- Nav: floating menu button (owner round 2, items 11e/11f) ---------- */
 
   .l-nav {
     position: fixed;
-    inset: 12px 0 auto;
+    inset: 0 0 auto;
     z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px var(--l-margin) 0;
     pointer-events: none;
     transition: translate 320ms var(--l-ease-out);
   }
 
   .l-nav[data-hidden="true"] {
-    translate: 0 calc(-100% - 16px);
+    translate: 0 -100%;
   }
 
-  .l-nav-bar {
+  .l-nav > * {
     pointer-events: auto;
+  }
+
+  /* Legibility chips, only once scrolled: paper + blur, no bar, no border. */
+  .l-nav[data-raised="true"] .l-nav-chip {
+    background: color-mix(in srgb, var(--background) 88%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-radius: var(--radius-control-md);
+  }
+
+  .l-nav-logo {
+    display: inline-flex;
+    padding: 8px 14px;
+  }
+
+  .l-nav-controls {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: var(--l-nav-h);
-    padding-inline: 10px;
-    border: 2px solid transparent;
-    border-radius: var(--radius-control-md);
-    background: transparent;
-    transition:
-      background-color 240ms var(--l-ease-out),
-      border-color 240ms var(--l-ease-out),
-      box-shadow 240ms var(--l-ease-out);
+    padding: 6px;
   }
 
-  .l-nav[data-raised="true"] .l-nav-bar {
-    border-color: var(--print-ink);
-    background: color-mix(in srgb, var(--background) 88%, transparent);
-    box-shadow: 3px 3px 0 var(--print-ink);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-  }
-
-  /* Every nav child shares one control height and one centre line. */
-  .l-nav-item {
+  /* Crafted Menu/Close toggle: crayon lines morph to an X, the label rolls,
+     and a peel wipe sweeps in on hover like the approved primary button. */
+  .l-menu-btn {
     display: inline-flex;
     align-items: center;
+    gap: 10px;
     height: var(--l-control);
-  }
-
-  .l-nav-link {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    height: var(--l-control);
-    padding-inline: 16px;
+    padding-inline: 20px;
+    border: 2px solid var(--print-ink);
     border-radius: var(--radius-control-pill);
+    background: var(--background);
+    background-image: linear-gradient(to right, var(--peel-fill) 50%, transparent 50%);
+    background-size: 200% 100%;
+    background-position: 100% 0;
+    background-repeat: no-repeat;
+    color: var(--foreground);
     font-weight: 700;
     font-size: 1rem;
+    cursor: pointer;
+  }
+
+  .l-menu-btn:hover {
+    background-position: 0 0;
     color: var(--foreground);
-    text-decoration: none;
-    isolation: isolate;
   }
 
-  .l-nav-link::before {
-    position: absolute;
-    inset: 4px 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: var(--accent-soft);
-    opacity: 0;
-    scale: 0.7 0.5;
-    content: "";
-    transition:
-      opacity 160ms ease-out,
-      scale 260ms var(--l-spring);
+  .dark .l-menu-btn:hover,
+  [data-theme="dark"] .l-menu-btn:hover {
+    color: var(--background);
   }
 
-  .l-nav-link:hover::before {
-    opacity: 1;
-    scale: 1;
+  .l-menu-btn:active {
+    translate: 0 1px;
+    scale: 0.98;
   }
 
-  .l-nav-link:focus-visible {
+  .l-menu-btn:focus-visible {
     outline: 2px solid var(--focus);
-    outline-offset: 2px;
+    outline-offset: 3px;
+  }
+
+  .menu-lines {
+    position: relative;
+    display: inline-block;
+    width: 22px;
+    height: 14px;
+    flex: none;
+  }
+
+  .menu-lines > span {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 2.5px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+
+  .menu-lines > span:first-child {
+    top: 2px;
+    rotate: -1.5deg;
+  }
+
+  .menu-lines > span:last-child {
+    bottom: 2px;
+    rotate: 1.5deg;
+  }
+
+  .menu-lines[data-open] > span:first-child {
+    top: 5.75px;
+    rotate: 45deg;
+  }
+
+  .menu-lines[data-open] > span:last-child {
+    bottom: 5.75px;
+    rotate: -45deg;
+  }
+
+  .menu-roll {
+    display: inline-grid;
+    overflow: hidden;
+  }
+
+  .menu-roll > span {
+    grid-area: 1 / 1;
+    white-space: nowrap;
+  }
+
+  .menu-roll > span:last-child {
+    translate: 0 110%;
+  }
+
+  /* The roll and the line morph run on transforms only. */
+  .menu-lines > span,
+  .menu-roll > span {
+    transition:
+      translate 240ms var(--l-spring),
+      rotate 240ms var(--l-spring);
+  }
+
+  .l-menu-btn[data-open] .menu-roll > span:first-child {
+    translate: 0 -110%;
+  }
+
+  .l-menu-btn[data-open] .menu-roll > span:last-child {
+    translate: 0 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .menu-lines > span,
+    .menu-roll > span {
+      transition: none;
+    }
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .l-menu-btn {
+      transition:
+        background-color 120ms ease-out,
+        background-position 260ms ease-out,
+        border-color 120ms ease-out,
+        box-shadow 220ms var(--l-spring),
+        color 120ms ease-out,
+        translate 220ms var(--l-spring),
+        scale 220ms var(--l-spring);
+    }
+  }
+
+  /* Nav CTA keeps the exact primary-button treatment. */
+  .l-nav .button {
+    height: var(--l-control);
+    padding-inline: 20px;
+    font-size: 1rem;
   }
 
   .l-icon-button {
@@ -274,107 +369,243 @@
     transition: rotate 420ms var(--l-spring);
   }
 
-  /* Nav CTA: the same 44px control height as everything else. */
-  .l-nav .button {
-    height: var(--l-control);
-    padding-inline: 20px;
-    font-size: 1rem;
+  /* Full-screen menu overlay. The panel wipes in as a clip-path circle
+     growing from the Menu button (reversed on close); links stagger after. */
+  .nav-menu-overlay.modal__backdrop {
+    background: transparent;
   }
 
-  /* Mobile menu sheet */
-  .l-menu-link {
+  .nav-menu-panel.modal__dialog {
+    position: relative;
+    width: 100vw;
+    height: 100svh;
+    max-width: none;
+    margin: 0;
+    overflow: auto;
+    border: 0;
+    border-radius: 0;
+    background: var(--background);
+    box-shadow: none;
+    animation: none;
+    transition: none;
+  }
+
+  .nav-menu-panel[data-state="open"] {
+    clip-path: circle(150vmax at var(--menu-x, 100%) var(--menu-y, 0%));
+  }
+
+  .nav-menu-panel[data-state="closing"] {
+    clip-path: circle(0 at var(--menu-x, 100%) var(--menu-y, 0%));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .nav-menu-panel[data-state="open"],
+    .nav-menu-panel[data-state="closing"] {
+      transition: clip-path 480ms cubic-bezier(0.65, 0, 0.35, 1);
+    }
+  }
+
+  .nav-menu-top {
     display: flex;
+    justify-content: flex-end;
+    padding: calc(var(--l-margin) - 4px) calc(var(--l-margin) - 4px) 0 0;
+  }
+
+  .nav-menu-grid {
+    display: grid;
+    gap: 48px;
+    padding: clamp(24px, 6vh, 64px) var(--l-margin) 0;
+  }
+
+  @media (min-width: 1024px) {
+    .nav-menu-grid {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      align-items: center;
+      min-height: calc(100svh - 320px);
+    }
+  }
+
+  .nav-menu-link {
+    position: relative;
+    display: inline-flex;
     align-items: baseline;
-    justify-content: space-between;
     gap: 16px;
-    padding-block: 6px;
+    padding-block: 4px;
     font-family: var(--font-display);
     font-weight: 800;
-    font-size: clamp(2.75rem, 13vw, 4rem);
-    line-height: 1;
+    font-size: clamp(2.75rem, 4vw + 2rem, 5.5rem);
+    line-height: 1.04;
     letter-spacing: -0.035em;
     color: var(--foreground);
     text-decoration: none;
   }
 
-  .l-menu-link:focus-visible {
+  .nav-menu-link::after {
+    position: absolute;
+    right: 0;
+    bottom: 6px;
+    left: 0;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--accent);
+    scale: 0 1;
+    transform-origin: 0 50%;
+    content: "";
+    transition: scale 260ms var(--l-spring);
+  }
+
+  .nav-menu-link:hover::after,
+  .nav-menu-link[data-current]::after {
+    scale: 1 1;
+  }
+
+  .nav-menu-link:focus-visible {
     outline: 2px solid var(--focus);
-    outline-offset: 4px;
+    outline-offset: 6px;
     border-radius: var(--radius-control-sm);
   }
 
-  /*
-   * Nav shape variants (owner round 2, item 11c). The groups are transparent
-   * in A and C (display: contents, so A matches the old bar exactly) and
-   * become the floating islands in B. Meet Buddy is the unchanged primary
-   * Button in all three.
-   */
-  .l-nav-group {
-    display: contents;
+  .nav-menu-dot {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    align-self: center;
+    border-radius: var(--radius-control-pill);
+    background: var(--peel-fill);
+    opacity: 0;
+    scale: 0.4;
+    transition:
+      opacity 160ms ease-out,
+      scale 260ms var(--l-spring);
   }
 
-  .l-nav-spacer {
-    flex: 1 1 auto;
+  .nav-menu-link[data-current] .nav-menu-dot {
+    opacity: 1;
+    scale: 1;
   }
 
-  /* Variant B: three separate floating islands, no bar. */
-  .l-nav[data-nav="b"] .l-nav-bar {
-    gap: 12px;
-    border-color: transparent;
-    background: transparent;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  .l-nav[data-nav="b"] .l-nav-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    align-self: stretch;
-    padding-inline: 10px;
+  /* Hover preview: stacked art crossfades per hovered/focused link. */
+  .nav-preview {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    width: 100%;
+    max-width: 34rem;
+    justify-self: end;
+    overflow: hidden;
     border: 2px solid var(--print-ink);
-    border-radius: var(--radius-control-md);
-    background: var(--background);
+    border-radius: var(--radius-deco-frame);
+    background: var(--surface);
   }
 
-  .l-nav[data-nav="b"][data-raised="true"] .l-nav-group {
-    box-shadow: 3px 3px 0 var(--print-ink);
+  .nav-preview-img {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+
+  .nav-preview-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .nav-preview-img.nav-preview-sticker img {
+    object-fit: contain;
+    padding: 12%;
+  }
+
+  .nav-preview-img.is-shown {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .nav-preview-img {
+      transition: opacity 200ms ease-out;
+    }
+  }
+
+  .nav-preview-caption {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 12px 16px;
+    background: color-mix(in srgb, var(--background) 88%, transparent);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+
+  /* Bottom strip with grain + dither details. */
+  .nav-menu-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 32px;
+    margin-top: clamp(32px, 6vh, 64px);
+    padding: 20px var(--l-margin) 32px;
+    border-top: 2px solid var(--print-ink);
+  }
+
+  .nav-menu-links-row {
+    display: inline-flex;
+    gap: 12px;
+    color: var(--muted);
+  }
+
+  .nav-menu-links-row a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .nav-menu-artstrip {
+    display: none;
+    gap: 12px;
+    padding: 0 var(--l-margin) 40px;
   }
 
   @media (max-width: 767px) {
-    /* The links island would be empty on phones: hide it. */
-    .l-nav[data-nav="b"] .l-nav-group-links {
+    .l-nav-logo img {
+      height: 22px;
+    }
+
+    .l-nav-controls {
+      gap: 6px;
+      padding: 4px;
+    }
+
+    .l-menu-btn {
+      padding-inline: 14px;
+      font-size: 0.9375rem;
+    }
+
+    .l-nav .button {
+      padding-inline: 14px 12px;
+      font-size: 0.9375rem;
+    }
+
+    .nav-menu-side {
       display: none;
     }
 
-    /* Tighten the islands so logo + CTA + menu fit at 360px. */
-    .l-nav[data-nav="b"] .l-nav-bar {
-      gap: 8px;
-    }
-
-    .l-nav[data-nav="b"] .l-nav-group {
-      gap: 4px;
-      padding-inline: 6px;
-    }
-
-    .l-nav[data-nav="b"] .l-nav-logo img {
-      height: 22px;
+    .nav-menu-artstrip {
+      display: flex;
     }
   }
 
-  /* Variant C: no container; items float, scrolled state is a soft band. */
-  .l-nav[data-nav="c"] .l-nav-bar {
-    border-color: transparent;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
+  @media (min-width: 768px) {
+    .nav-menu-artstrip {
+      display: none;
+    }
   }
 
-  .l-nav[data-nav="c"][data-raised="true"] .l-nav-bar {
-    background: color-mix(in srgb, var(--background) 88%, transparent);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+  @media (prefers-reduced-motion: reduce) {
+    .nav-menu-overlay[data-entering],
+    .nav-menu-overlay[data-exiting],
+    .nav-menu-panel[data-entering],
+    .nav-menu-panel[data-exiting] {
+      animation-duration: 0.01s;
+    }
   }
 
   /* ---------- Hero ---------- */
@@ -958,14 +1189,13 @@
       font-size: 16.6vw;
     }
 
+    .l-nav {
+      padding-inline: 8px;
+    }
+
     .l-nav .button {
       padding-inline: 14px 12px;
       font-size: 0.9375rem;
-    }
-
-    .l-nav-bar {
-      gap: 6px;
-      padding-inline: 6px;
     }
   }
 
