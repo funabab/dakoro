@@ -16,7 +16,7 @@
 }
 
 @utility paper-shape {
-  border: 2px solid var(--print-ink);
+  border: var(--border-width) solid var(--print-ink);
   border-radius: var(--paper-radius);
 }
 
@@ -25,25 +25,34 @@
 }
 
 @utility dither-shadow {
+  --dither-border-width: 0px;
   position: relative;
   isolation: isolate;
 
+  &.paper-shape {
+    --dither-border-width: var(--border-width);
+  }
+
   &::after {
+    --dither-offset: 6px;
+    /* Start at the outer border before shifting the plate. */
+    --dither-edge: calc(-1 * var(--dither-border-width));
     position: absolute;
     z-index: -1;
-    inset: 4px -4px -4px 4px;
+    inset: var(--dither-edge);
+    translate: var(--dither-offset) var(--dither-offset);
     border-radius: inherit;
     background:
       conic-gradient(var(--print-ink) 25%, transparent 0 50%, var(--print-ink) 0 75%, transparent 0)
       0 0 / 4px 4px;
     /* Paint only the exposed right and bottom edges. */
     clip-path: polygon(
-      calc(100% - 4px) 0,
+      calc(100% - var(--dither-offset)) 0,
       100% 0,
       100% 100%,
       0 100%,
-      0 calc(100% - 4px),
-      calc(100% - 4px) calc(100% - 4px)
+      0 calc(100% - var(--dither-offset)),
+      calc(100% - var(--dither-offset)) calc(100% - var(--dither-offset))
     );
     pointer-events: none;
     content: "";
