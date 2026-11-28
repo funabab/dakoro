@@ -76,6 +76,7 @@
   .sheet__content[data-detached] .sheet__dialog,
   .toast,
   .tooltip {
+    --avatar-badge-ring: var(--overlay);
     border: 2px solid var(--print-ink);
     border-radius: var(--radius-control-lg);
     box-shadow: var(--print-overlay-shadow);
@@ -118,14 +119,87 @@
     box-shadow: none;
   }
 
+  .accordion--surface,
+  .card--default,
+  .surface--default,
+  .toast {
+    --avatar-badge-ring: var(--surface);
+  }
+
+  .card--secondary,
+  .surface--secondary {
+    --avatar-badge-ring: var(--surface-secondary);
+  }
+
+  .card--tertiary,
+  .surface--tertiary {
+    --avatar-badge-ring: var(--surface-tertiary);
+  }
+
   .avatar {
+    --avatar-radius: var(--radius-control-pill);
     border: 1px solid var(--border);
-    border-radius: var(--radius-control-pill);
   }
 
   .badge,
   .chip {
     border-radius: var(--radius-control-sm);
+  }
+
+  .badge-anchor:has(> .avatar) {
+    --avatar-count-badge-size: 0.875rem;
+
+    &:has(> .avatar--sm) {
+      --avatar-count-badge-size: 0.625rem;
+    }
+
+    &:has(> .avatar--lg) {
+      --avatar-count-badge-size: 1rem;
+    }
+
+    > .badge {
+      --avatar-badge-size: var(--avatar-count-badge-size);
+      /* Start from the circle’s 45° point. The nearest cap overlaps the edge
+         by about a third, and wider pills grow away from the initials. */
+      --avatar-badge-near: calc(14.6447% - var(--avatar-badge-size) * 0.62);
+      --avatar-badge-far: calc(85.3553% - var(--avatar-badge-size) * 0.38);
+      inline-size: max-content;
+      min-inline-size: var(--avatar-badge-size);
+      block-size: var(--avatar-badge-size);
+      min-block-size: var(--avatar-badge-size);
+      padding-inline: calc(var(--avatar-badge-size) * 0.22);
+      border: 0;
+      border-radius: var(--radius-control-pill);
+      outline: 2px solid var(--avatar-badge-ring, var(--background));
+      transform: none;
+      font-size: max(0.5rem, calc(var(--avatar-count-badge-size) * 0.7));
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+
+      &:empty {
+        --avatar-badge-size: calc(var(--avatar-count-badge-size) * 0.55);
+      }
+
+      .badge__label {
+        padding-inline: 0;
+      }
+    }
+
+    > .badge--top-right {
+      inset: var(--avatar-badge-near) auto auto var(--avatar-badge-far);
+    }
+
+    > .badge--top-left {
+      inset: var(--avatar-badge-near) var(--avatar-badge-far) auto auto;
+    }
+
+    > .badge--bottom-right {
+      inset: auto auto var(--avatar-badge-near) var(--avatar-badge-far);
+    }
+
+    > .badge--bottom-left {
+      inset: auto var(--avatar-badge-far) var(--avatar-badge-near) auto;
+    }
   }
 
   .kbd {

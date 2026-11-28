@@ -34,6 +34,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 const sizes = ["sm", "md", "lg"] as const;
 const colors = ["default", "accent", "success", "warning", "danger"] as const;
+const badgeCounts = [1, 2, 12, undefined, 99];
 const surfaces = ["default", "secondary", "tertiary", "transparent"] as const;
 const fieldVariants = ["primary", "secondary"] as const;
 
@@ -136,28 +137,36 @@ export function Surfaces() {
         <div className="grid content-start gap-3">
           <h3 className="font-display text-h3 font-bold">Avatar and Badge</h3>
           {(["primary", "secondary", "soft"] as const).map((variant) => (
-            <div className="flex flex-wrap items-center gap-x-7 gap-y-5 pt-2" key={variant}>
-              {colors.map((color, index) => (
-                <Badge.Anchor key={color}>
-                  <Avatar
-                    color={color}
-                    size={sizes[index % sizes.length]}
-                    variant={variant === "soft" ? "soft" : "default"}
-                  >
-                    <Avatar.Fallback>{color.slice(0, 2).toUpperCase()}</Avatar.Fallback>
-                  </Avatar>
-                  <Badge
-                    className="translate-x-1/2 -translate-y-1/4"
-                    color={color}
-                    size={sizes[index % sizes.length]}
-                    variant={variant}
-                  >
-                    {index + 1}
-                  </Badge>
-                </Badge.Anchor>
-              ))}
+            <Surface
+              className="flex flex-wrap items-center gap-x-6 gap-y-3 p-2"
+              key={variant}
+              variant={variant === "soft" ? "secondary" : "transparent"}
+            >
+              {colors.map((color, index) => {
+                const count = badgeCounts[index];
+
+                return (
+                  <Badge.Anchor key={color}>
+                    <Avatar
+                      color={color}
+                      size={sizes[index % sizes.length]}
+                      variant={variant === "soft" ? "soft" : "default"}
+                    >
+                      <Avatar.Fallback>{color.slice(0, 2).toUpperCase()}</Avatar.Fallback>
+                    </Avatar>
+                    <Badge
+                      aria-label={count === undefined ? "Reminder" : undefined}
+                      color={color}
+                      role={count === undefined ? "img" : undefined}
+                      variant={variant}
+                    >
+                      {count}
+                    </Badge>
+                  </Badge.Anchor>
+                );
+              })}
               <span className="text-muted text-small">{variant}</span>
-            </div>
+            </Surface>
           ))}
         </div>
       </div>
