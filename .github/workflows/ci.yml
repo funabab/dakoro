@@ -2,6 +2,7 @@
 # - Pull requests and pushes to development and main run the checks.
 # - A push to development deploys with the "development" environment.
 # - A push to main deploys with the "production" environment.
+# Deploys ship Hosting, Firestore rules and Firestore indexes together.
 # Each environment holds its own VITE_* Firebase config as secrets. Until the
 # separate development Firebase project exists, both point at the same project
 # and site, so a development deploy also replaces the live site.
@@ -99,7 +100,7 @@ jobs:
           VITE_APPCHECK_DEBUG: ${{ secrets.VITE_APPCHECK_DEBUG }}
         run: pnpm build
 
-      - name: Deploy to Firebase Hosting
+      - name: Deploy Hosting and Firestore rules
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRYDAKORO }}
           PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
@@ -108,5 +109,5 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
           trap 'rm -f "$key"' EXIT
           GOOGLE_APPLICATION_CREDENTIALS="$key" pnpm exec firebase deploy \
-            --only hosting --project "$PROJECT_ID" --non-interactive \
+            --only hosting,firestore:rules,firestore:indexes --project "$PROJECT_ID" --non-interactive \
             --message "${GITHUB_REF_NAME} ${GITHUB_SHA::7}"

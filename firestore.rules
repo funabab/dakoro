@@ -4,6 +4,15 @@ rules_version = '2';
 // Every user's data lives under users/{userId}; everything else is denied.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Shortest gap, in days, between two time zone changes (PRD 9.15).
+    // Rules can't read environment variables, so this is the one place the
+    // limit is enforced. To change it, change this value AND
+    // VITE_TIME_ZONE_CHANGE_DAYS to the same number and push; the deploy job
+    // redeploys the rules (TECH-STACK 8.1). A unit test fails if the two defaults disagree.
+    function timeZoneChangeDays() {
+      return 30;
+    }
+
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
