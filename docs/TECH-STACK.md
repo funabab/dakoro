@@ -45,10 +45,17 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 |---|---|---|
 | HeroUI | 3 | Component library. Built on React Aria Components, so accessibility comes from it |
 | Tailwind CSS | 4 | Styling. Required by HeroUI v3. Theming uses CSS variables, which also cover the PRD's light, dark and system themes |
-| tw-animate-css | latest | Simple CSS animations (fades, slides) for micro-interactions, without adding JavaScript. `@heroui/styles` already imports it, so `src/styles.css` needs only `tailwindcss` and `@heroui/styles` |
+| tw-animate-css | latest | Simple CSS animations (fades, slides) for micro-interactions, without adding JavaScript. `@heroui/styles` already imports it, so `src/styles.css` needs no separate animation import |
+| Fontsource Variable | 5 | Baloo 2 for display, Atkinson Hyperlegible Next for body and controls, and Caveat for accents up to three words. Three Latin WOFF2 files in `src/design-system/fonts.css` keep the fonts on the same origin and keep body text at 16px or larger with 1.6 line spacing |
 | Motion (formerly Framer Motion) | latest | Only for the animations that need it: Buddy's emoji stages and award celebrations. Its reduced-motion support covers the PRD's "Reduce motion" setting |
 | Hugeicons | `@hugeicons/react` + `@hugeicons/core-free-icons` | Icons. The free pack has one style (Stroke Rounded); use only that style |
 | DiceBear | 10: `@dicebear/core` + `@dicebear/styles` (11 was released on 25 November 2026; stay on 10 until it has settled) | Buddy's avatar, drawn in the browser. There is no official React component, so wrap it in one small `<BuddyAvatar>` component (`useMemo` on the seed and style). Never use DiceBear's HTTP API: it would send data to an outside server |
+
+**Dakoro design system.** `src/styles.css` imports Tailwind and HeroUI, then the Dakoro files in `src/design-system/`. `tokens.css` sets the Plum & Peel colours in the `theme` layer for light and dark, and adds Tailwind utilities for the fonts, fluid type scale and extra colours. The CSS token pairs are checked for WCAG 2.2 AA contrast in both modes. `components.css` uses HeroUI’s BEM classes in the `components` layer so React Aria’s focus, disabled and invalid state rules still apply. `materials.css` provides `paper-grain`, `paper-shape`, `printed-shadow` and `dither-shadow` utilities. The grain is a single static PNG so the browser can tile it without running a filter.
+
+**Theme on first paint (PRD 9.15).** The inline `theme-init.js` runs in the root document head of the SPA shell. It reads `heroui-theme` and applies the resolved `light` or `dark` class and `data-theme` before the stylesheet paints. An absent or unrecognised value follows the system. After hydration, one HeroUI `useTheme` instance manages the same storage and DOM attributes. The shared `ThemeToggle` shows System, Light and Dark as separate choices so the user can return to following the OS.
+
+**Component showcase.** In development, `/design-system` loads a separate showcase module with the tokens, materials and interactive component states. Checking those states on one page catches drift across the app and landing page. Production builds omit the module and the route renders the not-found placeholder. `/app` holds the app placeholder and `/` holds the landing page placeholder (PRD 9.16).
 
 ## 5. State, data and validation
 
