@@ -49,7 +49,7 @@ function SafeThemeToggle() {
 
 function MobileMenu() {
   return (
-    <Dropdown className="sm:hidden">
+    <Dropdown>
       <Button aria-label="Open navigation menu" variant="secondary">
         <svg
           aria-hidden="true"
@@ -75,6 +75,14 @@ function MobileMenu() {
   );
 }
 
+function MobileMenuWrapper() {
+  return (
+    <span className="sm:hidden">
+      <MobileMenu />
+    </span>
+  );
+}
+
 export function SiteNav() {
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--background)]/85 backdrop-blur-md">
@@ -92,7 +100,7 @@ export function SiteNav() {
         </ul>
         <span className="ms-auto flex items-center gap-2 sm:gap-3">
           <SafeThemeToggle />
-          <MobileMenu />
+          <MobileMenuWrapper />
           <LandingCta />
         </span>
       </nav>
