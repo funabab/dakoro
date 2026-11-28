@@ -9,9 +9,12 @@
     border-color: var(--print-ink);
     box-shadow: var(--print-shadow);
 
-    &:is(:focus-visible, [data-focus-visible="true"]) {
-      /* Keep the printed edge while leaving HeroUI's ring in the box-shadow stack. */
-      --tw-shadow: var(--print-shadow);
+    &:focus-visible:not([data-focused]),
+    &[data-focus-visible="true"] {
+      /* The outline clears the printed edge and lets the parent surface show through. */
+      box-shadow: var(--print-shadow);
+      outline: 2px solid var(--focus);
+      outline-offset: 5px;
     }
 
     &:is(:active, [data-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
