@@ -57,7 +57,7 @@ export const envSchema = z.object({
   VITE_AWARD_MIN_SESSION_MINUTES: positiveInt(10),
 
   // Time zone changes (PRD 9.15). Must match timeZoneChangeDays() in firestore.rules,
-  // which can't read settings: change both, then redeploy the rules (TECH-STACK 8.1).
+  // which can't read settings: change both and push; CI redeploys the rules (TECH-STACK 8.1).
   VITE_TIME_ZONE_CHANGE_DAYS: positiveInt(30),
 });
 

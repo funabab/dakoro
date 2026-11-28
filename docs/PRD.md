@@ -649,7 +649,7 @@ All live in the build configuration.
 | Routine join window | 10 minutes after the start time |
 | Spoken reply limit | 30 seconds (what was heard so far is sent as is) |
 | Minimum session length for awards | 10 minutes |
-| Time zone change interval (shortest gap between two time zone changes) | 30 days. Set in two places that must match: the developer setting, and a constant in the Firestore security rules (`firestore.rules`), which can't read settings. Change both and redeploy the rules |
+| Time zone change interval (shortest gap between two time zone changes) | 30 days. Set in two places that must match: the developer setting, and a constant in the Firestore security rules (`firestore.rules`), which can't read settings. Change both and push: the deploy pipeline redeploys the rules |
 | Cloud judge model | Gemini 3.5 Flash-Lite. The on-device model (Gemini Nano) is fixed and not configurable |
 
 ## Appendix B. Achievements

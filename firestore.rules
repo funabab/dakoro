@@ -7,8 +7,8 @@ service cloud.firestore {
     // Shortest gap, in days, between two time zone changes (PRD 9.15).
     // Rules can't read environment variables, so this is the one place the
     // limit is enforced. To change it, change this value AND
-    // VITE_TIME_ZONE_CHANGE_DAYS to the same number, then redeploy the rules
-    // (TECH-STACK 8.1). A unit test fails if the two defaults disagree.
+    // VITE_TIME_ZONE_CHANGE_DAYS to the same number and push; the deploy job
+    // redeploys the rules (TECH-STACK 8.1). A unit test fails if the two defaults disagree.
     function timeZoneChangeDays() {
       return 30;
     }
