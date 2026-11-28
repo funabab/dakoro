@@ -74,7 +74,7 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 | Emulator Suite | Local Auth and Firestore for development (`VITE_USE_EMULATORS=true`) and the security-rules tests. Needs Java 21 or later |
 | firebase-tools | CLI for emulators and deploys |
 
-**Environments.** Two environments, `dev` and `prod`, each with its own Firebase config in its own env file. For now both point at the same Firebase project. A separate production project will be set up later, and switching to it should be a config change only.
+**Environments.** Two environments, `development` and `production`. Locally, the config lives in `.env.local`. For deploys, each GitHub environment of the same name holds its own `VITE_*` Firebase config as secrets. For now both point at the same Firebase project (`trydakoro`) and the same Hosting site. Once the first version works, `trydakoro` becomes production and a separate development project is created. Switching is then a config change only: new secrets in the `development` environment, a new deploy key, and a new `.firebaserc` alias.
 
 ## 7. On-device AI and browser APIs
 
@@ -172,9 +172,13 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 ## 12. CI and deployment
 
 - The code lives on GitHub.
-- GitHub Actions (`.github/workflows/ci.yml`) on every pull request and on `main`: install, commit-message check (pull requests), Biome, banned inference modes, type check, unit tests, build, and Firestore rules tests.
+- **Branches:** work happens on `development`. `main` is protected and changes only through a pull request from `development` that passes CI.
+- **Checks:** GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `development` and `main`: install, commit-message check (pull requests), Biome, banned inference modes, type check, unit tests, build, and Firestore rules tests.
+- **Deploys:** after the checks pass, a push to `development` deploys with the `development` GitHub environment, and a push to `main` with `production`. The deploy job builds with that environment's `VITE_*` secrets and runs the project's own `firebase-tools` with the deploy key in the `FIREBASE_SERVICE_ACCOUNT_TRYDAKORO` repository secret. Each environment can deploy only from its own branch.
+- **While there's one Firebase project,** both branches deploy to the same live site (`trydakoro.web.app`), so a `development` deploy also replaces what's live. This is accepted until the separate development project exists.
+- **Hosting only.** Firestore rules and indexes are still deployed by hand (`firebase deploy --only firestore:rules,firestore:indexes`), until the deploy key's roles are confirmed and the second project exists.
+- **No pull-request preview channels.** To check a branch, run it locally.
 - End-to-end tests don't run in CI: they need the installed Chrome with Gemini Nano.
-- **Deploys come next:** a Firebase Hosting preview channel for each pull request and production from `main`, once Hosting and its service-account secret are set up in GitHub.
 
 ## 13. Not in the stack
 

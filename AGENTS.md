@@ -14,6 +14,12 @@
 - `pnpm check`, `pnpm check:modes`, `pnpm typecheck`: Biome, the banned inference-mode check, and TypeScript.
 - `pnpm test`: unit tests. `pnpm test:rules`: Firestore rules tests against the emulator (needs Java). `pnpm test:e2e`: end-to-end tests in the installed Chrome, run locally only.
 
+## Branches
+
+- Work on the `development` branch. A push to `development` deploys to the development environment after CI passes.
+- `main` is production. It is protected: changes reach it only through a pull request from `development` that passes CI, and merging deploys to production.
+- Never push directly to `main`.
+
 ## Commits
 
 Every commit follows [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/), with a clear title and a body that explains the change.
