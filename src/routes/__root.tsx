@@ -1,5 +1,11 @@
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+  ClientOnly,
+  createRootRouteWithContext,
+  HeadContent,
+  Outlet,
+  Scripts,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import appCss from "../styles.css?url";
 
@@ -27,7 +33,16 @@ function RootComponent() {
   return (
     <RootDocument>
       <QueryClientProvider client={queryClient}>
-        <Outlet />
+        {/*
+          The prerendered SPA shell leaves the route area empty. Rendering
+          routes only after hydration keeps the first client render identical
+          to the shell, which avoids React hydration error #418 (TanStack
+          Router issue #8473, open as of November 2026). Remove this once the
+          upstream fix ships.
+        */}
+        <ClientOnly fallback={null}>
+          <Outlet />
+        </ClientOnly>
       </QueryClientProvider>
     </RootDocument>
   );
