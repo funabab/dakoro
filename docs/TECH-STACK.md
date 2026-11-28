@@ -20,9 +20,9 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 | Tool | Version | Use |
 |---|---|---|
 | Node.js | 26 (LTS) | Pinned in `.nvmrc` and `package.json` `engines` |
-| pnpm | latest stable | Package manager. Strict about undeclared dependencies |
-| TypeScript | latest stable 5.x or later | Strict mode everywhere. No `any` without a comment explaining why |
-| Vite | as used by TanStack Start | Dev server and build |
+| pnpm | 12, pinned in `package.json` `packageManager` | Package manager. Strict about undeclared dependencies. pnpm 12 blocks dependency install scripts unless allowed: the choices live in `pnpm-workspace.yaml` `allowBuilds` (Lefthook allowed; `@firebase/util`, `protobufjs` and `re2` denied, since nothing needs them) |
+| TypeScript | 7 | Strict mode everywhere, plus `noUncheckedIndexedAccess`. No `any` without a comment explaining why. Import from `src` with the `~/` alias |
+| Vite | 8 | Dev server and build. Resolves the `tsconfig` path alias itself (`resolve.tsconfigPaths`), so no paths plugin |
 
 ## 3. App framework
 
@@ -45,10 +45,10 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 |---|---|---|
 | HeroUI | 3 | Component library. Built on React Aria Components, so accessibility comes from it |
 | Tailwind CSS | 4 | Styling. Required by HeroUI v3. Theming uses CSS variables, which also cover the PRD's light, dark and system themes |
-| tw-animate-css | latest | Simple CSS animations (fades, slides) for micro-interactions, without adding JavaScript |
+| tw-animate-css | latest | Simple CSS animations (fades, slides) for micro-interactions, without adding JavaScript. `@heroui/styles` already imports it, so `src/styles.css` needs only `tailwindcss` and `@heroui/styles` |
 | Motion (formerly Framer Motion) | latest | Only for the animations that need it: Buddy's emoji stages and award celebrations. Its reduced-motion support covers the PRD's "Reduce motion" setting |
 | Hugeicons | `@hugeicons/react` + `@hugeicons/core-free-icons` | Icons. The free pack has one style (Stroke Rounded); use only that style |
-| DiceBear | 10: `@dicebear/core` + `@dicebear/styles` | Buddy's avatar, drawn in the browser. There is no official React component, so wrap it in one small `<BuddyAvatar>` component (`useMemo` on the seed and style). Never use DiceBear's HTTP API: it would send data to an outside server |
+| DiceBear | 10: `@dicebear/core` + `@dicebear/styles` (11 was released on 25 November 2026; stay on 10 until it has settled) | Buddy's avatar, drawn in the browser. There is no official React component, so wrap it in one small `<BuddyAvatar>` component (`useMemo` on the seed and style). Never use DiceBear's HTTP API: it would send data to an outside server |
 
 ## 5. State, data and validation
 
@@ -68,10 +68,10 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 | Authentication | Google sign-in (popup) and anonymous guests. Upgrading a guest links the Google credential to the anonymous user. Signing in to an account that already has data deletes the guest's data (PRD 9.2). **Delete the guest's Firestore records while still signed in as the guest, before switching accounts**; afterwards the security rules would block the delete |
 | Cloud Firestore | All stored records. Security rules limit each user to their own records by user ID. **Claim the one-active-session slot in a transaction**, so two tabs starting at the same moment can't both win |
 | Firebase AI Logic | Every model call (see 7). `InferenceMode.ONLY_ON_DEVICE` for Gemini Nano, `InferenceMode.ONLY_IN_CLOUD` for the judge |
-| App Check | reCAPTCHA Enterprise token on every **cloud** AI Logic call. On-device calls never carry a token: the SDK adds App Check and sign-in headers only on the cloud path. Use **one Firebase app instance** for everything: the judge needs Authentication on the same app, because the SDK attaches the user's sign-in token to cloud calls only from that app, and per-user rate limits depend on it |
+| App Check | reCAPTCHA Enterprise token on every **cloud** AI Logic call. On-device calls never carry a token: the SDK adds App Check and sign-in headers only on the cloud path. The provider is reCAPTCHA Enterprise or v3 (`VITE_APPCHECK_PROVIDER`), and `VITE_APPCHECK_DEBUG` prints a debug token for local testing. Use **one Firebase app instance** for everything (`src/lib/firebase.ts`, created lazily in the browser, never during prerendering): the judge needs Authentication on the same app, because the SDK attaches the user's sign-in token to cloud calls only from that app, and per-user rate limits depend on it |
 | AI Logic rate limits | Per-user cap on calls to the cloud model |
 | Hosting | Static SPA files. A preview channel for each pull request, production from `main` |
-| Emulator Suite | Local Auth and Firestore for development and the security-rules tests |
+| Emulator Suite | Local Auth and Firestore for development (`VITE_USE_EMULATORS=true`) and the security-rules tests. Needs Java 21 or later |
 | firebase-tools | CLI for emulators and deploys |
 
 **Environments.** Two environments, `dev` and `prod`, each with its own Firebase config in its own env file. For now both point at the same Firebase project. A separate production project will be set up later, and switching to it should be a config change only.
@@ -122,7 +122,7 @@ The Google Calendar "add event" link is built by hand from the routine's details
 ## 9. Configuration (developer settings)
 
 - Developer settings are Vite environment variables (`VITE_*`), set per environment in env files.
-- One Zod schema validates them all at build time and again at app start. A missing or invalid value fails the build: a wrong timing must never quietly ship.
+- One Zod schema (`src/config/env.ts`) validates them all at build time (`vite.config.ts`) and again at app start (`src/config/runtime.ts`). App code reads settings only from `runtime.ts`, never from `import.meta.env`. A missing or invalid value fails the build: a wrong timing must never quietly ship.
 - Defaults live in the schema, matching PRD Appendix A.
 
 | Variable | Default | PRD setting |
@@ -145,7 +145,7 @@ The Google Calendar "add event" link is built by hand from the routine's details
 | `VITE_SPOKEN_REPLY_LIMIT_SECONDS` | 30 | Spoken reply limit |
 | `VITE_AWARD_MIN_SESSION_MINUTES` | 10 | Minimum session length for awards |
 
-Firebase config values (`VITE_FIREBASE_*`) and the reCAPTCHA Enterprise site key are environment variables too. They are public identifiers, not secrets.
+Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPTCHA_SITE_KEY`), `VITE_APPCHECK_PROVIDER`, `VITE_APPCHECK_DEBUG` and `VITE_USE_EMULATORS` are environment variables too. The Firebase values are public identifiers, not secrets. `.env.example` lists every variable; real values go in `.env.local`, which git ignores.
 
 ## 10. Code quality
 
@@ -153,16 +153,16 @@ Firebase config values (`VITE_FIREBASE_*`) and the reCAPTCHA Enterprise site key
 |---|---|
 | Biome | Linting and formatting in one tool, used instead of ESLint and Prettier. Turn on its accessibility and React rules, and `useSortedClasses` for Tailwind class order. That rule is still experimental and its fix is marked unsafe, so check it against Tailwind v4 classes before relying on it |
 | `tsc --noEmit` | Type check |
-| Banned inference modes | A CI check (Biome rule or a simple search) fails the build on any use of `PREFER_ON_DEVICE` or `PREFER_IN_CLOUD` (7.1) |
+| Banned inference modes | `scripts/check-inference-modes.mjs` (`pnpm check:modes`), run by the pre-commit hook and CI, fails on any use of `PREFER_ON_DEVICE` or `PREFER_IN_CLOUD` (7.1) |
 | Lefthook | Git hooks: Biome check and type check on commit (`pre-commit`), and the commit message check below (`commit-msg`). Needs the project to be a git repository first |
-| commitlint | `@commitlint/cli` with `@commitlint/config-conventional`, run by Lefthook's `commit-msg` hook. Rejects any commit message that doesn't follow Conventional Commits, as set out in `CLAUDE.md`. Add a CI step that checks the messages in each pull request too, since hooks can be skipped locally |
+| commitlint | `@commitlint/cli` with `@commitlint/config-conventional`, run by Lefthook's `commit-msg` hook. Rejects any commit message that doesn't follow Conventional Commits, as set out in `AGENTS.md`. Add a CI step that checks the messages in each pull request too, since hooks can be skipped locally |
 
 ## 11. Testing
 
 | Layer | Tools | What it covers |
 |---|---|---|
 | Unit and component | Vitest, Testing Library | The XState session machine, frame counting and nudge rules, streak and award calculations, routine occurrence maths, Zod schemas, components |
-| End to end | Playwright, Chrome | Full flows: onboarding, sessions in both modes, routines, accounts. Gemini Nano, Phonon, speech recognition and screen capture sit behind small adapters with fakes, since they aren't available in CI |
+| End to end | Playwright, the installed Chrome (`channel: "chrome"`), run locally only | Full flows: onboarding, sessions in both modes, routines, accounts. Gemini Nano, Phonon, speech recognition and screen capture sit behind small adapters with fakes, since they aren't available in CI |
 | Security rules | Firebase Emulator Suite, `@firebase/rules-unit-testing` | Each user can only read and write their own records |
 | Model evaluation | Our own script and our own labelled screen recordings, run locally with the real Gemini Nano | Measures ship criteria S2 to S4b: false nudges, "done" on finished sessions, wrong "not done", and "done" on off-task sessions and on success screens for the wrong item. Run it before changing any prompt, schema, check or threshold, and before upgrading `firebase` or after a new stable Chrome |
 | Privacy | Playwright with the real Chrome, plus the network log | Ship criterion S1: no request carries image data, and no request to the AI Logic (Gemini) service starts during an on-device call |
@@ -172,8 +172,9 @@ Firebase config values (`VITE_FIREBASE_*`) and the reCAPTCHA Enterprise site key
 ## 12. CI and deployment
 
 - The code lives on GitHub.
-- GitHub Actions on every pull request: install, Biome check, type check, unit tests, rules tests, end-to-end tests, then deploy to a Firebase Hosting preview channel.
-- Merging to `main` deploys to production.
+- GitHub Actions (`.github/workflows/ci.yml`) on every pull request and on `main`: install, commit-message check (pull requests), Biome, banned inference modes, type check, unit tests, build, and Firestore rules tests.
+- End-to-end tests don't run in CI: they need the installed Chrome with Gemini Nano.
+- **Deploys come next:** a Firebase Hosting preview channel for each pull request and production from `main`, once Hosting and its service-account secret are set up in GitHub.
 
 ## 13. Not in the stack
 

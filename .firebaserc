@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "buildhybridaihackertonproject",
+    "dev": "buildhybridaihackertonproject",
+    "prod": "buildhybridaihackertonproject"
+  }
+}
