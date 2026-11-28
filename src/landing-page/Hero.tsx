@@ -91,8 +91,8 @@ function Word({
  * window set into the headline. On scroll the section pins, the words part,
  * and the window's clip grows to full bleed, then the page releases.
  *
- * The window is ONE real button ("Play the Dakoro film"). On fine pointers a
- * "Play film" pill replaces the cursor over it, centred exactly on the
+ * The window is ONE real button ("Play the Dakoro demo"). On fine pointers a
+ * "Play demo" pill replaces the cursor over it, centred exactly on the
  * pointer; a static chip in the window's corner is always visible for touch
  * and keyboard. Reduced motion: no pin, no growth, a still painting.
  */
@@ -237,7 +237,7 @@ export function Hero() {
     >
       <div className="hero-stage l-gridlines" ref={stageRef}>
         <motion.button
-          aria-label="Play the Dakoro film"
+          aria-label="Play the Dakoro demo"
           className="hero-media"
           data-measured={measured}
           onClick={() => {
@@ -271,7 +271,7 @@ export function Hero() {
           />
           <motion.span aria-hidden="true" className="hero-chip" style={{ x: chipX, y: chipY }}>
             <PlayIcon className="h-4 w-4" />
-            Play film
+            Play demo
           </motion.span>
         </motion.button>
 
@@ -329,7 +329,7 @@ export function Hero() {
       <span aria-hidden="true" className="play-pill" data-visible={showPill} ref={pillRef}>
         <span className="play-pill-inner">
           <PlayIcon className="h-4 w-4" />
-          Play film
+          Play demo
         </span>
       </span>
       <FilmDialog dialog={dialog} />
