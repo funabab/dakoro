@@ -187,12 +187,12 @@
       min-inline-size: var(--avatar-badge-size);
       block-size: var(--avatar-badge-size);
       min-block-size: var(--avatar-badge-size);
-      padding-inline: calc(var(--avatar-badge-size) * 0.22);
+      padding-inline: calc(var(--avatar-badge-size) * 0.17);
       border: 0;
       border-radius: var(--radius-control-pill);
       outline: 2px solid var(--avatar-badge-ring, var(--background));
       transform: none;
-      font-size: max(0.5rem, calc(var(--avatar-count-badge-size) * 0.7));
+      font-size: max(0.625rem, calc(var(--avatar-count-badge-size) * 0.7));
       font-variant-numeric: tabular-nums;
       line-height: 1;
 
