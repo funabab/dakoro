@@ -1,3 +1,21 @@
 @import "tailwindcss";
-/* HeroUI v3 styles and theme. Includes the tw-animate-css animation utilities. */
+/* HeroUI supplies the theme bridge, component styles and tw-animate-css utilities. */
 @import "@heroui/styles";
+@import "./design-system/fonts.css" layer(base);
+@import "./design-system/tokens.css";
+@import "./design-system/materials.css";
+@import "./design-system/components.css";
+
+@layer base {
+  body {
+    @apply bg-background font-sans text-body text-foreground paper-grain;
+    min-height: 100vh;
+    scrollbar-color: var(--scrollbar-color);
+    caret-color: var(--accent);
+  }
+
+  ::selection {
+    color: var(--accent-foreground);
+    background: var(--accent);
+  }
+}

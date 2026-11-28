@@ -1,0 +1,228 @@
+@layer theme {
+  :root,
+  .light,
+  [data-theme="light"] {
+    color-scheme: light;
+    --background: #faf0e6;
+    --foreground: #281e33;
+    --accent: #6236b0;
+    --secondary: #1e7a5e;
+    /* Deeper inks for text on tinted surfaces. Keep the palette hues for fills. */
+    --secondary-ink: #185d49;
+    --peel-ink: #94340f;
+    --peel: #a83e14;
+    --success: #1e7a5e;
+    --warning: #7a5a00;
+    --danger: #b3261e;
+
+    /* Paper tinted with ink. Solid values keep pair contrast independent of the parent surface. */
+    --surface: #f3e9e0;
+    --surface-secondary: #ece2da;
+    --surface-tertiary: #e5dbd4;
+    --surface-hover: #dfd5cf;
+    --overlay: #f1e7de;
+    --default: #e9dfd8;
+    --default-hover: #e2d8d1;
+    --field-background: #f6ece3;
+    --field-hover: #eee4dc;
+    --muted: #5d5360;
+    --border: #766b75;
+    --border-hover: #6b616c;
+    --segment: var(--background);
+
+    --accent-hover: #5b33a1;
+    --accent-soft: #e9dbe0;
+    --accent-soft-hover: #ddcddc;
+    --accent-soft-foreground: #543091;
+    --success-hover: #1f6f59;
+    --success-soft: #e1e2d6;
+    --success-soft-hover: #d0dacc;
+    --success-soft-foreground: #216353;
+    --warning-hover: #705306;
+    --warning-soft: #ebdfcc;
+    --warning-soft-hover: #e2d4ba;
+    --warning-soft-foreground: #664b0d;
+    --danger-hover: #a22521;
+    --danger-soft: #f2d9cf;
+    --danger-soft-hover: #edcac0;
+    --danger-soft-foreground: #902423;
+
+    --print-ink: var(--foreground);
+    --grain-blend: multiply;
+    --grain-opacity: 0.055;
+    --backdrop: rgb(40 30 51 / 55%);
+  }
+
+  .dark,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --background: #1d1729;
+    --foreground: #f5ebdd;
+    --accent: #b79cff;
+    --secondary: #6fc7ad;
+    --secondary-ink: var(--secondary);
+    --peel-ink: var(--peel);
+    --peel: #ff9e7d;
+    --success: #7bc48d;
+    --warning: #ffb35c;
+    --danger: #ff8a7a;
+
+    --surface: #251e2f;
+    --surface-secondary: #2b2535;
+    --surface-tertiary: #332c3b;
+    --surface-hover: #393340;
+    --overlay: #272131;
+    --default: #2e2837;
+    --default-hover: #362f3e;
+    --field-background: #211b2c;
+    --field-hover: #292333;
+    --muted: #bfb6b0;
+    --border: #8d8587;
+    --border-hover: #b0a7a3;
+    --segment: var(--background);
+
+    --accent-hover: #bea5fb;
+    --accent-soft: #2f2642;
+    --accent-soft-hover: #3a3052;
+    --accent-soft-foreground: #c7b0f7;
+    --success-hover: #8ac997;
+    --success-soft: #282b35;
+    --success-soft-hover: #2f383c;
+    --success-soft-foreground: #9acea1;
+    --warning-hover: #feba6b;
+    --warning-soft: #37292f;
+    --warning-soft-hover: #483533;
+    --warning-soft-foreground: #fdc17c;
+    --danger-hover: #fe9686;
+    --danger-soft: #372432;
+    --danger-soft-hover: #482d38;
+    --danger-soft-foreground: #fda293;
+
+    --print-ink: var(--foreground);
+    --grain-blend: screen;
+    --grain-opacity: 0.065;
+    --backdrop: rgb(17 13 24 / 72%);
+  }
+
+  :root,
+  .light,
+  .dark,
+  [data-theme="light"],
+  [data-theme="dark"] {
+    --peel-fill: #e87a4d;
+    --surface-foreground: var(--foreground);
+    --surface-secondary-foreground: var(--foreground);
+    --surface-tertiary-foreground: var(--foreground);
+    --overlay-foreground: var(--foreground);
+    --default-foreground: var(--foreground);
+    --default-soft: var(--surface);
+    --default-soft-foreground: var(--foreground);
+    --default-soft-hover: var(--surface-hover);
+    --segment-foreground: var(--foreground);
+    --accent-foreground: var(--background);
+    --secondary-foreground: var(--background);
+    --success-foreground: var(--background);
+    --warning-foreground: var(--background);
+    --danger-foreground: var(--background);
+    --background-secondary: var(--surface-secondary);
+    --background-tertiary: var(--surface-tertiary);
+    --background-inverse: var(--foreground);
+    --field-foreground: var(--foreground);
+    --field-placeholder: var(--muted);
+    --field-focus: var(--field-background);
+    --field-border: var(--border);
+    --field-border-hover: var(--border-hover);
+    --field-border-focus: var(--focus);
+    --border-secondary: var(--border);
+    --border-tertiary: var(--border-hover);
+    --separator: var(--border);
+    --separator-secondary: var(--border);
+    --separator-tertiary: var(--border-hover);
+    --focus: var(--accent);
+    --link: var(--accent);
+    --scrollbar-thumb: var(--border);
+    --scrollbar-track: var(--background);
+    --scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    --border-width: 2px;
+    --field-border-width: 2px;
+    --disabled-opacity: 0.66;
+    --ring-offset-width: 3px;
+    --radius: var(--radius-control-md);
+    --field-radius: var(--radius-control-md);
+
+    --radius-deco-bubble: 16px 12px 15px 11px;
+    --radius-deco-sticker: 12px 8px 11px 7px;
+    --radius-deco-frame: 14px 18px 15px 19px;
+    --radius-deco-example-card: 16px 12px 15px 11px;
+    --radius-deco-marketing-panel: 20px 16px 21px 17px;
+    --radius-deco-marquee-chip: 10px 8px 9px 7px;
+
+    --print-button-shadow: 3px 3px 0 var(--print-ink);
+    --print-card-shadow: 3px 3px 0 var(--print-ink);
+    --print-focused-field-shadow: 3px 3px 0 var(--print-ink);
+    --print-overlay-shadow: 4px 4px 0 var(--print-ink);
+
+    /* Keep HeroUI's shared shadow slots neutral so only the intended components use print. */
+    --surface-shadow: 0 0 0 0 transparent;
+    --overlay-shadow: 0 0 0 0 transparent;
+    --field-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@theme static {
+  --radius-control-xs: 4px;
+  --radius-control-sm: 6px;
+  --radius-control-md: 10px;
+  --radius-control-lg: 14px;
+  --radius-control-xl: 18px;
+  --radius-control-pill: 9999px;
+}
+
+@theme inline {
+  /* Keep HeroUI's rounded-* utility consumers on the same control scale. */
+  --radius-xs: var(--radius-control-xs);
+  --radius-sm: var(--radius-control-xs);
+  --radius-md: var(--radius-control-sm);
+  --radius-lg: var(--radius-control-sm);
+  --radius-xl: var(--radius-control-md);
+  --radius-2xl: var(--radius-control-lg);
+  --radius-3xl: var(--radius-control-lg);
+  --radius-4xl: var(--radius-control-xl);
+  --color-secondary: var(--secondary);
+  --color-secondary-ink: var(--secondary-ink);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-peel: var(--peel);
+  --color-peel-ink: var(--peel-ink);
+  --color-peel-fill: var(--peel-fill);
+  --font-sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-display: "Baloo 2", ui-rounded, system-ui, sans-serif;
+  --font-hand: "Caveat", cursive;
+}
+
+@theme {
+  /* Interpolate between the lower bound at 360px and the upper bound at 1440px. */
+  --text-display-xl: clamp(3.5rem, 0.5rem + 13.3333vw, 12.5rem);
+  --text-display-xl--line-height: 0.95;
+  --text-display-xl--letter-spacing: -0.04em;
+  --text-display-l: clamp(2.75rem, 1.6667rem + 4.8148vw, 6rem);
+  --text-display-l--line-height: 0.98;
+  --text-display-l--letter-spacing: -0.035em;
+  --text-h1: clamp(2rem, 1.5rem + 2.2222vw, 3.5rem);
+  --text-h1--line-height: 1.02;
+  --text-h1--letter-spacing: -0.03em;
+  --text-h2: clamp(1.5rem, 1.1667rem + 1.4815vw, 2.5rem);
+  --text-h2--line-height: 1.05;
+  --text-h2--letter-spacing: -0.025em;
+  --text-h3: clamp(1.25rem, 1.0833rem + 0.7407vw, 1.75rem);
+  --text-h3--line-height: 1.05;
+  --text-h3--letter-spacing: -0.02em;
+  --text-body-l: 1.125rem;
+  --text-body-l--line-height: 1.6;
+  --text-body: 1rem;
+  --text-body--line-height: 1.6;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.5;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.4;
+  --text-caption--letter-spacing: 0.04em;
+}
