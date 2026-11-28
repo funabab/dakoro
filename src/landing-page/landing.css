@@ -156,14 +156,14 @@
 
   .l-nav {
     position: fixed;
-    inset: 12px 0 auto;
+    inset: 0 0 auto;
     z-index: 50;
     pointer-events: none;
     transition: translate 320ms var(--l-ease-out);
   }
 
   .l-nav[data-hidden="true"] {
-    translate: 0 calc(-100% - 16px);
+    translate: 0 -100%;
   }
 
   .l-nav-bar {
@@ -172,9 +172,10 @@
     align-items: center;
     gap: 8px;
     height: var(--l-nav-h);
-    padding-inline: 10px;
-    border: 2px solid transparent;
-    border-radius: var(--radius-control-pill);
+    padding-inline: var(--l-margin);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
     background: transparent;
     transition:
       background-color 240ms var(--l-ease-out),
@@ -185,7 +186,6 @@
   .l-nav[data-raised="true"] .l-nav-bar {
     border-color: var(--print-ink);
     background: color-mix(in srgb, var(--background) 88%, transparent);
-    box-shadow: 3px 3px 0 var(--print-ink);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
   }
@@ -429,9 +429,13 @@
     opacity: 0;
   }
 
-  /* Hide the system cursor over the window on fine pointers: the pill replaces it. */
+  /*
+   * The pill replaces the system cursor only while it is actually showing:
+   * after a fast scroll the pointer can sit over the window with the pill
+   * gone, and then the system cursor must come back.
+   */
   @media (hover: hover) and (pointer: fine) {
-    .hero-media {
+    .hero[data-pointer-inside="true"] .hero-media {
       cursor: none;
     }
   }
@@ -706,6 +710,110 @@
     100% {
       rotate: 0deg;
     }
+  }
+
+  /* ---------- Site cursor ---------- */
+
+  .site-cursor {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .site-cursor[data-visible="true"] {
+    opacity: 1;
+  }
+
+  .site-cursor-dot,
+  .site-cursor-ring,
+  .site-cursor-label {
+    position: fixed;
+    top: 0;
+    left: 0;
+    will-change: translate;
+  }
+
+  .site-cursor-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-control-pill);
+    background: var(--accent);
+    box-shadow: 0 0 0 1.5px var(--background);
+  }
+
+  .site-cursor-ring {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-control-pill);
+    border: 2px solid var(--accent);
+    opacity: 0.75;
+    transition:
+      scale 220ms var(--l-spring),
+      background-color 160ms ease-out,
+      opacity 160ms ease-out;
+  }
+
+  .site-cursor[data-kind="hover"] .site-cursor-ring {
+    scale: 1.55;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .site-cursor[data-kind="label"] .site-cursor-dot,
+  .site-cursor[data-kind="label"] .site-cursor-ring {
+    opacity: 0;
+  }
+
+  .site-cursor-label {
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    padding-inline: 14px 16px;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-pill);
+    background: var(--accent);
+    color: var(--accent-foreground);
+    font-size: 1rem;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 3px 3px 0 var(--print-ink);
+  }
+
+  /*
+   * The system cursor goes away exactly when the custom one renders
+   * (html.has-site-cursor). Text fields keep their I-beam: the component
+   * hides itself and drops the class over them. The hero window owns its
+   * own cursor rules (pill or pointer), so it is excluded here.
+   */
+  html.has-site-cursor body {
+    cursor: none;
+  }
+
+  html.has-site-cursor
+    body
+    :is(a, button, summary, [role="button"]):not(.hero-media, .hero-media *) {
+    cursor: none;
+  }
+
+  @media (hover: none), (prefers-reduced-motion: reduce) {
+    .site-cursor {
+      display: none;
+    }
+  }
+
+  /* Lenis smooth scroll (landing only, no-preference only: see useSmoothScroll). */
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+
+  .lenis.lenis-smooth {
+    scroll-behavior: auto;
+  }
+
+  .lenis.lenis-stopped {
+    overflow: hidden;
   }
 
   /* Speech bubble tail for Eri's lines (decorative). */

@@ -180,29 +180,27 @@ export function SiteNav() {
   const { raised, hidden } = useNavState();
   return (
     <header className="l-nav" data-hidden={hidden} data-raised={raised}>
-      <div className="l-container">
-        <nav aria-label="Site" className="l-nav-bar">
-          <Wordmark />
-          <ul className="ml-2 hidden items-center md:flex">
-            {NAV_LINKS.map(({ href, label }) => (
-              <li className="l-nav-item" key={label}>
-                <a className="l-nav-link" href={href}>
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-          <div className="ms-auto flex items-center gap-2">
-            <span className="hidden md:contents">
-              <SafeThemeSwitch />
-            </span>
-            <span className="l-nav-item">
-              <LandingCta />
-            </span>
-            <MobileMenu />
-          </div>
-        </nav>
-      </div>
+      <nav aria-label="Site" className="l-nav-bar">
+        <Wordmark />
+        <ul className="ml-2 hidden items-center md:flex">
+          {NAV_LINKS.map(({ href, label }) => (
+            <li className="l-nav-item" key={label}>
+              <a className="l-nav-link" href={href}>
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="ms-auto flex items-center gap-2">
+          <span className="hidden md:contents">
+            <SafeThemeSwitch />
+          </span>
+          <span className="l-nav-item">
+            <LandingCta />
+          </span>
+          <MobileMenu />
+        </div>
+      </nav>
     </header>
   );
 }
