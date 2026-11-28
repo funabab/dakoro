@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePrefersReducedMotion } from "./FilmDialog";
 import { WhoFor } from "./WhoFor";
@@ -45,7 +46,26 @@ beforeEach(() => {
 describe("WhoFor marquee", () => {
   it("has no pause button (owner decision; hover pauses instead)", () => {
     render(<WhoFor />);
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pause/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Say hi to Eri" })).toBeInTheDocument();
+  });
+
+  it("rotates Eri lines on click and announces them", async () => {
+    const user = userEvent.setup();
+    render(<WhoFor />);
+    const eri = screen.getByRole("button", { name: "Say hi to Eri" });
+    expect(screen.queryByText(/^Let.s do this\.$/)).not.toBeInTheDocument();
+    await user.click(eri);
+    expect(screen.getByText(/^Let.s do this\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/Eri says:/)).toHaveTextContent(/do this/);
+    await user.click(eri);
+    expect(screen.getByText(/^One task at a time\.$/)).toBeInTheDocument();
+    for (let i = 0; i < 4; i += 1) {
+      await user.click(eri);
+    }
+    expect(screen.getByText(/^You.ve got this\.$/)).toBeInTheDocument();
+    await user.click(eri);
+    expect(screen.getByText(/^Let.s do this\.$/)).toBeInTheDocument();
   });
 
   it("hides the duplicated copy from assistive tech", () => {

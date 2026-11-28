@@ -62,11 +62,15 @@ const ITEMS = [
 
 const IDLE_LINE = "Pick a question. I'll wait.";
 
+const ALL_LINES = [IDLE_LINE, ...ITEMS.map((item) => item.eri)];
+
 /**
  * Eri beside the questions: leans toward the pointer, bobs when idle,
  * points at the answer while one is open and says a short line about it.
- * Purely decorative (the answers carry the content), so it's hidden from
- * assistive tech; reduced motion keeps the pose swaps but drops the motion.
+ * Eri is a real button ("Say hi to Eri"): each click rotates to the next
+ * line, announced politely via a live region (the bubble itself stays
+ * hidden from assistive tech because the answers carry the content).
+ * Reduced motion keeps the pose swaps and line changes but drops the hop.
  */
 function EriStage({ openIndex }: { openIndex: number | null }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -74,6 +78,11 @@ function EriStage({ openIndex }: { openIndex: number | null }) {
   const rotate = useSpring(0, { stiffness: 140, damping: 14 });
   const x = useSpring(0, { stiffness: 140, damping: 16 });
   const y = useSpring(0, { stiffness: 140, damping: 16 });
+  // Taps since the open question last changed. The parent keys this
+  // stage by the open question, so opening a question resets the rotation
+  // to that question's line.
+  const [extra, setExtra] = useState(0);
+  const [hops, setHops] = useState(0);
 
   useEffect(() => {
     if (reduced) {
@@ -102,17 +111,15 @@ function EriStage({ openIndex }: { openIndex: number | null }) {
   }, [reduced, rotate, x, y]);
 
   const pose: StickerArtId = openIndex === null ? "eri-think" : "eri-point";
-  const line = openIndex === null ? IDLE_LINE : ITEMS[openIndex]?.eri;
+  const base = openIndex === null ? 0 : openIndex + 1;
+  const line = ALL_LINES[(base + extra) % ALL_LINES.length] ?? IDLE_LINE;
 
   return (
-    <div
-      aria-hidden="true"
-      className="flex items-end gap-4 lg:grid lg:justify-items-start"
-      ref={ref}
-    >
+    <div className="flex items-end gap-4 lg:grid lg:justify-items-start" ref={ref}>
       <AnimatePresence mode="wait">
         <motion.p
           animate={{ opacity: 1, scale: 1, y: 0 }}
+          aria-hidden="true"
           className="deco-bubble deco-dither-shadow bubble-tail font-display order-2 max-w-[15rem] bg-[var(--surface)] px-4 py-3 text-xl leading-tight font-bold lg:order-1"
           exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 6 }}
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.75, y: 10 }}
@@ -123,26 +130,44 @@ function EriStage({ openIndex }: { openIndex: number | null }) {
           {line}
         </motion.p>
       </AnimatePresence>
-      <motion.div
-        className="relative order-1 h-28 w-28 shrink-0 lg:order-2 lg:mt-6 lg:h-56 lg:w-56"
-        style={{ rotate, x, y }}
+      <span aria-live="polite" className="sr-only">
+        {`Eri says: ${line}`}
+      </span>
+      <button
+        aria-label="Say hi to Eri"
+        className="relative order-1 block h-28 w-28 shrink-0 cursor-pointer rounded-3xl focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)] lg:order-2 lg:mt-6 lg:h-56 lg:w-56"
+        onClick={() => {
+          setExtra((e) => e + 1);
+          setHops((h) => h + 1);
+        }}
+        type="button"
       >
-        {(["eri-think", "eri-point"] as const).map((id) => (
-          <img
-            alt=""
-            className={`absolute inset-0 h-full w-full transition-[opacity,scale] duration-200 ${
-              id === pose ? "eri-bob opacity-100" : "scale-90 opacity-0"
-            }`}
-            height={STICKER_ART[id].height}
-            key={id}
-            loading="lazy"
-            sizes="224px"
-            src={STICKER_ART[id].src}
-            srcSet={STICKER_ART[id].webpSrcset}
-            width={STICKER_ART[id].width}
-          />
-        ))}
-      </motion.div>
+        <motion.span
+          animate={hops === 0 || reduced ? { y: 0 } : { y: [0, -12, 0] }}
+          className="relative block h-full w-full"
+          initial={false}
+          key={hops}
+          transition={{ duration: 0.45, ease: "easeOut" }}
+        >
+          <motion.span className="block h-full w-full" style={{ rotate, x, y }}>
+            {(["eri-think", "eri-point"] as const).map((id) => (
+              <img
+                alt=""
+                className={`absolute inset-0 h-full w-full transition-[opacity,scale] duration-200 ${
+                  id === pose ? "eri-bob opacity-100" : "scale-90 opacity-0"
+                }`}
+                height={STICKER_ART[id].height}
+                key={id}
+                loading="lazy"
+                sizes="224px"
+                src={STICKER_ART[id].src}
+                srcSet={STICKER_ART[id].webpSrcset}
+                width={STICKER_ART[id].width}
+              />
+            ))}
+          </motion.span>
+        </motion.span>
+      </button>
     </div>
   );
 }
@@ -164,7 +189,7 @@ export function Faq() {
         <div className="l-grid mt-[clamp(40px,6vw,96px)] gap-y-10">
           <div className="col-span-12 lg:col-span-4">
             <div className="lg:sticky lg:top-32">
-              <EriStage openIndex={lastOpened} />
+              <EriStage key={String(lastOpened)} openIndex={lastOpened} />
             </div>
           </div>
           <Accordion

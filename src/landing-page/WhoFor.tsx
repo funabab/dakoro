@@ -1,3 +1,5 @@
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useState } from "react";
 import { ICON_ART, type IconArtId } from "../landing/icon-art";
 import { STICKER_ART } from "../landing/sticker-art";
 import { RiseText } from "./RiseText";
@@ -94,6 +96,81 @@ function MarqueeRow({
   );
 }
 
+const ERI_LINES = [
+  "Let’s do this.",
+  "One task at a time.",
+  "I’ll sit with you.",
+  "Start messy. Finish anyway.",
+  "Snacks help. Just saying.",
+  "You’ve got this.",
+] as const;
+
+/**
+ * Eri tucked against the headline's last word. A real button ("Say hi to
+ * Eri"): click (or Enter/Space) hops Eri and pops a speech bubble that
+ * rotates through short lines, announced politely via a live region.
+ * Reduced motion: the line still changes, without the hop.
+ */
+function WhoForEri() {
+  const eri = STICKER_ART["eri-think"];
+  const [lineIndex, setLineIndex] = useState<number | null>(null);
+  const [hops, setHops] = useState(0);
+  const reduced = useReducedMotion();
+  const line = lineIndex === null ? null : ERI_LINES[lineIndex % ERI_LINES.length];
+
+  return (
+    <span className="relative ml-[0.08em] inline-block h-[0.95em] w-[0.95em] -translate-y-[0.06em] align-bottom">
+      <AnimatePresence>
+        {line ? (
+          <motion.span
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            aria-hidden="true"
+            className="deco-bubble deco-dither-shadow bubble-tail font-display absolute bottom-[112%] left-1/2 z-10 block w-max max-w-[12rem] -translate-x-1/2 bg-[var(--surface)] px-4 py-3 text-left text-lg leading-tight font-bold tracking-normal [--tail-x:30%]"
+            exit={{ opacity: 0, scale: 0.9 }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7, y: 10 }}
+            key={line}
+            style={{ transformOrigin: "30% 100%" }}
+            transition={{ type: "spring", stiffness: 420, damping: 22 }}
+          >
+            {line}
+          </motion.span>
+        ) : null}
+      </AnimatePresence>
+      <span aria-live="polite" className="sr-only">
+        {line ? `Eri says: ${line}` : ""}
+      </span>
+      <button
+        aria-label="Say hi to Eri"
+        className="block h-full w-full cursor-pointer rounded-full focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)]"
+        onClick={() => {
+          setLineIndex((i) => (i === null ? 0 : (i + 1) % ERI_LINES.length));
+          setHops((h) => h + 1);
+        }}
+        type="button"
+      >
+        <motion.span
+          animate={hops === 0 || reduced ? { y: 0 } : { y: [0, -10, 0] }}
+          className="block h-full w-full"
+          initial={false}
+          key={hops}
+          transition={{ duration: 0.45, ease: "easeOut" }}
+        >
+          <img
+            alt=""
+            className="eri-bob h-full w-full"
+            height={eri.height}
+            loading="lazy"
+            sizes="200px"
+            src={eri.src}
+            srcSet={eri.webpSrcset}
+            width={eri.width}
+          />
+        </motion.span>
+      </button>
+    </span>
+  );
+}
+
 /**
  * The lead-in at statement size, then two tilted strips of task stickers
  * moving in opposite directions. Hovering a strip pauses it; reduced motion
@@ -101,13 +178,12 @@ function MarqueeRow({
  * (No pause button: owner decision, round 1 feedback item 3.)
  */
 export function WhoFor() {
-  const eri = STICKER_ART["eri-think"];
   return (
     <section aria-labelledby="who-for-title" className="l-section relative">
       <div className="l-container">
         <RiseText
           as="h2"
-          className="t-statement"
+          className="t-statement inline"
           id="who-for-title"
           label="For anyone who'd rather not do it alone."
           words={[
@@ -118,24 +194,10 @@ export function WhoFor() {
             "not",
             "do",
             "it",
-            {
-              text: "alone.",
-              className: "t-peel",
-              after: (
-                <img
-                  alt=""
-                  className="eri-bob ml-[0.05em] inline-block h-[0.95em] w-[0.95em] -translate-y-[0.06em] align-bottom"
-                  height={eri.height}
-                  loading="lazy"
-                  sizes="200px"
-                  src={eri.src}
-                  srcSet={eri.webpSrcset}
-                  width={eri.width}
-                />
-              ),
-            },
+            { text: "alone.", className: "t-peel" },
           ]}
-        />
+        />{" "}
+        <WhoForEri />
       </div>
       <div className="mt-[clamp(48px,7vw,112px)] grid gap-[clamp(8px,1.4vw,20px)]">
         <MarqueeRow
