@@ -1,4 +1,35 @@
 # CI and deployment (TECH-STACK 12).
+#
+# Job layout (why it looks like this):
+# - Three check jobs run in parallel so the wall-clock time is the slowest
+#   job, not the sum: `lint` (commit messages, Biome, banned inference
+#   modes, typecheck, build), `unit` (unit tests) and `rules` (Firestore
+#   rules tests in the emulator). Each extra job pays for its own checkout,
+#   toolchain setup and `pnpm install` (~30 s), so the checks are grouped
+#   into three jobs: splitting further (for example one job per check)
+#   costs more in setup than it saves in parallelism.
+# - `checks` is a gate, not a check: it succeeds only when every check job
+#   succeeded. No check job can be skipped at the job level, so only
+#   `success` is accepted. Branch protection may require a status check
+#   named `checks`, and the deploy job depends on it, so the name must stay
+#   exactly `checks`.
+# - The `rules` job always runs, but on pull requests whose diff cannot
+#   affect the rules the steps after "Detect rules changes" are skipped
+#   (the emulator download and run is the slowest step, ~20 s). The
+#   detection fails closed: any error runs the tests. `rules` always runs
+#   in full on pushes to development and main, because the deploy ships
+#   the rules.
+# - Speed-ups inside each job: full history only on pull requests in `lint`
+#   (for commitlint) and `rules` (for the relevance diff) — pushes, which
+#   run neither, check out shallow; Java setup only where the emulator runs;
+#   the Firebase emulator download cached on the firebase-tools version
+#   (with any older cache as fallback); and `pnpm install --prefer-offline`
+#   against the setup-node store cache.
+# - Token scope: `contents: read` at the top level — the least privilege
+#   this workflow needs. Cache saves (setup-node's store cache, the
+#   emulator download) authenticate with the runner's own token, not
+#   `GITHUB_TOKEN`, so they need no extra scope.
+#
 # - Pull requests and pushes to development and main run the checks.
 # - A push to development deploys with the "development" environment.
 # - A push to main deploys with the "production" environment.
@@ -13,17 +44,31 @@ on:
   push:
     branches: [main, development]
 
+# Least privilege: the workflow only reads the repo. Cache saves use the
+# runner's own token, so they need no extra scope.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  checks:
+  lint:
     runs-on: ubuntu-latest
     steps:
+      # commitlint needs the base and head SHAs present, so pull requests
+      # check out the full history. Pushes run no history-based check, so
+      # they check out shallow.
       - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+
+      - uses: actions/checkout@v5
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 1
 
       - uses: pnpm/action-setup@v6
 
@@ -32,13 +77,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-
       - name: Install
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Commit messages
         if: github.event_name == 'pull_request'
@@ -53,20 +93,142 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
-      - name: Unit tests
-        run: pnpm test
-
       - name: Build
         # The example values pass validation; the deploy job builds with real config.
         run: cp .env.example .env.local && pnpm build
 
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Unit tests
+        run: pnpm test
+
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      # The relevance diff needs the PR's base, head and merge base, so
+      # pull requests check out the full history directly instead of
+      # fetching by SHA (which runners can refuse). Pushes skip the
+      # detection entirely (see below), so they check out shallow.
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@v5
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 1
+
+      - name: Detect rules changes
+        id: changes
+        # Fails closed: the diff output and its exit status are captured
+        # separately, so any diff error (unreachable base SHA, missing
+        # history, ...) runs the rules tests instead of skipping them.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" != 'pull_request' ]; then
+            # Pushes to development and main always run the rules tests:
+            # the deploy ships the rules.
+            echo 'rules=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Three-dot diff: the changes the PR introduces relative to the
+          # merge base with its base branch.
+          if ! changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- firestore.rules firestore.indexes.json firebase.json tests/rules vitest.rules.config.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/ci.yml); then
+            echo 'rules=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if printf '%s' "$changed" | grep -q .; then
+            echo 'rules=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'rules=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@v6
+        if: steps.changes.outputs.rules == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.changes.outputs.rules == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/setup-java@v5
+        if: steps.changes.outputs.rules == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install
+        if: steps.changes.outputs.rules == 'true'
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Resolve firebase-tools version
+        if: steps.changes.outputs.rules == 'true'
+        id: firebase-tools
+        # Ground truth for the emulator cache key: the installed tools
+        # version, so the entry only churns when the emulator changes.
+        run: echo "version=$(pnpm exec firebase --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Firebase emulators
+        if: steps.changes.outputs.rules == 'true'
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-firebase-tools-${{ steps.firebase-tools.outputs.version }}
+          restore-keys: |
+            firebase-emulators-${{ runner.os }}-
+
       - name: Firestore rules tests
+        if: steps.changes.outputs.rules == 'true'
         run: pnpm test:rules
+
+  checks:
+    # Gate job: branch protection may require a status check named exactly
+    # `checks`, and the deploy job depends on it. It succeeds only when
+    # every check job succeeded. No check job can be skipped at the job
+    # level (the `rules` skip happens inside its steps, which still report
+    # success), so only `success` is accepted. `always()` — rather than
+    # `!cancelled()` — lets the gate run and fail loudly even when a check
+    # job failed, instead of going silently skipped.
+    needs: [lint, unit, rules]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every check job to pass
+        run: |
+          failed=0
+          for result in ${{ join(needs.*.result, ' ') }}; do
+            case "$result" in
+              success) ;;
+              *) echo "check job result: $result"; failed=1 ;;
+            esac
+          done
+          exit $failed
 
   deploy:
     needs: checks
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    # The deploy authenticates with the service-account secret, not the
+    # token.
     environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
     concurrency:
       # Never cancel a deploy halfway; queue the next one instead.
@@ -83,7 +245,7 @@ jobs:
           cache: pnpm
 
       - name: Install
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Build
         # Vite reads VITE_* values from the process environment; the schema in
