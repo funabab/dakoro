@@ -33,9 +33,11 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 | TanStack Router | as bundled with Start | File-based, type-safe routes and loaders |
 
 **Deploying SPA mode to Firebase Hosting.** Per TanStack's SPA mode and hosting docs:
-- The build prerenders the root route into a shell file, **`/_shell.html`** by default (`spa.prerender.outputPath`). Keep the default shell mask path `/` (`spa.maskPath`).
-- Static hosts must serve existing files first, then rewrite every other path to the shell: **`/_shell.html`, not `/index.html`**. Firebase Hosting already serves existing files before applying rewrites, so one catch-all rewrite is enough: `{ "source": "**", "destination": "/_shell.html" }`.
-- `vite build` writes the static files to **`dist/client`**: `_shell.html` plus `assets/`. No `index.html` is produced. Set `hosting.public` to `dist/client`.
+- The build prerenders the shell into **`/_shell.html`** by default (`spa.prerender.outputPath`). The shell mask path is **`/app`** (`spa.maskPath`): it must never be a content path, because the shell entry wins the prerender path map and would swallow that page's content page (the default `/` mask makes `/` serve the empty shell).
+- The landing pages **`/`**, **`/privacy`** and **`/terms`** are prerendered to content HTML (`index.html`, `privacy/index.html`, `terms/index.html`). They are listed explicitly in `pages`, with `prerender: { autoStaticPathsDiscovery: false, crawlLinks: false }` so no other route is emitted as a file.
+- The root route renders the real tree only on the three prerendered paths (decided from `router.isShell()` plus the request path, which read identically on the server prerender and the client's first pass); every other path renders routes inside `<ClientOnly>`, keeping the first client render identical to the shell and avoiding React hydration error #418 (TanStack Router issue #8473, open as of November 2026). The `/app` route additionally sets `ssr: false` so its loaders never run during a prerender.
+- Static hosts must serve existing files first, then rewrite every other path to the shell: **`/_shell.html`, not `/index.html`**. Firebase Hosting already serves existing files before applying rewrites, so one catch-all rewrite is enough: `{ "source": "**", "destination": "/_shell.html" }`. `cleanUrls` is on, so `/privacy` serves `privacy/index.html` with no redirect.
+- `vite build` writes the static files to **`dist/client`**: the three content pages, `_shell.html`, plus `assets/`. Set `hosting.public` to `dist/client`.
 - The build also writes a server bundle to `dist/server`, even in SPA mode. It isn't used and isn't deployed.
 - Firebase Hosting isn't one of TanStack's documented hosts; the setup above follows their generic static-host rules.
 
@@ -59,7 +61,11 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 
 **Theme on first paint (PRD 9.15).** The inline `theme-init.js` runs in the root document head of the SPA shell. It reads `heroui-theme` and applies the resolved `light` or `dark` class and `data-theme` before the stylesheet paints. An absent or unrecognised value follows the system. After hydration, one HeroUI `useTheme` instance manages the same storage and DOM attributes. The shared `ThemeToggle` shows System, Light and Dark as separate choices so the user can return to following the OS.
 
-**Component showcase.** In development, `/design-system` loads a separate showcase module with the tokens, materials and interactive component states. Checking those states on one page catches drift across the app and landing page. Production builds omit the module and the route renders the not-found placeholder. `/app` holds the app placeholder and `/` holds the landing page placeholder (PRD 9.16).
+**Component showcase.** In development, `/design-system` loads a separate showcase module with the tokens, materials and interactive component states. Checking those states on one page catches drift across the app and landing page. Production builds omit the module and the route renders the not-found placeholder. `/app` holds the app placeholder (PRD 9.16).
+
+**Eri, the mascot.** Eri (short for Yoruba "Ẹ̀rí ọkàn", conscience) is Dakoro's brand face; Buddy is the user's AI partner (a DiceBear avatar), never Eri. The model sheet is the landing sticker set (`eri-*` in the landing art manifest): a low plum bean with one short right-bent tuft, dark-plum oval eyes, a small curved smile and a honey-gold anchor charm. Eri appears on the landing page and brand kit in the painterly style, used sparingly as decoration (FAQ corner, footer, Get-the-link panel).
+
+**No remote assets: landing scope.** The ban in 13 covers anything that phones home (avatar APIs, analytics, remote fonts). On the public landing page a click-to-load YouTube embed is allowed: no request of any kind goes to YouTube before the visitor clicks play (facade pattern — the iframe mounts only when the dialog opens), and the privacy page says so honestly. Fonts and art stay self-hosted everywhere; the rule is unchanged for the app itself.
 
 ## 5. State, data and validation
 
@@ -223,6 +229,7 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 | SDK behaviour behind 7.1 | **Confirmed by reading the SDK source (13.4.0)**: `PREFER_ON_DEVICE` falls back to the cloud as described; `ONLY_ON_DEVICE` has no cloud route; each call creates a session and destroys the previous one; the cancel signal only reaches cloud requests; `countTokens()` throws on the device; top-level config is ignored when a hybrid mode is set; App Check and sign-in headers are added only on the cloud path |
 | Does `initializeDeviceModel()` warm the model? | **No.** In the test it resolved in 63 ms, but the first prompt after Chrome had the model unloaded took about 16 seconds; later prompts took about 0.25 seconds. To load the model for real (PRD 9.10), send a tiny warm-up prompt after `initializeDeviceModel()` |
 | TanStack Start's static output for Firebase Hosting | **Confirmed** with a test build (Start 1.169.7, Vite 8.4, SPA mode): `dist/client/_shell.html` plus `dist/client/assets/`, and no `index.html`. Deploy `dist/client` with a catch-all rewrite to `/_shell.html` (see 3) |
+| Prerendering `/`, `/privacy`, `/terms` in SPA mode | **Confirmed** end-to-end in a throwaway repro (Start 1.169.7, Router 1.170.46, Vite 8.4, React 19): `spa.maskPath: '/app'` plus explicit `pages` plus `prerender: { autoStaticPathsDiscovery: false, crawlLinks: false }` plus the conditional root `ClientOnly` plus `ssr: false` on `/app` emits content HTML for the three pages and hydrates clean on `/`, `/privacy`, `/terms`, `/app` and unknown URLs. The default `maskPath: '/'` silently drops the `/` content page, and removing the root `ClientOnly` without a replacement reintroduces React #418 (upstream issue #8473, still open) |
 | Exact judge model ID | **Agreed**: `gemini-3.5-flash-lite`, configurable through `VITE_JUDGE_MODEL` |
 | Biome's Tailwind class sorting | Experimental, accepted. It only affects development; if it misbehaves, turn the rule off |
 
