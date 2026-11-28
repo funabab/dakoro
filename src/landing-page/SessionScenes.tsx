@@ -202,10 +202,12 @@ export function WorkScene({ t }: { t: number }) {
             className="absolute inset-0 grid place-items-center bg-[var(--surface-tertiary)] transition-opacity duration-300"
             style={{ opacity: drifted ? 1 : 0 }}
           >
+            {/* The triangle's ink sits right of its viewBox centre, so it nudges
+                a hair left to read optically centred in the circle. */}
             <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--foreground)] text-[var(--background)]">
               <svg
                 aria-hidden="true"
-                className="h-7 w-7 translate-x-[2px]"
+                className="h-7 w-7 -translate-x-px"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
