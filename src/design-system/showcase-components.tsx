@@ -315,14 +315,30 @@ export function Fields() {
               <Slider.Thumb />
             </Slider.Track>
           </Slider>
-          <Slider className="h-36" defaultValue={65} maxValue={100} orientation="vertical">
-            <Label>Level</Label>
-            <Slider.Output />
-            <Slider.Track>
-              <Slider.Fill />
-              <Slider.Thumb />
-            </Slider.Track>
-          </Slider>
+          <div className="grid grid-cols-2 gap-2">
+            <Slider className="h-36" defaultValue={65} maxValue={100} orientation="vertical">
+              <Label>Level</Label>
+              <Slider.Output />
+              <Slider.Track>
+                <Slider.Fill />
+                <Slider.Thumb />
+              </Slider.Track>
+            </Slider>
+            <Slider
+              className="h-36"
+              defaultValue={45}
+              isDisabled
+              maxValue={100}
+              orientation="vertical"
+            >
+              <Label>Saved level</Label>
+              <Slider.Output />
+              <Slider.Track>
+                <Slider.Fill />
+                <Slider.Thumb />
+              </Slider.Track>
+            </Slider>
+          </div>
         </div>
       </div>
       <Form

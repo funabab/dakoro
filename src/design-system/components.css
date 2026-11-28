@@ -269,7 +269,12 @@
     border-color: var(--danger);
   }
 
-  .slider__track,
+  .slider__track {
+    /* The end borders reserve thumb space. Outline the whole rail, including those ends. */
+    outline: 1px solid var(--border);
+    outline-offset: -1px;
+  }
+
   .progress-bar__track {
     box-shadow: inset 0 0 0 1px var(--border);
   }
