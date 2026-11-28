@@ -38,7 +38,7 @@ import hero5CheerWebp1024 from "../assets/landing/hero/hero-5-cheer-1024w.webp?n
 import hero5CheerAvif1600 from "../assets/landing/hero/hero-5-cheer-1600w.avif?no-inline";
 import hero5CheerWebp1600 from "../assets/landing/hero/hero-5-cheer-1600w.webp?no-inline";
 import type { SceneArtEntry } from "./art";
-import { landingPlaceholder } from "./placeholders.generated";
+import { LANDING_PLACEHOLDERS } from "./placeholders.generated";
 
 /** Stable ids of the hero landing art. */
 export type HeroArtId =
@@ -59,7 +59,7 @@ export const HERO_ART: Record<HeroArtId, SceneArtEntry> = {
     webpSrcset: `${hero1DeskNightWebp640} 640w, ${hero1DeskNightWebp1024} 1024w, ${hero1DeskNightWebp1600} 1600w`,
     src: hero1DeskNightWebp1600,
     alt: "A woman works at her laptop at night while Eri, Dakoro's mascot, sleeps curled on a stack of books",
-    placeholder: landingPlaceholder("hero-1-desk-night") ?? "",
+    placeholder: LANDING_PLACEHOLDERS["hero-1-desk-night"],
   },
   "hero-2-cooking": {
     kind: "scene",
@@ -70,7 +70,7 @@ export const HERO_ART: Record<HeroArtId, SceneArtEntry> = {
     webpSrcset: `${hero2CookingWebp640} 640w, ${hero2CookingWebp1024} 1024w, ${hero2CookingWebp1600} 1600w`,
     src: hero2CookingWebp1600,
     alt: "A silver-haired cook stirs a pot while Eri, Dakoro's mascot, holds a tiny timer on the spice shelf",
-    placeholder: landingPlaceholder("hero-2-cooking") ?? "",
+    placeholder: LANDING_PLACEHOLDERS["hero-2-cooking"],
   },
   "hero-3-homework": {
     kind: "scene",
@@ -81,7 +81,7 @@ export const HERO_ART: Record<HeroArtId, SceneArtEntry> = {
     webpSrcset: `${hero3HomeworkWebp640} 640w, ${hero3HomeworkWebp1024} 1024w, ${hero3HomeworkWebp1600} 1600w`,
     src: hero3HomeworkWebp1600,
     alt: "A student writes at a kitchen table while Eri, Dakoro's mascot, scribbles on separate paper beside them",
-    placeholder: landingPlaceholder("hero-3-homework") ?? "",
+    placeholder: LANDING_PLACEHOLDERS["hero-3-homework"],
   },
   "hero-4-stretch": {
     kind: "scene",
@@ -92,7 +92,7 @@ export const HERO_ART: Record<HeroArtId, SceneArtEntry> = {
     webpSrcset: `${hero4StretchWebp640} 640w, ${hero4StretchWebp1024} 1024w, ${hero4StretchWebp1600} 1600w`,
     src: hero4StretchWebp1600,
     alt: "A person stretches beside a sunlit window while Eri, Dakoro's mascot, waves from the desk",
-    placeholder: landingPlaceholder("hero-4-stretch") ?? "",
+    placeholder: LANDING_PLACEHOLDERS["hero-4-stretch"],
   },
   "hero-5-cheer": {
     kind: "scene",
@@ -103,6 +103,6 @@ export const HERO_ART: Record<HeroArtId, SceneArtEntry> = {
     webpSrcset: `${hero5CheerWebp640} 640w, ${hero5CheerWebp1024} 1024w, ${hero5CheerWebp1600} 1600w`,
     src: hero5CheerWebp1600,
     alt: "A person and Eri, Dakoro's mascot, celebrate a finished checklist with scraps of confetti in the air",
-    placeholder: landingPlaceholder("hero-5-cheer") ?? "",
+    placeholder: LANDING_PLACEHOLDERS["hero-5-cheer"],
   },
 };

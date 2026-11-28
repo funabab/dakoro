@@ -9,6 +9,7 @@ import {
   SECTION_ART,
   STICKER_ART,
 } from "./art";
+import { LANDING_PLACEHOLDERS } from "./placeholders.generated";
 
 interface GeneratedFile {
   file: string;
@@ -121,6 +122,21 @@ describe("landing art manifest", () => {
       }
     },
   );
+
+  it("covers exactly the scene ids with placeholders", () => {
+    const sceneIds = Object.values(LANDING_ART)
+      .filter(
+        (entry): entry is Extract<LandingArtEntry, { kind: "scene" }> => entry.kind === "scene",
+      )
+      .map((entry) => entry.id)
+      .sort();
+    expect(Object.keys(LANDING_PLACEHOLDERS).sort()).toEqual(sceneIds);
+    for (const entry of Object.values(LANDING_ART) as LandingArtEntry[]) {
+      if (entry.kind === "scene") {
+        expect(entry.placeholder).toBe(LANDING_PLACEHOLDERS[entry.id]);
+      }
+    }
+  });
 
   it("marks only stickers and icons decorative", () => {
     const decorative = Object.values(LANDING_ART)

@@ -363,8 +363,9 @@ function build(args, scratch) {
     }
   }
 
-  // Biome formats object keys with `quoteProperties: "asNeeded"`, so only
-  // quote keys that are not valid identifiers (e.g. "hero-1-desk-night").
+  // Biome formats object keys with `quoteProperties: "asNeeded"` and flags
+  // `obj["key"]` where dot access works, so identifier-safe ids (privacy)
+  // are emitted unquoted for keys and dot-accessed by the manifest.
   const jsKey = (id) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(id) ? id : JSON.stringify(id));
   const entries = Object.entries(placeholderUris)
     .map(([id, uri]) => `  ${jsKey(id)}:\n    ${JSON.stringify(uri)},`)
@@ -377,14 +378,11 @@ function build(args, scratch) {
       "// Tiny blurred placeholders (20px-wide WebP data URIs) for the hero and",
       "// section paintings, so the landing page can paint something before the",
       "// full image loads.",
-      "const PLACEHOLDERS: Record<string, string> = {",
+      'import type { HeroArtId, SectionArtId } from "./art";',
+      "",
+      "export const LANDING_PLACEHOLDERS: Record<HeroArtId | SectionArtId, string> = {",
       entries,
       "};",
-      "",
-      "/** The blurred placeholder for a hero or section painting, if it has one. */",
-      "export function landingPlaceholder(id: string): string | undefined {",
-      "  return PLACEHOLDERS[id];",
-      "}",
       "",
     ].join("\n"),
   );

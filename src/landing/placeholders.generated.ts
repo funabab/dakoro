@@ -2,7 +2,9 @@
 // Tiny blurred placeholders (20px-wide WebP data URIs) for the hero and
 // section paintings, so the landing page can paint something before the
 // full image loads.
-const PLACEHOLDERS: Record<string, string> = {
+import type { HeroArtId, SectionArtId } from "./art";
+
+export const LANDING_PLACEHOLDERS: Record<HeroArtId | SectionArtId, string> = {
   "hero-1-desk-night":
     "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADwAwCdASoUAAwAPzmGulOvKKWisAgB4CcJbACdMoACs1p9iSO4tzDAAP653pifue5ERcTLp7oEO0zs8RFSRS0fmimVBABcJiedVBzUgPCVnPeq2phwAA==",
   "hero-2-cooking":
@@ -24,8 +26,3 @@ const PLACEHOLDERS: Record<string, string> = {
   privacy:
     "data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAADQAwCdASoUABAAPzmGuVOvKSWisAgB4CcJbAC7AB1soxlAxZhCYdAA/SEWFcBfI2vNWYA5k7K+F6OLNLLX5ZQDWOGUC7jMkEVw0BeN5L7CfdldMZP7uYjQCIIlfgaFT0ZfQKfpjSYNOs+t/AAAAA==",
 };
-
-/** The blurred placeholder for a hero or section painting, if it has one. */
-export function landingPlaceholder(id: string): string | undefined {
-  return PLACEHOLDERS[id];
-}
