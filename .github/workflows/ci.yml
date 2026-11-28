@@ -13,7 +13,7 @@
 #   `success` is accepted. Branch protection may require a status check
 #   named `checks`, and the deploy job depends on it, so the name must stay
 #   exactly `checks`.
-# - `rules` always runs its steps, but on pull requests whose diff cannot
+# - The `rules` job always runs, but on pull requests whose diff cannot
 #   affect the rules the steps after "Detect rules changes" are skipped
 #   (the emulator download and run is the slowest step, ~20 s). The
 #   detection fails closed: any error runs the tests. `rules` always runs
@@ -25,9 +25,10 @@
 #   the Firebase emulator download cached on the firebase-tools version
 #   (with any older cache as fallback); and `pnpm install --prefer-offline`
 #   against the setup-node store cache.
-# - Token scope: `contents: read` at the top level. Jobs that save caches
-#   (setup-node's store cache, the emulator download) additionally allow
-#   `actions: write`; nothing needs more than that.
+# - Token scope: `contents: read` at the top level — the least privilege
+#   this workflow needs. Cache saves (setup-node's store cache, the
+#   emulator download) authenticate with the runner's own token, not
+#   `GITHUB_TOKEN`, so they need no extra scope.
 #
 # - Pull requests and pushes to development and main run the checks.
 # - A push to development deploys with the "development" environment.
@@ -43,8 +44,8 @@ on:
   push:
     branches: [main, development]
 
-# Least privilege: everything here only reads the repo, except the cache
-# saves, which the caching jobs allow explicitly below.
+# Least privilege: the workflow only reads the repo. Cache saves use the
+# runner's own token, so they need no extra scope.
 permissions:
   contents: read
 
@@ -55,10 +56,6 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
-    # setup-node saves its store cache, which needs actions: write.
-    permissions:
-      contents: read
-      actions: write
     steps:
       # commitlint needs the base and head SHAs present, so pull requests
       # check out the full history. Pushes run no history-based check, so
@@ -102,10 +99,6 @@ jobs:
 
   unit:
     runs-on: ubuntu-latest
-    # setup-node saves its store cache, which needs actions: write.
-    permissions:
-      contents: read
-      actions: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -126,10 +119,6 @@ jobs:
 
   rules:
     runs-on: ubuntu-latest
-    # setup-node and the emulator step save caches, which need actions: write.
-    permissions:
-      contents: read
-      actions: write
     steps:
       # The relevance diff needs the PR's base, head and merge base, so
       # pull requests check out the full history directly instead of
@@ -238,12 +227,8 @@ jobs:
     needs: checks
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    # setup-node saves its store cache, which needs actions: write. The
-    # deploy itself authenticates with the service-account secret, not the
-    # token, so nothing here needs more than this.
-    permissions:
-      contents: read
-      actions: write
+    # The deploy authenticates with the service-account secret, not the
+    # token.
     environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
     concurrency:
       # Never cancel a deploy halfway; queue the next one instead.
