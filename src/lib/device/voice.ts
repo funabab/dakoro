@@ -187,13 +187,16 @@ async function pinnedFilesCached(cache: CacheLike, model: HubModel): Promise<boo
 
   if (!files.has("config.json") || !files.has("tokenizer.json")) return false;
   if (!WEIGHT_FILES.some((file) => files.has(file))) return false;
+  // Only the voice phonon-tts calls `default` is preloaded by `load()`, in its
+  // own order: `voices/default`, `embeddings/default`, then
+  // `default-voice.safetensors`. A repo whose default is a named voice (Freya,
+  // say) cannot be recognised without the Hub's file list, so this fallback
+  // says not ready: one Hub request is cheaper than skipping the step while
+  // `load()` fetches the voice mid-session.
   return (
-    files.has(DEFAULT_VOICE_FILE) ||
-    [...files].some(
-      (file) =>
-        (file.startsWith("voices/") || file.startsWith("embeddings/")) &&
-        file.endsWith(".safetensors"),
-    )
+    files.has("voices/default.safetensors") ||
+    files.has("embeddings/default.safetensors") ||
+    files.has(DEFAULT_VOICE_FILE)
   );
 }
 

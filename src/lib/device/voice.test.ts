@@ -131,6 +131,18 @@ describe("isVoiceModelReady", () => {
     await expect(isVoiceModelReady({ caches: fakeStorage(cache) })).resolves.toBe(true);
   });
 
+  it("accepts the default voice from the voices directory", async () => {
+    const { [fileUrl("default-voice.safetensors")]: _top, ...rest } = cachedFiles;
+    const cache = fakeCache({ ...rest, [fileUrl("voices/default.safetensors")]: true });
+    await expect(isVoiceModelReady({ caches: fakeStorage(cache) })).resolves.toBe(true);
+  });
+
+  it("does not accept another voice in place of the default", async () => {
+    const { [fileUrl("default-voice.safetensors")]: _top, ...rest } = cachedFiles;
+    const cache = fakeCache({ ...rest, [fileUrl("voices/Freya.safetensors")]: true });
+    await expect(isVoiceModelReady({ caches: fakeStorage(cache) })).resolves.toBe(false);
+  });
+
   it("ignores caches that are not phonon-tts's", async () => {
     const cache = fakeCache(cachedFiles);
     await expect(
