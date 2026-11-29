@@ -69,6 +69,17 @@ describe("the first occurrence (PRD 9.11)", () => {
     ).toEqual([at("2026-12-01T08:00:00Z")]);
   });
 
+  it("keeps a due occurrence as the next start while its window is open", () => {
+    const created = at("2026-11-30T07:50:00Z"); // 08:50 in Berlin
+    expect(nextStart(routine({ createdAt: created }), at("2026-11-30T08:05:00Z"), JOIN)).toBe(
+      MONDAY_9,
+    );
+    // Once the window closes, the next start is tomorrow's.
+    expect(nextStart(routine({ createdAt: created }), MONDAY_9 + 10 * MINUTE, JOIN)).toBe(
+      at("2026-12-01T08:00:00Z"),
+    );
+  });
+
   it("finds the next Monday or Thursday and stops after the last one", () => {
     const twice = routine({
       schedule: {

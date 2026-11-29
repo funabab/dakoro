@@ -49,8 +49,8 @@ const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 /** The zone's offset from UTC is at most 14 hours; two days is safely wider. */
 const WALL_MARGIN_MS = 2 * DAY_MS;
-/** A runaway range (a routine left alone for years) is capped, newest kept. */
-const MAX_OCCURRENCES = 500;
+/** A runaway range (a routine left alone for years) is capped, oldest kept. */
+const MAX_OCCURRENCES = 1000;
 /** A yearly routine is at most 366 days away; a leap year needs the extra. */
 const NEXT_START_HORIZON_MS = 400 * DAY_MS;
 
@@ -195,6 +195,16 @@ export function nextStart(routine: Routine, now: number, joinWindowMinutes: numb
     return routine.pinned.start;
   }
   const from = Math.max(now, activeFrom(routine));
+  // An occurrence that started just before now is still the next one while
+  // its join window is open; the page shows it as due rather than skipping to
+  // tomorrow.
+  const recent = ruleStarts(
+    routine.schedule,
+    { from: Math.max(now - windowMs, activeFrom(routine)), to: now },
+    8,
+  ).filter((start) => start + windowMs > now);
+  const due = recent.at(-1);
+  if (due !== undefined) return due;
   return ruleStarts(routine.schedule, { from, to: from + NEXT_START_HORIZON_MS }, 1)[0] ?? null;
 }
 
