@@ -41,6 +41,15 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 - The build also writes a server bundle to `dist/server`, even in SPA mode. It isn't used and isn't deployed.
 - Firebase Hosting isn't one of TanStack's documented hosts; the setup above follows their generic static-host rules.
 
+**Starting the app (`/app`).** The owner approved this order on 29 November 2026. It replaces PRD 9.1's sign-in-at-the-end order, so nobody becomes a guest by accident and nobody signs in to a browser that can't run Dakoro. The PRD now states the same order.
+
+1. The Prompt API check runs first and silently. Its screen appears only when the check fails: the browser doesn't support the API, or Chrome reports that this device can't run Gemini Nano.
+2. Signed out: the sign-in screen. Google popup sign-in, or Continue as guest (an anonymous Firebase user). Nothing in the app creates an anonymous user without that explicit click.
+3. Signed in, guest or Google: the first missing onboarding step, in order: Nano download, voice download, speech pack, Buddy setup.
+4. Nothing missing: the dashboard.
+
+`src/app/onboarding/steps.ts` owns that order: `ONBOARDING_STEP_ORDER` and the pure `resolveAppStep({ auth, promptApi, missing })`, which is exhaustively unit-tested. Change the order in one place only. `/app` is a single `ssr: false` layout with child routes for sign-in, onboarding and the dashboard. The gate redirects with `replace`, so the Back button can't bounce between two gate decisions, and a splash covers auth and the checks so the wrong screen never flashes. Any other `/app/...` URL still passes through the gate (index and splat routes keep the match unambiguous). The device checks sit behind the `OnboardingChecks` interface (`promptApi()`, `missingSteps()`); in development `?fakeChecks=all-ok|no-prompt-api|cannot-run|needs-nano` selects a deterministic fake, and the real implementation being built in `src/lib/device/` replaces the temporary default in `src/app/onboarding/checks.ts`.
+
 ## 4. UI
 
 | Technology | Version | Use and notes |
@@ -62,7 +71,9 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 
 **Theme on first paint (PRD 9.15).** The inline `theme-init.js` runs in the root document head of the SPA shell. It reads `heroui-theme` and applies the resolved `light` or `dark` class and `data-theme` before the stylesheet paints. An absent or unrecognised value follows the system. After hydration, one HeroUI `useTheme` instance manages the same storage and DOM attributes. The shared `ThemeToggle` shows System, Light and Dark as separate choices so the user can return to following the OS.
 
-**Component showcase.** In development, `/design-system` loads a separate showcase module with the tokens, materials and interactive component states. Checking those states on one page catches drift across the app and landing page. Production builds omit the module and the route renders the not-found placeholder. `/app` holds the app placeholder (PRD 9.16).
+**Component showcase.** In development, `/design-system` loads a separate showcase module with the tokens, materials and interactive component states. Checking those states on one page catches drift across the app and landing page. Production builds omit the module and the route renders the not-found placeholder. `/app` itself now holds the auth shell described below.
+
+**The app shell.** `/app` keeps the landing page's design system but uses the calmer, more compact app rhythm, with no custom cursor and no Lenis. `AppShell` has two variants. `fullscreen` gives sign-in and onboarding just the screen area, with no chrome. `main` gives the signed-in app a 60px top bar with the Dakoro mark, slots for the model-status indicator (PRD 9.10) and the offline notice (PRD 9.18), the account menu, and a 1120px content measure with at most 34rem for the focused screens. A guest sees the avatar and "Guest" with no menu, because guests have no sign-out (PRD 9.2); a Google user's menu contains Sign out. As on the landing page, `src/app/app.css` imports only the HeroUI component styles the app screens use, plus `components.css`, so no route downloads components it doesn't render. The sign-in and onboarding visuals are deliberately plain placeholders built from tokens and real HeroUI components, named `SignInScreen` and `<Step>Step`, so the approved designs replace their contents without touching the gate.
 
 **Eri, the mascot.** Eri (short for Yoruba "Ẹ̀rí ọkàn", conscience) is Dakoro's brand face; Buddy is the user's AI partner (a DiceBear avatar), never Eri. The model sheet is the landing sticker set (`eri-*` in the landing art manifest): a low plum bean with one short right-bent tuft, dark-plum oval eyes, a small curved smile and a honey-gold anchor charm. Eri appears on the landing page and brand kit in the painterly style, used sparingly as decoration (FAQ corner, footer, Get-the-link panel).
 
@@ -100,6 +111,8 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 | Emulator Suite | Local Auth and Firestore for development (`VITE_USE_EMULATORS=true`) and the security-rules tests. Needs Java 21 or later |
 | firebase-tools | CLI for emulators and deploys |
 
+**First sign-in record.** `users/{uid}` is created once, in a transaction only if it is missing, on the first sign-in whether guest or Google: `timeZone` from `Intl.DateTimeFormat().resolvedOptions().timeZone` (falling back to UTC) and `createdAt` as `serverTimestamp()`. The rules accept only those two fields on create, require a non-empty zone, and require `createdAt == request.time`. The owner may later update the record but never its creation time. The general `users/{uid}/...` rule now requires at least one path segment, because a bare recursive wildcard also matched the record itself and would have bypassed the stricter checks. Time zone changes and the change interval remain later work (PRD 9.15).
+
 **Environments.** Two environments, `development` and `production`. Locally, the config lives in `.env.local`. For deploys, each GitHub environment of the same name holds its own `VITE_*` Firebase config as secrets. For now both point at the same Firebase project (`trydakoro`) and the same Hosting site. Once the first version works, `trydakoro` becomes production and a separate development project is created. Switching is then a config change only: new secrets in the `development` environment, a new deploy key, and a new `.firebaserc` alias.
 
 ## 7. On-device AI and browser APIs
@@ -118,6 +131,8 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 | Calming music | `HTMLAudioElement` | Bundled royalty-free tracks on a loop (provided by the project owner) |
 
 Browser support is desktop Chrome only. **The minimum tested version is Chrome 158.** Chrome updates itself, so re-run the privacy check and the model evaluation (11) when a new stable Chrome ships. Every API above is feature-detected.
+
+**When on-device models load.** Model loading must not start until auth has resolved and the user is signed in, guest or Google. The account's settings, including the model loading setting, then apply from the start; loading before sign-in would run with the wrong defaults and force the reload PRD 9.2 describes. With the new order nothing loads before sign-in, so a first sign-in needs no reload. A guest who later signs in to an existing account still reloads, because that account's settings replace the guest defaults. The dashboard's model-status indicator gets its place from `AppShell`'s `modelStatus` slot (PRD 9.10).
 
 ### 7.1 Rules for Gemini Nano through AI Logic
 
@@ -207,6 +222,8 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 | Privacy | Playwright with the real Chrome, plus the network log | Ship criterion S1: no request carries image data, and no request to the AI Logic (Gemini) service starts during an on-device call |
 | Prompt contamination | Vitest | No prompt example may match an entity in the evaluation recordings or a list of banned brand names, so scores can't be inflated by tuning to the test set (7.1) |
 | Background timers | Playwright, long-running | The heartbeat, reminder and still-screen timers stay on time with the session tab in the background for hours (7) |
+
+**Auth end to end.** `pnpm test:e2e` starts the Auth and Firestore emulators around Playwright with `firebase emulators:exec`, and the dev server Playwright starts runs with `VITE_USE_EMULATORS=true`, so the guest path never touches the real project. The `@auth` specs check that a signed-out visit to any `/app/...` URL lands on sign-in, that an explicit guest with fake checks reaches the dashboard, and that a missing onboarding step comes first. They stay local with the rest, because they need the installed Chrome.
 
 ## 12. CI and deployment
 
