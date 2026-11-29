@@ -129,9 +129,10 @@ export function shortenReply(text: string, maxChars = 300): string {
   if (clean.length === 0) return "";
 
   const sentences = clean
-    .split(/(?<=[.!?])\s+/)
+    .split(/(?<=[.!?]["'“”]?)\s+/)
     .slice(0, 2)
-    .join(" ");
+    .join(" ")
+    .replace(/^["'“”]+|["'“”]+$/g, "");
   if (sentences.length <= maxChars) return sentences;
 
   const cut = sentences.slice(0, maxChars - 1);
