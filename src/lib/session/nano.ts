@@ -250,7 +250,17 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
         const instance = await backend();
         const availability = await instance.availability();
         if (availability !== NANO_READY) throw new NanoUnavailableError(availability);
-        const text = await instance.model(request.schema).generate(request);
+        let text: string;
+        try {
+          text = await instance.model(request.schema).generate(request);
+        } catch (error) {
+          // Any failure is only trusted after re-checking the model: a model
+          // that went away mid-call must reach the reload path, whatever
+          // message the SDK used.
+          const after = await instance.availability().catch(() => "unavailable" as const);
+          if (after !== NANO_READY) throw new NanoUnavailableError(after);
+          throw error;
+        }
         if (request.signal?.aborted) throw abortReason(request.signal);
         return text;
       });
@@ -283,7 +293,7 @@ export function modelLostReason(error: unknown): string | null {
   const message =
     error instanceof Error ? error.message : typeof error === "string" ? error : undefined;
   if (message === undefined) return null;
-  return /on-device|gemini nano|language model|model is not available/i.test(message)
+  return /on-device|gemini nano|language ?model|model is not available/i.test(message)
     ? message
     : null;
 }

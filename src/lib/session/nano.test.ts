@@ -136,11 +136,45 @@ describe("the Nano client", () => {
     await expect(nano.reload()).resolves.toBe(false);
   });
 
+  it("re-checks availability after a failed call and reports model loss", async () => {
+    const fake = fakeBackend({
+      generate: async () => {
+        throw new Error("Local LanguageModel API not available in this environment.");
+      },
+    });
+    fake.availability.mockResolvedValueOnce("available").mockResolvedValueOnce("unavailable");
+    const nano = createNanoClient({ backend: fake.backend });
+
+    await expect(nano.generate({ schema: "frame", prompt: "read" })).rejects.toBeInstanceOf(
+      NanoUnavailableError,
+    );
+    expect(fake.availability).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a failure as a plain error while the model is still available", async () => {
+    const fake = fakeBackend({
+      generate: async () => {
+        throw new Error("session crashed");
+      },
+    });
+    const nano = createNanoClient({ backend: fake.backend });
+
+    const error = await nano
+      .generate({ schema: "frame", prompt: "read" })
+      .catch((reason) => reason);
+    expect(error).toBeInstanceOf(Error);
+    expect(modelLostReason(error)).toBeNull();
+    expect(fake.availability).toHaveBeenCalledTimes(2);
+  });
+
   it("recognises model-loss errors only", () => {
     expect(modelLostReason(new NanoUnavailableError("downloadable"))).toContain("Gemini Nano");
     expect(modelLostReason(new Error("The on-device model is gone"))).toBe(
       "The on-device model is gone",
     );
+    expect(
+      modelLostReason(new Error("Local LanguageModel API not available in this environment.")),
+    ).toContain("Local LanguageModel");
     expect(modelLostReason(new Error("network down"))).toBeNull();
     expect(modelLostReason("nope")).toBeNull();
   });
