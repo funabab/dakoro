@@ -296,6 +296,13 @@
       gap: 20px;
     }
 
+    /* Two lines of the schedule stay two lines tall, so a longer repeat
+       never pushes the form down (the owner's no-jump rule). */
+    .repeat__summary {
+      min-height: 64px;
+      align-items: flex-start;
+    }
+
     /* The whole form scrolls in the dialog; Save stays in reach. */
     .modal__dialog.routine-editor {
       max-height: calc(100svh - 24px);
@@ -336,6 +343,11 @@
     /* Room for the date or the count under the choices, there or not. */
     .repeat__ends {
       align-content: flex-start;
+      min-height: 84px;
+    }
+
+    /* A long repeat gets three lines here; the room is always taken. */
+    .repeat__summary {
       min-height: 84px;
     }
 
