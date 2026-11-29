@@ -41,14 +41,16 @@ export interface SpeechStepProps {
 export function SpeechStep({ onComplete, install, done }: SpeechStepProps) {
   const [phase, setPhase] = useState<InstallPhase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useRef(false);
 
-  useEffect(
-    () => () => {
+  // Set on setup, cleared on cleanup: React's development double-invoke runs
+  // setup → cleanup → setup, so the cleanup must not leave the flag false.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   function startInstall() {
     setPhase("installing");

@@ -46,14 +46,16 @@ export function BuddySetupStep({
   const [userName, setUserName] = useState(initialName);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useRef(false);
 
-  useEffect(
-    () => () => {
+  // Set on setup, cleared on cleanup: React's development double-invoke runs
+  // setup → cleanup → setup, so the cleanup must not leave the flag false.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   function save(profile: BuddyProfile) {
     if (saving) return;
