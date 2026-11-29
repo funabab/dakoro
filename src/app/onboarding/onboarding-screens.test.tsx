@@ -92,6 +92,10 @@ describe("CannotRunNanoStep", () => {
     expect(screen.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeVisible();
     expect(screen.getByText("Chrome didn't say why. It needs all three.")).toBeVisible();
     expect(screen.getByText("22 GB free storage")).toBeInTheDocument();
+    expect(screen.getByText("4 GB+ graphics memory, or 16 GB RAM and 4 CPU cores")).toBeVisible();
+    expect(
+      screen.getByText("Windows 10 or 11, macOS 13+, Linux or Chromebook Plus"),
+    ).toBeInTheDocument();
     expect(screen.getByText("chrome://on-device-internals")).toBeInTheDocument();
     // Browsers expose no free disk space, RAM above 8 GB or GPU memory, so no
     // reason may be presented as the cause, even if one is passed in.
@@ -117,7 +121,9 @@ describe("CannotRunNanoStep", () => {
     try {
       render(<CannotRunNanoStep />);
       expect(screen.getAllByText("Missing")).toHaveLength(1);
-      expect(screen.getByText("Windows, macOS 13+, Linux or Chromebook Plus")).toBeVisible();
+      expect(
+        screen.getByText("Windows 10 or 11, macOS 13+, Linux or Chromebook Plus"),
+      ).toBeVisible();
     } finally {
       ua.mockRestore();
     }

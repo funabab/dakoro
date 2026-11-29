@@ -200,6 +200,10 @@ test("a device that can't run Nano gets the requirements, not a guess", async ({
   await expect(page.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeVisible();
   await expect(page.getByText("Chrome didn't say why. It needs all three.")).toBeVisible();
   await expect(page.getByText("22 GB free storage")).toBeVisible();
+  await expect(page.getByText("4 GB+ graphics memory, or 16 GB RAM and 4 CPU cores")).toBeVisible();
+  await expect(
+    page.getByText("Windows 10 or 11, macOS 13+, Linux or Chromebook Plus"),
+  ).toBeVisible();
   await expect(page.getByText("chrome://on-device-internals")).toBeVisible();
   // A supported desktop platform cannot be marked from free disk, RAM or GPU.
   await expect(page.getByText("Missing")).toHaveCount(0);

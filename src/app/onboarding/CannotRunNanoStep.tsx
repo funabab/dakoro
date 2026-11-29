@@ -24,8 +24,12 @@ const REQUIREMENTS: {
   text: string;
 }[] = [
   { id: "storage", icon: HardDriveIcon, text: "22 GB free storage" },
-  { id: "hardware", icon: GpuIcon, text: "4 GB+ graphics memory, or 16 GB RAM" },
-  { id: "system", icon: ComputerIcon, text: "Windows, macOS 13+, Linux or Chromebook Plus" },
+  { id: "hardware", icon: GpuIcon, text: "4 GB+ graphics memory, or 16 GB RAM and 4 CPU cores" },
+  {
+    id: "system",
+    icon: ComputerIcon,
+    text: "Windows 10 or 11, macOS 13+, Linux or Chromebook Plus",
+  },
 ];
 
 /**
