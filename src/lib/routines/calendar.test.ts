@@ -1,6 +1,8 @@
+import { TZDate } from "@date-fns/tz";
 import { RRule } from "rrule";
 import { describe, expect, it } from "vitest";
 import { buildIcs, calendarFileName, escapeIcsText, googleCalendarUrl } from "./calendar";
+import { ruleStarts } from "./occurrences";
 import type { StoredSchedule } from "./schedule";
 
 const weekly: StoredSchedule = {
@@ -106,6 +108,54 @@ describe("the ICS file (PRD 9.11)", () => {
     });
     expect(monthly).toContain("RRULE:FREQ=MONTHLY;BYDAY=-1SU");
     expect(monthly).toContain("DTSTART:20261129T070000");
+  });
+});
+
+describe("the first real occurrence (PRD 9.11)", () => {
+  // The editor seeds `start` with the day the routine is created. A Mon/Thu
+  // routine created on Sunday must not carry a Sunday DTSTART (RFC 5545
+  // 3.8.5.3), or every calendar adds an event Dakoro does not have.
+  const sunday: StoredSchedule = {
+    rule: "FREQ=WEEKLY;BYDAY=MO,TH",
+    start: "2026-11-29",
+    time: "07:00",
+    timeZone: "Europe/Berlin",
+  };
+
+  function calendarStarts(schedule: StoredSchedule): number[] {
+    const lines = contentLines(buildIcs({ ...event, schedule }));
+    const dtstart = property(lines, "DTSTART");
+    const rule = RRule.fromString(`DTSTART:${dtstart}Z\nRRULE:${property(lines, "RRULE")}`);
+    return rule
+      .all()
+      .map((wall) =>
+        new TZDate(
+          wall.getUTCFullYear(),
+          wall.getUTCMonth(),
+          wall.getUTCDate(),
+          wall.getUTCHours(),
+          wall.getUTCMinutes(),
+          schedule.timeZone,
+        ).getTime(),
+      );
+  }
+
+  it("starts on Monday for a Mon/Thu routine created on Sunday", () => {
+    const ics = buildIcs({ ...event, schedule: sunday });
+    expect(property(contentLines(ics), "DTSTART")).toBe("20261130T070000");
+
+    const url = new URL(googleCalendarUrl({ ...event, schedule: sunday }));
+    expect(url.searchParams.get("dates")).toBe("20261130T070000/20261130T072500");
+  });
+
+  it("counts the same occurrences as Dakoro when the rule ends after N", () => {
+    const counted: StoredSchedule = { ...sunday, rule: "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=4" };
+    const from = Date.parse("2026-11-29T00:00:00Z");
+    const to = Date.parse("2027-01-31T23:59:59Z");
+    const dakoro = ruleStarts(counted, { from, to });
+
+    expect(calendarStarts(counted)).toEqual(dakoro);
+    expect(dakoro).toHaveLength(4);
   });
 });
 

@@ -64,6 +64,58 @@ function ruleOf(schedule: StoredSchedule): RRule {
   return RRule.fromString(`DTSTART:${dtstart}\nRRULE:${schedule.rule}`);
 }
 
+/** A wall-clock date-time as the calendar form writes it: "YYYYMMDDTHHMMSS". */
+export function wallStamp(wall: Date): string {
+  return wall
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "");
+}
+
+/** A UTC instant as the calendar form writes it: "YYYYMMDDTHHMMSSZ". */
+export function utcStamp(instant: number): string {
+  return new Date(instant)
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "Z");
+}
+
+/**
+ * The rule's first real occurrence (PRD 9.11), as wall clock and instant. The
+ * editor seeds `start` with today, which need not match the rule's weekdays: a
+ * Mon/Thu routine created on a Sunday starts on Monday, and its calendar file
+ * must say so (RFC 5545 3.8.5.3: DTSTART is the first instance).
+ */
+export function firstRuleOccurrence(schedule: StoredSchedule): {
+  date: string;
+  time: string;
+  start: number;
+} {
+  const [year, month, day] = schedule.start.split("-").map(Number) as [number, number, number];
+  const [hours, minutes] = schedule.time.split(":").map(Number) as [number, number];
+  const startWall = new Date(Date.UTC(year, month - 1, day, hours, minutes));
+  const first = ruleOf(schedule).after(new Date(startWall.getTime() - 1), true);
+  if (first === null) throw new Error("The routine's rule has no occurrence.");
+  return {
+    date: first.toISOString().slice(0, 10),
+    time: first.toISOString().slice(11, 16),
+    start: instantAt(first, schedule.timeZone),
+  };
+}
+
+/**
+ * The rule's last occurrence as an instant, or null when the rule never ends.
+ * `UNTIL` in the stored rule is a wall-clock end of day; a calendar needs the
+ * real UTC instant of the last occurrence in the routine's zone.
+ */
+export function lastRuleStart(schedule: StoredSchedule): number | null {
+  const rule = ruleOf(schedule);
+  const until = rule.options.until;
+  if (until === null) return null;
+  const last = rule.before(new Date(until.getTime() + 1), true);
+  return last === null ? null : instantAt(last, schedule.timeZone);
+}
+
 /** A wall-clock date read as if it were UTC, the way rrule emits occurrences. */
 function wallAt(instant: number, timeZone: string): Date {
   const date = new TZDate(instant, timeZone);

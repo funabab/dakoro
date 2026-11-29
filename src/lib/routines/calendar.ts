@@ -1,4 +1,5 @@
 import { createEvent } from "ics";
+import { firstRuleOccurrence } from "./occurrences";
 import type { StoredSchedule } from "./schedule";
 
 /**
@@ -44,12 +45,9 @@ function eventUid(event: CalendarEventInput): string {
  * because the package has no header for it.
  */
 export function buildIcs(event: CalendarEventInput): string {
-  const [year, month, day] = event.schedule.start.split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  const [hours, minutes] = event.schedule.time.split(":").map(Number) as [number, number];
+  const first = firstRuleOccurrence(event.schedule);
+  const [year, month, day] = first.date.split("-").map(Number) as [number, number, number];
+  const [hours, minutes] = first.time.split(":").map(Number) as [number, number];
   const { error, value } = createEvent({
     uid: eventUid(event),
     title: event.name,
@@ -96,12 +94,9 @@ export function calendarFileName(name: string): string {
  * local times are read correctly, and `recur` carries the same rule as the ICS.
  */
 export function googleCalendarUrl(event: CalendarEventInput): string {
-  const [year, month, day] = event.schedule.start.split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  const [hours, minutes] = event.schedule.time.split(":").map(Number) as [number, number];
+  const first = firstRuleOccurrence(event.schedule);
+  const [year, month, day] = first.date.split("-").map(Number) as [number, number, number];
+  const [hours, minutes] = first.time.split(":").map(Number) as [number, number];
   const start = new Date(Date.UTC(year, month - 1, day, hours, minutes));
   const end = new Date(start.getTime() + event.minutes * 60_000);
   const stamp = (date: Date) => date.toISOString().replace(/[-:]|\.\d{3}Z/g, "");
