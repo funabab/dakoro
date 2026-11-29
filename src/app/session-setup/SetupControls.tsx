@@ -131,9 +131,10 @@ export function DurationPicker({
     0,
   );
   // The slider runs over step indices so its stops are evenly spaced, and
-  // React Aria would announce the index. Say the minutes instead.
+  // React Aria would announce the index. Say the real minutes instead: a
+  // typed 40 is not the 45 the thumb rounds to, and 120 is above the slider.
   const thumb = useRef<HTMLInputElement>(null);
-  const spoken = `${steps[nearest] ?? minutes} minutes`;
+  const spoken = `${minutes} minutes`;
   useLayoutEffect(() => {
     thumb.current?.setAttribute("aria-valuetext", spoken);
   });

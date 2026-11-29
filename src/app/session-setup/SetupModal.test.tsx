@@ -92,6 +92,21 @@ describe("Session setup modal (B)", () => {
     );
   });
 
+  it("announces the minutes the user typed, even between or above the steps", () => {
+    open({ defaults: { ...DEFAULT_SETUP, minutes: 40 } });
+    // 40 snaps the thumb to 45; the session, and the spoken value, are 40.
+    expect(screen.getByRole("slider", { name: "How long" })).toHaveAttribute(
+      "aria-valuetext",
+      "40 minutes",
+    );
+    cleanup();
+    open({ defaults: { ...DEFAULT_SETUP, minutes: 120 } });
+    expect(screen.getByRole("slider", { name: "How long" })).toHaveAttribute(
+      "aria-valuetext",
+      "120 minutes",
+    );
+  });
+
   it("says only that a session is running when another one is", () => {
     open({ running: "Thesis chapter 3" });
     expect(screen.getByText("A session is in progress")).toBeInTheDocument();
