@@ -622,8 +622,10 @@ describe("Time of day and long sessions (PRD B.7)", () => {
     ).toBe(false);
   });
 
-  it("Night Owl: a completed session that starts at 10 pm or later", () => {
-    expect(evaluate({ sessions: [makeSession(at(2026, 11, 20, 22, 0))] })("night-owl").earned).toBe(
+  it("Night Owl: a completed session that starts after 10 pm", () => {
+    const ten = makeSession(at(2026, 11, 20, 22, 0));
+    expect(evaluate({ sessions: [ten] })("night-owl").earned).toBe(false);
+    expect(evaluate({ sessions: [makeSession(at(2026, 11, 20, 22, 1))] })("night-owl").earned).toBe(
       true,
     );
     expect(
@@ -632,8 +634,8 @@ describe("Time of day and long sessions (PRD B.7)", () => {
   });
 
   it("Night Owl uses the recorded zone", () => {
-    // 03:00 UTC is 22:00 the night before in New York.
-    const session = makeSession(Date.UTC(2026, 10, 21, 3, 0));
+    // 03:01 UTC is 22:01 the night before in New York.
+    const session = makeSession(Date.UTC(2026, 10, 21, 3, 1));
     expect(
       evaluate({ sessions: [session], profile: { ...PROFILE, timeZone: "America/New_York" } })(
         "night-owl",

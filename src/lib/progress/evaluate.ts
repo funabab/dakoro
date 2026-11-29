@@ -161,7 +161,7 @@ function computeSessions(input: AwardInput): Map<string, AwardComputation> {
       "night-owl",
       oneOff(
         "night-owl",
-        eligible.some((session) => minutesOfDay(session.startedAt, zone) >= 22 * 60),
+        eligible.some((session) => minutesOfDay(session.startedAt, zone) > 22 * 60),
       ),
     ],
     ["long-haul", oneOff("long-haul", lengthAtLeast(60))],
