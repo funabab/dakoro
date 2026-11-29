@@ -324,6 +324,34 @@ describe("sharing and watching", () => {
     }
   });
 
+  it("moves focus to the next meaningful element as the session moves on", async () => {
+    const environment = fakeEnvironment();
+    const user = userEvent.setup();
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(await screen.findByRole("button", { name: "Share screen" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Share screen" }));
+    expect(await screen.findByRole("button", { name: "Open Buddy window" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "End" }));
+    expect(await screen.findByRole("heading", { name: "Session ended" })).toHaveFocus();
+  });
+
+  it("moves focus after the plan is sent", async () => {
+    const environment = fakeEnvironment();
+    const user = userEvent.setup();
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    await user.type(screen.getByRole("textbox", { name: "Your plan" }), "pay the bill");
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("button", { name: "Share screen" })).toHaveFocus();
+  });
+
   it("asks before leaving a running session and ends it on confirm", async () => {
     const environment = fakeEnvironment();
     const { user, view } = await reachWatchingView(environment);

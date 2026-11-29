@@ -105,6 +105,29 @@ function ticking(phase: Phase) {
   return phase === "watching" || phase === "issue" || phase === "offline-watching";
 }
 
+/**
+ * Moves focus to the next thing that matters when a phase change takes the
+ * focused control away (Skip, Send, Share, End). A notice's heading, the
+ * stage's first control, or Buddy's words when every control is busy.
+ */
+function focusAfterPhase(phase: Phase) {
+  const main = document.querySelector<HTMLElement>("#main");
+  if (!main) return;
+  if (musicStage(phase)) {
+    const action = main.querySelector<HTMLElement>('[data-part="slot"] button:not([disabled])');
+    if (action) {
+      action.focus();
+      return;
+    }
+    const said = main.querySelector<HTMLElement>('[data-part="say"]');
+    if (said?.textContent?.trim()) {
+      said.focus();
+      return;
+    }
+  }
+  main.querySelector<HTMLElement>("h1")?.focus();
+}
+
 /** True once this tab has claimed (or is claiming) a session record. */
 function holdsRecord(phase: Phase) {
   return phase === "starting" || ticking(phase) || phase === "ending" || phase === "saving";
@@ -502,6 +525,17 @@ function SessionRunner({
     if (!started) return;
     document.querySelector<HTMLElement>("#main h1")?.focus();
   }, [started]);
+
+  // A phase change removes the control that had focus. Move it to the next
+  // meaningful element instead of letting it fall to <body>.
+  const lastPhase = useRef<Phase | null>(null);
+  useEffect(() => {
+    if (!started) return;
+    const previous = lastPhase.current;
+    lastPhase.current = phase;
+    if (previous === null || previous === phase) return;
+    focusAfterPhase(phase);
+  }, [phase, started]);
 
   useEffect(() => {
     if (!started || actor.getSnapshot().status !== "active") return;
