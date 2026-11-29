@@ -1,0 +1,247 @@
+import { TZDate } from "@date-fns/tz";
+import { RRule } from "rrule";
+import { activeFrom, type Routine, type RoutineSetup, routineSetup } from "./routine";
+import type { StoredSchedule } from "./schedule";
+
+/**
+ * Routine occurrences (PRD 9.11): the next start, the occurrences in a window,
+ * the join window and the occurrences missed while the app was closed.
+ *
+ * The schedule is the user's wall clock in their recorded zone, so every
+ * occurrence is built from the rule's wall-clock time and then turned into an
+ * instant with `@date-fns/tz`. Daylight saving therefore never moves a 07:00
+ * routine, and a device in another zone changes nothing (TECH-STACK 8.1).
+ *
+ * An occurrence is identified by its routine and start instant, so skipping,
+ * joining and missing are one record per occurrence, not one per view.
+ */
+
+export interface OccurrenceRange {
+  /** Inclusive, in milliseconds since the epoch. */
+  from: number;
+  /** Inclusive, in milliseconds since the epoch. */
+  to: number;
+}
+
+export interface OccurrenceOptions {
+  /** The trusted clock's now, in milliseconds. */
+  now: number;
+  /** `VITE_JOIN_WINDOW_MINUTES` (PRD Appendix A). */
+  joinWindowMinutes: number;
+}
+
+export type OccurrenceState = "upcoming" | "due" | "closed";
+
+/** One occurrence with the setup it will start, already resolved. */
+export interface RoutineOccurrence extends RoutineSetup {
+  id: string;
+  routineId: string;
+  /** The start instant, in milliseconds since the epoch. */
+  start: number;
+  /** When the planned session ends, in milliseconds since the epoch. */
+  end: number;
+  /** The end of the join window (the start plus the developer setting). */
+  joinUntil: number;
+  state: OccurrenceState;
+}
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+/** The zone's offset from UTC is at most 14 hours; two days is safely wider. */
+const WALL_MARGIN_MS = 2 * DAY_MS;
+/** A runaway range (a routine left alone for years) is capped, oldest kept. */
+const MAX_OCCURRENCES = 1000;
+/** A yearly routine is at most 366 days away; a leap year needs the extra. */
+const NEXT_START_HORIZON_MS = 400 * DAY_MS;
+
+/** The id shared with a session record's `routineOccurrenceId`. */
+export function occurrenceId(routineId: string, start: number): string {
+  return `${routineId}_${start}`;
+}
+
+function ruleOf(schedule: StoredSchedule): RRule {
+  const dtstart = `${schedule.start.replaceAll("-", "")}T${schedule.time.replace(":", "")}00Z`;
+  return RRule.fromString(`DTSTART:${dtstart}\nRRULE:${schedule.rule}`);
+}
+
+/** A wall-clock date read as if it were UTC, the way rrule emits occurrences. */
+function wallAt(instant: number, timeZone: string): Date {
+  const date = new TZDate(instant, timeZone);
+  return new Date(
+    Date.UTC(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      date.getHours(),
+      date.getMinutes(),
+    ),
+  );
+}
+
+/** A wall-clock time in the user's zone, turned into the instant it happens. */
+function instantAt(wall: Date, timeZone: string): number {
+  return new TZDate(
+    wall.getUTCFullYear(),
+    wall.getUTCMonth(),
+    wall.getUTCDate(),
+    wall.getUTCHours(),
+    wall.getUTCMinutes(),
+    timeZone,
+  ).getTime();
+}
+
+/**
+ * The rule's starts between two instants. The range is widened by two days on
+ * each side in wall-clock terms before converting back, so a zone's offset can
+ * never hide an occurrence at the edge.
+ */
+export function ruleStarts(
+  schedule: StoredSchedule,
+  range: OccurrenceRange,
+  limit = MAX_OCCURRENCES,
+): number[] {
+  const fromWall = wallAt(range.from, schedule.timeZone).getTime() - WALL_MARGIN_MS;
+  const toWall = wallAt(range.to, schedule.timeZone).getTime() + WALL_MARGIN_MS;
+  const starts = ruleOf(schedule)
+    .between(new Date(fromWall), new Date(toWall), true)
+    .map((wall) => instantAt(wall, schedule.timeZone))
+    .filter((start) => start >= range.from && start <= range.to)
+    .sort((a, b) => a - b);
+  return starts.length > limit ? starts.slice(0, limit) : starts;
+}
+
+/**
+ * Every occurrence start in a range, rule and pinned occurrence together. Rule
+ * occurrences count from the routine's creation (or its last edit); the pinned
+ * occurrence is the one already in its window when the edit landed, so it
+ * survives the new rule until its window closes (PRD 9.11).
+ */
+export function occurrenceStarts(
+  routine: Routine,
+  range: OccurrenceRange,
+  options: OccurrenceOptions,
+): number[] {
+  const windowMs = options.joinWindowMinutes * MINUTE_MS;
+  const starts = ruleStarts(routine.schedule, {
+    from: Math.max(range.from, activeFrom(routine)),
+    to: range.to,
+  });
+  const pinned = routine.pinned;
+  // The pinned occurrence appears until its join window closes, even if the
+  // new rule no longer includes that day.
+  if (pinned && pinned.start <= range.to && pinned.start + windowMs > range.from) {
+    starts.push(pinned.start);
+  }
+  return [...new Set(starts)].sort((a, b) => a - b);
+}
+
+/** The setup an occurrence starts: the pinned one when it is that occurrence. */
+function setupOf(routine: Routine, id: string): RoutineSetup {
+  const pinned = routine.pinned;
+  if (pinned?.occurrenceId === id) {
+    return {
+      name: pinned.name,
+      goal: pinned.goal,
+      where: pinned.where,
+      mode: pinned.mode,
+      minutes: pinned.minutes,
+      keyNames: pinned.keyNames,
+    };
+  }
+  return routineSetup(routine);
+}
+
+/** One occurrence, with its setup, state and join window. */
+export function occurrenceAt(
+  routine: Routine,
+  start: number,
+  options: OccurrenceOptions,
+): RoutineOccurrence {
+  const id = occurrenceId(routine.id, start);
+  const setup = setupOf(routine, id);
+  const joinUntil = start + options.joinWindowMinutes * MINUTE_MS;
+  const state: OccurrenceState =
+    options.now < start ? "upcoming" : options.now < joinUntil ? "due" : "closed";
+  return {
+    id,
+    routineId: routine.id,
+    ...setup,
+    start,
+    end: start + setup.minutes * MINUTE_MS,
+    joinUntil,
+    state,
+  };
+}
+
+/** All occurrences in a range, oldest first, closed ones included. */
+export function occurrencesIn(
+  routine: Routine,
+  range: OccurrenceRange,
+  options: OccurrenceOptions,
+): RoutineOccurrence[] {
+  return occurrenceStarts(routine, range, options).map((start) =>
+    occurrenceAt(routine, start, options),
+  );
+}
+
+/**
+ * The next start at or after `now`, including one that is due now. A deleted
+ * routine has none. The pinned occurrence counts while its window is open.
+ */
+export function nextStart(routine: Routine, now: number, joinWindowMinutes: number): number | null {
+  if (routine.deletedAt !== null) return null;
+  const windowMs = joinWindowMinutes * MINUTE_MS;
+  if (routine.pinned && routine.pinned.start <= now && routine.pinned.start + windowMs > now) {
+    return routine.pinned.start;
+  }
+  const from = Math.max(now, activeFrom(routine));
+  // An occurrence that started just before now is still the next one while
+  // its join window is open; the page shows it as due rather than skipping to
+  // tomorrow.
+  const recent = ruleStarts(
+    routine.schedule,
+    { from: Math.max(now - windowMs, activeFrom(routine)), to: now },
+    8,
+  ).filter((start) => start + windowMs > now);
+  const due = recent.at(-1);
+  if (due !== undefined) return due;
+  return ruleStarts(routine.schedule, { from, to: from + NEXT_START_HORIZON_MS }, 1)[0] ?? null;
+}
+
+/** PRD 9.11: an occurrence can be skipped only before its start time. */
+export function canSkip(start: number, now: number): boolean {
+  return now < start;
+}
+
+/** PRD 9.11: an occurrence can be joined from its start until the window closes. */
+export function canJoin(occurrence: Pick<RoutineOccurrence, "start" | "joinUntil">, now: number) {
+  return now >= occurrence.start && now < occurrence.joinUntil;
+}
+
+export interface MissedOptions extends OccurrenceOptions {
+  /**
+   * The last visit's server time, or null on a first visit, when occurrences
+   * are counted from each routine's creation.
+   */
+  since: number | null;
+}
+
+/**
+ * The occurrences whose join window closed since the last visit and were not
+ * joined (PRD 9.11): the app works them out when it opens. Each is returned
+ * with its scheduled start, so it is logged at the time it happened, not when
+ * the app noticed. A first visit counts from each routine's creation.
+ */
+export function missedOccurrences(routine: Routine, options: MissedOptions): RoutineOccurrence[] {
+  if (routine.deletedAt !== null) return [];
+  const windowMs = options.joinWindowMinutes * MINUTE_MS;
+  const since = options.since;
+  const from =
+    since === null ? activeFrom(routine) : Math.max(activeFrom(routine), since - windowMs);
+  if (from > options.now) return [];
+  return occurrenceStarts(routine, { from, to: options.now }, options)
+    .filter(
+      (start) => start + windowMs <= options.now && (since === null || start + windowMs > since),
+    )
+    .map((start) => occurrenceAt(routine, start, options));
+}

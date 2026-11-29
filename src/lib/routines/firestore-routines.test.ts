@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import { createFakeFirestore } from "../../../tests/support/fake-firestore";
+import { changedEntryId, createdEntryId, missedEntryId, skipEntryId } from "./activity";
+import {
+  createFirestoreRoutineStore,
+  routineData,
+  routineFromData,
+  timestampMillis,
+} from "./firestore-routines";
+import type { RoutineContent } from "./routine";
+import { ALL_DAYS, type Schedule } from "./schedule";
+
+const NOW = Date.parse("2026-11-30T08:00:00Z");
+
+const choices: Schedule = {
+  start: "2026-11-30",
+  time: "09:00",
+  unit: "day",
+  every: 1,
+  days: ALL_DAYS,
+  monthBy: "date",
+  end: { kind: "never" },
+};
+
+function content(overrides: Partial<RoutineContent> = {}): RoutineContent {
+  return {
+    name: "Morning reading",
+    goal: "Read one chapter",
+    where: "on-screen",
+    mode: "focused",
+    minutes: 25,
+    keyNames: ["book"],
+    schedule: {
+      rule: "FREQ=DAILY",
+      start: choices.start,
+      time: choices.time,
+      timeZone: "Europe/Berlin",
+    },
+    pinned: null,
+    ...overrides,
+  };
+}
+
+function setup() {
+  const fake = createFakeFirestore({ now: () => NOW });
+  const store = createFirestoreRoutineStore({
+    sdk: fake.sdk,
+    getDb: async () => fake.db,
+    getUserId: () => "alice",
+  });
+  return { fake, store };
+}
+
+describe("the Firestore routines store", () => {
+  it("creates, reads and updates a routine with server times", async () => {
+    const { fake, store } = setup();
+    await store.create("r1", content());
+
+    expect(fake.read("users/alice/routines/r1")).toMatchObject({
+      id: "r1",
+      name: "Morning reading",
+      schedule: { rule: "FREQ=DAILY", timeZone: "Europe/Berlin" },
+    });
+    const created = await store.get("r1");
+    expect(created).toMatchObject({
+      id: "r1",
+      createdAt: NOW,
+      updatedAt: null,
+      deletedAt: null,
+      pinned: null,
+    });
+
+    await store.update("r1", content({ name: "Evening reading" }));
+    const updated = await store.get("r1");
+    expect(updated?.name).toBe("Evening reading");
+    expect(updated?.createdAt).toBe(NOW);
+    expect(updated?.updatedAt).toBe(NOW);
+  });
+
+  it("soft-deletes without removing the record, and clears a pin without an edit", async () => {
+    const { fake, store } = setup();
+    await store.create("r1", content());
+    const pinned = {
+      occurrenceId: "r1_1796000400000",
+      start: 1_796_000_400_000,
+      ...content(),
+    };
+    await store.update("r1", content({ pinned }));
+    const beforeClear = await store.get("r1");
+    expect(beforeClear?.pinned?.occurrenceId).toBe("r1_1796000400000");
+
+    await store.clearPin("r1");
+    const cleared = await store.get("r1");
+    expect(cleared?.pinned).toBeNull();
+    expect(cleared?.updatedAt).toBe(beforeClear?.updatedAt ?? NOW);
+
+    await store.softDelete("r1");
+    expect((await store.get("r1"))?.deletedAt).toBe(NOW);
+    expect(fake.read("users/alice/routines/r1")).toBeDefined();
+  });
+
+  it("writes each activity entry once and reads skips back", async () => {
+    const { fake, store } = setup();
+    const skip = {
+      id: skipEntryId("r1", 1_796_000_400_000),
+      kind: "routine-skipped" as const,
+      routineId: "r1",
+      routineName: "Morning reading",
+      occurrenceId: "r1_1796000400000",
+      occurrenceAt: 1_796_000_400_000,
+    };
+    expect(await store.logActivity([skip])).toBe(1);
+    expect(await store.logActivity([skip])).toBe(0);
+    expect(fake.read(`users/alice/activity/${skip.id}`)).toMatchObject({
+      kind: "routine-skipped",
+      occurrenceAt: 1_796_000_400_000,
+    });
+    expect(await store.skippedOccurrenceIds()).toEqual(new Set(["r1_1796000400000"]));
+
+    const created = {
+      id: createdEntryId("r1"),
+      kind: "routine-created" as const,
+      routineId: "r1",
+      routineName: "Morning reading",
+      occurrenceId: null,
+      occurrenceAt: null,
+    };
+    const changed = {
+      id: changedEntryId("r1", NOW),
+      kind: "routine-changed" as const,
+      routineId: "r1",
+      routineName: "Morning reading",
+      occurrenceId: null,
+      occurrenceAt: null,
+    };
+    const missed = {
+      id: missedEntryId("r1", 1_796_000_400_000),
+      kind: "routine-missed" as const,
+      routineId: "r1",
+      routineName: "Morning reading",
+      occurrenceId: "r1_1796000400000",
+      occurrenceAt: 1_796_000_400_000,
+    };
+    expect(await store.logActivity([created, changed, missed])).toBe(3);
+    expect(timestampMillis(fake.read(`users/alice/activity/${created.id}`)?.at)).toBe(NOW);
+  });
+
+  it("finds joined occurrences among the sessions", async () => {
+    const { fake, store } = setup();
+    const ids = Array.from({ length: 12 }, (_, index) => `r1_${index}`);
+    for (const id of ids.slice(0, 11)) {
+      fake.seed(`users/alice/sessions/s${id}`, {
+        routineOccurrenceId: id,
+        status: "finished",
+      });
+    }
+    fake.seed("users/alice/sessions/none", { routineOccurrenceId: null, status: "finished" });
+
+    const joined = await store.joinedOccurrenceIds([...ids, "r1_missing"]);
+    expect(joined).toEqual(new Set(ids.slice(0, 11)));
+  });
+
+  it("records the last visit with the server's time", async () => {
+    const { store } = setup();
+    expect(await store.getLastVisit()).toBeNull();
+    await store.touchLastVisit();
+    expect(await store.getLastVisit()).toBe(NOW);
+  });
+
+  it("refuses to write a routine outside the stored shape", async () => {
+    const { store } = setup();
+    await expect(store.create("r1", content({ minutes: 0 }))).rejects.toThrow();
+  });
+});
+
+describe("the stored routine document", () => {
+  it("maps to the domain shape and back", async () => {
+    const { fake, store } = setup();
+    await store.create("r1", content());
+    const data = fake.read("users/alice/routines/r1");
+    if (!data) throw new Error("expected a stored routine");
+    const parsed = routineFromData("r1", data);
+    expect(parsed).toMatchObject({
+      id: "r1",
+      name: "Morning reading",
+      createdAt: NOW,
+    });
+    expect(routineData(parsed)).toMatchObject({
+      name: "Morning reading",
+      schedule: { rule: "FREQ=DAILY" },
+      pinned: null,
+    });
+  });
+
+  it("says which document is unreadable instead of throwing something vague", () => {
+    expect(() => routineFromData("broken", { name: "x" })).toThrow(/routine broken/i);
+  });
+});

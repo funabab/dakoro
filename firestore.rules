@@ -224,6 +224,75 @@ service cloud.firestore {
         && isValidAvatar(buddy.avatar);
     }
 
+    // A routine's session setup (PRD 9.11): an on-screen routine has a mode,
+    // an offline one never does, and every text is the same shape the app's
+    // Zod schema writes (TECH-STACK 6).
+    function isRoutineSetup(data) {
+      return (
+          data.where == 'on-screen'
+          && (data.mode == 'relaxed' || data.mode == 'focused' || data.mode == 'locked-in')
+        )
+        || (data.where == 'offline' && data.mode == null);
+    }
+
+    // The schedule as stored (PRD 9.11, TECH-STACK 8): an RFC 5545 rule, the
+    // first day and time, and the recorded IANA zone. The values are kept to
+    // the shapes `rrule` and `@date-fns/tz` can read.
+    function isStoredSchedule(schedule) {
+      return schedule is map
+        && schedule.keys().hasOnly(['rule', 'start', 'time', 'timeZone'])
+        && isText(schedule.rule, 512)
+        && schedule.start is string
+        && schedule.start.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && schedule.time is string
+        && schedule.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && isText(schedule.timeZone, 64);
+    }
+
+    // The occurrence already in its join window when the routine was edited
+    // keeps the old setup (PRD 9.11), so its session fields are copied here.
+    function isPinnedOccurrence(pinned) {
+      return pinned is map
+        && pinned.keys().hasOnly([
+          'occurrenceId', 'start', 'name', 'goal', 'where', 'mode',
+          'minutes', 'keyNames'
+        ])
+        && isText(pinned.occurrenceId, 128)
+        && pinned.start is int
+        && pinned.start >= 0
+        && isProfileText(pinned.name, 40)
+        && isProfileText(pinned.goal, 2000)
+        && isRoutineSetup(pinned)
+        && pinned.minutes is int
+        && pinned.minutes >= 1
+        && pinned.minutes <= 1440
+        && isShortTextList(pinned.keyNames, 40, 5);
+    }
+
+    // A routine document is closed: id, setup, schedule, the three server
+    // times and the pinned occurrence. A deleted routine is kept (soft
+    // delete) so its past activity and sessions stay readable.
+    function isRoutineDocument(data) {
+      return data.keys().hasOnly([
+          'id', 'name', 'goal', 'where', 'mode', 'minutes', 'keyNames',
+          'schedule', 'createdAt', 'updatedAt', 'deletedAt', 'pinned'
+        ])
+        && data.keys().hasAll(['createdAt', 'updatedAt', 'deletedAt', 'pinned'])
+        && isText(data.id, 128)
+        && isProfileText(data.name, 40)
+        && isProfileText(data.goal, 2000)
+        && isRoutineSetup(data)
+        && data.minutes is int
+        && data.minutes >= 1
+        && data.minutes <= 1440
+        && isShortTextList(data.keyNames, 40, 5)
+        && isStoredSchedule(data.schedule)
+        && data.createdAt is timestamp
+        && (data.updatedAt == null || data.updatedAt is timestamp)
+        && (data.deletedAt == null || data.deletedAt is timestamp)
+        && (data.pinned == null || isPinnedOccurrence(data.pinned));
+    }
+
     // ------------------------------------------------------------------
     // The activity log (PRD 9.12, TECH-STACK 8.2). One closed shape per kind;
     // entries are append-only and `at` must be exactly the server's time.
@@ -501,6 +570,49 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Routines (PRD 9.11). Creating stamps createdAt; an edit stamps updatedAt
+    // and may pin the occurrence already in its join window; deleting is a
+    // soft delete that stamps deletedAt, so nothing is ever removed. The three
+    // other updates are separate so clearing an expired pin or soft-deleting
+    // does not move updatedAt, which would drop the occurrences the routine
+    // already had (PRD 9.11: edits apply from the next occurrence).
+    match /users/{userId}/routines/{routineId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isRoutineDocument(request.resource.data)
+        && request.resource.data.id == routineId
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == null
+        && request.resource.data.deletedAt == null
+        && request.resource.data.pinned == null;
+      allow update: if isOwner(userId)
+        && isRoutineDocument(request.resource.data)
+        && request.resource.data.id == routineId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          (
+            resource.data.deletedAt == null
+            && request.resource.data.deletedAt == null
+            && request.resource.data.updatedAt == request.time
+            && request.resource.data.updatedAt != resource.data.updatedAt
+          )
+          || (
+            resource.data.deletedAt == null
+            && request.resource.data.deletedAt == request.time
+            && request.resource.data.updatedAt == resource.data.updatedAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt'])
+          )
+          || (
+            resource.data.pinned != null
+            && request.resource.data.pinned == null
+            && request.resource.data.updatedAt == resource.data.updatedAt
+            && request.resource.data.deletedAt == resource.data.deletedAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned'])
+          )
+        );
+      allow delete: if false;
+    }
+
     // The activity log (PRD 9.12). Entries are permanent: create only, and
     // every time must be exactly the server's. There is no update or delete,
     // so the log cannot be cleared; deleting the account is the only way to
@@ -525,18 +637,30 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // When the app last looked for missed occurrences (PRD 9.11). Only the
+    // server's time is kept, so being away cannot be faked into a shorter gap.
+    match /users/{userId}/routineState/main {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['lastVisitAt'])
+        && request.resource.data.lastVisitAt == request.time;
+      allow delete: if false;
+    }
+
     // Everything under the user record lives in one or more subcollections.
     // The first path segment is required, so this rule never overlaps with
     // the profile record above (a recursive wildcard alone also matches the
     // record itself, which would bypass its stricter create and update rules).
-    // Sessions, the slot, the activity log and awards have their own matches
-    // above; letting this rule cover them would make their closed key sets,
-    // time checks and append-only rules moot.
+    // Sessions, the slot, routines, the activity log, awards and the routine
+    // state have their own matches above; letting this rule cover them would
+    // make their closed key sets and time checks moot.
     match /users/{userId}/{document}/{rest=**} {
       allow read, write: if isOwner(userId)
         && document != 'sessions'
         && document != 'sessionState'
+        && document != 'routines'
         && document != 'activity'
+        && document != 'routineState'
         && document != 'awards';
     }
   }
