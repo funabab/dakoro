@@ -125,11 +125,11 @@ function WhoForEri() {
           <motion.span
             animate={{ opacity: 1, scale: 1, y: 0 }}
             aria-hidden="true"
-            className="deco-bubble deco-dither-shadow bubble-tail font-display absolute bottom-[112%] left-1/2 z-10 block w-max max-w-[12rem] -translate-x-1/2 bg-[var(--surface)] px-4 py-3 text-left text-lg leading-tight font-bold tracking-normal [--tail-x:30%]"
+            className="deco-bubble deco-dither-shadow bubble-tail bubble-tail-top font-display absolute top-[112%] right-0 z-10 block w-max max-w-[12rem] bg-[var(--surface)] px-4 py-3 text-left text-lg leading-tight font-bold tracking-normal [--tail-x:calc(100%-2.25rem)]"
             exit={{ opacity: 0, scale: 0.9 }}
-            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7, y: 10 }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7, y: -10 }}
             key={line}
-            style={{ transformOrigin: "30% 100%" }}
+            style={{ transformOrigin: "80% 0%" }}
             transition={{ type: "spring", stiffness: 420, damping: 22 }}
           >
             {line}

@@ -298,4 +298,14 @@
     rotate: 45deg;
     content: "";
   }
+
+  /* Bubble below its anchor, pointing up. */
+  .bubble-tail-top::before {
+    top: -11px;
+    bottom: auto;
+    border-right: 0;
+    border-bottom: 0;
+    border-top: 2px solid var(--print-ink);
+    border-left: 2px solid var(--print-ink);
+  }
 }
