@@ -1,13 +1,40 @@
 import type { IconSvgElement } from "@hugeicons/react";
-import type { BuddyAvatarProfile } from "../auth/buddy-profile";
+import type { BuddyAvatarChoice } from "../buddy/avatar";
+
+export type SessionPlace = "device" | "offline";
+export type SessionMode = "relaxed" | "focused" | "locked-in";
+
+/**
+ * What session setup hands to the session view (PRD 9.4). `mode` and
+ * `keyNames` only apply on this device; offline sessions carry neither.
+ */
+export interface SessionSetup {
+  goal: string;
+  where: SessionPlace;
+  minutes: number;
+  mode?: SessionMode;
+  keyNames: readonly string[];
+}
+
+/** A session the user completed, offered again under the composer. */
+export interface RecentSession {
+  id: string;
+  goal: string;
+  where: SessionPlace;
+  minutes: number;
+  mode?: SessionMode;
+}
 
 /** One upcoming routine occurrence (PRD 9.11). */
 export interface Occurrence {
   id: string;
   name: string;
-  /** Short start label, e.g. "Now", "14:00", "Tomorrow 07:00". */
-  when: string;
-  /** Duration, mode and place, e.g. "25 min · Focused · On screen". */
+  /** The day it falls on, as an ISO date. */
+  day: string;
+  /** Start and end as local 24-hour times, e.g. "21:30". */
+  start: string;
+  end: string;
+  /** Mode and place, e.g. "Focused · On screen". */
   setup: string;
   /** In its join window: highlighted, with Join. Otherwise Skip. */
   due?: boolean;
@@ -28,8 +55,8 @@ export interface ActivityEntry {
 export interface DashboardData {
   /** The name Buddy uses ("Friend" by default). */
   name: string;
-  /** Eri by default, or the DiceBear character the user picked. */
-  avatar: BuddyAvatarProfile;
+  /** Buddy's avatar: Eri unless the user picked a character (PRD 9.1 step 5). */
+  buddyAvatar: BuddyAvatarChoice;
   streak: number;
   /** Whether a session was completed today. */
   doneToday: boolean;
@@ -39,4 +66,9 @@ export interface DashboardData {
   today: string;
   upcoming: readonly Occurrence[];
   activity: readonly ActivityEntry[];
+  /** Recently completed sessions, newest first, to do again. */
+  recent: readonly RecentSession[];
+  notifications: "granted" | "off";
+  /** An award earned outside a session, celebrated on arrival (PRD 9.3). */
+  award?: { title: string; detail: string };
 }

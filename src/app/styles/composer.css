@@ -1,0 +1,179 @@
+/**
+ * The dashboard's centre: greeting, the goal composer and the rows under
+ * it. One column, 44rem wide, like the chat boxes people already know.
+ */
+@layer components {
+  .dash-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    width: min(100%, 44rem);
+    margin-inline: auto;
+    padding-block: clamp(20px, 7svh, 72px) clamp(20px, 5svh, 48px);
+    text-align: center;
+  }
+
+  /* Buddy's avatar with the greeting: the one place it shows on the home. */
+  .dash-hero__hello {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+
+  .dash-hero .app-eyebrow {
+    margin-bottom: 0;
+    font-size: 1.5rem;
+  }
+
+  .dash-hero__title {
+    margin-bottom: 24px;
+    font: 800 clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem) / 1.05 var(--font-display);
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  /* ---------- Composer ---------- */
+
+  .composer {
+    --composer-pad: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    padding: var(--composer-pad);
+    border: 2px solid var(--print-ink);
+    border-radius: 24px;
+    background: var(--surface);
+    box-shadow: 5px 5px 0 var(--print-ink);
+    text-align: left;
+  }
+
+  /* The ring belongs to the field; controls inside keep their own. */
+  .composer:has(.composer__field:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  .composer[data-disabled] {
+    border-style: dashed;
+    box-shadow: none;
+  }
+
+  /* The field has no box of its own: the composer is the box. */
+  .composer .composer__field {
+    width: 100%;
+    min-height: 2.75rem;
+    max-height: min(40svh, 20rem);
+    padding: 8px 10px 6px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+    font-size: var(--text-body-l);
+    line-height: 1.5;
+    resize: none;
+    field-sizing: content;
+    --tw-shadow: 0 0 #0000;
+    --tw-ring-shadow: 0 0 #0000;
+  }
+
+  .composer .composer__field:disabled {
+    opacity: 1;
+  }
+
+  .composer__bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-top: 6px;
+  }
+
+  .composer__tools {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .composer__bar > .button {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-control-pill);
+  }
+
+  /* Nothing to send: the button recedes to an outline, so it isn't a purple dot. */
+  .composer__bar > .composer__send:is(:disabled, [data-disabled="true"], [aria-disabled="true"]) {
+    border-color: color-mix(in srgb, var(--foreground) 22%, transparent);
+    background: transparent;
+    box-shadow: none;
+    color: color-mix(in srgb, var(--foreground) 38%, transparent);
+    opacity: 1;
+  }
+
+  /* ---------- Again: plain rows on the composer's text edge ---------- */
+
+  .again {
+    display: grid;
+    width: 100%;
+    margin-top: 18px;
+    padding-inline: 12px;
+  }
+
+  .again .again__row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    justify-items: start;
+    height: auto;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: var(--radius-control-lg);
+    color: var(--muted);
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .again .again__row:is(:hover, [data-hovered="true"], :focus-visible) {
+    color: var(--foreground);
+  }
+
+  .again__goal {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--foreground);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .again__meta {
+    font-size: var(--text-small);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 860px) {
+    .dash-hero {
+      padding-block: 20px 28px;
+    }
+
+    .dash-hero__title {
+      margin-bottom: 18px;
+    }
+
+    .composer {
+      --composer-pad: 10px;
+      border-radius: 22px;
+      box-shadow: 4px 4px 0 var(--print-ink);
+    }
+
+    .again {
+      padding-inline: 0;
+    }
+  }
+}

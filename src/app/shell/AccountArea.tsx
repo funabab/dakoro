@@ -76,10 +76,12 @@ export function AccountArea({
         <p className="side__guest-title">
           <span className="info-line">
             <span>Sign in to keep your records</span>
-            <InfoTip label="Sign in to keep your records">
-              As a guest, your sessions and streaks live only in this browser. Signing in with
-              Google keeps them safe and on every device.
-            </InfoTip>
+            <InfoTip
+              content={{
+                text: "As a guest, your sessions and streaks live only in this browser. Signing in with Google keeps them safe and on every device.",
+              }}
+              label="Sign in to keep your records"
+            />
           </span>
         </p>
         <p className="side__guest-text">As a guest, they live in this browser only.</p>

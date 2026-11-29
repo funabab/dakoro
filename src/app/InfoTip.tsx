@@ -5,6 +5,19 @@ import { useSyncExternalStore } from "react";
 
 const TOUCH = "(hover: none)";
 
+/** One line of a structured tip: the label in bold, its explanation after it. */
+export interface InfoTipItem {
+  label: string;
+  text: string;
+}
+
+/**
+ * A tip's text: one or two short sentences, or a lead line with definition
+ * lines (the owner's formatting rule, 2026-11-29). Sentences never break
+ * words; the stylesheet pins `word-break` and `hyphens` for that.
+ */
+export type InfoTipContent = { text: string } | { lead: string; items: readonly InfoTipItem[] };
+
 /**
  * Whether the main pointer can't hover: a phone or tablet, where a HeroUI
  * Tooltip never opens. The query is read live so a convertible laptop reacts
@@ -24,15 +37,34 @@ function useTouch(): boolean {
   );
 }
 
+function TipBody({ content }: { content: InfoTipContent }) {
+  if ("text" in content) {
+    return <p className="info-tip__text">{content.text}</p>;
+  }
+  return (
+    <div className="info-tip__body">
+      <p className="info-tip__lead">{content.lead}</p>
+      <dl className="info-tip__list">
+        {content.items.map((item) => (
+          <div key={item.label}>
+            <dt>{item.label}</dt>
+            <dd>{item.text}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 /**
  * The owner's info tip (2026-11-29): a small (i) button right after a label
  * that isn't self-explanatory. On a desktop it opens on hover and keyboard
  * focus; on touch it opens on tap, because tooltips don't work there.
  *
  * The tip adds detail to a label that stays visible; it never replaces one.
- * The text is one or two plain sentences (about 200 characters at most).
+ * The text is plain and short, and words never break mid-word.
  */
-export function InfoTip({ label, children }: { label: string; children: string }) {
+export function InfoTip({ label, content }: { label: string; content: InfoTipContent }) {
   const touch = useTouch();
   const name = `About ${label}`;
   const button = (
@@ -41,10 +73,8 @@ export function InfoTip({ label, children }: { label: string; children: string }
       className="info-tip"
       isIconOnly
       size="sm"
-      variant="ghost"
-      // The label beside the tip already names the subject; the tip repeats it
-      // for screen readers through its own accessible name.
       type="button"
+      variant="ghost"
     >
       <HugeiconsIcon aria-hidden="true" icon={InformationCircleIcon} size={16} strokeWidth={2} />
     </Button>
@@ -56,7 +86,7 @@ export function InfoTip({ label, children }: { label: string; children: string }
         {button}
         <Popover.Content className="info-tip__pop" placement="top">
           <Popover.Dialog aria-label={name}>
-            <p className="info-tip__text">{children}</p>
+            <TipBody content={content} />
           </Popover.Dialog>
         </Popover.Content>
       </Popover>
@@ -67,7 +97,7 @@ export function InfoTip({ label, children }: { label: string; children: string }
     <Tooltip closeDelay={0} delay={150}>
       {button}
       <Tooltip.Content className="info-tip__tip" offset={8} placement="top">
-        <p className="info-tip__text">{children}</p>
+        <TipBody content={content} />
       </Tooltip.Content>
     </Tooltip>
   );

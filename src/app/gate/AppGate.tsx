@@ -30,7 +30,12 @@ import { APP_NAV, type ShellUser } from "../shell/nav";
 import { Splash } from "../shell/Splash";
 
 /** The signed-in destinations the shell may show; all share one gate step. */
-const APP_PAGE_PATHS: ReadonlySet<string> = new Set(APP_NAV.map((item) => item.to));
+const APP_PAGE_PATHS: ReadonlySet<string> = new Set([
+  ...APP_NAV.map((item) => item.to),
+  // The session screen is not a sidebar destination, but a started session
+  // opens it while the gate's step is still the signed-in app.
+  "/app/session",
+]);
 
 type ChecksState =
   | { status: "loading" }

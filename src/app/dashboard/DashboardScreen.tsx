@@ -1,8 +1,21 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { useAuth } from "../auth/AuthProvider";
 import { ERI_AVATAR } from "../auth/buddy-profile";
+import { buddyAvatarFromProfile } from "../buddy/avatar";
 import { useAppGate } from "../gate/AppGate";
+import { useModelStatus } from "../model-status";
+import {
+  askForNotifications,
+  type NotificationChoice,
+  notificationChoice,
+  notificationsSupported,
+} from "../notifications";
+import { useStartSession } from "../session-setup/useStartSession";
 import { useOnline } from "../shell/useOnline";
 import { Dashboard } from "./Dashboard";
 import type { DashboardData } from "./types";
+import { useDashboardData } from "./useDashboardData";
 
 /** Today's date in the user's own zone, as the check-in graph expects it. */
 function localToday(now: Date) {
@@ -12,25 +25,58 @@ function localToday(now: Date) {
 }
 
 /**
- * The dashboard as a first visit sees it: nothing recorded yet, so every
- * card shows its own Eri. The account's Buddy name greets the user. Real
- * data and session setup land with the session work; until then the empty
- * state is the only one the app can honestly show.
+ * The dashboard (PRD 9.3): the composer, Again, upcoming routine
+ * occurrences, check-ins and recent activity. The account's Buddy profile
+ * sets the greeting and the avatar; every other number comes from the small
+ * typed reads in `data.ts`, which answer with nothing until the session,
+ * routine and activity stores exist.
  */
 export function DashboardScreen() {
   const { buddy } = useAppGate();
+  const auth = useAuth();
   const online = useOnline();
-  const now = new Date();
+  const model = useModelStatus();
+  const navigate = useNavigate();
+  const { start, busy } = useStartSession();
+  const [now] = useState(() => new Date());
+  const today = localToday(now);
+  const { snapshot } = useDashboardData(auth.user?.uid ?? null, today);
+  const [notifications, setNotifications] = useState<NotificationChoice>(notificationChoice);
+  const [asking, setAsking] = useState(false);
+
   const data: DashboardData = {
     name: buddy?.userName ?? "Friend",
-    avatar: buddy?.avatar ?? ERI_AVATAR,
-    streak: 0,
-    doneToday: false,
-    checkIns: [],
-    today: localToday(now),
-    upcoming: [],
-    activity: [],
+    buddyAvatar: buddy ? buddyAvatarFromProfile(buddy.avatar) : ERI_AVATAR,
+    streak: snapshot.checkIns.streak,
+    doneToday: snapshot.checkIns.doneToday,
+    checkIns: snapshot.checkIns.checkIns,
+    today,
+    upcoming: snapshot.upcoming,
+    activity: snapshot.activity,
+    recent: snapshot.recent,
+    // A browser without the Notifications API gets no notice: there is
+    // nothing it could turn on (PRD 9.3).
+    notifications: notificationsSupported() ? notifications : "granted",
+    award: snapshot.award,
   };
 
-  return <Dashboard data={data} hour={now.getHours()} offline={!online} />;
+  async function enableNotifications() {
+    setAsking(true);
+    setNotifications(await askForNotifications());
+    setAsking(false);
+  }
+
+  return (
+    <Dashboard
+      asking={asking}
+      busy={busy || model === "loading"}
+      data={data}
+      hour={now.getHours()}
+      offline={!online}
+      onEnableNotifications={() => void enableNotifications()}
+      onNewRoutine={() => void navigate({ to: "/app/routines", search: true })}
+      onSeeActivity={() => void navigate({ to: "/app/activity", search: true })}
+      onStart={start}
+    />
+  );
 }

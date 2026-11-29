@@ -56,7 +56,7 @@ function StatusRow({
       <span className="side__status-text">
         <span className="info-line">
           <strong>{title}</strong>
-          {tip ? <InfoTip label={title}>{tip}</InfoTip> : null}
+          {tip ? <InfoTip content={{ text: tip }} label={title} /> : null}
         </span>
         <small>{detail}</small>
       </span>

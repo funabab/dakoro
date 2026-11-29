@@ -1,6 +1,11 @@
 /**
  * The label plus its info tip (owner request, 2026-11-29). The icon sits on
  * the label's baseline, so adding a tip never changes the row's height.
+ *
+ * Words never break mid-word (owner bug: "ne/ver" in a tooltip). HeroUI's
+ * tooltip inherits a break-anywhere rule, so the tip text pins normal word
+ * breaking and manual hyphenation here. Only a token that cannot fit on a
+ * line at all (a long URL) may break, and that is scoped to it.
  */
 @layer components {
   .info-line {
@@ -24,10 +29,50 @@
     color: var(--foreground);
   }
 
-  .info-tip__text {
-    max-width: 18rem;
+  .info-tip__body,
+  .info-tip__text,
+  .info-tip__lead,
+  .info-tip__list {
+    width: 100%;
+    max-width: 280px;
     font-size: var(--text-small);
     line-height: var(--text-small--line-height);
+    text-align: left;
     text-wrap: pretty;
+    word-break: normal;
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+
+  .info-tip__body {
+    display: grid;
+    gap: 6px;
+  }
+
+  .info-tip__list {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+  }
+
+  /* Definition lines: the label in bold, its words right after, one per line. */
+  .info-tip__list > div {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .info-tip__list dt {
+    flex: none;
+    font-weight: 700;
+  }
+
+  .info-tip__list dd {
+    margin: 0;
+  }
+
+  /* The one allowed break: a single unbreakable token such as a URL. */
+  .info-tip__body :is(a, code) {
+    overflow-wrap: anywhere;
   }
 }

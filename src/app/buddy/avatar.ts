@@ -1,6 +1,6 @@
 import { Avatar, Style } from "@dicebear/core";
 import { useEffect, useState } from "react";
-import type { BuddyStyleId } from "./styles";
+import { BUDDY_STYLES, type BuddyStyleId } from "./styles";
 
 export { BUDDY_STYLES, type BuddyStyleId, seedAt } from "./styles";
 
@@ -49,6 +49,19 @@ export type BuddyAvatarChoice =
   | { kind: "dicebear"; style: BuddyStyleId; seed: string };
 
 export const DEFAULT_BUDDY_AVATAR: BuddyAvatarChoice = { kind: "eri" };
+
+/**
+ * The account's stored avatar as the dashboard's type. The record keeps the
+ * style as free text (the rules cap it, not enumerate it), so a style this
+ * build no longer knows falls back to Eri instead of drawing nothing.
+ */
+export function buddyAvatarFromProfile(
+  avatar: { kind: "eri" } | { kind: "dicebear"; style: string; seed: string },
+): BuddyAvatarChoice {
+  if (avatar.kind === "eri") return DEFAULT_BUDDY_AVATAR;
+  const style = BUDDY_STYLES.find((item) => item.id === avatar.style)?.id;
+  return style ? { kind: "dicebear", style, seed: avatar.seed } : DEFAULT_BUDDY_AVATAR;
+}
 
 /** The name Buddy uses until the user gives one (PRD 9.1 step 5). */
 export const DEFAULT_BUDDY_NAME = "Friend";

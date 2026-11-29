@@ -161,7 +161,7 @@ export function DownloadStep({
                   {fact.tip ? (
                     <span className="info-line">
                       <span>{fact.label}</span>
-                      <InfoTip label={fact.label}>{fact.tip}</InfoTip>
+                      <InfoTip content={{ text: fact.tip }} label={fact.label} />
                     </span>
                   ) : (
                     fact.label

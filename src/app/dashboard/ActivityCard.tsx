@@ -3,7 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { EriEmpty } from "./EriEmpty";
 import type { ActivityEntry } from "./types";
 
-/** The newest entries of the activity log (PRD 9.12). */
+/** The five newest entries of the activity log (PRD 9.12); the rest is on the Activity page. */
 export function ActivityCard({
   activity,
   onSeeAll,
@@ -24,12 +24,11 @@ export function ActivityCard({
       <Card.Content>
         {activity.length === 0 ? (
           <EriEmpty pose="think" title="Nothing here yet">
-            Everything you do in Dakoro is logged here, newest first. It's what streaks and awards
-            are counted from.
+            Everything you do in Dakoro is logged here.
           </EriEmpty>
         ) : (
           <ul className="rows">
-            {activity.map((entry) => (
+            {activity.slice(0, 5).map((entry) => (
               <li className="rows__item" key={entry.id}>
                 <span aria-hidden="true" className="rows__icon" data-tone={entry.tone}>
                   <HugeiconsIcon icon={entry.icon} size={18} strokeWidth={1.9} />
