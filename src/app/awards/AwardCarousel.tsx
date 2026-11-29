@@ -1,7 +1,7 @@
 import { Button, Modal } from "@heroui/react";
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AwardBadge, type AwardTier, type EarnedAward } from "./AwardBadge";
 import { useAwardConfetti } from "./confetti";
 
@@ -41,30 +41,8 @@ export function AwardCarousel({
   onOpenChange: (open: boolean) => void;
   onDone?: () => void;
 }) {
-  return (
-    <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
-      <Modal.Backdrop>
-        <Modal.Container placement="center" size="sm">
-          <Modal.Dialog
-            aria-label={awards.length > 1 ? "New awards" : "New award"}
-            className="ach-carousel"
-          >
-            <Modal.CloseTrigger />
-            {/* Mounted with the dialog, so every opening starts on the first award. */}
-            <Slides awards={awards} onDone={onDone} />
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
-  );
-}
-
-function Slides({ awards, onDone }: { awards: readonly EarnedAward[]; onDone?: () => void }) {
   const [at, setAt] = useState(0);
   const [back, setBack] = useState(false);
-  const drag = useRef<number | undefined>(undefined);
-  // Once per opening, not per award: this component mounts with the dialog.
-  const body = useAwardConfetti<HTMLDivElement>(".modal__backdrop");
   const many = awards.length > 1;
   const last = at === awards.length - 1;
 
@@ -75,13 +53,69 @@ function Slides({ awards, onDone }: { awards: readonly EarnedAward[]; onDone?: (
   }
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: arrow keys and swipe are extras; the buttons do the same
+    <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
+      <Modal.Backdrop>
+        <Modal.Container placement="center" size="sm">
+          <Modal.Dialog
+            aria-label={awards.length > 1 ? "New awards" : "New award"}
+            className="ach-carousel"
+          >
+            <Modal.CloseTrigger />
+            {/* Mounted with the dialog, so every opening starts on the first award. */}
+            <Slides
+              awards={awards}
+              at={at}
+              back={back}
+              go={go}
+              last={last}
+              many={many}
+              onDone={onDone}
+            />
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </Modal>
+  );
+}
+
+function Slides({
+  awards,
+  at,
+  back,
+  go,
+  last,
+  many,
+  onDone,
+}: {
+  awards: readonly EarnedAward[];
+  at: number;
+  back: boolean;
+  go: (next: number) => void;
+  last: boolean;
+  many: boolean;
+  onDone?: () => void;
+}) {
+  const drag = useRef<number | undefined>(undefined);
+  // Once per opening, not per award: this component mounts with the dialog.
+  const body = useAwardConfetti<HTMLDivElement>(".modal__backdrop");
+
+  // The dialog section takes focus on open, outside this body, so React
+  // Aria's prop filter drops a key handler on it; a native listener on the
+  // dialog itself hears the arrows from the first keypress.
+  useEffect(() => {
+    const host = body.current?.closest<HTMLElement>(".ach-carousel");
+    if (!host || !many) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "ArrowRight") go(at + 1);
+      if (event.key === "ArrowLeft") go(at - 1);
+    };
+    host.addEventListener("keydown", onKey);
+    return () => host.removeEventListener("keydown", onKey);
+  }, [at, body, go, many]);
+
+  return (
     <div
       className="ach-carousel__body"
-      onKeyDown={(event) => {
-        if (event.key === "ArrowRight") go(at + 1);
-        if (event.key === "ArrowLeft") go(at - 1);
-      }}
       onPointerCancel={() => {
         drag.current = undefined;
       }}

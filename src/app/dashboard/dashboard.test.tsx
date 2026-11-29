@@ -289,6 +289,20 @@ describe("Dashboard awards", () => {
     expect(screen.queryByRole("status", { name: "New awards" })).toBeNull();
   });
 
+  it("moves with the arrow keys as soon as the carousel opens", async () => {
+    const user = userEvent.setup();
+    render(<Dashboard data={{ ...EMPTY, awards: SAMPLE_AWARDS }} hour={19} />);
+    await user.click(screen.getByRole("button", { name: "See the new awards" }));
+    const dialog = await screen.findByRole("dialog", { name: "New awards" });
+    expect(within(dialog).getByText("1 of 3")).toBeVisible();
+
+    // Focus opens on the dialog section, so the arrows are heard there.
+    await user.keyboard("{ArrowRight}");
+    expect(within(dialog).getByText("2 of 3")).toBeVisible();
+    await user.keyboard("{ArrowLeft}");
+    expect(within(dialog).getByText("1 of 3")).toBeVisible();
+  });
+
   it("steps through every award in one dialog and Done goes to Achievements", async () => {
     const user = userEvent.setup();
     const onOpenAchievements = vi.fn();

@@ -222,6 +222,12 @@ test("@dashboard See opens one carousel, and Done lands on Achievements", async 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("First Anchor")).toBeVisible();
   await expect(dialog.getByText("1 of 3")).toBeVisible();
+  // The dialog section takes focus on open, so the arrows work at once.
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog.getByText("Game Plan")).toBeVisible();
+  await expect(dialog.getByText("2 of 3")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(dialog.getByText("1 of 3")).toBeVisible();
   await expect(page.locator("canvas.award-confetti")).toHaveCount(1);
   expect(confettiRequests).toHaveLength(1);
 
