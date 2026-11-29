@@ -121,8 +121,18 @@ export const storedScheduleSchema = z.object({
   rule: z.string().min(1).max(512),
   start: isoDate,
   time: clockTime,
-  timeZone: z.string().min(1).max(64),
+  timeZone: z.string().min(1).max(64).refine(isTimeZone, "Not a known time zone"),
 });
+
+/** True for an IANA zone the runtime can resolve (TECH-STACK 8.1). */
+export function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** True for a real calendar date, so "2026-02-30" is refused. */
 export function isRealDate(value: string): boolean {

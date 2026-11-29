@@ -258,6 +258,12 @@ describe("a routine's stored shape", () => {
     expect(
       routineSchema.safeParse({
         ...routine,
+        schedule: { ...routine.schedule, timeZone: "Mars/Base" },
+      }).success,
+    ).toBe(false);
+    expect(
+      routineSchema.safeParse({
+        ...routine,
         schedule: { ...routine.schedule, timeZone: "" },
       }).success,
     ).toBe(false);
@@ -297,20 +303,22 @@ describe("the editor's save input", () => {
     expect(routineSaveInputSchema.safeParse(input).success).toBe(true);
   });
 
-  it("requires a goal, a mode on screen and no mode offline", () => {
+  it("requires a goal and a mode on screen; an offline mode is ignored", () => {
     expect(routineSaveInputSchema.safeParse({ ...input, goal: "  " }).success).toBe(false);
     expect(routineSaveInputSchema.safeParse({ ...input, mode: null }).success).toBe(false);
     expect(
       routineSaveInputSchema.safeParse({ ...input, where: "offline", mode: null }).success,
     ).toBe(true);
+    // The editor sends no mode offline; a stray one is dropped by saveRoutine.
     expect(
       routineSaveInputSchema.safeParse({ ...input, where: "offline", mode: "relaxed" }).success,
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("makes a name from the goal until one is typed", () => {
     expect(nameFromGoal("Read one chapter of my book")).toBe("Read one chapter of my book");
     expect(nameFromGoal("Read one chapter. Then stretch")).toBe("Read one chapter");
+    expect(nameFromGoal(". Read later")).toBe("Read later");
     expect(nameFromGoal("  \n ")).toBe("");
     expect(nameFromGoal("Study the whole of chapter twelve before lunch", 40)).toBe(
       "Study the whole of chapter twelve…",
