@@ -569,7 +569,7 @@ function SessionRunner({
   const introTurn: Turn = {
     id: "hello",
     who: "buddy",
-    text: buddyIntro(setup, voiceReady, run.notifyOff),
+    text: buddyIntro(setup, voiceReady, run.notifyOff, run.config.focusedOffTaskSeconds),
   };
   const replyTurn: Turn | null = context.buddyReply
     ? { id: "reply", who: "buddy", text: context.buddyReply }
