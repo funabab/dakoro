@@ -29,6 +29,7 @@ function sampleCheckIns(days: number) {
 
 export const EMPTY_DASHBOARD: DashboardData = {
   name: "Friend",
+  buddyAvatar: { kind: "eri" },
   streak: 0,
   doneToday: false,
   checkIns: [],
@@ -41,6 +42,7 @@ export const EMPTY_DASHBOARD: DashboardData = {
 
 export const FULL_DASHBOARD: DashboardData = {
   name: "Tola",
+  buddyAvatar: { kind: "eri" },
   streak: 12,
   doneToday: false,
   checkIns: sampleCheckIns(126),

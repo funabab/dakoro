@@ -1,0 +1,21 @@
+/** Buddy's avatar (Eri or a DiceBear character) and the picker for it. */
+@layer components {
+  .avatar.buddy-avatar {
+    --avatar-size: var(--buddy-size, 40px);
+    width: var(--buddy-size, 40px);
+    height: var(--buddy-size, 40px);
+    border: 2px solid var(--print-ink);
+    background: var(--surface);
+  }
+
+  /* Eri is a sticker with no backdrop: a pale peel paper, and Eri filling the round. */
+  .avatar.buddy-avatar[data-kind="eri"] {
+    background: color-mix(in srgb, var(--peel-fill) 34%, var(--surface));
+  }
+
+  .buddy-avatar[data-kind="eri"] .avatar__image {
+    object-fit: contain;
+    scale: 1.18;
+    translate: 0 4%;
+  }
+}

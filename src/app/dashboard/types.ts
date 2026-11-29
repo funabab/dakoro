@@ -1,4 +1,5 @@
 import type { IconSvgElement } from "@hugeicons/react";
+import type { BuddyAvatarChoice } from "../buddy/avatar";
 
 export type SessionPlace = "device" | "offline";
 export type SessionMode = "relaxed" | "focused" | "locked-in";
@@ -54,6 +55,8 @@ export interface ActivityEntry {
 export interface DashboardData {
   /** The name Buddy uses ("Friend" by default). */
   name: string;
+  /** Buddy's avatar: Eri unless the user picked a character (PRD 9.1 step 5). */
+  buddyAvatar: BuddyAvatarChoice;
   streak: number;
   /** Whether a session was completed today. */
   doneToday: boolean;
