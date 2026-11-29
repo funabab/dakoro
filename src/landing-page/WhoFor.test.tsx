@@ -50,13 +50,27 @@ describe("WhoFor marquee", () => {
     expect(screen.getByRole("button", { name: "Say hi to Eri" })).toBeInTheDocument();
   });
 
-  it("keeps Eri inside the headline so it inherits the statement size", () => {
+  it("keeps Eri beside the headline so it inherits the statement size", () => {
     // Regression: the button once sat outside the h2, where 0.95em resolved
-    // against body text and Eri shrank to ~16px. Inside the headline it keeps
-    // the designer's large sticker size (the sweep script asserts ≥40px).
+    // against body text and Eri shrank to ~16px. The wrapper carries the
+    // statement size for the sibling button (the sweep script asserts ≥40px).
     render(<WhoFor />);
     const heading = screen.getByRole("heading", { name: /For anyone/ });
-    expect(within(heading).getByRole("button", { name: "Say hi to Eri" })).toBeInTheDocument();
+    const eri = screen.getByRole("button", { name: "Say hi to Eri" });
+    expect(
+      within(heading).queryByRole("button", { name: "Say hi to Eri" }),
+    ).not.toBeInTheDocument();
+    expect(eri.closest(".t-statement")).not.toBeNull();
+  });
+
+  it("names the heading and its section without the Eri button", () => {
+    // WCAG 1.3.1/2.4.6: a heading containing a button loses its role in
+    // Chrome, and the section's name would then include "Say hi to Eri".
+    render(<WhoFor />);
+    const name = /^For anyone who.d rather not do it alone\.$/;
+    expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
+    const region = screen.getByRole("region", { name });
+    expect(region).toHaveAccessibleName(name);
   });
 
   it("rotates Eri lines on click and announces them", async () => {
