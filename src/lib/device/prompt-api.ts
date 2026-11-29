@@ -49,7 +49,7 @@ export interface NanoLanguageModel {
   create(options?: NanoCreateOptions): Promise<NanoSession>;
 }
 
-/** The globals the checkout reads; injectable so tests and the fake work offline. */
+/** The globals the check reads; injectable so tests and the fakes work offline. */
 export interface PromptApiEnvironment {
   LanguageModel?: NanoLanguageModel;
 }
