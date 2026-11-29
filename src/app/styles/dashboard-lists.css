@@ -1,0 +1,246 @@
+/** Dashboard lists (upcoming, activity), Eri's empty states, phone layout. */
+@layer components {
+  /* Same column lines as the row above: 7 under Start, 5 under Check-ins. */
+  .dash-list {
+    display: flex;
+    flex-direction: column;
+    grid-column: span 5;
+  }
+
+  .dash-list--upcoming {
+    grid-column: span 7;
+  }
+
+  .dash-list > .card__content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  /* Takes whatever height the list leaves, so the card never ends in air. */
+  .dash-list .rows__add {
+    flex: 1;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 8px;
+    border: 2px dashed color-mix(in srgb, var(--border) 55%, transparent);
+    color: var(--muted);
+  }
+
+  .dash-list .rows__add:is(:hover, [data-hovered="true"]) {
+    border-color: var(--print-ink);
+    color: var(--foreground);
+  }
+
+  .rows {
+    display: grid;
+  }
+
+  .rows__item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 8px;
+    border-radius: var(--radius-control-md);
+  }
+
+  .rows__item + .rows__item:not([data-due]) {
+    box-shadow: 0 -1px 0 color-mix(in srgb, var(--border) 28%, transparent);
+  }
+
+  /* In its join window: the one row that asks for attention. */
+  .rows__item[data-due] {
+    margin-bottom: 6px;
+    padding: 10px 12px;
+    border: 2px solid var(--print-ink);
+    background: var(--accent-soft);
+  }
+
+  .rows__item[data-due] + .rows__item {
+    box-shadow: none;
+  }
+
+  .rows__when {
+    width: 6.75rem;
+    font-size: var(--text-small);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rows__item[data-due] .rows__when {
+    width: auto;
+    color: var(--accent-soft-foreground);
+    font: 800 1.125rem / 1 var(--font-display);
+  }
+
+  .rows__main {
+    display: grid;
+    min-width: 0;
+    line-height: 1.3;
+  }
+
+  .rows__main strong {
+    overflow: hidden;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rows__main small,
+  .rows__time {
+    color: var(--muted);
+    font-size: var(--text-small);
+    letter-spacing: 0;
+  }
+
+  .rows__time {
+    white-space: nowrap;
+  }
+
+  .rows__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .rows__icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-control-md);
+    background: var(--default);
+  }
+
+  .rows__icon[data-tone="done"] {
+    background: var(--success-soft);
+    color: var(--success-soft-foreground);
+  }
+
+  .rows__icon[data-tone="award"] {
+    background: var(--warning-soft);
+    color: var(--warning-soft-foreground);
+  }
+
+  .rows__icon[data-tone="missed"] {
+    background: var(--danger-soft);
+    color: var(--danger-soft-foreground);
+  }
+
+  /* ---------- Eri's empty states ---------- */
+
+  .dash .eri-empty {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 16px;
+    padding: 8px 0 4px;
+    text-align: left;
+  }
+
+  .eri-empty__copy {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+  }
+
+  .eri-empty__title {
+    font: 700 1.125rem / 1.2 var(--font-display);
+  }
+
+  .eri-empty__text {
+    max-width: 30rem;
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+    text-wrap: pretty;
+  }
+
+  .eri-empty__action {
+    margin-top: 8px;
+  }
+
+  /* ---------- Narrower ---------- */
+
+  @media (max-width: 1180px) {
+    .dash-start,
+    .dash-streak,
+    .dash-list {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 860px) {
+    .dash {
+      padding: 14px 14px 20px;
+    }
+
+    .dash__mark {
+      display: inline-flex;
+    }
+
+    .dash__mark img {
+      width: auto;
+      height: 32px;
+    }
+
+    .dash-start {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "buddy"
+        "copy"
+        "form";
+      gap: 14px;
+    }
+
+    .dash .card,
+    .dash .dash-start {
+      padding: 16px;
+    }
+
+    .dash-start__buddy {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      justify-items: start;
+    }
+
+    .dash-start__buddy .avatar {
+      order: -1;
+      width: 52px;
+      height: 52px;
+    }
+
+    .dash-start__line {
+      max-width: none;
+    }
+
+    .dash-start__line::before {
+      top: calc(50% - 7px);
+      right: auto;
+      bottom: auto;
+      left: -9px;
+      border-right: 0;
+      border-left: 2px solid var(--print-ink);
+    }
+
+    .rows__when {
+      width: 4.75rem;
+    }
+
+    .rows__time {
+      display: none;
+    }
+
+    .rows__item[data-due] {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .rows__item[data-due] .rows__actions {
+      grid-column: 1 / -1;
+      justify-content: space-between;
+    }
+  }
+}

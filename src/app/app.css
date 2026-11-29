@@ -44,6 +44,8 @@
 @import "./styles/shell.css";
 @import "./styles/sidebar.css";
 @import "./styles/phone-menu.css";
+@import "./styles/dashboard.css";
+@import "./styles/dashboard-lists.css";
 
 @layer components {
   :root {

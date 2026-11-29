@@ -93,7 +93,7 @@ test.describe("@auth", () => {
     await page.goto("/app/dashboard?fakeChecks=all-ok");
 
     await expect(page).toHaveURL(/\/app\/sign-in\?fakeChecks=all-ok$/);
-    await expect(page.getByRole("heading", { name: "Welcome to Dakoro" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your seat’s ready." })).toBeVisible();
     // The gate redirect puts focus on the new screen's heading.
     await expect(page.locator("#sign-in-title")).toBeFocused();
     await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
@@ -119,9 +119,11 @@ test.describe("@auth", () => {
     await page.getByRole("button", { name: "Continue" }).click();
 
     await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=all-ok$/);
-    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-    await expect(page.locator("#dashboard-title")).toBeFocused();
-    await expect(page.getByText("Guest")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "What are we getting done today?" }),
+    ).toBeVisible();
+    await expect(page.locator("#dash-title")).toBeFocused();
+    await expect(page.getByText("Sign in to keep your records")).toBeVisible();
 
     // The guest sign-in wrote users/{uid} in the emulator, not just in memory,
     // and Continue wrote the default Buddy profile on the same record.
@@ -158,7 +160,9 @@ test.describe("@auth", () => {
 
     // The account now has a Buddy profile, so this tab is a returning account.
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "What are we getting done today?" }),
+    ).toBeVisible();
     await expect(page).toHaveURL(/\/app\/dashboard/);
 
     // The checks finish before auth restores, but the gate must not act on
@@ -187,6 +191,33 @@ test.describe("@auth", () => {
     await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=needs-nano$/);
   });
 
+  test("the sidebar collapses, survives a reload, and its links navigate", async ({ page }) => {
+    await page.goto("/app?fakeChecks=all-ok");
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+
+    const shell = page.locator(".shell");
+    await expect(shell).not.toHaveAttribute("data-collapsed");
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expect(shell).toHaveAttribute("data-collapsed");
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+
+    // The choice is this device's, so it survives a reload.
+    await page.reload();
+    await expect(page.locator(".shell")).toHaveAttribute("data-collapsed");
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+
+    // The rail's destinations are real links, and the placeholder route shows.
+    const routines = page.getByRole("link", { name: "Routines" });
+    await expect(routines).toHaveAttribute("href", "/app/routines");
+    await routines.click();
+    await expect(page).toHaveURL(/\/app\/routines/);
+    await expect(page.getByRole("heading", { name: "Routines" })).toBeVisible();
+    await expect(page.getByText("Coming soon")).toBeVisible();
+  });
+
   test("gate redirects replace history so Back leaves the app", async ({ page }) => {
     await page.goto("/");
     // Same reason as the first spec: the fake is the supported browser.
@@ -202,7 +233,7 @@ test.describe("@auth", () => {
     // The brand goes to the dashboard itself, keeping the query, so it adds
     // no second entry for Back to land on.
     const historyLength = await page.evaluate(() => history.length);
-    await page.getByRole("link", { name: "Dakoro home" }).click();
+    await page.getByRole("link", { name: "Dakoro, go to the dashboard" }).click();
     await expect(page).toHaveURL(/\/app\/dashboard(\?fakeChecks=all-ok)?$/);
     expect(await page.evaluate(() => history.length)).toBe(historyLength);
 
