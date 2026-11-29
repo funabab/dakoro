@@ -43,6 +43,12 @@ export interface SessionPersistence {
    */
   watchSlot(listener: (anotherSessionActive: boolean) => void): () => void;
   /**
+   * Drops a start the machine gave up on (its claim timed out). If the store's
+   * transaction lands later, the record is saved as Interrupted and the slot is
+   * released, so the discarded claim cannot block the next start.
+   */
+  abandon(sessionId: string): void;
+  /**
    * Stops watching the slot and clears the stale timer, so a disposed screen
    * leaves no live Firestore listener or pending timeout behind.
    */
@@ -137,11 +143,13 @@ export interface SessionPersistenceOptions {
 export function createSessionPersistence(options: SessionPersistenceOptions): SessionPersistence {
   const now = options.now;
   let currentId: string | null = null;
+  let currentStart: SessionStartRecord | null = null;
   const slotListeners = new Set<(anotherSessionActive: boolean) => void>();
   let latestSlot: SlotSnapshot | null = null;
   let hasSlotSnapshot = false;
   let staleTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
+  const abandoned = new Set<string>();
 
   function stopStaleTimer(): void {
     if (staleTimer === null) return;
@@ -188,13 +196,41 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
     notifySlot();
   });
 
+  /**
+   * The machine discarded this start, but the store's transaction may still
+   * land. Save it as Interrupted and release the slot instead of leaving an
+   * active record that blocks the next start for three minutes (PRD 9.7).
+   */
+  async function release(record: SessionStartRecord): Promise<void> {
+    try {
+      await options.store.finish({
+        ...record,
+        outcome: "interrupted",
+        verdict: null,
+        summary: null,
+        completionSource: null,
+        extensionsMinutes: [],
+        offTaskNudges: 0,
+        idleNudges: 0,
+        technicalIssue: null,
+      });
+    } catch {
+      // Best effort: the next settleStale marks the record Interrupted.
+    }
+  }
+
   return {
     async start(record) {
       await options.store.start(record, {
         now: now(),
         heartbeatTimeoutMs: options.heartbeatTimeoutMs,
       });
+      if (disposed || abandoned.delete(record.id)) {
+        await release(record);
+        return;
+      }
       currentId = record.id;
+      currentStart = record;
       notifySlot();
     },
     heartbeat() {
@@ -205,6 +241,7 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
     async finish(record) {
       await options.store.finish(record);
       currentId = null;
+      currentStart = null;
       notifySlot();
     },
     settleStale() {
@@ -214,6 +251,17 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
       });
     },
     activeId: () => currentId,
+    abandon(sessionId) {
+      abandoned.add(sessionId);
+      // The claim may have resolved just before the machine's timeout was
+      // processed. Release it now instead of keeping an orphan slot.
+      if (currentId !== sessionId || currentStart === null) return;
+      const record = currentStart;
+      currentId = null;
+      currentStart = null;
+      notifySlot();
+      void release(record);
+    },
     watchSlot(listener) {
       if (disposed) return () => undefined;
       slotListeners.add(listener);

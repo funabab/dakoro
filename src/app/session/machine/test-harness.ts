@@ -40,6 +40,7 @@ export function createFakeSessionDeps(now: () => number) {
   const persistenceStart = vi.fn(async (_record: SessionStartRecord): Promise<void> => undefined);
   const persistenceHeartbeat = vi.fn(async (): Promise<void> => undefined);
   const persistenceFinish = vi.fn(async (_record: SessionRecord): Promise<void> => undefined);
+  const persistenceAbandon = vi.fn((_sessionId: string): void => undefined);
   const keyNamesPrepare = vi.fn((_goal: string): void => undefined);
   const prepareNudgeLines = vi.fn(async (_lines: readonly string[]): Promise<void> => undefined);
   const speak = vi.fn((_text: string): void => undefined);
@@ -69,6 +70,7 @@ export function createFakeSessionDeps(now: () => number) {
       start: persistenceStart,
       heartbeat: persistenceHeartbeat,
       finish: persistenceFinish,
+      abandon: persistenceAbandon,
     },
     judge,
     buddy: { reply: buddyReply },
@@ -99,6 +101,7 @@ export function createFakeSessionDeps(now: () => number) {
       persistenceStart,
       persistenceHeartbeat,
       persistenceFinish,
+      persistenceAbandon,
       keyNamesPrepare,
       prepareNudgeLines,
       speak,

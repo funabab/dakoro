@@ -126,6 +126,7 @@ function reportSlotLoss(
     finish: (record) => persistence.finish(record),
     settleStale: () => persistence.settleStale(),
     activeId: () => persistence.activeId(),
+    abandon: (sessionId) => persistence.abandon(sessionId),
     watchSlot: (listener) => persistence.watchSlot(listener),
     dispose: () => persistence.dispose(),
   };

@@ -106,6 +106,20 @@ describe("createSessionDeps", () => {
     expect(events).toContainEqual({ type: "HEARTBEAT_TIMEOUT" });
   });
 
+  it("forwards an abandoned claim to persistence", () => {
+    const persistence = createFakePersistence();
+    const abandon = vi.spyOn(persistence, "abandon");
+    const environment = createSessionDeps({
+      config: CONFIG,
+      persistence,
+      nano: createFakeNano(),
+      screen: createFakeScreenCapture(),
+    });
+
+    environment.persistence.abandon("session-1");
+    expect(abandon).toHaveBeenCalledWith("session-1");
+  });
+
   it("forwards slot changes so the in-progress screen can leave", () => {
     const environment = createFakeSessionEnvironment();
     const events: SessionEvent[] = [];

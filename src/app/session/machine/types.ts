@@ -380,6 +380,12 @@ export interface SessionDeps {
     start(record: SessionStartRecord): void | Promise<void>;
     heartbeat(): void | Promise<void>;
     finish(record: SessionRecord): Promise<void>;
+    /**
+     * The claim timed out before `start` settled. If its transaction still
+     * lands, the adapter must release the record and slot instead of leaving
+     * an orphan that blocks the next start (PRD 9.7).
+     */
+    abandon(sessionId: string): void;
   };
   judge(input: JudgeInput): Promise<JudgeResult>;
   buddy: {

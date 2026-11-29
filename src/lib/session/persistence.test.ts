@@ -116,6 +116,63 @@ describe("the session persistence wrapper", () => {
     expect(persistence.activeId()).toBe("session-1");
   });
 
+  it("releases a claim that lands after the machine gave up on it", async () => {
+    const store = new FakeStore();
+    let resolveStart!: () => void;
+    const pendingStart = new Promise<void>((resolve) => {
+      resolveStart = resolve;
+    });
+    store.start = () => pendingStart;
+    const persistence = createSessionPersistence({
+      store,
+      now: () => 1_000_000,
+      heartbeatTimeoutMs: TIMEOUT,
+    });
+
+    const starting = persistence.start(START);
+    // The machine's callTimeout fires while the transaction is in flight.
+    persistence.abandon("session-1");
+    resolveStart();
+    await starting;
+
+    expect(persistence.activeId()).toBeNull();
+    expect(store.finishes).toEqual([
+      {
+        ...START,
+        outcome: "interrupted",
+        verdict: null,
+        summary: null,
+        completionSource: null,
+        extensionsMinutes: [],
+        offTaskNudges: 0,
+        idleNudges: 0,
+        technicalIssue: null,
+      },
+    ]);
+    await persistence.heartbeat();
+    expect(store.heartbeatIds).toEqual([]);
+  });
+
+  it("releases a claim that resolved just before the timeout was handled", async () => {
+    const store = new FakeStore();
+    const persistence = createSessionPersistence({
+      store,
+      now: () => 1_000_000,
+      heartbeatTimeoutMs: TIMEOUT,
+    });
+    await persistence.start(START);
+    expect(persistence.activeId()).toBe("session-1");
+
+    // The machine timed out while the resolved done event was still queued.
+    persistence.abandon("session-1");
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(persistence.activeId()).toBeNull();
+    expect(store.finishes).toHaveLength(1);
+    expect(store.finishes[0]?.outcome).toBe("interrupted");
+  });
+
   it("reports a lost slot race as a taken slot", async () => {
     const store = new FakeStore();
     store.failStart = new SessionSlotTakenError();

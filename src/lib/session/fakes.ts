@@ -249,6 +249,9 @@ export function createFakePersistence(): FakePersistence {
       return [];
     },
     activeId: () => currentId,
+    // The fake start resolves at once, so no late claim can land. A fake has
+    // nothing to release.
+    abandon() {},
     watchSlot(listener) {
       slotListeners.add(listener);
       return () => {
