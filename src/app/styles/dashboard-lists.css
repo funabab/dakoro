@@ -126,6 +126,15 @@
     font: 800 var(--text-h2) / 1 var(--font-display);
   }
 
+  .dash-later__code {
+    margin-top: 12px;
+    padding: 14px 18px;
+    border-radius: var(--radius-control-lg);
+    background: var(--surface);
+    font-size: var(--text-small);
+    text-align: left;
+  }
+
   .dash-later p {
     max-width: 26rem;
     color: var(--muted);

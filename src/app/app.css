@@ -36,6 +36,10 @@
 @import "@heroui/styles/components/popover.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);
 @import "@heroui/styles/components/select.css" layer(components);
+@import "@heroui/styles/components/slider.css" layer(components);
+@import "@heroui/styles/components/number-field.css" layer(components);
+@import "@heroui/styles/components/tag.css" layer(components);
+@import "@heroui/styles/components/tag-group.css" layer(components);
 @import "@heroui/styles/components/kbd.css" layer(components);
 
 @import "../design-system/components.css";
@@ -52,4 +56,5 @@
 @import "./styles/dashboard.css";
 @import "./styles/composer.css";
 @import "./styles/upcoming.css";
+@import "./styles/setup.css";
 @import "./styles/dashboard-lists.css";

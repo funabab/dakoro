@@ -21,6 +21,7 @@ export function Composer({
   busy = false,
   voice = false,
   tools,
+  action,
   children,
   inputRef,
 }: {
@@ -37,6 +38,8 @@ export function Composer({
   voice?: boolean;
   /** Controls at the bar's left edge. */
   tools?: ReactNode;
+  /** Replaces the round send button, e.g. with a labelled one. */
+  action?: ReactNode;
   /** Rows between the field and the bar. */
   children?: ReactNode;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -75,21 +78,23 @@ export function Composer({
             <HugeiconsIcon icon={Mic01Icon} size={20} strokeWidth={1.9} />
           </Button>
         ) : null}
-        <Button
-          aria-label={busy ? "Getting Buddy ready" : submitLabel}
-          className="composer__send"
-          isDisabled={!canSubmit && !busy}
-          isIconOnly
-          isPending={busy}
-          type="submit"
-          variant="primary"
-        >
-          {busy ? (
-            <Spinner color="current" size="sm" />
-          ) : (
-            <HugeiconsIcon icon={ArrowUp02Icon} size={22} strokeWidth={2.4} />
-          )}
-        </Button>
+        {action ?? (
+          <Button
+            aria-label={busy ? "Getting Buddy ready" : submitLabel}
+            className="composer__send"
+            isDisabled={!canSubmit && !busy}
+            isIconOnly
+            isPending={busy}
+            type="submit"
+            variant="primary"
+          >
+            {busy ? (
+              <Spinner color="current" size="sm" />
+            ) : (
+              <HugeiconsIcon icon={ArrowUp02Icon} size={22} strokeWidth={2.4} />
+            )}
+          </Button>
+        )}
       </div>
     </form>
   );

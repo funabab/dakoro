@@ -1,0 +1,234 @@
+/**
+ * Session setup inside the composer: chips in the bar (variant A) or a
+ * tray of rows under the goal (variant B), and the quiet "Watching for"
+ * line both share.
+ */
+@layer components {
+  /* ---------- Chips ---------- */
+
+  .composer .setup-chip {
+    gap: 6px;
+    height: 36px;
+    padding-inline: 10px 8px;
+    border-radius: var(--radius-control-pill);
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .composer .setup-chip:is(:hover, [data-hovered="true"], [aria-expanded="true"]) {
+    background: color-mix(in srgb, var(--foreground) 13%, transparent);
+  }
+
+  .setup-chip__more {
+    color: var(--muted);
+  }
+
+  .setup-chip__option {
+    display: grid;
+    flex: 1;
+    min-width: 11rem;
+  }
+
+  /* ---------- How long ---------- */
+
+  .setup-time {
+    display: flex;
+    flex: 1;
+    align-items: start;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .setup-time__slider {
+    display: grid;
+    flex: 1;
+    gap: 6px;
+    min-width: 0;
+    padding-top: 8px;
+  }
+
+  /* Labels sit under the thumb's stops; the thumb is 20px wide. */
+  .setup-time__steps {
+    display: flex;
+    justify-content: space-between;
+    padding-inline: 2px;
+    color: var(--muted);
+    font-size: var(--text-caption);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .setup-time__steps li {
+    width: 20px;
+    text-align: center;
+  }
+
+  .setup-time__steps li[data-on] {
+    color: var(--foreground);
+  }
+
+  .setup-time__field {
+    flex: none;
+    width: 7.5rem;
+  }
+
+  .setup-time__field .number-field__input {
+    min-width: 0;
+    padding-inline: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .setup-time__unit {
+    margin-left: -8px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 40px;
+  }
+
+  .setup-pop .setup-time {
+    width: min(21rem, 78vw);
+    padding: 6px 4px 2px;
+  }
+
+  /* ---------- Tray ---------- */
+
+  .setup-tray {
+    display: grid;
+    gap: 14px;
+    margin-top: 8px;
+    padding: 16px 0 4px;
+    border-top: 2px dashed color-mix(in srgb, var(--border) 40%, transparent);
+  }
+
+  .setup-row {
+    display: grid;
+    padding-inline: 10px;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+  }
+
+  .setup-row__label {
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+
+  .setup-row__choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-self: start;
+  }
+
+  .composer__bar > .setup-start {
+    width: auto;
+    padding-inline: 18px;
+  }
+
+  /* ---------- Watching for ---------- */
+
+  .watch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding-inline: 10px;
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .watch__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .watch__names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .watch[data-preparing] .watch__names {
+    opacity: 0.5;
+  }
+
+  .watch .watch__add {
+    width: 26px;
+    min-width: 26px;
+    height: 26px;
+    border-radius: var(--radius-control-pill);
+  }
+
+  .watch .watch__input {
+    width: 9rem;
+    height: 28px;
+    padding-inline: 8px;
+    font-size: var(--text-small);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .watch,
+    .setup-tray {
+      animation: setup-in 220ms var(--app-ease-out) both;
+    }
+  }
+
+  @keyframes setup-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* ---------- A session is in progress ---------- */
+
+  .setup-running {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding-inline: 10px;
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .setup-running span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 520px) {
+    .composer .setup-chip[data-compact] > span,
+    .composer .setup-chip__more {
+      display: none;
+    }
+
+    .composer .setup-chip {
+      padding-inline: 10px;
+    }
+
+    .setup-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+
+    .setup-time {
+      flex-wrap: wrap;
+    }
+
+    .setup-time__slider {
+      flex-basis: 100%;
+    }
+
+    .setup-pop .setup-time {
+      width: min(19rem, 76vw);
+    }
+  }
+}

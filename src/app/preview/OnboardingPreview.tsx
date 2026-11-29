@@ -7,6 +7,7 @@ import { CannotRunNanoStep } from "../onboarding/CannotRunNanoStep";
 import { DownloadStep } from "../onboarding/DownloadStep";
 import type { DownloadPhase } from "../onboarding/download-progress/shared";
 import { PromptApiMissingStep } from "../onboarding/PromptApiMissingStep";
+import { SetupCompare } from "./SetupCompare";
 import { ShellPreview } from "./ShellPreview";
 import { NANO_RUN, useDownloadSimulation, VOICE_RUN } from "./useDownloadSimulation";
 
@@ -20,6 +21,7 @@ export const PREVIEW_STATES: Record<string, readonly string[]> = {
   nano: ["before", "starting", "42", "finishing", "done", "run"],
   voice: ["before", "starting", "42", "finishing", "done", "run"],
   shell: ["full", "empty"],
+  setup: ["typed", "empty", "offline-task", "running"],
 };
 
 /**
@@ -59,6 +61,8 @@ function initialSimState(state: string | undefined): { fraction: number; phase: 
 
 function Screen({ screen, state }: { screen: string; state?: string }) {
   switch (screen) {
+    case "setup":
+      return <SetupCompare state={state} />;
     case "prompt-api":
       return <PromptApiMissingStep checking={state === "checking"} />;
     case "cannot-run":

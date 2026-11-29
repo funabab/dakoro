@@ -43,13 +43,10 @@
     text-align: left;
   }
 
-  .composer:focus-within {
+  /* The ring belongs to the field; controls inside keep their own. */
+  .composer:has(.composer__field:focus-visible) {
     outline: 2px solid var(--focus);
     outline-offset: 3px;
-  }
-
-  .composer:has(.composer__bar :focus-visible, [data-focus-visible="true"]) {
-    outline: none;
   }
 
   .composer[data-disabled] {

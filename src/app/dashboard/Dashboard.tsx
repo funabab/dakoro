@@ -11,11 +11,12 @@ import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import { Emoji } from "../../design-system/Emoji";
 import { Eri } from "../Eri";
+import { SetupComposer } from "../session-setup/SetupComposer";
+import type { SetupDraft } from "../session-setup/setup";
 import { ActivityCard } from "./ActivityCard";
 import { AgainList, STARTER_SESSIONS } from "./AgainList";
-import { Composer } from "./Composer";
 import { StreakCard } from "./StreakCard";
-import type { DashboardData, Occurrence, RecentSession } from "./types";
+import type { DashboardData, Occurrence, RecentSession, SessionSetup } from "./types";
 import { Upcoming } from "./Upcoming";
 
 function partOfDay(hour: number) {
@@ -33,6 +34,11 @@ export function Dashboard({
   hour,
   offline = false,
   voice = false,
+  setup = "chips",
+  defaults = { where: "device", minutes: 25, mode: "relaxed" },
+  maxMinutes = 180,
+  busy = false,
+  running,
   composerRef,
   onStart,
   onJoin,
@@ -44,19 +50,34 @@ export function Dashboard({
   offline?: boolean;
   /** On-device speech recognition is available and on (PRD 9.8). */
   voice?: boolean;
+  /** Which setup variant to show (design slice, round 4). */
+  setup?: "chips" | "tray";
+  /** The user's settings for a new session (PRD 9.15). */
+  defaults?: Omit<SetupDraft, "goal">;
+  /** The developers' maximum duration (PRD appendix A). */
+  maxMinutes?: number;
+  /** Start was pressed and the models are still loading (PRD 9.10). */
+  busy?: boolean;
+  /** The goal of a session already running elsewhere (PRD 9.4). */
+  running?: string;
   /** Lets the shell's Start session button focus the composer. */
   composerRef?: RefObject<HTMLTextAreaElement | null>;
-  onStart?: (goal: string) => void;
+  onStart?: (setup: SessionSetup) => void;
   onJoin?: (occurrence: Occurrence) => void;
   onSeeActivity?: () => void;
 }) {
   const ownRef = useRef<HTMLTextAreaElement>(null);
   const fieldRef = composerRef ?? ownRef;
-  const [goal, setGoal] = useState("");
+  const [draft, setDraft] = useState<SetupDraft>({ goal: "", ...defaults });
   const first = data.recent.length === 0;
 
   function pick(session: RecentSession) {
-    setGoal(session.goal);
+    setDraft({
+      goal: session.goal,
+      where: session.where,
+      minutes: session.minutes,
+      mode: session.mode ?? defaults.mode,
+    });
     fieldRef.current?.focus();
   }
 
@@ -130,27 +151,33 @@ export function Dashboard({
         <h1 className="dash-hero__title" id="dash-title">
           What are we getting done?
         </h1>
-        <Composer
-          disabled={offline}
+        <SetupComposer
+          busy={busy}
+          draft={draft}
           inputRef={fieldRef}
-          label="What are you trying to get done?"
-          onChange={setGoal}
-          onSubmit={() => onStart?.(goal.trim())}
-          placeholder={
-            offline ? "You're offline. Sessions wait for a connection." : "Describe your goal"
-          }
-          value={goal}
+          maxMinutes={maxMinutes}
+          offline={offline}
+          onDraftChange={setDraft}
+          onStart={(session) => onStart?.(session)}
+          running={running}
+          variant={setup}
           voice={voice}
         />
         <AgainList
-          disabled={offline}
+          disabled={offline || Boolean(running)}
           onPick={pick}
           sessions={first ? STARTER_SESSIONS : data.recent}
           starter={first}
         />
       </div>
 
-      <Upcoming offline={offline} onJoin={onJoin} today={data.today} upcoming={data.upcoming} />
+      <Upcoming
+        locked={Boolean(running)}
+        offline={offline}
+        onJoin={onJoin}
+        today={data.today}
+        upcoming={data.upcoming}
+      />
 
       <div className="dash__pair">
         <StreakCard
