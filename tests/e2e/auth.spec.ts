@@ -56,6 +56,11 @@ test.describe("@auth", () => {
     // dashboard even when the device reports nothing missing.
     await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=all-ok$/);
     await expect(page.locator("#buddy-setup-title")).toBeFocused();
+    // The heading receives focus so the screen is announced, but it is not a
+    // control: a mouse path must not paint a focus ring around it.
+    expect(
+      await page.locator("#buddy-setup-title").evaluate((el) => getComputedStyle(el).outlineStyle),
+    ).toBe("none");
     await page.getByRole("button", { name: "Continue" }).click();
 
     await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=all-ok$/);

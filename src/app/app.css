@@ -123,6 +123,15 @@
     max-width: var(--a-max);
   }
 
+  /* After a gate redirect, focus moves to the new screen's heading (or to the
+     main region when it has none) so the screen is announced. Those targets
+     are not controls, so they never show a focus ring; keyboard rings on
+     links, buttons and fields stay exactly as they are. */
+  :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus,
+  #main[tabindex="-1"]:focus {
+    outline: none;
+  }
+
   .app-screen--narrow {
     max-width: var(--a-screen-max);
     margin-inline: auto;
