@@ -7,6 +7,7 @@ import { isVoiceInputOff, setVoiceInputOff } from "~/lib/device/voice-input";
 import { type BuddyProfile, DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import { BuddySetupStep } from "./BuddySetupStep";
 import { NanoDownloadStep } from "./NanoDownloadStep";
+import { PromptApiStep } from "./PromptApiStep";
 import { SpeechStep } from "./SpeechStep";
 import type { DeviceDownload } from "./steps";
 import { VoiceDownloadStep } from "./VoiceDownloadStep";
@@ -18,6 +19,40 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   setVoiceInputOff(false);
+});
+
+describe("PromptApiStep", () => {
+  it("re-runs the check from Check again", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+
+    render(
+      <PromptApiStep
+        onRetry={onRetry}
+        status={{ kind: "cannot-run", reasons: ["Not enough disk space"] }}
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "This device can't run Gemini Nano" }),
+    ).toBeVisible();
+    expect(screen.getByText("Not enough disk space")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("sends an unsupported browser to Google's guide", () => {
+    render(<PromptApiStep onRetry={vi.fn()} status={{ kind: "unsupported" }} />);
+
+    expect(
+      screen.getByRole("heading", { name: "This browser can't run Dakoro yet" }),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Google's guide to the Prompt API" })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
+  });
 });
 
 describe("NanoDownloadStep", () => {
