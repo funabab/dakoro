@@ -61,6 +61,11 @@ export const envSchema = z.object({
   VITE_SPOKEN_REPLY_LIMIT_SECONDS: positiveInt(30),
   VITE_AWARD_MIN_SESSION_MINUTES: positiveInt(10),
 
+  // Avatar styles whose DiceBear licence (CC BY 4.0) requires a credit in the
+  // app. They stay out of the picker until the credits page exists; the
+  // runtime also allows them in development (TECH-STACK 4).
+  VITE_BUDDY_CC_BY_STYLES: flag(false),
+
   // Time zone changes (PRD 9.15). Must match timeZoneChangeDays() in firestore.rules,
   // which can't read settings: change both and push; CI redeploys the rules (TECH-STACK 8.1).
   VITE_TIME_ZONE_CHANGE_DAYS: positiveInt(30),

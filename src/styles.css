@@ -18,6 +18,44 @@
 @import "./design-system/materials.css";
 
 @layer base {
+  /*
+   * No orphan words (owner, 2026-11-29). Paragraphs and lists use pretty,
+   * which pulls a lone last word back up without rebalancing long text.
+   * Headings and every short, centred or floating line balance their lines.
+   */
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  button,
+  .button,
+  .app-title,
+  .app-col__line,
+  .dlc__title,
+  .dlc__hint,
+  .dash-hero__title,
+  .dash-hero__hello,
+  .eri-empty__title,
+  .eri-empty__text,
+  .page-empty__title,
+  .page-empty__text,
+  .app-later,
+  .deco-bubble,
+  .tooltip,
+  .tooltip *,
+  .popover,
+  .popover * {
+    text-wrap: balance;
+  }
+
   body {
     @apply bg-background font-sans text-body text-foreground paper-grain;
     min-height: 100vh;

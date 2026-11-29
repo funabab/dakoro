@@ -1,7 +1,21 @@
 import { type CSSProperties, useState } from "react";
-import { STICKER_ART } from "../landing/sticker-art";
+import { ERI_ART } from "./eri-art";
 
-export type EriPose = "wave" | "think" | "sleep" | "cheer" | "point";
+/**
+ * Every pose comes from the app's own pose set (`src/assets/eri/`), never
+ * from the landing stickers (`no-landing-stickers.test.ts` checks this).
+ */
+const POSE_ART = {
+  wave: ERI_ART["eri-wave"],
+  think: ERI_ART["eri-think"],
+  cheer: ERI_ART["eri-cheer"],
+  oops: ERI_ART["eri-oops"],
+  sleep: ERI_ART["eri-sleep"],
+  point: ERI_ART["eri-point"],
+} as const;
+
+/** `oops` is for things that went wrong. */
+export type EriPose = "wave" | "think" | "sleep" | "cheer" | "point" | "oops";
 
 /**
  * Eri, Dakoro's mascot, as a painted sticker. Decorative: it never carries
@@ -22,7 +36,7 @@ export function Eri({
   /** Mirror the sticker so Eri faces the other way. */
   flip?: boolean;
 }) {
-  const art = STICKER_ART[`eri-${pose}`];
+  const art = POSE_ART[pose];
   const [wiggle, setWiggle] = useState(0);
   return (
     <span
@@ -38,19 +52,22 @@ export function Eri({
       }}
       style={{ "--eri-size": `${size}px` } as CSSProperties}
     >
-      <img
-        alt=""
-        className="app-eri__img"
-        data-wiggle={wiggle > 0 || undefined}
-        decoding="async"
-        draggable={false}
-        height={size}
-        key={wiggle}
-        sizes={`${size}px`}
-        src={art.src}
-        srcSet={art.webpSrcset}
-        width={size}
-      />
+      <picture>
+        <source sizes={`${size}px`} srcSet={art.avifSrcset} type="image/avif" />
+        <img
+          alt=""
+          className="app-eri__img"
+          data-wiggle={wiggle > 0 || undefined}
+          decoding="async"
+          draggable={false}
+          height={size}
+          key={wiggle}
+          sizes={`${size}px`}
+          src={art.src}
+          srcSet={art.webpSrcset}
+          width={size}
+        />
+      </picture>
     </span>
   );
 }

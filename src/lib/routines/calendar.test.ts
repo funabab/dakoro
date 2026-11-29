@@ -3,9 +3,10 @@ import ICAL from "ical.js";
 import { RRule } from "rrule";
 import { describe, expect, it } from "vitest";
 import { buildIcs, calendarFileName, escapeIcsText, googleCalendarUrl } from "./calendar";
+import { createFakeRoutineApi } from "./fakes";
 import { occurrencesIn, ruleStarts } from "./occurrences";
 import type { Routine } from "./routine";
-import type { StoredSchedule } from "./schedule";
+import { ALL_DAYS, type StoredSchedule } from "./schedule";
 
 const weekly: StoredSchedule = {
   rule: "FREQ=WEEKLY;BYDAY=MO,TH",
@@ -283,6 +284,40 @@ describe("the first real occurrence (PRD 9.11)", () => {
 
     expect(calendarStarts(counted)).toEqual(dakoro);
     expect(dakoro).toHaveLength(4);
+  });
+
+  it("counts the three times the user asked for from the creation", async () => {
+    const now = Date.parse("2026-11-30T08:05:00Z"); // 09:05 Berlin
+    const api = createFakeRoutineApi({ now: () => now, timeZone: "Europe/Berlin" });
+    const saved = await api.saveRoutine({
+      goal: "Read one chapter",
+      where: "on-screen",
+      mode: "focused",
+      minutes: 25,
+      schedule: {
+        start: "2026-11-30",
+        time: "09:00",
+        unit: "day",
+        every: 1,
+        days: ALL_DAYS,
+        monthBy: "date",
+        end: { kind: "after", count: 3 },
+      },
+    });
+    const ics = buildIcs({
+      id: saved.id,
+      name: saved.name,
+      minutes: saved.minutes,
+      schedule: saved.schedule,
+    });
+    const dakoro = occurrencesIn(
+      saved,
+      { from: saved.createdAt, to: Date.parse("2026-12-10T00:00:00Z") },
+      { now: saved.createdAt, joinWindowMinutes: 10 },
+    ).map((occurrence) => occurrence.start);
+
+    expect(dakoro).toHaveLength(3);
+    expect(expand(ics)).toEqual(dakoro);
   });
 });
 

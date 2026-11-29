@@ -88,6 +88,21 @@ describe("catching up while a tab stays open (PRD 9.11)", () => {
     stop();
   });
 
+  it("does not check while the tab is hidden, and checks when it returns", async () => {
+    const visibility = visibilityStub();
+    visibility.setState("hidden");
+    const catchUp = vi.fn().mockResolvedValue([]);
+
+    const stop = watchMissedOccurrences({ catchUp, onMissed: vi.fn(), visibility });
+    await vi.advanceTimersByTimeAsync(MISSED_CHECK_INTERVAL_MS * 2);
+    expect(catchUp).not.toHaveBeenCalled();
+
+    visibility.setState("visible");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(catchUp).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
   it("does not stack checks that overlap", async () => {
     let finish: (() => void) | undefined;
     const catchUp = vi.fn(

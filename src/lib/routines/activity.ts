@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ROUTINE_NAME_MAX } from "./routine";
 
 /**
  * Activity entries for routines (PRD 9.12): created, changed, deleted, skipped
@@ -37,8 +38,18 @@ export interface RoutineActivityEntry extends RoutineActivityDraft {
   at: number;
 }
 
+/** A skip or a miss already logged for one occurrence, without the rest of the entry. */
+export interface RoutineOccurrenceMark {
+  /** The routine the entry belongs to, so a shared query can group its marks. */
+  routineId: string;
+  kind: "routine-skipped" | "routine-missed";
+  occurrenceId: string;
+  /** The occurrence's scheduled start, in milliseconds since the epoch. */
+  occurrenceAt: number;
+}
+
 const routineId = z.string().min(1).max(128);
-const routineName = z.string().trim().min(1).max(40);
+const routineName = z.string().trim().min(1).max(ROUTINE_NAME_MAX);
 const occurrencePart = {
   occurrenceId: routineId.nullable(),
   occurrenceAt: z.number().int().nonnegative().nullable(),

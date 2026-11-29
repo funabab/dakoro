@@ -1,6 +1,7 @@
 import {
   type RoutineActivityDraft,
   type RoutineActivityEntry,
+  type RoutineOccurrenceMark,
   routineActivityDraftSchema,
   routineActivityEntrySchema,
 } from "./activity";
@@ -110,21 +111,42 @@ export function createFakeRoutineStore(options: FakeRoutineStoreOptions = {}): F
     },
 
     async logActivity(entries: readonly RoutineActivityDraft[]) {
-      let written = 0;
+      const written: string[] = [];
       for (const draft of entries) {
         const entry = routineActivityDraftSchema.parse(draft);
         if (activity.some((existing) => existing.id === entry.id)) continue;
         const stored = routineActivityEntrySchema.parse({ ...entry, at: now() });
         activity.push(stored);
-        written += 1;
+        written.push(entry.id);
       }
       return written;
     },
 
-    async skippedOccurrenceIds() {
+    async occurrenceMarks(routineIds) {
+      const marks: RoutineOccurrenceMark[] = [];
+      for (const entry of activity) {
+        if (!routineIds.includes(entry.routineId)) continue;
+        if (entry.kind !== "routine-skipped" && entry.kind !== "routine-missed") continue;
+        if (entry.occurrenceId === null || entry.occurrenceAt === null) continue;
+        marks.push({
+          routineId: entry.routineId,
+          kind: entry.kind,
+          occurrenceId: entry.occurrenceId,
+          occurrenceAt: entry.occurrenceAt,
+        });
+      }
+      return marks;
+    },
+
+    async skippedOccurrenceIds(routineIds) {
       return new Set(
         activity
-          .filter((entry) => entry.kind === "routine-skipped" && entry.occurrenceId !== null)
+          .filter(
+            (entry) =>
+              routineIds.includes(entry.routineId) &&
+              entry.kind === "routine-skipped" &&
+              entry.occurrenceId !== null,
+          )
           .map((entry) => entry.occurrenceId as string),
       );
     },

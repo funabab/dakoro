@@ -109,19 +109,17 @@ test.describe("@auth", () => {
     // A new account has no Buddy fields, so Buddy setup comes before the
     // dashboard even when the device reports nothing missing.
     await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=all-ok$/);
-    await expect(page.locator("#buddy-setup-title")).toBeFocused();
+    await expect(page.locator("#buddy-title")).toBeFocused();
     // The heading receives focus so the screen is announced, but it is not a
     // control: a mouse path must not paint a focus ring around it.
     expect(
-      await page.locator("#buddy-setup-title").evaluate((el) => getComputedStyle(el).outlineStyle),
+      await page.locator("#buddy-title").evaluate((el) => getComputedStyle(el).outlineStyle),
     ).toBe("none");
     const uid = await signedInUid(page);
     await page.getByRole("button", { name: "Continue" }).click();
 
     await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=all-ok$/);
-    await expect(
-      page.getByRole("heading", { name: "What are we getting done today?" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What are we getting done?" })).toBeVisible();
     await expect(page.locator("#dash-title")).toBeFocused();
     await expect(page.getByText("Sign in to keep your records")).toBeVisible();
 
@@ -161,9 +159,7 @@ test.describe("@auth", () => {
 
     // The account now has a Buddy profile, so this tab is a returning account.
     await page.reload();
-    await expect(
-      page.getByRole("heading", { name: "What are we getting done today?" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What are we getting done?" })).toBeVisible();
     await expect(page).toHaveURL(/\/app\/dashboard/);
 
     // The checks finish before auth restores, but the gate must not act on

@@ -6,6 +6,7 @@ import {
   UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { InfoTip } from "../InfoTip";
 import { SoonTooltip } from "../SoonTooltip";
 import type { ShellUser } from "./nav";
 
@@ -72,7 +73,17 @@ export function AccountArea({
     }
     return (
       <section aria-label="Account" className="side__guest">
-        <p className="side__guest-title">Sign in to keep your records</p>
+        <p className="side__guest-title">
+          <span className="info-line">
+            <span>Sign in to keep your records</span>
+            <InfoTip
+              content={{
+                text: "As a guest, your sessions and streaks live only in this browser. Signing in with Google keeps them safe and on every device.",
+              }}
+              label="Sign in to keep your records"
+            />
+          </span>
+        </p>
         <p className="side__guest-text">As a guest, they live in this browser only.</p>
         <GuestSignIn collapsed={false} />
       </section>

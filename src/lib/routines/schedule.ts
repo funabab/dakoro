@@ -118,11 +118,21 @@ export const scheduleSchema = z
 
 export const storedScheduleSchema = z.object({
   // FREQ=...;INTERVAL=...;BYDAY=...;COUNT=... or UNTIL=...
-  rule: z.string().min(1).max(512),
+  rule: z.string().min(1).max(512).refine(isRoutineRule, "Not a repeat rule"),
   start: isoDate,
   time: clockTime,
   timeZone: z.string().min(1).max(64).refine(isTimeZone, "Not a known time zone"),
 });
+
+/** True for a rule `rrule` can read; a corrupt stored rule must never throw a list. */
+export function isRoutineRule(value: string): boolean {
+  try {
+    RRule.fromString(`RRULE:${value}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** True for an IANA zone the runtime can resolve (TECH-STACK 8.1). */
 export function isTimeZone(value: string): boolean {

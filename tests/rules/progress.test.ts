@@ -79,6 +79,31 @@ async function seedActivitySession(id: string, outcome: string): Promise<void> {
   });
 }
 
+/** A live routine, written past the rules; a skip or a miss names one. */
+async function seedRoutine(): Promise<void> {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "users/alice/routines/routine-1"), {
+      id: "routine-1",
+      name: "Morning reading",
+      goal: "Read one chapter",
+      where: "on-screen",
+      mode: "focused",
+      minutes: 25,
+      keyNames: [],
+      schedule: {
+        rule: "FREQ=DAILY",
+        start: "2026-11-20",
+        time: "09:00",
+        timeZone: "UTC",
+      },
+      createdAt: new Date(STARTED),
+      updatedAt: null,
+      deletedAt: null,
+      pinned: null,
+    });
+  });
+}
+
 function sessionEntry(overrides: Record<string, unknown> = {}) {
   return {
     kind: "session-completed",
@@ -140,6 +165,7 @@ describe("the activity log rules (PRD 9.12)", () => {
     await seedActivitySession("s2", "not-completed");
     await seedActivitySession("s3", "interrupted");
     await seedActivitySession("s4", "technical-issue");
+    await seedRoutine();
     const entries: [string, Record<string, unknown>][] = [
       ["session-s1", sessionEntry()],
       [
@@ -181,7 +207,7 @@ describe("the activity log rules (PRD 9.12)", () => {
         },
       ],
       ["missed-occ-1", routineEntry("routine-missed")],
-      ["skipped-occ-1", routineEntry("routine-skipped")],
+      ["skipped-occ-1", routineEntry("routine-skipped", { occurrenceAt: Date.now() + 60_000 })],
       ["created-r1", routineEntry("routine-created", { occurrenceId: null, occurrenceAt: null })],
       ["changed-r1", routineEntry("routine-changed", { occurrenceId: null, occurrenceAt: null })],
       ["deleted-r1", routineEntry("routine-deleted", { occurrenceId: null, occurrenceAt: null })],

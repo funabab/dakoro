@@ -1,5 +1,5 @@
 import type { Firestore } from "firebase/firestore";
-import type { RoutineActivityDraft } from "./activity";
+import type { RoutineActivityDraft, RoutineOccurrenceMark } from "./activity";
 import { type Routine, type RoutineContent, routineContentSchema, routineSchema } from "./routine";
 
 /**
@@ -31,10 +31,12 @@ export interface RoutineStore {
   softDelete(id: string): Promise<void>;
   /** Drops an expired pinned occurrence without counting as an edit. */
   clearPin(id: string): Promise<void>;
-  /** Creates each entry that doesn't exist yet; returns how many it wrote. */
-  logActivity(entries: readonly RoutineActivityDraft[]): Promise<number>;
-  /** The occurrence ids already logged as skipped. */
-  skippedOccurrenceIds(): Promise<ReadonlySet<string>>;
+  /** Creates each entry that doesn't exist yet; returns the ids it wrote. */
+  logActivity(entries: readonly RoutineActivityDraft[]): Promise<string[]>;
+  /** The skips and misses logged against these routines, one per occurrence. */
+  occurrenceMarks(routineIds: readonly string[]): Promise<RoutineOccurrenceMark[]>;
+  /** The occurrence ids already logged as skipped among these routines. */
+  skippedOccurrenceIds(routineIds: readonly string[]): Promise<ReadonlySet<string>>;
   /** Which of these occurrences a session was started for, any outcome. */
   joinedOccurrenceIds(ids: readonly string[]): Promise<ReadonlySet<string>>;
   /** The last visit's server time in milliseconds, or null on the first. */
@@ -52,6 +54,12 @@ export interface FirestoreRoutineStoreOptions {
   getUserId?: () => Promise<string | null> | string | null;
   /** Tests supply a stand-in for the SDK; the app imports the real one. */
   sdk?: FirestoreSdk;
+  /**
+   * Called for a stored routine the app can't read (a corrupt rule or zone, a
+   * future shape). It is skipped rather than failing every list; defaults to
+   * a console warning.
+   */
+  onUnreadableRoutine?: (id: string, error: Error) => void;
 }
 
 interface Resolved {
@@ -115,7 +123,21 @@ function activityData(entry: RoutineActivityDraft, sdk: FirestoreSdk): Record<st
   };
 }
 
-const JOINED_CHUNK = 10;
+/** Firestore's limit on the values one `in` query may take. */
+const IN_CHUNK = 10;
+
+function inChunks(values: readonly string[]): string[][] {
+  const chunks: string[][] = [];
+  for (let index = 0; index < values.length; index += IN_CHUNK) {
+    chunks.push(values.slice(index, index + IN_CHUNK));
+  }
+  return chunks;
+}
+
+/** The default report for a routine the app can't read: skip it, say which. */
+function defaultUnreadableRoutine(id: string, error: Error): void {
+  console.warn(`Skipped routine ${id}: ${error.message}`);
+}
 
 export function createFirestoreRoutineStore(
   options: FirestoreRoutineStoreOptions = {},
@@ -168,9 +190,16 @@ export function createFirestoreRoutineStore(
       const snapshot = await ctx.sdk.getDocs(
         ctx.sdk.collection(ctx.db, "users", ctx.uid, "routines"),
       );
-      return snapshot.docs.map((document) =>
-        routineFromData(document.id, document.data() as Record<string, unknown>),
-      );
+      const routines: Routine[] = [];
+      for (const document of snapshot.docs) {
+        try {
+          routines.push(routineFromData(document.id, document.data() as Record<string, unknown>));
+        } catch (error) {
+          const reported = error instanceof Error ? error : new Error(String(error));
+          (options.onUnreadableRoutine ?? defaultUnreadableRoutine)(document.id, reported);
+        }
+      }
+      return routines;
     },
 
     async get(id) {
@@ -214,7 +243,7 @@ export function createFirestoreRoutineStore(
 
     async logActivity(entries) {
       const ctx = await context();
-      let written = 0;
+      const written: string[] = [];
       for (const entry of entries) {
         const ref = ctx.sdk.doc(ctx.db, "users", ctx.uid, "activity", entry.id);
         const created = await ctx.sdk.runTransaction(ctx.db, async (transaction) => {
@@ -223,20 +252,54 @@ export function createFirestoreRoutineStore(
           transaction.set(ref, activityData(entry, ctx.sdk));
           return true;
         });
-        if (created) written += 1;
+        if (created) written.push(entry.id);
       }
       return written;
     },
 
-    async skippedOccurrenceIds() {
+    async occurrenceMarks(routineIds) {
       const ctx = await context();
-      const snapshot = await ctx.sdk.getDocs(
-        ctx.sdk.query(activityCollection(ctx), ctx.sdk.where("kind", "==", "routine-skipped")),
-      );
+      const marks: RoutineOccurrenceMark[] = [];
+      for (const routineIdsChunk of inChunks(routineIds)) {
+        const snapshot = await ctx.sdk.getDocs(
+          ctx.sdk.query(activityCollection(ctx), ctx.sdk.where("routineId", "in", routineIdsChunk)),
+        );
+        for (const document of snapshot.docs) {
+          const kind = document.get("kind");
+          if (kind !== "routine-skipped" && kind !== "routine-missed") continue;
+          const routineId = document.get("routineId");
+          const occurrenceId = document.get("occurrenceId");
+          const occurrenceAt = document.get("occurrenceAt");
+          if (
+            typeof routineId === "string" &&
+            typeof occurrenceId === "string" &&
+            typeof occurrenceAt === "number"
+          ) {
+            marks.push({ routineId, kind, occurrenceId, occurrenceAt });
+          }
+        }
+      }
+      return marks;
+    },
+
+    async skippedOccurrenceIds(routineIds) {
+      const ctx = await context();
       const ids = new Set<string>();
-      for (const document of snapshot.docs) {
-        const occurrenceId = document.get("occurrenceId");
-        if (typeof occurrenceId === "string") ids.add(occurrenceId);
+      // Skips are rare, misses are not: both filters are equality, so Firestore
+      // serves them by merging single-field indexes and the log's misses are
+      // never read (the dashboard runs this on every open).
+      for (const routineIdsChunk of inChunks(routineIds)) {
+        const snapshot = await ctx.sdk.getDocs(
+          ctx.sdk.query(
+            activityCollection(ctx),
+            ctx.sdk.where("routineId", "in", routineIdsChunk),
+            ctx.sdk.where("kind", "==", "routine-skipped"),
+          ),
+        );
+        for (const document of snapshot.docs) {
+          const occurrenceId = document.get("occurrenceId");
+          if (typeof occurrenceId === "string") ids.add(occurrenceId);
+        }
       }
       return ids;
     },
@@ -244,8 +307,7 @@ export function createFirestoreRoutineStore(
     async joinedOccurrenceIds(ids) {
       const ctx = await context();
       const joined = new Set<string>();
-      for (let index = 0; index < ids.length; index += JOINED_CHUNK) {
-        const chunk = ids.slice(index, index + JOINED_CHUNK);
+      for (const chunk of inChunks(ids)) {
         if (chunk.length === 0) continue;
         const snapshot = await ctx.sdk.getDocs(
           ctx.sdk.query(

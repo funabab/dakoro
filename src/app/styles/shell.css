@@ -29,7 +29,7 @@
     position: fixed;
     top: 8px;
     left: 8px;
-    z-index: 60;
+    z-index: var(--z-sticky);
     padding: 8px 14px;
     border: 2px solid var(--print-ink);
     border-radius: var(--radius-control-md);

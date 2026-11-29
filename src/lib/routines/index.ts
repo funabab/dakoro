@@ -2,15 +2,19 @@ export {
   type RoutineActivityDraft,
   type RoutineActivityEntry,
   type RoutineActivityKind,
+  type RoutineOccurrenceMark,
   routineActivityDraftSchema,
   routineActivityEntrySchema,
   routineActivityKindSchema,
 } from "./activity";
 export {
   createRoutineApi,
+  OccurrenceNotScheduledError,
   type RoutineApi,
   type RoutineApiOptions,
   RoutineDeletedError,
+  type RoutineListing,
+  type RoutineListingLast,
   RoutineNotFoundError,
   RoutineTooLongError,
   SkipNotAllowedError,
@@ -41,6 +45,9 @@ export {
 export {
   canJoin,
   canSkip,
+  countedStart,
+  firstRuleOccurrence,
+  lastRuleStart,
   type MissedOptions,
   missedOccurrences,
   nextStart,
@@ -51,11 +58,15 @@ export {
   occurrenceId,
   occurrenceStarts,
   occurrencesIn,
+  previousStart,
   type RoutineOccurrence,
   ruleStarts,
+  utcStamp,
 } from "./occurrences";
 export {
   activeFrom,
+  type DesignRoutineDraft,
+  fromDesignDraft,
   isLive,
   nameFromGoal,
   type PinnedOccurrence,
@@ -68,6 +79,7 @@ export {
   routineSaveInputSchema,
   routineSchema,
   routineSetup,
+  toDesignDraft,
 } from "./routine";
 export {
   ALL_DAYS,
@@ -78,6 +90,7 @@ export {
   describeSchedule,
   formatStart,
   formatWhen,
+  isRoutineRule,
   monthChoices,
   PRESET_LABELS,
   PRESETS,

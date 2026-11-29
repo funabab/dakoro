@@ -8,6 +8,7 @@ import {
   occurrenceId,
   occurrenceStarts,
   occurrencesIn,
+  ruleStarts,
 } from "./occurrences";
 import type { Routine, RoutineSetup } from "./routine";
 
@@ -100,6 +101,54 @@ describe("the first occurrence (PRD 9.11)", () => {
       },
     });
     expect(nextStart(ended, at("2026-12-01T12:00:00Z"), JOIN)).toBeNull();
+  });
+
+  it("passes over an occurrence the user skipped", () => {
+    expect(nextStart(routine(), MONDAY_9 - MINUTE, JOIN, new Set([MONDAY_9]))).toBe(
+      at("2026-12-01T08:00:00Z"),
+    );
+    // A due occurrence that was skipped leaves the one after it.
+    expect(nextStart(routine(), MONDAY_9 + MINUTE, JOIN, new Set([MONDAY_9]))).toBe(
+      at("2026-12-01T08:00:00Z"),
+    );
+  });
+});
+
+describe("long ranges (PRD 9.11)", () => {
+  it("keeps the newest starts under the cap, not the oldest", () => {
+    const daily = routine({
+      createdAt: at("2026-11-01T00:00:00Z"),
+      schedule: {
+        rule: "FREQ=DAILY",
+        start: "2026-11-01",
+        time: "09:00",
+        timeZone: ZONE,
+      },
+    });
+    const starts = ruleStarts(
+      daily.schedule,
+      { from: at("2026-11-01T00:00:00Z"), to: at("2026-11-06T23:59:00Z") },
+      3,
+    );
+    expect(starts).toEqual([
+      at("2026-11-04T08:00:00Z"),
+      at("2026-11-05T08:00:00Z"),
+      at("2026-11-06T08:00:00Z"),
+    ]);
+  });
+
+  it("never drops a miss to catch-up's cap", () => {
+    const daily = routine({
+      createdAt: at("2023-01-01T00:00:00Z"),
+      schedule: { rule: "FREQ=DAILY", start: "2023-01-01", time: "09:00", timeZone: ZONE },
+    });
+    const missed = missedOccurrences(daily, {
+      since: at("2023-01-01T12:00:00Z"),
+      now: at("2026-01-01T00:00:00Z"),
+      joinWindowMinutes: JOIN,
+    });
+    expect(missed.length).toBeGreaterThan(1000);
+    expect(missed.at(-1)?.start).toBe(at("2025-12-31T08:00:00Z"));
   });
 });
 

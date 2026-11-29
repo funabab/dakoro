@@ -76,6 +76,10 @@ export interface FakeFirestore {
   loseNextCommit(): void;
   /** How many times a document's snapshot listeners fired. */
   notifications(path: string): number;
+  /** Documents returned by `getDocs`, plus one per existing `getDoc`. */
+  reads(): number;
+  /** Starts counting reads again. */
+  resetReads(): void;
 }
 
 export function createFakeFirestore(options: { now?: () => number } = {}): FakeFirestore {
@@ -84,6 +88,7 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
   const listeners = new Map<string, Set<(snapshot: FakeSnapshot) => void>>();
   const notified = new Map<string, number>();
   let loseCommit = false;
+  let readCount = 0;
 
   function snapshot(path: string): FakeSnapshot {
     const data = docs.get(path);
@@ -177,14 +182,17 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
     return value === filter.value;
   }
 
-  function getDocs(query: FakeQuery) {
-    const prefix = `${query.collection.path}/`;
+  function getDocs(target: FakeQuery | FakeCollectionRef) {
+    const collection = target.kind === "query" ? target.collection : target;
+    const filters = target.kind === "query" ? target.filters : [];
+    const prefix = `${collection.path}/`;
     const matching: FakeSnapshot[] = [];
     for (const [path, data] of docs) {
       if (!path.startsWith(prefix)) continue;
-      if (query.filters.some((filter) => !matches(data, filter))) continue;
+      if (filters.some((filter) => !matches(data, filter))) continue;
       matching.push(snapshot(path));
     }
+    readCount += matching.length;
     return {
       docs: matching,
       size: matching.length,
@@ -220,8 +228,12 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
       filters,
     }),
     where: (field: string, operator: string, value: unknown) => ({ field, operator, value }),
-    getDocs: async (query: FakeQuery) => getDocs(query),
-    getDoc: async (ref: FakeDocumentRef) => snapshot(ref.path),
+    getDocs: async (target: FakeQuery | FakeCollectionRef) => getDocs(target),
+    getDoc: async (ref: FakeDocumentRef) => {
+      const value = snapshot(ref.path);
+      if (value.exists()) readCount += 1;
+      return value;
+    },
     setDoc: async (ref: FakeDocumentRef, data: DocumentData) => {
       apply([{ kind: "set", path: ref.path, data }]);
     },
@@ -250,5 +262,9 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
       loseCommit = true;
     },
     notifications: (path) => notified.get(path) ?? 0,
+    reads: () => readCount,
+    resetReads() {
+      readCount = 0;
+    },
   };
 }

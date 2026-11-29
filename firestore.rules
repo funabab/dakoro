@@ -21,6 +21,13 @@ service cloud.firestore {
       return 180000;
     }
 
+    // How long after its start an occurrence can still be joined (PRD 9.11).
+    // Rules can't read settings, so this repeats VITE_JOIN_WINDOW_MINUTES as
+    // milliseconds. Change both and push; a unit test fails if they disagree.
+    function routineJoinWindowMs() {
+      return 600000;
+    }
+
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
     }
@@ -246,16 +253,30 @@ service cloud.firestore {
 
     // The schedule as stored (PRD 9.11, TECH-STACK 8): an RFC 5545 rule, the
     // first day and time, and the recorded IANA zone. The values are kept to
-    // the shapes `rrule` and `@date-fns/tz` can read.
+    // the shapes `rrule` and `@date-fns/tz` can read, so one bad document
+    // can't fail every list.
     function isStoredSchedule(schedule) {
       return schedule is map
         && schedule.keys().hasOnly(['rule', 'start', 'time', 'timeZone'])
         && isText(schedule.rule, 512)
+        && schedule.rule.matches(
+          '^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;(INTERVAL|COUNT|UNTIL|BYDAY)=[+0-9A-Z,-]+)*$'
+        )
         && schedule.start is string
         && schedule.start.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && schedule.time is string
         && schedule.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
-        && isText(schedule.timeZone, 64);
+        && isText(schedule.timeZone, 64)
+        && schedule.timeZone.matches('^[A-Za-z][A-Za-z0-9_+./-]*$');
+    }
+
+    // A skip or a miss only means something for a routine that still exists
+    // and is live. A deleted routine stops counting from its soft delete
+    // (PRD 9.11), so its misses are logged before the delete lands.
+    function isLiveRoutine(userId, routineId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/routines/$(routineId))
+        && get(/databases/$(database)/documents/users/$(userId)/routines/$(routineId))
+          .data.deletedAt == null;
     }
 
     // The occurrence already in its join window when the routine was edited
@@ -472,9 +493,11 @@ service cloud.firestore {
         && data.minutes <= 60;
     }
 
-    // Missed and skipped entries carry the occurrence; the routine's own
-    // created/changed/deleted entries leave it null.
-    function isRoutineActivity(data) {
+    // Missed and skipped entries carry the occurrence and name a live
+    // routine; a skip must come before its start and a miss only after its
+    // join window. The routine's own created/changed/deleted entries leave
+    // the occurrence null.
+    function isRoutineActivity(userId, data) {
       return data.keys().hasOnly([
           'kind', 'at', 'routineId', 'routineName', 'occurrenceId',
           'occurrenceAt'
@@ -487,9 +510,9 @@ service cloud.firestore {
           || data.kind == 'routine-changed'
           || data.kind == 'routine-deleted'
         )
-        && isSessionId(data.routineId)
+        && isText(data.routineId, 128)
         && isProfileText(data.routineName, 40)
-        && (data.occurrenceId == null || isSessionId(data.occurrenceId))
+        && (data.occurrenceId == null || isText(data.occurrenceId, 128))
         && (
           data.occurrenceAt == null
           || (data.occurrenceAt is int && data.occurrenceAt >= 0)
@@ -499,6 +522,7 @@ service cloud.firestore {
             (data.kind == 'routine-skipped' || data.kind == 'routine-missed')
             && data.occurrenceId != null
             && data.occurrenceAt != null
+            && isLiveRoutine(userId, data.routineId)
           )
           || (
             data.kind != 'routine-skipped'
@@ -506,6 +530,14 @@ service cloud.firestore {
             && data.occurrenceId == null
             && data.occurrenceAt == null
           )
+        )
+        && (
+          data.kind != 'routine-skipped'
+          || data.occurrenceAt > request.time.toMillis()
+        )
+        && (
+          data.kind != 'routine-missed'
+          || data.occurrenceAt + routineJoinWindowMs() <= request.time.toMillis()
         );
     }
 
@@ -520,12 +552,14 @@ service cloud.firestore {
         );
     }
 
+    // Every kind is closed above; only the time is checked here, so one
+    // function and one match keep the activity log in a single place.
     function isActivityEntry(userId, data) {
       return data.at == request.time
         && (
           isSessionActivity(userId, data)
           || isExtensionActivity(data)
-          || isRoutineActivity(data)
+          || isRoutineActivity(userId, data)
           || isAwardActivity(data)
         );
     }
@@ -709,7 +743,8 @@ service cloud.firestore {
     // The activity log (PRD 9.12). Entries are permanent: create only, and
     // every time must be exactly the server's. There is no update or delete,
     // so the log cannot be cleared; deleting the account is the only way to
-    // remove it, which keeps streaks and awards honest.
+    // remove it, which keeps streaks and awards honest. Sessions, extensions,
+    // awards and the five routine kinds all pass through one rule.
     match /users/{userId}/activity/{entryId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)

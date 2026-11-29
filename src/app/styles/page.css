@@ -1,0 +1,127 @@
+/**
+ * A page inside the shell (Routines, Settings): the dashboard's width and
+ * padding, a heading with the page's one action beside it, and Eri for
+ * the page with nothing on it yet.
+ */
+@layer components {
+  .page {
+    display: grid;
+    align-content: start;
+    gap: 20px;
+    width: 100%;
+    max-width: 1200px;
+    margin-inline: auto;
+    padding: 24px clamp(16px, 2.4vw, 32px) 32px;
+  }
+
+  .page__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+  }
+
+  .page__title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font: 800 clamp(1.75rem, 1.5rem + 0.8vw, 2.25rem) / 1.05 var(--font-display);
+    letter-spacing: -0.03em;
+  }
+
+  .page-empty {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 6px;
+    min-height: min(64svh, 520px);
+    text-align: center;
+  }
+
+  .page-empty__title {
+    margin-top: 8px;
+    font: 800 var(--text-h3) / 1.1 var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .page-empty__text {
+    margin-bottom: 16px;
+    color: var(--muted);
+  }
+
+  /* The session placeholder until the session view lands. */
+  .session-soon {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    width: min(100%, 40rem);
+    margin: 8svh auto 0;
+    text-align: center;
+  }
+
+  .session-soon .page__title {
+    margin-top: 4px;
+  }
+
+  .session-soon__summary {
+    display: grid;
+    width: 100%;
+    margin: 4px 0 8px;
+    padding: 16px 20px;
+    border: 2px solid var(--print-ink);
+    border-radius: 20px;
+    background: var(--surface);
+    text-align: left;
+  }
+
+  .session-soon__summary > div {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 8px;
+  }
+
+  .session-soon__summary > div + div {
+    box-shadow: 0 -1px 0 color-mix(in srgb, var(--border) 28%, transparent);
+  }
+
+  .session-soon__summary dt {
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+
+  .session-soon__summary dd {
+    margin: 0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- The app's one confirmation ---------- */
+
+  .confirm p {
+    color: var(--muted);
+  }
+
+  /* Always a line tall, so a failure doesn't move the buttons. */
+  .confirm .confirm__error {
+    min-height: 1.5em;
+    margin-top: 6px;
+    color: var(--danger);
+    font-size: var(--text-small);
+    line-height: 1.5;
+  }
+
+  @media (max-width: 860px) {
+    .page {
+      padding: 14px 14px 20px;
+    }
+
+    /* The menu button floats top right. */
+    .page__head {
+      min-height: 44px;
+      padding-right: 52px;
+    }
+  }
+}
