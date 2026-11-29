@@ -11,6 +11,7 @@ import {
 } from "@heroui/react";
 import { ArrowDown01Icon, Timer02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import { useLayoutEffect, useRef } from "react";
 import { MIN_MINUTES, sliderSteps } from "./setup";
 
 type Options<Key extends string> = Record<
@@ -24,14 +25,12 @@ export function ChoiceChip<Key extends string>({
   options,
   value,
   onChange,
-  iconOnlyOnPhones = false,
 }: {
   /** What is being chosen, e.g. "Where". */
   label: string;
   options: Options<Key>;
   value: Key;
   onChange: (value: Key) => void;
-  iconOnlyOnPhones?: boolean;
 }) {
   const current = options[value];
   return (
@@ -39,7 +38,6 @@ export function ChoiceChip<Key extends string>({
       <Button
         aria-label={`${label}: ${current.label}`}
         className="setup-chip"
-        data-compact={iconOnlyOnPhones || undefined}
         size="sm"
         variant="tertiary"
       >
@@ -128,11 +126,18 @@ export function DurationPicker({
       Math.abs(step - minutes) < Math.abs((steps[best] ?? 0) - minutes) ? index : best,
     0,
   );
+  // The slider runs over step indices so its stops are evenly spaced, and
+  // React Aria would announce the index. Say the minutes instead.
+  const thumb = useRef<HTMLInputElement>(null);
+  const spoken = `${steps[nearest] ?? minutes} minutes`;
+  useLayoutEffect(() => {
+    thumb.current?.setAttribute("aria-valuetext", spoken);
+  });
   return (
     <div className="setup-time">
       <div className="setup-time__slider">
         <Slider
-          aria-label="How long, in steps"
+          aria-label="How long"
           maxValue={steps.length - 1}
           minValue={0}
           onChange={(index) => onChange(steps[index as number] ?? minutes)}
@@ -141,7 +146,7 @@ export function DurationPicker({
         >
           <Slider.Track>
             <Slider.Fill />
-            <Slider.Thumb />
+            <Slider.Thumb inputRef={thumb} />
           </Slider.Track>
         </Slider>
         <ol aria-hidden="true" className="setup-time__steps">

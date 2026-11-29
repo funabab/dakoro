@@ -6,7 +6,8 @@ import {
   Tree02Icon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
-import type { SessionMode, SessionPlace } from "../dashboard/types";
+import { useState } from "react";
+import type { SessionMode, SessionPlace, SessionSetup } from "../dashboard/types";
 
 /** The slider's steps, in minutes (PRD 9.4). Longer sessions need the manual input. */
 export const DURATION_STEPS = [5, 10, 15, 25, 30, 45, 60] as const;
@@ -18,6 +19,42 @@ export interface SetupDraft {
   where: SessionPlace;
   minutes: number;
   mode: SessionMode;
+}
+
+/**
+ * Goal examples for the field's placeholder (owner, round 4). One is
+ * picked at random each time a goal field appears, whether or not the
+ * user has sessions. This list is the only place they live.
+ */
+export const GOAL_EXAMPLES = [
+  "Clear my inbox",
+  "Read one chapter",
+  "Tidy my desk",
+  "Finish lesson 4",
+  "Draft the cover letter",
+  "Practise guitar",
+  "Plan tomorrow",
+  "Fix that one bug",
+] as const;
+
+/** One goal example, chosen when the component mounts and kept until it unmounts. */
+export function useGoalExample(fixed?: string): string {
+  const [example] = useState(
+    () => GOAL_EXAMPLES[Math.floor(Math.random() * GOAL_EXAMPLES.length)] ?? GOAL_EXAMPLES[0],
+  );
+  return fixed ?? example;
+}
+
+/** What setup hands to the session view: offline sessions carry no mode or key names. */
+export function toSessionSetup(draft: SetupDraft, names: readonly string[]): SessionSetup {
+  const onDevice = draft.where === "device";
+  return {
+    goal: draft.goal.trim(),
+    where: draft.where,
+    minutes: draft.minutes,
+    mode: onDevice ? draft.mode : undefined,
+    keyNames: onDevice ? names : [],
+  };
 }
 
 export const PLACES: Record<SessionPlace, { label: string; hint: string; icon: IconSvgElement }> = {

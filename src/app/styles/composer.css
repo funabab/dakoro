@@ -13,11 +13,17 @@
     text-align: center;
   }
 
-  .dash-hero__eri {
-    margin-bottom: 4px;
+  /* Buddy's avatar with the greeting: the one place it shows on the home. */
+  .dash-hero__hello {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 6px;
   }
 
   .dash-hero .app-eyebrow {
+    margin-bottom: 0;
     font-size: 1.5rem;
   }
 
@@ -99,6 +105,15 @@
     width: 44px;
     height: 44px;
     border-radius: var(--radius-control-pill);
+  }
+
+  /* Nothing to send: the button recedes to an outline, so it isn't a purple dot. */
+  .composer__bar > .composer__send:is(:disabled, [data-disabled="true"], [aria-disabled="true"]) {
+    border-color: color-mix(in srgb, var(--foreground) 22%, transparent);
+    background: transparent;
+    box-shadow: none;
+    color: color-mix(in srgb, var(--foreground) 38%, transparent);
+    opacity: 1;
   }
 
   /* ---------- Again: plain rows on the composer's text edge ---------- */

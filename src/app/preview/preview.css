@@ -44,39 +44,4 @@
   .preview-bar a:hover:not([aria-current="page"]) {
     background: var(--default);
   }
-
-  /* The two setup variants, side by side. */
-  .setup-compare {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 40px;
-    align-items: start;
-    min-height: 100svh;
-    max-width: 1320px;
-    margin-inline: auto;
-    padding: 56px 32px 96px;
-    background: var(--background);
-  }
-
-  .setup-compare__option {
-    display: grid;
-    gap: 6px;
-  }
-
-  .setup-compare__option h2 {
-    font: 800 1.5rem / 1.1 var(--font-display);
-  }
-
-  .setup-compare__option > p {
-    margin-bottom: 14px;
-    color: var(--muted);
-    font-size: var(--text-small);
-  }
-
-  @media (max-width: 860px) {
-    .setup-compare {
-      grid-template-columns: minmax(0, 1fr);
-      padding: 24px 14px 96px;
-    }
-  }
 }

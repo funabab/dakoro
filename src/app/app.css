@@ -33,6 +33,7 @@
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/avatar.css" layer(components);
 @import "@heroui/styles/components/drawer.css" layer(components);
+@import "@heroui/styles/components/modal.css" layer(components);
 @import "@heroui/styles/components/popover.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);
 @import "@heroui/styles/components/select.css" layer(components);
@@ -58,3 +59,4 @@
 @import "./styles/upcoming.css";
 @import "./styles/setup.css";
 @import "./styles/dashboard-lists.css";
+@import "./styles/buddy.css";

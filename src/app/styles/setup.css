@@ -1,7 +1,7 @@
 /**
- * Session setup inside the composer: chips in the bar (variant A) or a
- * tray of rows under the goal (variant B), and the quiet "Watching for"
- * line both share.
+ * Session setup: chips in the dashboard composer's bar, the same choices
+ * as labelled rows in the Start session modal, and the quiet "Watching
+ * for" line both share.
  */
 @layer components {
   /* ---------- Chips ---------- */
@@ -124,11 +124,6 @@
     justify-self: start;
   }
 
-  .composer__bar > .setup-start {
-    width: auto;
-    padding-inline: 18px;
-  }
-
   /* ---------- Watching for ---------- */
 
   .watch {
@@ -204,14 +199,91 @@
     white-space: nowrap;
   }
 
+  /* ---------- The modal: goal, rows, Start session ---------- */
+
+  .modal__dialog.setup-modal {
+    max-width: 40rem;
+    padding: 24px;
+  }
+
+  .setup-modal__title {
+    padding-right: 40px;
+    font: 800 var(--text-h3) / 1.1 var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .setup-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setup-form__goal {
+    display: grid;
+    gap: 14px;
+  }
+
+  .setup-form__goal .textarea {
+    width: 100%;
+    min-height: 5.5rem;
+    max-height: min(32svh, 14rem);
+    font-size: var(--text-body-l);
+    line-height: 1.5;
+    resize: none;
+    field-sizing: content;
+  }
+
+  .setup-form .setup-tray {
+    margin-top: 6px;
+    border-top: 0;
+    animation: none;
+  }
+
+  .setup-form .setup-row {
+    padding-inline: 0;
+  }
+
+  /* The line's place is kept, so typing a goal moves nothing. */
+  .setup-row[data-watching] {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 32px;
+  }
+
+  .setup-row[data-watching] .watch {
+    padding-inline: 0;
+  }
+
+  .setup-form__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 20px;
+  }
+
+  .setup-modal__running {
+    display: grid;
+    gap: 10px;
+  }
+
+  .setup-modal__running .setup-running {
+    padding-inline: 0;
+    font-size: var(--text-body);
+  }
+
   @media (max-width: 520px) {
-    .composer .setup-chip[data-compact] > span,
-    .composer .setup-chip__more {
+    /* Phones: words over icons, so every chip can be read. */
+    .composer .setup-chip > svg {
       display: none;
     }
 
     .composer .setup-chip {
-      padding-inline: 10px;
+      padding-inline: 12px;
+    }
+
+    .modal__dialog.setup-modal {
+      padding: 20px 16px 16px;
+    }
+
+    .setup-form__actions > .button {
+      width: 100%;
     }
 
     .setup-row {

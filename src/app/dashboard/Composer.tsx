@@ -1,5 +1,5 @@
 import { Button, Spinner, TextArea } from "@heroui/react";
-import { ArrowUp02Icon, Mic01Icon } from "@hugeicons/core-free-icons";
+import { ArrowUp02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode, Ref } from "react";
 
@@ -7,8 +7,8 @@ import type { ReactNode, Ref } from "react";
  * The goal composer: the dashboard's main element, built like an agent
  * chat box because goals can be long (owner, round 3). The field grows
  * with the text, Enter starts and Shift+Enter adds a line. The actions
- * live inside it. The mic only exists when on-device recognition does
- * (PRD 9.8).
+ * live inside it. There is no microphone: a goal is typed, and voice
+ * input exists only in the chat with Buddy (owner, round 4; PRD 9.8).
  */
 export function Composer({
   value,
@@ -19,9 +19,7 @@ export function Composer({
   submitLabel = "Start session",
   disabled = false,
   busy = false,
-  voice = false,
   tools,
-  action,
   children,
   inputRef,
 }: {
@@ -35,11 +33,8 @@ export function Composer({
   disabled?: boolean;
   /** Starting: the models are loading (PRD 9.10). */
   busy?: boolean;
-  voice?: boolean;
   /** Controls at the bar's left edge. */
   tools?: ReactNode;
-  /** Replaces the round send button, e.g. with a labelled one. */
-  action?: ReactNode;
   /** Rows between the field and the bar. */
   children?: ReactNode;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -73,28 +68,21 @@ export function Composer({
       {children}
       <div className="composer__bar">
         <div className="composer__tools">{tools}</div>
-        {voice ? (
-          <Button aria-label="Say your goal" isDisabled={disabled} isIconOnly variant="ghost">
-            <HugeiconsIcon icon={Mic01Icon} size={20} strokeWidth={1.9} />
-          </Button>
-        ) : null}
-        {action ?? (
-          <Button
-            aria-label={busy ? "Getting Buddy ready" : submitLabel}
-            className="composer__send"
-            isDisabled={!canSubmit && !busy}
-            isIconOnly
-            isPending={busy}
-            type="submit"
-            variant="primary"
-          >
-            {busy ? (
-              <Spinner color="current" size="sm" />
-            ) : (
-              <HugeiconsIcon icon={ArrowUp02Icon} size={22} strokeWidth={2.4} />
-            )}
-          </Button>
-        )}
+        <Button
+          aria-label={busy ? "Getting Buddy ready" : submitLabel}
+          className="composer__send"
+          isDisabled={!canSubmit && !busy}
+          isIconOnly
+          isPending={busy}
+          type="submit"
+          variant="primary"
+        >
+          {busy ? (
+            <Spinner color="current" size="sm" />
+          ) : (
+            <HugeiconsIcon icon={ArrowUp02Icon} size={22} strokeWidth={2.4} />
+          )}
+        </Button>
       </div>
     </form>
   );

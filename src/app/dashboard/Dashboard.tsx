@@ -10,11 +10,11 @@ import { type RefObject, useRef, useState } from "react";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import { Emoji } from "../../design-system/Emoji";
-import { Eri } from "../Eri";
+import { BuddyAvatar } from "../buddy/BuddyAvatar";
 import { SetupComposer } from "../session-setup/SetupComposer";
 import type { SetupDraft } from "../session-setup/setup";
 import { ActivityCard } from "./ActivityCard";
-import { AgainList, STARTER_SESSIONS } from "./AgainList";
+import { AgainList } from "./AgainList";
 import { StreakCard } from "./StreakCard";
 import type { DashboardData, Occurrence, RecentSession, SessionSetup } from "./types";
 import { Upcoming } from "./Upcoming";
@@ -25,20 +25,21 @@ function partOfDay(hour: number) {
 
 /**
  * The home screen (PRD 9.3), arranged around the goal composer (owner,
- * round 3): quick jumps on top, the composer in the centre with the
- * sessions to do again under it, upcoming routine occurrences across the
- * full width, then check-ins and recent activity side by side.
+ * round 3): quick jumps on top, Buddy's avatar with the greeting, the
+ * composer in the centre with the sessions to do again under it, upcoming
+ * routine occurrences across the full width, then check-ins and recent
+ * activity side by side. The greeting is the only place Buddy's avatar
+ * shows here; empty states keep Eri, the mascot (owner, round 4).
  */
 export function Dashboard({
   data,
   hour,
   offline = false,
-  voice = false,
-  setup = "chips",
   defaults = { where: "device", minutes: 25, mode: "relaxed" },
   maxMinutes = 180,
   busy = false,
   running,
+  example,
   composerRef,
   onStart,
   onJoin,
@@ -48,10 +49,6 @@ export function Dashboard({
   /** Local hour, for the greeting. */
   hour: number;
   offline?: boolean;
-  /** On-device speech recognition is available and on (PRD 9.8). */
-  voice?: boolean;
-  /** Which setup variant to show (design slice, round 4). */
-  setup?: "chips" | "tray";
   /** The user's settings for a new session (PRD 9.15). */
   defaults?: Omit<SetupDraft, "goal">;
   /** The developers' maximum duration (PRD appendix A). */
@@ -60,7 +57,9 @@ export function Dashboard({
   busy?: boolean;
   /** The goal of a session already running elsewhere (PRD 9.4). */
   running?: string;
-  /** Lets the shell's Start session button focus the composer. */
+  /** Fix the placeholder's goal example (previews, tests). */
+  example?: string;
+  /** Lets other parts of the page focus the composer. */
   composerRef?: RefObject<HTMLTextAreaElement | null>;
   onStart?: (setup: SessionSetup) => void;
   onJoin?: (occurrence: Occurrence) => void;
@@ -69,7 +68,6 @@ export function Dashboard({
   const ownRef = useRef<HTMLTextAreaElement>(null);
   const fieldRef = composerRef ?? ownRef;
   const [draft, setDraft] = useState<SetupDraft>({ goal: "", ...defaults });
-  const first = data.recent.length === 0;
 
   function pick(session: RecentSession) {
     setDraft({
@@ -144,9 +142,11 @@ export function Dashboard({
       ) : null}
 
       <div className="dash-hero">
-        {first ? <Eri className="dash-hero__eri" pose="wave" size={96} /> : null}
-        <p className="app-eyebrow">
-          good {partOfDay(hour)}, {data.name}
+        <p className="dash-hero__hello">
+          <BuddyAvatar avatar={data.buddyAvatar} size={44} />
+          <span className="app-eyebrow">
+            good {partOfDay(hour)}, {data.name}
+          </span>
         </p>
         <h1 className="dash-hero__title" id="dash-title">
           What are we getting done?
@@ -154,21 +154,17 @@ export function Dashboard({
         <SetupComposer
           busy={busy}
           draft={draft}
+          example={example}
           inputRef={fieldRef}
           maxMinutes={maxMinutes}
           offline={offline}
           onDraftChange={setDraft}
           onStart={(session) => onStart?.(session)}
           running={running}
-          variant={setup}
-          voice={voice}
         />
-        <AgainList
-          disabled={offline || Boolean(running)}
-          onPick={pick}
-          sessions={first ? STARTER_SESSIONS : data.recent}
-          starter={first}
-        />
+        {data.recent.length > 0 ? (
+          <AgainList disabled={offline || Boolean(running)} onPick={pick} sessions={data.recent} />
+        ) : null}
       </div>
 
       <Upcoming
