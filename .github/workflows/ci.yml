@@ -314,16 +314,12 @@ jobs:
       - name: Playwright (shard ${{ matrix.shard }}/4)
         if: steps.changes.outputs.e2e == 'true'
         # Serves the build with scripts/e2e-server.mjs (E2E_SERVE=build) and
-        # starts the Auth and Firestore emulators around the run. The
-        # emulator wrapper (scripts/emulator-ports.mjs) keeps the default
-        # ports here, so the plain firebase command is enough in CI.
+        # starts the Auth and Firestore emulators around the run.
         env:
           E2E_SERVE: build
           VITE_USE_EMULATORS: "true"
           VITE_FIREBASE_PROJECT_ID: demo-dakoro
-        run: |
-          pnpm exec firebase emulators:exec --only auth,firestore --project demo-dakoro \
-            "playwright test --shard=${{ matrix.shard }}/4"
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
 
       - name: Upload traces
         # Failed and retried tests only; enough to debug, cheap to keep.
