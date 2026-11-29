@@ -1,0 +1,181 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createPipManager,
+  type PipDocumentLike,
+  type PipRootLike,
+  type PipSourceDocument,
+  type PipWindowLike,
+} from "./pip";
+
+function fakeDocument(): PipDocumentLike & { readonly appended: unknown[] } {
+  const appended: unknown[] = [];
+  return {
+    appended,
+    title: "",
+    documentElement: { className: "" },
+    head: {
+      appendChild(node) {
+        appended.push(node);
+      },
+    },
+    body: {
+      className: "",
+      appendChild(node) {
+        appended.push(node);
+      },
+    },
+    createElement() {
+      return { dataset: {} } as unknown as HTMLElement;
+    },
+  };
+}
+
+interface FakePipWindow extends PipWindowLike {
+  readonly document: PipDocumentLike & { readonly appended: unknown[] };
+  emitPageHide(): void;
+}
+
+function fakeWindow(): FakePipWindow {
+  let onHide: (() => void) | null = null;
+  const document = fakeDocument();
+  return {
+    document,
+    close() {
+      onHide?.();
+    },
+    addEventListener(type, listener) {
+      if (type === "pagehide") onHide = listener;
+    },
+    removeEventListener() {
+      onHide = null;
+    },
+    emitPageHide() {
+      onHide?.();
+    },
+  };
+}
+
+function fakeSource(): PipSourceDocument {
+  const nodes = [{ cloneNode: () => "style" }, { cloneNode: () => "link" }];
+  return {
+    documentElement: { className: "dark" },
+    body: { className: "session-body" },
+    querySelectorAll: () => nodes,
+  };
+}
+
+function fakeRoot(): PipRootLike & { readonly renders: unknown[]; unmounted: number } {
+  const renders: unknown[] = [];
+  const root = {
+    renders,
+    unmounted: 0,
+    render(children: unknown) {
+      renders.push(children);
+    },
+    unmount() {
+      root.unmounted += 1;
+    },
+  };
+  return root;
+}
+
+describe("the PiP window manager", () => {
+  it("opens once, copies styles and theme classes, and renders a root", async () => {
+    const requests: unknown[] = [];
+    const win = fakeWindow();
+    const root = fakeRoot();
+    const manager = createPipManager({
+      pip: {
+        window: null,
+        async requestWindow(options) {
+          requests.push(options);
+          return win;
+        },
+      },
+      source: fakeSource(),
+      createRoot: () => root,
+    });
+
+    await expect(manager.open(() => "Buddy")).resolves.toBe(true);
+    expect(manager.isOpen()).toBe(true);
+    expect(requests).toEqual([{ width: 360, height: 480, disallowReturnToOpener: true }]);
+    expect(root.renders).toEqual(["Buddy"]);
+    expect(win.document.documentElement.className).toBe("dark");
+    expect(win.document.body.className).toBe("session-body");
+    expect(win.document.appended).toEqual(["style", "link", expect.anything()]);
+
+    // Opening again reuses the window instead of evicting it.
+    await expect(manager.open(() => "Still Buddy")).resolves.toBe(true);
+    expect(requests).toHaveLength(1);
+    expect(root.renders.at(-1)).toBe("Still Buddy");
+  });
+
+  it("detects the window closing and can reopen it", async () => {
+    const win = fakeWindow();
+    const roots: Array<PipRootLike & { unmounted: number }> = [];
+    const onClose = vi.fn();
+    const manager = createPipManager({
+      pip: { window: null, requestWindow: async () => win },
+      source: fakeSource(),
+      createRoot: () => {
+        const root = fakeRoot();
+        roots.push(root);
+        return root;
+      },
+    });
+    const unsubscribe = manager.onClose(onClose);
+
+    await manager.open(() => "Buddy");
+    win.emitPageHide();
+
+    expect(manager.isOpen()).toBe(false);
+    expect(roots[0]?.unmounted).toBe(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await expect(manager.open()).resolves.toBe(true);
+    expect(manager.isOpen()).toBe(true);
+    expect(roots).toHaveLength(2);
+
+    unsubscribe();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails quietly without the API or without user activation", async () => {
+    const missing = createPipManager({ source: fakeSource(), createRoot: () => fakeRoot() });
+    await expect(missing.open(() => "Buddy")).resolves.toBe(false);
+    expect(missing.isOpen()).toBe(false);
+
+    const rejected = createPipManager({
+      pip: {
+        window: null,
+        requestWindow: async () => {
+          throw new DOMException("No activation", "NotAllowedError");
+        },
+      },
+      source: fakeSource(),
+      createRoot: () => fakeRoot(),
+    });
+    await expect(rejected.open(() => "Buddy")).resolves.toBe(false);
+  });
+
+  it("closes, unmounts and stops notifying after dispose", async () => {
+    const win = fakeWindow();
+    const root = fakeRoot();
+    const onClose = vi.fn();
+    const manager = createPipManager({
+      pip: { window: null, requestWindow: async () => win },
+      source: fakeSource(),
+      createRoot: () => root,
+    });
+    manager.onClose(onClose);
+    await manager.open(() => "Buddy");
+
+    manager.dispose();
+    expect(manager.isOpen()).toBe(false);
+    expect(root.unmounted).toBe(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    manager.dispose();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

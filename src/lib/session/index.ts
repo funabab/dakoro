@@ -33,6 +33,15 @@ export {
   NanoUnavailableError,
 } from "./nano";
 export {
+  createPipManager,
+  type DocumentPictureInPictureLike,
+  type PipContent,
+  type PipDocumentLike,
+  type PipManager,
+  type PipWindowLike,
+  type PipWindowRequestOptions,
+} from "./pip";
+export {
   type CapturedFrame,
   type CapturedImage,
   createScreenCapture,
