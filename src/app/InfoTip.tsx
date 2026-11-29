@@ -1,7 +1,7 @@
 import { Button, Popover, Tooltip } from "@heroui/react";
 import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const TOUCH = "(hover: none)";
 
@@ -67,11 +67,22 @@ function TipBody({ content }: { content: InfoTipContent }) {
 export function InfoTip({ label, content }: { label: string; content: InfoTipContent }) {
   const touch = useTouch();
   const name = `About ${label}`;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [portal, setPortal] = useState<HTMLElement | null>(null);
+  // A tip opened inside a modal, drawer or popover belongs to that overlay's
+  // own layer; a body-level portal would sit under its backdrop (owner bug).
+  useLayoutEffect(() => {
+    setPortal(
+      trigger.current?.closest<HTMLElement>('.popover, [class*="__popover"], [role="dialog"]') ??
+        null,
+    );
+  }, []);
   const button = (
     <Button
       aria-label={name}
       className="info-tip"
       isIconOnly
+      ref={trigger}
       size="sm"
       type="button"
       variant="ghost"
@@ -84,7 +95,11 @@ export function InfoTip({ label, content }: { label: string; content: InfoTipCon
     return (
       <Popover>
         {button}
-        <Popover.Content className="info-tip__pop" placement="top">
+        <Popover.Content
+          UNSTABLE_portalContainer={portal ?? undefined}
+          className="info-tip__pop"
+          placement="top"
+        >
           <Popover.Dialog aria-label={name}>
             <TipBody content={content} />
           </Popover.Dialog>
@@ -96,7 +111,12 @@ export function InfoTip({ label, content }: { label: string; content: InfoTipCon
   return (
     <Tooltip closeDelay={0} delay={150}>
       {button}
-      <Tooltip.Content className="info-tip__tip" offset={8} placement="top">
+      <Tooltip.Content
+        UNSTABLE_portalContainer={portal ?? undefined}
+        className="info-tip__tip"
+        offset={8}
+        placement="top"
+      >
         <TipBody content={content} />
       </Tooltip.Content>
     </Tooltip>

@@ -112,6 +112,9 @@ describe("InfoTip", () => {
     expect(body).toContain("overflow-wrap: normal");
     expect(body).toContain("hyphens: manual");
     expect(css).not.toMatch(/word-break:\s*(break-word|break-all)/);
+    // One line box: the icon is exactly 1lh and the row centres its items.
+    expect(css).toMatch(/\.info-line[\s\S]*?align-items:\s*center/);
+    expect(css).toMatch(/\.info-line \.info-tip[\s\S]*?height:\s*1lh/);
     // The only allowed break is a single unbreakable token, and it is scoped.
     const breaks = css.split("overflow-wrap: anywhere");
     expect(breaks).toHaveLength(2);

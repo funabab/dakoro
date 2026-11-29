@@ -19,12 +19,23 @@
     z-index: var(--z-modal);
   }
 
-  .popover {
-    z-index: var(--z-popover);
+  /* React Aria writes z-index: 100000 inline on the content element, so the
+     scale has to win with !important or two equal values fall back to DOM
+     order and a tip can land under its popover. */
+  :is(
+    .popover,
+    .dropdown__popover,
+    .autocomplete__popover,
+    .combo-box__popover,
+    .date-picker__popover,
+    .date-range-picker__popover,
+    .color-picker__popover
+  ) {
+    z-index: var(--z-popover) !important;
   }
 
   .tooltip {
-    z-index: var(--z-tooltip);
+    z-index: var(--z-tooltip) !important;
   }
 
   .button {
