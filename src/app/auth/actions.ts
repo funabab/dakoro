@@ -1,13 +1,16 @@
 import {
   type AuthCredential,
   type AuthError,
+  deleteUser,
   GoogleAuthProvider,
   linkWithPopup,
   signInAnonymously,
+  signInWithCredential,
   signInWithPopup,
   signOut,
 } from "firebase/auth";
 import { clearFirestoreAccountCache, getFirebase } from "~/lib/firebase";
+import { deleteUserRecords } from "./delete-user-data";
 import { authErrorCode } from "./errors";
 import { reloadApp } from "./reload";
 
@@ -78,6 +81,38 @@ export async function upgradeGuestToGoogle(): Promise<GuestUpgrade> {
 
   reloadApp();
   return { kind: "linked" };
+}
+
+/**
+ * Switches a guest to a Google account that already exists (PRD 9.2). The
+ * guest's records and anonymous user are deleted while the guest is still
+ * signed in, because the security rules allow those deletes only then and
+ * only with the account's deletion marker (TECH-STACK 6). The Firestore
+ * cache is cleared before the credential signs in, so the new account never
+ * reads the guest's records from this browser.
+ *
+ * If the switch is retried after a partial run, the guest may already be
+ * gone: the remaining records are then simply skipped and the credential
+ * signs in. The existing account's own time zone and records are untouched.
+ */
+export async function switchToExistingAccount(credential: AuthCredential): Promise<void> {
+  const { auth } = getFirebase();
+  const guest = auth.currentUser;
+
+  if (guest?.isAnonymous) {
+    await deleteUserRecords(guest.uid);
+    await deleteUser(guest);
+    try {
+      await clearFirestoreAccountCache();
+    } catch (error) {
+      // The account switch must not be blocked by a cache that won't clear;
+      // the guest's records are already gone from the server.
+      console.error("Dakoro couldn't clear the guest's cache.", error);
+    }
+  }
+
+  await signInWithCredential(auth, credential);
+  reloadApp();
 }
 
 /**

@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { continueAsGuest, signInWithGoogle, signOutAccount, upgradeGuestToGoogle } from "./actions";
+import {
+  continueAsGuest,
+  signInWithGoogle,
+  signOutAccount,
+  switchToExistingAccount,
+  upgradeGuestToGoogle,
+} from "./actions";
 import { describeSignInError } from "./errors";
 
 const mocks = vi.hoisted(() => {
@@ -16,11 +22,14 @@ const mocks = vi.hoisted(() => {
   return {
     GoogleAuthProvider,
     auth,
+    deleteUser: vi.fn(),
     linkWithPopup: vi.fn(),
+    signInWithCredential: vi.fn(),
     signInWithPopup: vi.fn(),
     signInAnonymously: vi.fn(),
     signOut: vi.fn(),
     clearFirestoreAccountCache: vi.fn(async () => undefined),
+    deleteUserRecords: vi.fn(async () => undefined),
     reloadApp: vi.fn(),
   };
 });
@@ -30,6 +39,7 @@ vi.mock("~/lib/firebase", () => ({
   getFirebase: () => ({ auth: mocks.auth }),
   clearFirestoreAccountCache: mocks.clearFirestoreAccountCache,
 }));
+vi.mock("./delete-user-data", () => ({ deleteUserRecords: mocks.deleteUserRecords }));
 vi.mock("./reload", () => ({ reloadApp: mocks.reloadApp }));
 
 beforeEach(() => {
@@ -64,7 +74,11 @@ describe("upgradeGuestToGoogle", () => {
   });
 
   it("returns the credential of a Google account that already exists", async () => {
-    const credential = { providerId: "google.com", signInMethod: "google.com" };
+    const credential = {
+      providerId: "google.com",
+      signInMethod: "google.com",
+      toJSON: () => ({}),
+    };
     const error = {
       code: "auth/credential-already-in-use",
       customData: { email: "ada@example.com" },
@@ -83,7 +97,11 @@ describe("upgradeGuestToGoogle", () => {
   });
 
   it("treats email-already-in-use as an existing account", async () => {
-    const credential = { providerId: "google.com", signInMethod: "google.com" };
+    const credential = {
+      providerId: "google.com",
+      signInMethod: "google.com",
+      toJSON: () => ({}),
+    };
     mocks.linkWithPopup.mockRejectedValueOnce({ code: "auth/email-already-in-use" });
     mocks.GoogleAuthProvider.credentialFromError.mockReturnValueOnce(credential);
 
@@ -117,6 +135,72 @@ describe("upgradeGuestToGoogle", () => {
   it("refuses to link without a signed-in user", async () => {
     mocks.auth.currentUser = null;
     await expect(upgradeGuestToGoogle()).rejects.toThrow(/guest/i);
+  });
+});
+
+describe("switchToExistingAccount", () => {
+  const credential = {
+    providerId: "google.com",
+    signInMethod: "google.com",
+    toJSON: () => ({}),
+  };
+
+  it("deletes the guest's records and user before signing in, then reloads", async () => {
+    await switchToExistingAccount(credential);
+
+    expect(mocks.deleteUserRecords).toHaveBeenCalledWith("guest-1");
+    expect(mocks.deleteUser).toHaveBeenCalledWith(mocks.auth.currentUser);
+    expect(mocks.signInWithCredential).toHaveBeenCalledWith(mocks.auth, credential);
+    expect(mocks.reloadApp).toHaveBeenCalledTimes(1);
+
+    const order = [
+      mocks.deleteUserRecords.mock.invocationCallOrder[0],
+      mocks.deleteUser.mock.invocationCallOrder[0],
+      mocks.clearFirestoreAccountCache.mock.invocationCallOrder[0],
+      mocks.signInWithCredential.mock.invocationCallOrder[0],
+    ];
+    expect(order).toEqual([...order].sort((a, b) => (a ?? 0) - (b ?? 0)));
+  });
+
+  it("skips the deletion when the guest is already gone (a retried switch)", async () => {
+    mocks.auth.currentUser = null;
+
+    await switchToExistingAccount(credential);
+
+    expect(mocks.deleteUserRecords).not.toHaveBeenCalled();
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+    expect(mocks.signInWithCredential).toHaveBeenCalledWith(mocks.auth, credential);
+    expect(mocks.reloadApp).toHaveBeenCalledTimes(1);
+  });
+
+  it("signs in even when the guest's cache won't clear", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.clearFirestoreAccountCache.mockRejectedValueOnce(new Error("blocked"));
+
+    await expect(switchToExistingAccount(credential)).resolves.toBeUndefined();
+    expect(mocks.signInWithCredential).toHaveBeenCalledTimes(1);
+    expect(mocks.reloadApp).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("stops before switching accounts when a record delete fails", async () => {
+    mocks.deleteUserRecords.mockRejectedValueOnce(new Error("offline"));
+
+    await expect(switchToExistingAccount(credential)).rejects.toThrow(/offline/i);
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+    expect(mocks.signInWithCredential).not.toHaveBeenCalled();
+    expect(mocks.reloadApp).not.toHaveBeenCalled();
+  });
+
+  it("passes a sign-in failure on after the guest is gone", async () => {
+    mocks.signInWithCredential.mockRejectedValueOnce({ code: "auth/network-request-failed" });
+
+    await expect(switchToExistingAccount(credential)).rejects.toEqual({
+      code: "auth/network-request-failed",
+    });
+    expect(mocks.deleteUserRecords).toHaveBeenCalledTimes(1);
+    expect(mocks.reloadApp).not.toHaveBeenCalled();
   });
 });
 
