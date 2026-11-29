@@ -43,7 +43,9 @@ export function AppShell({ variant, modelStatus, offlineNotice, children }: AppS
       </a>
       <header className="app-bar">
         <div className="app-bar__inner">
-          <Link aria-label="Dakoro home" className="app-brand" to="/app">
+          {/* Straight to the dashboard: a link to /app would push a history
+              entry the gate then replaces, leaving Back with nothing to do. */}
+          <Link aria-label="Dakoro home" className="app-brand" to="/app/dashboard">
             <img alt="" className="app-brand__light" height={30} src={lockupLight} width={117} />
             <img alt="" className="app-brand__dark" height={30} src={lockupDark} width={117} />
           </Link>

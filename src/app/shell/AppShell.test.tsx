@@ -63,7 +63,10 @@ describe("AppShell", () => {
       </AppShell>,
     );
 
-    expect(screen.getByRole("link", { name: "Dakoro home" })).toHaveAttribute("href", "/app");
+    expect(screen.getByRole("link", { name: "Dakoro home" })).toHaveAttribute(
+      "href",
+      "/app/dashboard",
+    );
     expect(screen.getByText("Models ready")).toBeInTheDocument();
     expect(screen.getByText("You're offline")).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveTextContent("Dashboard content");

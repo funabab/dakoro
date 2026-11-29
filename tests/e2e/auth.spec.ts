@@ -134,6 +134,13 @@ test.describe("@auth", () => {
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page).toHaveURL(/\/app\/dashboard$/);
 
+    // The brand goes to the dashboard itself, so it adds no second entry for
+    // Back to land on.
+    const historyLength = await page.evaluate(() => history.length);
+    await page.getByRole("link", { name: "Dakoro home" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard$/);
+    expect(await page.evaluate(() => history.length)).toBe(historyLength);
+
     await page.goBack();
     await expect(page).toHaveURL((url) => url.pathname === "/");
     await expect(page.getByRole("heading", { name: "Your quiet work buddy." })).toBeVisible();
