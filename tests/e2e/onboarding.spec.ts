@@ -1,0 +1,102 @@
+import { expect, type Page, test } from "@playwright/test";
+
+/** The parts of the download composition whose boxes must never move. */
+const PARTS = {
+  composition: ".dlc",
+  title: '[data-part="title"]',
+  hint: '[data-part="hint"]',
+  trail: '[data-part="trail"]',
+  slot: '[data-part="slot"]',
+  note: '[data-part="note"]',
+} as const;
+
+type Box = { x: number; y: number; width: number; height: number };
+type Boxes = Record<keyof typeof PARTS, Box>;
+
+async function partBoxes(page: Page): Promise<Boxes> {
+  return page.evaluate((selectors: Record<string, string>) => {
+    const boxes: Record<string, Box> = {};
+    for (const [name, selector] of Object.entries(selectors)) {
+      const element = document.querySelector(selector);
+      if (!element) throw new Error(`The download is missing ${selector}.`);
+      const rect = element.getBoundingClientRect();
+      boxes[name] = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    }
+    return boxes as Boxes;
+  }, PARTS);
+}
+
+function expectSameBoxes(before: Boxes, after: Boxes, phase: string) {
+  for (const part of Object.keys(PARTS) as (keyof Boxes)[]) {
+    for (const edge of ["x", "y", "width", "height"] as const) {
+      expect(
+        Math.abs(before[part][edge] - after[part][edge]),
+        `${part}.${edge} moved during ${phase}`,
+      ).toBeLessThanOrEqual(0.5);
+    }
+  }
+}
+
+async function openNanoStep(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.goto("/app?fakeChecks=slowDownloads");
+  await page.getByRole("button", { name: "Continue as guest" }).click();
+  await expect(page).toHaveURL(/\/app\/onboarding\/nano-download\?fakeChecks=slowDownloads$/);
+  await expect(page.getByRole("heading", { name: "Gemini Nano" })).toBeVisible();
+  // Let the display font settle, so the page-load swap cannot look like a jump.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+}
+
+const VIEWPORTS = [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const;
+
+for (const viewport of VIEWPORTS) {
+  test(`the Nano download never moves a box at ${viewport.width}`, async ({ page }) => {
+    await openNanoStep(page, viewport.width, viewport.height);
+
+    const before = await partBoxes(page);
+
+    const bar = page.getByRole("progressbar", { name: "Gemini Nano download" });
+    await page.getByRole("button", { name: "Download" }).click();
+
+    // Starting: the spinner owns the slot and Chrome has reported no number.
+    await expect(page.locator(".dl__wait[data-on]")).toBeVisible();
+    const starting = await partBoxes(page);
+
+    // Downloading: the number replaces the spinner in the same box.
+    await expect(bar).toHaveAttribute("aria-valuenow", /.+/);
+    const downloading = await partBoxes(page);
+    expect(await page.locator(".dl__digit").count()).toBe(3);
+
+    // Done: Continue replaces the number, again in the same box.
+    await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
+    const done = await partBoxes(page);
+
+    expectSameBoxes(before, starting, "starting");
+    expectSameBoxes(before, downloading, "downloading");
+    expectSameBoxes(before, done, "done");
+  });
+}
+
+test("a browser without the Prompt API gets the switches", async ({ page }) => {
+  await page.goto("/app?fakeChecks=no-prompt-api");
+
+  await expect(page.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
+  await expect(page.getByText("chrome://flags/#prompt-api-for-gemini-nano")).toBeVisible();
+  await expect(page.getByText("chrome://flags/#optimization-guide-on-device-model")).toBeVisible();
+
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
+});
+
+test("a device that can't run Nano sees Chrome's reasons", async ({ page }) => {
+  await page.goto("/app?fakeChecks=cannot-run");
+
+  await expect(page.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeVisible();
+  await expect(page.getByText("Dakoro needs a computer that meets these.")).toBeVisible();
+  await expect(page.getByText("Missing")).toHaveCount(2);
+});

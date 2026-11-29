@@ -179,7 +179,7 @@ test.describe("@auth", () => {
     await page.getByRole("button", { name: "Continue as guest" }).click();
 
     await expect(page).toHaveURL(/\/app\/onboarding\/nano-download\?fakeChecks=needs-nano$/);
-    await expect(page.getByRole("heading", { name: "Download the on-device model" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Gemini Nano" })).toBeVisible();
 
     // The fake download needs the same click the real one does.
     await page.getByRole("button", { name: "Download" }).click();

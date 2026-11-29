@@ -12,6 +12,7 @@ export const FAKE_CHECK_SCENARIOS = [
   "no-prompt-api",
   "cannot-run",
   "needs-nano",
+  "slowDownloads",
 ] as const;
 
 export type FakeCheckScenario = (typeof FAKE_CHECK_SCENARIOS)[number];
@@ -32,6 +33,13 @@ const FAKE_CHECK_OPTIONS: Record<FakeCheckScenario, FakeDeviceChecksOptions> = {
     },
   },
   "needs-nano": { promptApi: { needsDownload: true } },
+  // Playwright measures the download composition while it moves: four reports
+  // a quarter apart, 250ms each, so every phase stays observable.
+  slowDownloads: {
+    promptApi: { needsDownload: true, download: { stepMs: 250 } },
+    voiceModel: { ready: false, download: { stepMs: 250 } },
+    speech: { status: "missing" },
+  },
 };
 
 /** A checks implementation whose answers never depend on the device. */
