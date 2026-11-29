@@ -15,6 +15,7 @@ export const FAKE_CHECK_SCENARIOS = [
   "slowDownloads",
   "errorMidDownload",
   "speech-only",
+  "speech-install-fails",
 ] as const;
 
 export type FakeCheckScenario = (typeof FAKE_CHECK_SCENARIOS)[number];
@@ -51,6 +52,12 @@ const FAKE_CHECK_OPTIONS: Record<FakeCheckScenario, FakeDeviceChecksOptions> = {
   "speech-only": {
     voiceModel: { ready: true },
     speech: { status: "missing" },
+  },
+  // The speech install fails, so the Try again / Skip state (and the Skip
+  // decision it records) can be checked in a real browser.
+  "speech-install-fails": {
+    voiceModel: { ready: true },
+    speech: { status: "missing", installError: new Error("fake install failed") },
   },
 };
 

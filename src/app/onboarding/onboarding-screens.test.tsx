@@ -303,9 +303,10 @@ describe("SpeechStep", () => {
     skipVoiceInput();
 
     render(<SpeechStep install={fake.install} onComplete={onComplete} />);
-    await user.click(screen.getByRole("button", { name: "Install the speech pack" }));
+    expect(screen.getByRole("button", { name: "About Your voice" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Install" }));
 
-    expect(await screen.findByText(/speech pack is installed/)).toBeInTheDocument();
+    expect(await screen.findByText("All set. Voice input is on.")).toBeInTheDocument();
     expect(fake.installs).toBe(1);
     expect(isVoiceInputOff()).toBe(false);
     expect(isVoiceInputSkipped()).toBe(false);
@@ -314,21 +315,20 @@ describe("SpeechStep", () => {
     expect(onComplete).toHaveBeenCalledOnce();
   });
 
-  it("skips the step and turns voice input off", async () => {
+  it("skips after a failed install and turns voice input off", async () => {
     const user = userEvent.setup();
-    const fake = createFakeSpeech({ status: "missing" });
     const onComplete = vi.fn();
 
-    render(<SpeechStep install={fake.install} onComplete={onComplete} />);
-    await user.click(screen.getByRole("button", { name: "Skip voice input" }));
+    render(<SpeechStep install={async () => false} onComplete={onComplete} />);
+    await user.click(screen.getByRole("button", { name: "Install" }));
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
 
     expect(onComplete).toHaveBeenCalledOnce();
-    expect(fake.installs).toBe(0);
     expect(isVoiceInputOff()).toBe(true);
     expect(isVoiceInputSkipped()).toBe(true);
   });
 
-  it("shows Chrome's refusal and lets the user try again", async () => {
+  it("shows the approved failure line and lets the user try again", async () => {
     const user = userEvent.setup();
     const fake = createFakeSpeech({
       status: "missing",
@@ -336,13 +336,33 @@ describe("SpeechStep", () => {
     });
 
     render(<SpeechStep install={fake.install} onComplete={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "Install the speech pack" }));
+    await user.click(screen.getByRole("button", { name: "Install" }));
 
-    expect(await screen.findByText("Needs a click")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Chrome didn't install it. Skip turns voice input off.",
+    );
     expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
     expect(isVoiceInputOff()).toBe(true);
     // A failed install is not the user's Skip, so the step can come back.
     expect(isVoiceInputSkipped()).toBe(false);
+  });
+
+  it("can retry after a failure and finish", async () => {
+    const user = userEvent.setup();
+    const install = vi
+      .fn<() => Promise<boolean>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
+
+    render(<SpeechStep install={install} onComplete={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Install" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("All set. Voice input is on.")).toBeInTheDocument();
+    expect(install).toHaveBeenCalledTimes(2);
+    expect(isVoiceInputOff()).toBe(false);
   });
 });
 

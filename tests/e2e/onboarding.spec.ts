@@ -130,7 +130,9 @@ test("every onboarding step focuses the heading it lands on", async ({ page }) =
   await expect(page).toHaveURL(/\/app\/onboarding\/speech\?fakeChecks=slowDownloads$/);
   await expect(page.locator("#speech-title")).toBeFocused();
 
-  await page.getByRole("button", { name: "Skip voice input" }).click();
+  await page.getByRole("button", { name: "Install" }).click();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=slowDownloads$/);
   await expect(page.locator("#buddy-setup-title")).toBeFocused();
 
@@ -154,21 +156,24 @@ test("the cannot-run step focuses its heading", async ({ page }) => {
 });
 
 test("a skipped speech step stays away after a reload", async ({ page }) => {
-  await page.goto("/app?fakeChecks=speech-only");
+  await page.goto("/app?fakeChecks=speech-install-fails");
   await page.getByRole("button", { name: "Continue as guest" }).click();
 
-  await expect(page).toHaveURL(/\/app\/onboarding\/speech\?fakeChecks=speech-only$/);
+  await expect(page).toHaveURL(/\/app\/onboarding\/speech\?fakeChecks=speech-install-fails$/);
   await expect(page.locator("#speech-title")).toBeFocused();
-  await page.getByRole("button", { name: "Skip voice input" }).click();
+  // Skip appears once Chrome refused the install (owner's round 6 decision).
+  await page.getByRole("button", { name: "Install" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "Skip" }).click();
 
-  await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=speech-only$/);
+  await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=speech-install-fails$/);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=speech-only$/);
+  await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=speech-install-fails$/);
 
   // The fakes start over on every load, but the user's Skip is this device's
   // choice (PRD 9.1 step 4), so the step must not ask again.
   await page.reload();
-  await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=speech-only$/);
+  await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=speech-install-fails$/);
   await expect(
     page.getByRole("heading", { name: "What are we getting done today?" }),
   ).toBeVisible();
