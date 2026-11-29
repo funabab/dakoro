@@ -75,6 +75,7 @@ function Probe() {
       <p data-testid="checks">{gate.checks.status}</p>
       <p data-testid="checking">{String(gate.checking)}</p>
       <p data-testid="step">{gate.step ? JSON.stringify(gate.step) : "none"}</p>
+      <p data-testid="buddy">{gate.buddy?.userName ?? "none"}</p>
       <button onClick={() => gate.completeStep("nano-download")} type="button">
         Complete nano
       </button>
@@ -317,6 +318,26 @@ describe("AppGateProvider", () => {
 
     expect(writeAccount).toHaveBeenCalledWith("alice", DEFAULT_BUDDY_PROFILE);
     await expectStep('{"kind":"dashboard"}');
+  });
+
+  it("gives the dashboard the saved Buddy name without a reload", async () => {
+    signInAs("alice");
+    renderGate({
+      readAccount: async () => account({ withBuddy: false }),
+      writeAccount: async () => undefined,
+    });
+
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+    expect(screen.getByTestId("buddy")).toHaveTextContent("none");
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Save Buddy" }).click();
+      await Promise.resolve();
+    });
+
+    await expectStep('{"kind":"dashboard"}');
+    // The dashboard reads the gate's buddy, not the record it would reload.
+    expect(screen.getByTestId("buddy")).toHaveTextContent(DEFAULT_BUDDY_PROFILE.userName);
   });
 
   it("keeps the step open when the Buddy write fails", async () => {

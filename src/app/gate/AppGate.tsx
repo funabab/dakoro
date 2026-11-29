@@ -171,6 +171,13 @@ export function AppGateProvider({
     async (profile: BuddyProfile) => {
       if (!uid) throw new Error("Buddy setup needs a signed-in account.");
       await storeAccount(uid, profile);
+      // The dashboard reads this state, not the record, so the greeting uses
+      // the new name at once instead of waiting for the next load.
+      setState((previous) =>
+        previous.status === "ready" && previous.uid === uid
+          ? { ...previous, buddy: profile }
+          : previous,
+      );
       completeStep(BUDDY_SETUP_STEP);
     },
     [uid, storeAccount, completeStep],
