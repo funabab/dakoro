@@ -119,9 +119,7 @@ test.describe("@auth", () => {
     await page.getByRole("button", { name: "Continue" }).click();
 
     await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=all-ok$/);
-    await expect(
-      page.getByRole("heading", { name: "What are we getting done today?" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What are we getting done?" })).toBeVisible();
     await expect(page.locator("#dash-title")).toBeFocused();
     await expect(page.getByText("Sign in to keep your records")).toBeVisible();
 
@@ -161,9 +159,7 @@ test.describe("@auth", () => {
 
     // The account now has a Buddy profile, so this tab is a returning account.
     await page.reload();
-    await expect(
-      page.getByRole("heading", { name: "What are we getting done today?" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What are we getting done?" })).toBeVisible();
     await expect(page).toHaveURL(/\/app\/dashboard/);
 
     // The checks finish before auth restores, but the gate must not act on

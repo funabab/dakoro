@@ -167,7 +167,7 @@ export function Dashboard({
             good {partOfDay(hour)}, {data.name}
           </span>
         </p>
-        <h1 className="dash-hero__title" id="dash-title">
+        <h1 className="dash-hero__title" id="dash-title" tabIndex={-1}>
           What are we getting done?
         </h1>
         <SetupComposer

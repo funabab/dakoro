@@ -174,9 +174,7 @@ test("a skipped speech step stays away after a reload", async ({ page }) => {
   // choice (PRD 9.1 step 4), so the step must not ask again.
   await page.reload();
   await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=speech-install-fails$/);
-  await expect(
-    page.getByRole("heading", { name: "What are we getting done today?" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What are we getting done?" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Set up voice input" })).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("dakoro.voice-input"))).toBe("off");
   expect(await page.evaluate(() => localStorage.getItem("dakoro.voice-input-choice"))).toBe("off");
