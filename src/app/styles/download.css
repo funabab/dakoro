@@ -367,6 +367,7 @@
   }
 
   .trail__eri picture[data-active] {
+    z-index: 1;
     opacity: 1;
   }
 
@@ -375,18 +376,20 @@
     opacity: 0;
   }
 
+  /* A pose change puts the new pose on top at once and fades the old one
+     out underneath. Fading the new one in as well leaves Eri see-through
+     for a moment, and the two walk frames must swap in one step anyway: a
+     blend of two leg positions reads as a smear. */
   [data-motion="full"] .trail__eri picture {
     transition: opacity 160ms ease-out;
   }
 
-  /* The two walk frames swap in one step, never by crossfade: a blend of
-     two leg positions reads as a smear. The swap takes two hops and shares
-     the hop's clock, so the feet change as Eri lands. Leaving the walk for
-     another pose still fades, like every other pose change. */
-  [data-motion="full"] .trail__eri picture[data-frame][data-active] {
+  [data-motion="full"] .trail__eri picture[data-active] {
     transition: none;
   }
 
+  /* The swap takes two hops and shares the hop's clock, so the feet change
+     as Eri lands. */
   [data-motion="full"] .trail[data-moving] .trail__eri picture[data-active][data-frame="a"] {
     animation: trail-step 600ms steps(1, end) infinite;
   }
