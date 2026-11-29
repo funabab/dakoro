@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AuthState } from "../auth/auth-state";
 import {
+  appPathTarget,
   appStepPath,
-  appStepTarget,
   isOnboardingStepId,
   missingOnboardingSteps,
   ONBOARDING_STEP_ORDER,
@@ -156,25 +156,22 @@ describe("appStepPath", () => {
   });
 });
 
-describe("appStepTarget", () => {
-  it("gives the router a typed destination for each step", () => {
-    expect(appStepTarget({ kind: "splash" })).toBeNull();
-    expect(appStepTarget({ kind: "sign-in" })).toEqual({ to: "/app/sign-in" });
-    expect(appStepTarget({ kind: "dashboard" })).toEqual({ to: "/app/dashboard" });
-    expect(appStepTarget({ kind: "onboarding", step: "speech" })).toEqual({
+describe("appPathTarget", () => {
+  it("gives the router a typed destination for each screen path", () => {
+    expect(appPathTarget("/app/sign-in")).toEqual({ to: "/app/sign-in" });
+    expect(appPathTarget("/app/dashboard")).toEqual({ to: "/app/dashboard" });
+    expect(appPathTarget("/app/onboarding/speech")).toEqual({
       to: "/app/onboarding/$step",
       params: { step: "speech" },
     });
   });
 
-  it("agrees with appStepPath for every onboarding step", () => {
+  it("round-trips every onboarding step through appStepPath", () => {
     for (const step of ["prompt-api", ...ONBOARDING_STEP_ORDER] as OnboardingStepId[]) {
-      const target = appStepTarget({ kind: "onboarding", step });
       const path = appStepPath({ kind: "onboarding", step });
-      expect(target).not.toBeNull();
-      if (target?.to === "/app/onboarding/$step") {
-        expect(path).toBe(`/app/onboarding/${target.params.step}`);
-      }
+      expect(path).not.toBeNull();
+      if (!path || path === "/app/sign-in" || path === "/app/dashboard") continue;
+      expect(appPathTarget(path)).toEqual({ to: "/app/onboarding/$step", params: { step } });
     }
   });
 });

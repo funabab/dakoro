@@ -114,25 +114,27 @@ export function appStepPath(step: AppStep): AppStepPath | null {
 }
 
 /**
- * The same destination in the router's typed form. Onboarding needs the
+ * A resolved screen path in the router's typed form. Onboarding needs the
  * parameter form: a URL string with the step already filled in doesn't match
- * the `/app/onboarding/$step` route type.
+ * the `/app/onboarding/$step` route type. Takes the path rather than the
+ * `AppStep` object so navigation effects can depend on a stable string.
  */
 export type AppStepTarget =
   | { to: "/app/sign-in" }
   | { to: "/app/dashboard" }
   | { to: "/app/onboarding/$step"; params: { step: OnboardingStepId } };
 
-export function appStepTarget(step: AppStep): AppStepTarget | null {
-  switch (step.kind) {
-    case "splash":
-      return null;
-    case "sign-in":
+export function appPathTarget(path: AppStepPath): AppStepTarget {
+  switch (path) {
+    case "/app/sign-in":
       return { to: "/app/sign-in" };
-    case "dashboard":
+    case "/app/dashboard":
       return { to: "/app/dashboard" };
-    case "onboarding":
-      return { to: "/app/onboarding/$step", params: { step: step.step } };
+    default: {
+      const step = path.slice("/app/onboarding/".length);
+      if (!isOnboardingStepId(step)) throw new Error(`Unknown app path: ${path}`);
+      return { to: "/app/onboarding/$step", params: { step } };
+    }
   }
 }
 

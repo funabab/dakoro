@@ -1,9 +1,17 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserRecord } from "../auth/user-record";
 import type { OnboardingChecks, OnboardingStepId } from "../onboarding/steps";
-import { AppGateProvider, useAppGate } from "./AppGate";
+import { AppGate, AppGateProvider, useAppGate } from "./AppGate";
 
 const auth = vi.hoisted(() => ({
   current: {
@@ -70,6 +78,63 @@ function renderGate({
 
 async function expectStep(step: string) {
   await waitFor(() => expect(screen.getByTestId("step")).toHaveTextContent(step));
+}
+
+/** A small route tree around the real AppGate, for the redirect behaviour. */
+function renderGateRouter({
+  initialPath = "/app",
+  stepChecks = checks(),
+  readAccount = async () => account(),
+}: {
+  initialPath?: string;
+  stepChecks?: OnboardingChecks;
+  readAccount?: (uid: string) => Promise<UserRecord | null>;
+} = {}) {
+  const rootRoute = createRootRoute({ component: () => <Outlet /> });
+  const appRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/app",
+    component: () => (
+      <AppGateProvider checks={stepChecks} readAccount={readAccount}>
+        <AppGate />
+      </AppGateProvider>
+    ),
+  });
+  const signInRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "sign-in",
+    component: () => <h1 tabIndex={-1}>Sign in screen</h1>,
+  });
+  const dashboardRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "dashboard",
+    component: () => <h1 tabIndex={-1}>Dashboard screen</h1>,
+  });
+  const onboardingRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "onboarding/$step",
+    component: function OnboardingStub() {
+      const gate = useAppGate();
+      return (
+        <>
+          <h1 tabIndex={-1}>Onboarding screen</h1>
+          <button onClick={() => gate.completeStep("nano-download")} type="button">
+            Complete nano
+          </button>
+        </>
+      );
+    },
+  });
+
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      appRoute.addChildren([signInRoute, dashboardRoute, onboardingRoute]),
+    ]),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+    scrollRestoration: false,
+  });
+
+  return render(<RouterProvider router={router} />);
 }
 
 beforeEach(() => {
@@ -185,5 +250,34 @@ describe("AppGateProvider", () => {
 
     await waitFor(() => expect(screen.getByTestId("checks")).toHaveTextContent("ready"));
     expect(readAccount).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("AppGate", () => {
+  it("moves focus to the new screen's heading after a gate redirect", async () => {
+    renderGateRouter();
+
+    const heading = await screen.findByRole("heading", { name: "Sign in screen" });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it("leaves focus alone when the URL already shows the resolved screen", async () => {
+    renderGateRouter({ initialPath: "/app/sign-in" });
+
+    const heading = await screen.findByRole("heading", { name: "Sign in screen" });
+    expect(heading).not.toHaveFocus();
+  });
+
+  it("moves focus again when a completed step hands over to the next screen", async () => {
+    signInAs("alice");
+    renderGateRouter({ stepChecks: checks({ missingSteps: async () => ["nano-download"] }) });
+
+    const onboarding = await screen.findByRole("heading", { name: "Onboarding screen" });
+    await waitFor(() => expect(onboarding).toHaveFocus());
+
+    act(() => screen.getByRole("button", { name: "Complete nano" }).click());
+
+    const dashboard = await screen.findByRole("heading", { name: "Dashboard screen" });
+    await waitFor(() => expect(dashboard).toHaveFocus());
   });
 });

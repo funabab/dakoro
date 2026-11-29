@@ -20,7 +20,7 @@ export function PromptApiStep({
   return (
     <section aria-labelledby="prompt-api-title" className="app-screen app-screen--narrow">
       <div className="grid gap-3">
-        <h1 className="font-display text-h1 font-bold" id="prompt-api-title">
+        <h1 className="font-display text-h1 font-bold" id="prompt-api-title" tabIndex={-1}>
           {cannotRun ? "This device can't run Gemini Nano" : "This browser can't run Dakoro yet"}
         </h1>
         {cannotRun ? (

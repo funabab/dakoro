@@ -32,7 +32,7 @@ export function OnboardingStepScreen({
         Step {position} of {ONBOARDING_STEP_ORDER.length}
       </p>
       <div className="grid gap-3">
-        <h1 className="font-display text-h1 font-bold" id={`${step}-title`}>
+        <h1 className="font-display text-h1 font-bold" id={`${step}-title`} tabIndex={-1}>
           {title}
         </h1>
         <div className="text-body-l text-muted grid gap-3">{description}</div>

@@ -26,7 +26,7 @@ export function AppShell({ variant, modelStatus, offlineNotice, children }: AppS
   if (variant === "fullscreen") {
     return (
       <div className="app-shell app-shell--fullscreen">
-        <main className="app-fullscreen" id="main">
+        <main className="app-fullscreen" id="main" tabIndex={-1}>
           {children}
         </main>
       </div>
@@ -58,7 +58,7 @@ export function AppShell({ variant, modelStatus, offlineNotice, children }: AppS
           <div className="app-offline__inner">{offlineNotice}</div>
         </div>
       ) : null}
-      <main className="app-main" id="main">
+      <main className="app-main" id="main" tabIndex={-1}>
         <div className="app-container">{children}</div>
       </main>
     </div>

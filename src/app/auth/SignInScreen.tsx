@@ -46,7 +46,7 @@ export function SignInScreen({
   return (
     <section aria-labelledby="sign-in-title" className="app-screen app-screen--narrow">
       <div className="grid gap-3">
-        <h1 className="font-display text-h1 font-bold" id="sign-in-title">
+        <h1 className="font-display text-h1 font-bold" id="sign-in-title" tabIndex={-1}>
           Welcome to Dakoro
         </h1>
         <p className="text-body-l text-muted">

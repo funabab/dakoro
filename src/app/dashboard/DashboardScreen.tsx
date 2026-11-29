@@ -6,7 +6,7 @@ export function DashboardScreen() {
   return (
     <section aria-labelledby="dashboard-title" className="app-screen">
       <div className="grid gap-3">
-        <h1 className="font-display text-h1 font-bold" id="dashboard-title">
+        <h1 className="font-display text-h1 font-bold" id="dashboard-title" tabIndex={-1}>
           Dashboard
         </h1>
         <p className="text-body-l text-muted">

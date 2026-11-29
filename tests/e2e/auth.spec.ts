@@ -11,6 +11,8 @@ test.describe("@auth", () => {
 
     await expect(page).toHaveURL(/\/app\/sign-in$/);
     await expect(page.getByRole("heading", { name: "Welcome to Dakoro" })).toBeVisible();
+    // The gate redirect puts focus on the new screen's heading.
+    await expect(page.locator("#sign-in-title")).toBeFocused();
     await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Continue as guest" })).toBeVisible();
   });
@@ -24,10 +26,12 @@ test.describe("@auth", () => {
     // A new account has no Buddy fields, so Buddy setup comes before the
     // dashboard even when the device reports nothing missing.
     await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup$/);
+    await expect(page.locator("#buddy-setup-title")).toBeFocused();
     await page.getByRole("button", { name: "Continue" }).click();
 
     await expect(page).toHaveURL(/\/app\/dashboard$/);
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.locator("#dashboard-title")).toBeFocused();
     await expect(page.getByText("Guest")).toBeVisible();
   });
 

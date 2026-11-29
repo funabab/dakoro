@@ -1,13 +1,21 @@
 import { Button } from "@heroui/react";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { type AuthContextValue, useAuth } from "../auth/AuthProvider";
 import { readUserRecord, type UserRecord } from "../auth/user-record";
 import { getOnboardingChecks } from "../onboarding/checks";
 import {
   type AppStep,
+  appPathTarget,
   appStepPath,
-  appStepTarget,
   missingOnboardingSteps,
   type OnboardingChecks,
   type OnboardingStepId,
@@ -155,17 +163,48 @@ export function AppGate() {
   const gate = useAppGate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useNavigate();
-  const target = gate.step ? appStepTarget(gate.step) : null;
   const expected = gate.step ? appStepPath(gate.step) : null;
+  const redirected = useRef(false);
 
   useEffect(() => {
-    if (!target || !expected || pathname === expected) return;
+    if (!expected || pathname === expected) return;
+    const target = appPathTarget(expected);
+    redirected.current = true;
     if (target.to === "/app/onboarding/$step") {
       void navigate({ ...target, replace: true });
     } else {
       void navigate({ to: target.to, replace: true });
     }
-  }, [target, expected, pathname, navigate]);
+  }, [expected, pathname, navigate]);
+
+  // A gate redirect lands on an already-mounted screen, so focus would fall to
+  // <body> and nothing would announce it. Once the URL settles, move focus to
+  // the new screen's heading (or its main region) for keyboard and
+  // screen-reader users.
+  useEffect(() => {
+    if (!redirected.current || !expected || pathname !== expected) return;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    // The router updates the location before the new child reaches the DOM,
+    // so wait a few frames for its heading instead of focusing the old screen.
+    const focusScreen = () => {
+      const main = document.getElementById("main");
+      const heading = main?.querySelector("h1");
+      if (!heading && attempts < 10) {
+        attempts += 1;
+        timer = setTimeout(focusScreen, 16);
+        return;
+      }
+      redirected.current = false;
+      (heading ?? main)?.focus();
+    };
+
+    timer = setTimeout(focusScreen, 0);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [expected, pathname]);
 
   if (gate.checks.status === "error") {
     return (
@@ -198,7 +237,7 @@ function ChecksError({ onRetry }: { onRetry: () => void }) {
       className="app-screen app-screen--narrow"
       role="alert"
     >
-      <h1 className="font-display text-h2 font-bold" id="checks-error-title">
+      <h1 className="font-display text-h2 font-bold" id="checks-error-title" tabIndex={-1}>
         Dakoro couldn&apos;t get ready
       </h1>
       <p className="text-body-l text-muted">
