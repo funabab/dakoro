@@ -1,4 +1,10 @@
 @layer components {
+  /* HeroUI's own overlay slots, set here because its base layer comes after the theme's. */
+  :root {
+    --z-index-overlay: var(--z-modal);
+    --z-index-toast: var(--z-toast);
+  }
+
   .button {
     border: 2px solid transparent;
     border-radius: var(--radius-control-md);

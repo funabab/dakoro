@@ -29,7 +29,7 @@
     position: fixed;
     top: 8px;
     left: 8px;
-    z-index: 60;
+    z-index: var(--z-skip-link);
     padding: 8px 14px;
     border: 2px solid var(--print-ink);
     border-radius: var(--radius-control-md);
@@ -46,7 +46,7 @@
   .shell__side {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: var(--z-sticky);
     height: 100svh;
     min-width: 0;
   }

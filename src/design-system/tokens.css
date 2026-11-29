@@ -153,6 +153,20 @@
     --radius: var(--radius-control-md);
     --field-radius: var(--radius-control-md);
 
+    /*
+     * One scale for everything that sits above the page, lowest first.
+     * React Aria writes 100000 inline on every popover, menu and tooltip
+     * it places, so the scale is built around that number: modals and
+     * drawers sit just under it, the info-tip layer and toasts above.
+     */
+    --z-sticky: 10;
+    --z-floating: 20;
+    --z-skip-link: 60;
+    --z-modal: 99990;
+    --z-popover: 100000;
+    --z-tooltip: 100010;
+    --z-toast: 100020;
+
     --radius-deco-bubble: 16px 12px 15px 11px;
     --radius-deco-sticker: 12px 8px 11px 7px;
     --radius-deco-frame: 14px 18px 15px 19px;
