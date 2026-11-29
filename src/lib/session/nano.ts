@@ -319,8 +319,21 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
 
     async *stream(request) {
       const release = await acquire();
+      const signal = request.signal;
+      let onAbort: (() => void) | null = null;
+      // Rejects the moment the consumer abandons the reply, even while the
+      // backend is slow between chunks. Waiting for the next chunk would
+      // keep the one-at-a-time queue blocked for a reader that is gone.
+      const abandoned = new Promise<never>((_, reject) => {
+        if (!signal) return;
+        onAbort = () => reject(abortReason(signal));
+        signal.addEventListener("abort", onAbort, { once: true });
+      });
+      // The stream can finish before the signal ever aborts; that later
+      // rejection still needs a handler or it is unhandled.
+      void abandoned.catch(() => undefined);
       try {
-        throwIfAborted(request.signal);
+        throwIfAborted(signal);
         const instance = await backend();
         // The same gate as every other call, immediately before this one.
         const availability = await instance.availability();
@@ -328,25 +341,37 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
         const model = instance.model(request.schema);
         try {
           if (model.stream) {
-            for await (const delta of model.stream(request)) {
-              throwIfAborted(request.signal);
-              if (delta.length > 0) yield delta;
+            const deltas = model.stream(request)[Symbol.asyncIterator]();
+            try {
+              for (;;) {
+                const next = await Promise.race([deltas.next(), abandoned]);
+                if (next.done) break;
+                throwIfAborted(signal);
+                if (next.value.length > 0) yield next.value;
+              }
+            } finally {
+              // Stop pulling as soon as the consumer is gone. A backend that
+              // is mid-chunk queues this after its pending read; the queue
+              // above is already free, which is what End and unmount need.
+              const stop = deltas.return?.(undefined);
+              void stop?.catch(() => undefined);
             }
           } else {
             // A backend without streaming (tests, older adapters) answers
             // whole; one chunk is the same text in the same order.
-            const text = await model.generate(request);
-            throwIfAborted(request.signal);
+            const text = await Promise.race([model.generate(request), abandoned]);
+            throwIfAborted(signal);
             if (text.length > 0) yield text;
           }
         } catch (error) {
-          if (request.signal?.aborted) throw abortReason(request.signal);
+          if (signal?.aborted) throw abortReason(signal);
           const after = await instance.availability().catch(() => "unavailable" as const);
           if (after !== NANO_READY) throw new NanoUnavailableError(after);
           throw error;
         }
-        throwIfAborted(request.signal);
+        throwIfAborted(signal);
       } finally {
+        if (onAbort) signal?.removeEventListener("abort", onAbort);
         // A consumer that stops early (End, unmount) hands the queue on.
         release();
       }

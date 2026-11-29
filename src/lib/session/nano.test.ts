@@ -178,6 +178,31 @@ describe("the Nano client", () => {
     expect(calls).toEqual(["one"]);
   });
 
+  it("releases the queue at once when an aborted stream is slow to yield", async () => {
+    const held = deferred<void>();
+    const fake = fakeBackend({
+      stream: async function* () {
+        yield "first ";
+        await held.promise;
+        yield "never";
+      },
+    });
+    const nano = createNanoClient({ backend: fake.backend });
+    const controller = new AbortController();
+    const iterator = nano
+      .stream({ schema: "buddy", prompt: "one", signal: controller.signal })
+      [Symbol.asyncIterator]();
+    await expect(iterator.next()).resolves.toEqual({ done: false, value: "first " });
+
+    // The backend is stuck between chunks; the abort must not wait for it.
+    const pending = iterator.next();
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await expect(nano.generate({ schema: "frame", prompt: "two" })).resolves.toBe("reply:frame");
+
+    held.resolve();
+  });
+
   it("keeps a whole call waiting while a stream holds the model", async () => {
     const fake = fakeBackend({
       stream: async function* () {
