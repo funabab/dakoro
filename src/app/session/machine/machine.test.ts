@@ -10,9 +10,36 @@ import {
   inSetupBlocked,
   inSetupStep,
   settle,
+  type TestSession,
 } from "./test-harness";
 
 const MINUTE = 60_000;
+
+/**
+ * Walks an on-screen session to the start claim with the whole screen
+ * already shared. `slotTaken` marks another session active during the intro,
+ * so the recheck at the real start refuses the claim.
+ */
+async function reachStartClaim(
+  session: TestSession,
+  options: { slotTaken?: boolean } = {},
+): Promise<void> {
+  const { actor } = session;
+  actor.send({ type: "SET_GOAL", goal: "Finish lesson 4" });
+  actor.send({ type: "SET_PLACE", place: "on-screen" });
+  actor.send({ type: "SET_DURATION", minutes: 25 });
+  actor.send({ type: "SET_MODE", mode: "relaxed" });
+  actor.send({ type: "START" });
+  await settle();
+  if (options.slotTaken) {
+    actor.send({ type: "SESSION_SLOT_CHANGED", anotherSessionActive: true });
+  }
+  actor.send({ type: "SKIP_PLAN" });
+  await settle();
+  expect(inLifecycleChild(actor, "sharingStart", "prompt")).toBe(true);
+  actor.send({ type: "SHARE_STARTED", surface: "monitor" });
+  await settle();
+}
 
 describe("9.4 session setup and intro", () => {
   it("asks what, where, how long, and the mode for an on-screen session", async () => {
@@ -132,18 +159,14 @@ describe("9.4 session setup and intro", () => {
     expect(inLifecycleChild(actor, "intro", "greeting")).toBe(true);
   });
 
-  it("shows A session is in progress when the start claim is lost or rejected", async () => {
+  it("stops the share when the start claim is lost or rejected", async () => {
     for (const error of [new Error("slot-taken"), new Error("permission-denied")]) {
       const session = createTestSession();
       const { actor } = session;
       session.spies.persistenceStart.mockRejectedValueOnce(error);
 
-      actor.send({ type: "SET_GOAL", goal: "Finish lesson 4" });
-      actor.send({ type: "SET_PLACE", place: "offline" });
-      actor.send({ type: "START" });
-      await settle();
-      actor.send({ type: "SKIP_PLAN" });
-      await settle();
+      // PRD 9.6: the share is already live when the claim runs.
+      await reachStartClaim(session);
 
       expect(inSetupBlocked(actor, "inProgress")).toBe(true);
       expect(actor.getSnapshot().context.setupProblem).toBe("in-progress");
@@ -151,29 +174,56 @@ describe("9.4 session setup and intro", () => {
       expect(session.spies.persistenceStart).toHaveBeenCalledOnce();
       expect(session.spies.persistenceHeartbeat).not.toHaveBeenCalled();
       expect(session.spies.persistenceFinish).not.toHaveBeenCalled();
+      expect(session.spies.stopShare).toHaveBeenCalledOnce();
 
+      // The next Start asks for a fresh share: the old one was stopped, so
+      // the user is not sharing twice.
       actor.send({ type: "SESSION_SLOT_CHANGED", anotherSessionActive: false });
       expect(inSetupStep(actor, "goal")).toBe(true);
+      actor.send({ type: "START" });
+      await settle();
+      expect(inLifecycleChild(actor, "intro", "greeting")).toBe(true);
+      actor.send({ type: "SKIP_PLAN" });
+      await settle();
+      expect(inLifecycleChild(actor, "sharingStart", "prompt")).toBe(true);
+      expect(session.spies.stopShare).toHaveBeenCalledOnce();
     }
+  });
+
+  it("stops the share when the start claim times out", async () => {
+    const session = createTestSession();
+    session.spies.persistenceStart.mockImplementationOnce(() => new Promise(() => undefined));
+
+    await reachStartClaim(session);
+    expect(inLifecycleChild(session.actor, "starting", "claiming")).toBe(true);
+
+    session.clock.increment(session.config.callTimeoutSeconds * 1000);
+    await settle();
+
+    expect(inSetupBlocked(session.actor, "inProgress")).toBe(true);
+    expect(session.actor.getSnapshot().context.sessionId).toBeNull();
+    expect(session.spies.stopShare).toHaveBeenCalledOnce();
   });
 
   it("checks the slot again at the real start, not only when Start is pressed", async () => {
     const session = createTestSession();
     const { actor } = session;
 
-    actor.send({ type: "SET_GOAL", goal: "Finish lesson 4" });
-    actor.send({ type: "SET_PLACE", place: "offline" });
-    actor.send({ type: "START" });
-    await settle();
-    expect(inLifecycleChild(actor, "intro", "greeting")).toBe(true);
-
-    actor.send({ type: "SESSION_SLOT_CHANGED", anotherSessionActive: true });
-    actor.send({ type: "SKIP_PLAN" });
-    await settle();
+    await reachStartClaim(session, { slotTaken: true });
 
     expect(inSetupBlocked(actor, "inProgress")).toBe(true);
     expect(actor.getSnapshot().context.anotherSessionActive).toBe(true);
     expect(session.spies.persistenceStart).not.toHaveBeenCalled();
+    expect(session.spies.stopShare).toHaveBeenCalledOnce();
+
+    actor.send({ type: "SESSION_SLOT_CHANGED", anotherSessionActive: false });
+    actor.send({ type: "START" });
+    await settle();
+    actor.send({ type: "SKIP_PLAN" });
+    await settle();
+
+    expect(inLifecycleChild(actor, "sharingStart", "prompt")).toBe(true);
+    expect(session.spies.stopShare).toHaveBeenCalledOnce();
   });
 
   it("pauses starting while offline and resumes when the connection returns", async () => {

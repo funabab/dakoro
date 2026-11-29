@@ -843,7 +843,13 @@ export function createSessionMachine(deps: SessionDeps) {
                   },
                   inProgress: {
                     id: "inProgress",
-                    entry: "showInProgress",
+                    // PRD 9.6: an on-screen start already holds a share
+                    // while the claim runs. Every way into this state (the
+                    // slot changed at the recheck, the claim was rejected or
+                    // it timed out) must stop it, or Chrome keeps capturing
+                    // with no session and the next Start asks for a second
+                    // share. Without a share this is a no-op.
+                    entry: ["showInProgress", "stopShare"],
                     on: {
                       SESSION_SLOT_CHANGED: [
                         {
