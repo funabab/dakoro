@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AuthState } from "../auth/auth-state";
 import {
+  type AppStep,
   appPathTarget,
   appStepPath,
   isOnboardingStepId,
@@ -11,114 +12,176 @@ import {
   resolveAppStep,
 } from "./steps";
 
-const AUTH_STATES: AuthState[] = ["loading", "signed-out", "guest", "google"];
-
-const PROMPT_STATES: PromptApiStatus[] = [
-  { kind: "ok" },
-  { kind: "unsupported" },
-  { kind: "cannot-run", reasons: ["Not enough disk space"] },
-];
-
-// Missing-step sets cover every single step, the full set in both orders,
-// duplicates, an empty list and the prompt-api id that the gate handles
-// through its own status.
-const MISSING: OnboardingStepId[][] = [
-  [],
-  ["prompt-api"],
-  ["nano-download"],
-  ["voice-download"],
-  ["speech"],
-  ["buddy-setup"],
-  ["buddy-setup", "nano-download"],
-  ["voice-download", "nano-download"],
-  ["buddy-setup", "speech"],
-  ["nano-download", "voice-download", "speech", "buddy-setup"],
-  ["buddy-setup", "speech", "voice-download", "nano-download"],
-  ["nano-download", "nano-download"],
-];
-
-function expectedStep(auth: AuthState, promptApi: PromptApiStatus, missing: OnboardingStepId[]) {
-  if (auth === "loading") return { kind: "splash" };
-  if (promptApi.kind !== "ok") return { kind: "onboarding", step: "prompt-api" };
-  if (auth === "signed-out") return { kind: "sign-in" };
-  const step = ONBOARDING_STEP_ORDER.find((id) => missing.includes(id));
-  return step ? { kind: "onboarding", step } : { kind: "dashboard" };
+interface ResolveCase {
+  label: string;
+  auth: AuthState;
+  promptApi: PromptApiStatus;
+  missing: OnboardingStepId[];
+  expected: AppStep;
 }
 
+// Hand-written expectations, not a second copy of the gate logic: a shared
+// mistake in the resolver has to disagree with these values to pass.
+const RESOLVE_CASES: ResolveCase[] = [
+  {
+    label: "splash beats a failed prompt check while auth loads",
+    auth: "loading",
+    promptApi: { kind: "unsupported" },
+    missing: ["nano-download"],
+    expected: { kind: "splash" },
+  },
+  {
+    label: "splash beats a clean prompt check while auth loads",
+    auth: "loading",
+    promptApi: { kind: "ok" },
+    missing: [],
+    expected: { kind: "splash" },
+  },
+  {
+    label: "signed out with a clean device sees sign-in",
+    auth: "signed-out",
+    promptApi: { kind: "ok" },
+    missing: [],
+    expected: { kind: "sign-in" },
+  },
+  {
+    label: "signed out with an unsupported prompt API sees the prompt screen",
+    auth: "signed-out",
+    promptApi: { kind: "unsupported" },
+    missing: [],
+    expected: { kind: "onboarding", step: "prompt-api" },
+  },
+  {
+    label: "signed out on a device that cannot run Nano sees the prompt screen",
+    auth: "signed-out",
+    promptApi: { kind: "cannot-run", reasons: ["No GPU"] },
+    missing: ["nano-download", "buddy-setup"],
+    expected: { kind: "onboarding", step: "prompt-api" },
+  },
+  {
+    label: "sign-in still comes before device steps",
+    auth: "signed-out",
+    promptApi: { kind: "ok" },
+    missing: ["nano-download", "buddy-setup"],
+    expected: { kind: "sign-in" },
+  },
+  {
+    label: "a guest with nothing missing reaches the dashboard",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: [],
+    expected: { kind: "dashboard" },
+  },
+  {
+    label: "a guest missing the Nano step sees it",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["nano-download"],
+    expected: { kind: "onboarding", step: "nano-download" },
+  },
+  {
+    label: "a guest missing the voice step sees it",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["voice-download"],
+    expected: { kind: "onboarding", step: "voice-download" },
+  },
+  {
+    label: "a guest missing the speech step sees it",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["speech"],
+    expected: { kind: "onboarding", step: "speech" },
+  },
+  {
+    label: "a guest missing Buddy setup sees it",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["buddy-setup"],
+    expected: { kind: "onboarding", step: "buddy-setup" },
+  },
+  {
+    label: "the step order wins over the report order",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["buddy-setup", "voice-download", "nano-download"],
+    expected: { kind: "onboarding", step: "nano-download" },
+  },
+  {
+    label: "the step order puts speech before Buddy",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["buddy-setup", "speech"],
+    expected: { kind: "onboarding", step: "speech" },
+  },
+  {
+    label: "a full missing list starts at Nano",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["nano-download", "voice-download", "speech", "buddy-setup"],
+    expected: { kind: "onboarding", step: "nano-download" },
+  },
+  {
+    label: "the reversed full list still starts at Nano",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["buddy-setup", "speech", "voice-download", "nano-download"],
+    expected: { kind: "onboarding", step: "nano-download" },
+  },
+  {
+    label: "duplicate missing steps do not change the screen",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["nano-download", "nano-download"],
+    expected: { kind: "onboarding", step: "nano-download" },
+  },
+  {
+    label: "prompt-api in the missing list is not an onboarding screen",
+    auth: "guest",
+    promptApi: { kind: "ok" },
+    missing: ["prompt-api"],
+    expected: { kind: "dashboard" },
+  },
+  {
+    label: "a Google user with nothing missing reaches the dashboard",
+    auth: "google",
+    promptApi: { kind: "ok" },
+    missing: [],
+    expected: { kind: "dashboard" },
+  },
+  {
+    label: "a Google user missing Buddy setup sees it",
+    auth: "google",
+    promptApi: { kind: "ok" },
+    missing: ["buddy-setup"],
+    expected: { kind: "onboarding", step: "buddy-setup" },
+  },
+  {
+    label: "a Google user missing speech and Buddy sees speech",
+    auth: "google",
+    promptApi: { kind: "ok" },
+    missing: ["buddy-setup", "speech"],
+    expected: { kind: "onboarding", step: "speech" },
+  },
+  {
+    label: "a Google user with an unsupported prompt API sees the prompt screen",
+    auth: "google",
+    promptApi: { kind: "unsupported" },
+    missing: [],
+    expected: { kind: "onboarding", step: "prompt-api" },
+  },
+  {
+    label: "a Google user on a device that cannot run Nano sees the prompt screen",
+    auth: "google",
+    promptApi: { kind: "cannot-run", reasons: ["No GPU"] },
+    missing: ["nano-download"],
+    expected: { kind: "onboarding", step: "prompt-api" },
+  },
+];
+
 describe("resolveAppStep", () => {
-  it("covers every combination of auth, Prompt API and missing steps", () => {
-    let cases = 0;
-    for (const auth of AUTH_STATES) {
-      for (const promptApi of PROMPT_STATES) {
-        for (const missing of MISSING) {
-          expect(resolveAppStep({ auth, promptApi, missing }), `${auth} ${promptApi.kind}`).toEqual(
-            expectedStep(auth, promptApi, missing),
-          );
-          cases += 1;
-        }
-      }
-    }
-    expect(cases).toBe(AUTH_STATES.length * PROMPT_STATES.length * MISSING.length);
-  });
-
-  it("shows the splash while auth is still loading", () => {
-    expect(
-      resolveAppStep({ auth: "loading", promptApi: { kind: "unsupported" }, missing: [] }),
-    ).toEqual({ kind: "splash" });
-  });
-
-  it("runs the Prompt API check before sign-in and onboarding", () => {
-    for (const auth of ["signed-out", "guest", "google"] as const) {
-      expect(resolveAppStep({ auth, promptApi: { kind: "unsupported" }, missing: [] })).toEqual({
-        kind: "onboarding",
-        step: "prompt-api",
-      });
-      expect(
-        resolveAppStep({
-          auth,
-          promptApi: { kind: "cannot-run", reasons: ["No GPU"] },
-          missing: ["nano-download"],
-        }),
-      ).toEqual({ kind: "onboarding", step: "prompt-api" });
-    }
-  });
-
-  it("asks a signed-out user to sign in before any device step", () => {
-    expect(
-      resolveAppStep({
-        auth: "signed-out",
-        promptApi: { kind: "ok" },
-        missing: ["nano-download", "speech"],
-      }),
-    ).toEqual({ kind: "sign-in" });
-  });
-
-  it("shows the first missing onboarding step in order", () => {
-    expect(
-      resolveAppStep({
-        auth: "guest",
-        promptApi: { kind: "ok" },
-        missing: ["buddy-setup", "voice-download", "nano-download"],
-      }),
-    ).toEqual({ kind: "onboarding", step: "nano-download" });
-    expect(
-      resolveAppStep({
-        auth: "google",
-        promptApi: { kind: "ok" },
-        missing: ["buddy-setup", "speech"],
-      }),
-    ).toEqual({ kind: "onboarding", step: "speech" });
-  });
-
-  it("reaches the dashboard only when nothing is missing", () => {
-    for (const auth of ["guest", "google"] as const) {
-      expect(resolveAppStep({ auth, promptApi: { kind: "ok" }, missing: [] })).toEqual({
-        kind: "dashboard",
-      });
-      expect(resolveAppStep({ auth, promptApi: { kind: "ok" }, missing: ["prompt-api"] })).toEqual({
-        kind: "dashboard",
-      });
-    }
+  it.each(RESOLVE_CASES)("$label", ({ auth, promptApi, missing, expected }) => {
+    expect(resolveAppStep({ auth, promptApi, missing })).toEqual(expected);
   });
 });
 

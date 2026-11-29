@@ -15,6 +15,12 @@ if (!process.env.FIREBASE_AUTH_EMULATOR_HOST) {
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
   problems.push("FIRESTORE_EMULATOR_HOST is missing");
 }
+if (
+  !process.env.VITE_FIREBASE_PROJECT_ID ||
+  process.env.VITE_FIREBASE_PROJECT_ID !== process.env.GCLOUD_PROJECT
+) {
+  problems.push("VITE_FIREBASE_PROJECT_ID does not match the emulator project");
+}
 
 if (problems.length > 0) {
   console.error(
