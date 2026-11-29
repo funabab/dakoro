@@ -53,66 +53,23 @@ service cloud.firestore {
     }
 
     // Extensions are whole minutes the user chose, never arbitrary values.
-    // The list is capped at 50: the 240-minute session cap with the UI's
-    // 5-minute steps allows at most 47, so every element that can be stored
-    // is checked. Rules cannot iterate a list.
-    function isMinute(value, maxMinutes) {
-      return value is int && value >= 1 && value <= maxMinutes;
-    }
-
-    function isMinuteList(list, maxMinutes) {
+    // `hasOnly` checks the whole list in one expression: a per-index chain
+    // costs an evaluated expression per element, which denied any finish with
+    // 23 or more extensions (Firestore allows 1,000 per request). The list is
+    // capped at 47, the most the 240-minute session cap with the UI's
+    // 5-minute steps allows, so every finish the product can produce passes
+    // and 48 is refused (TECH-STACK 7.3).
+    function isMinuteList(list) {
       return list is list
-        && list.size() <= 50
-        && (list.size() < 1 || isMinute(list[0], maxMinutes))
-        && (list.size() < 2 || isMinute(list[1], maxMinutes))
-        && (list.size() < 3 || isMinute(list[2], maxMinutes))
-        && (list.size() < 4 || isMinute(list[3], maxMinutes))
-        && (list.size() < 5 || isMinute(list[4], maxMinutes))
-        && (list.size() < 6 || isMinute(list[5], maxMinutes))
-        && (list.size() < 7 || isMinute(list[6], maxMinutes))
-        && (list.size() < 8 || isMinute(list[7], maxMinutes))
-        && (list.size() < 9 || isMinute(list[8], maxMinutes))
-        && (list.size() < 10 || isMinute(list[9], maxMinutes))
-        && (list.size() < 11 || isMinute(list[10], maxMinutes))
-        && (list.size() < 12 || isMinute(list[11], maxMinutes))
-        && (list.size() < 13 || isMinute(list[12], maxMinutes))
-        && (list.size() < 14 || isMinute(list[13], maxMinutes))
-        && (list.size() < 15 || isMinute(list[14], maxMinutes))
-        && (list.size() < 16 || isMinute(list[15], maxMinutes))
-        && (list.size() < 17 || isMinute(list[16], maxMinutes))
-        && (list.size() < 18 || isMinute(list[17], maxMinutes))
-        && (list.size() < 19 || isMinute(list[18], maxMinutes))
-        && (list.size() < 20 || isMinute(list[19], maxMinutes))
-        && (list.size() < 21 || isMinute(list[20], maxMinutes))
-        && (list.size() < 22 || isMinute(list[21], maxMinutes))
-        && (list.size() < 23 || isMinute(list[22], maxMinutes))
-        && (list.size() < 24 || isMinute(list[23], maxMinutes))
-        && (list.size() < 25 || isMinute(list[24], maxMinutes))
-        && (list.size() < 26 || isMinute(list[25], maxMinutes))
-        && (list.size() < 27 || isMinute(list[26], maxMinutes))
-        && (list.size() < 28 || isMinute(list[27], maxMinutes))
-        && (list.size() < 29 || isMinute(list[28], maxMinutes))
-        && (list.size() < 30 || isMinute(list[29], maxMinutes))
-        && (list.size() < 31 || isMinute(list[30], maxMinutes))
-        && (list.size() < 32 || isMinute(list[31], maxMinutes))
-        && (list.size() < 33 || isMinute(list[32], maxMinutes))
-        && (list.size() < 34 || isMinute(list[33], maxMinutes))
-        && (list.size() < 35 || isMinute(list[34], maxMinutes))
-        && (list.size() < 36 || isMinute(list[35], maxMinutes))
-        && (list.size() < 37 || isMinute(list[36], maxMinutes))
-        && (list.size() < 38 || isMinute(list[37], maxMinutes))
-        && (list.size() < 39 || isMinute(list[38], maxMinutes))
-        && (list.size() < 40 || isMinute(list[39], maxMinutes))
-        && (list.size() < 41 || isMinute(list[40], maxMinutes))
-        && (list.size() < 42 || isMinute(list[41], maxMinutes))
-        && (list.size() < 43 || isMinute(list[42], maxMinutes))
-        && (list.size() < 44 || isMinute(list[43], maxMinutes))
-        && (list.size() < 45 || isMinute(list[44], maxMinutes))
-        && (list.size() < 46 || isMinute(list[45], maxMinutes))
-        && (list.size() < 47 || isMinute(list[46], maxMinutes))
-        && (list.size() < 48 || isMinute(list[47], maxMinutes))
-        && (list.size() < 49 || isMinute(list[48], maxMinutes))
-        && (list.size() < 50 || isMinute(list[49], maxMinutes));
+        && list.size() <= 47
+        && list.hasOnly([
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+          21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+          31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+          41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+          51, 52, 53, 54, 55, 56, 57, 58, 59, 60
+        ]);
     }
 
     function isSessionId(value) {
@@ -173,7 +130,7 @@ service cloud.firestore {
         && isVerdict(request.resource.data.verdict)
         && isOptionalText(request.resource.data.summary, 2000)
         && isCompletionSource(request.resource.data.completionSource)
-        && isMinuteList(request.resource.data.extensionsMinutes, 60)
+        && isMinuteList(request.resource.data.extensionsMinutes)
         && request.resource.data.offTaskNudges is int
         && request.resource.data.offTaskNudges >= 0
         && request.resource.data.idleNudges is int

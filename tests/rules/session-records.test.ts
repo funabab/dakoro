@@ -256,6 +256,23 @@ describe("session records", () => {
     await assertSucceeds(finish(db, { extensionsMinutes: [5, 10] }));
   });
 
+  it("allows the longest extension list the cap permits, and denies one more", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    // Forty-seven 5-minute extensions fill the 240-minute cap. The save must
+    // stay under Firestore's 1,000-expression budget, not just pass on size.
+    await start(db, { id: "s-long" });
+    await assertSucceeds(finish(db, { extensionsMinutes: Array(47).fill(5) }, { id: "s-long" }));
+
+    await start(db, { id: "s-too-long" });
+    await assertFails(finish(db, { extensionsMinutes: Array(48).fill(5) }, { id: "s-too-long" }));
+    await assertFails(
+      finish(db, { extensionsMinutes: [...Array(46).fill(5), 61] }, { id: "s-too-long" }),
+    );
+    await assertFails(
+      finish(db, { extensionsMinutes: [...Array(46).fill(5), 1.5] }, { id: "s-too-long" }),
+    );
+  });
+
   it("only marks a stale active record Interrupted, at its last heartbeat", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await start(db);
