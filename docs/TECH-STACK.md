@@ -134,6 +134,20 @@ These come from reading the SDK's own code (13.4.0) and from tests. They are why
 - **`countTokens()` isn't available on the device.**
 - **Loading:** `initializeDeviceModel()` alone doesn't load the model into memory (see 14). Follow it with a tiny warm-up prompt, through the same queue. Chrome can unload Nano on its own, and the SDK has no unload method, so warm it up again when the user opens session setup (PRD 9.10).
 - **Prompts work on any site** (PRD principle 6): no app-, site- or brand-specific wording, examples or tuning, and no hand-kept lists of names. A test enforces it (11).
+- **Onboarding is the one direct Prompt API use.** `src/lib/device/prompt-api.ts` calls `LanguageModel.availability()` and, for the download, `LanguageModel.create({ monitor, signal })`. It never prompts the model. Every inference call still goes through AI Logic in `ONLY_ON_DEVICE` (above), and the download passes the same `NANO_CREATE_OPTIONS` the real calls must use.
+
+### 7.2 Onboarding device checks
+
+The checks behind PRD 9.1 live in `src/lib/device` and are exposed as `createDeviceChecks()` (`promptApi()` and `missingSteps()`). `missingSteps()` runs on every app open and returns only the steps that have gone missing. It never returns `buddy-setup`: the avatar and the name Buddy uses are account data, so the caller decides whether that optional step appears.
+
+| Check | How, and why |
+|---|---|
+| Prompt API | `'LanguageModel' in window`, then `LanguageModel.availability(NANO_CREATE_OPTIONS)` with the same text and image, English options every Nano call uses (7.1). `unavailable` becomes `cannot-run`; Chrome exposes no reason for it, so the UI gets an empty list. A rejected call names a message, which the check keeps. |
+| Nano download | `LanguageModel.create({ ...NANO_CREATE_OPTIONS, monitor, signal })` from the click, reading `downloadprogress`'s `loaded` (0–1). The session is destroyed after the download. Firebase's `initializeDeviceModel()` also reports progress, but it hides the availability status and the session it creates, so it can't supply the `cannot-run` case or clean up; the direct API is used for availability and download only. |
+| Reload mid-download | Chrome owns the download. The docs don't promise whether a reload or abort continues it, so the step asks `availability()` again on the next open and re-attaches a monitor if it still says `downloading`. Aborting only guarantees that no more progress events fire. |
+| Voice model | `phonon-tts` caches its files in the Cache API (`phonon-tts-v1`). Readiness is a cache read of the pinned default checkpoint's `config.json`, `tokenizer.json`, weights and default voice; it never loads or downloads. The Hub's cached answer is used when present, with a fallback over the cached URLs. The download uses `PhononTTS.load({ lang: 'en', threads: 1, device: 'cpu' })` (the single-thread build) and disposes the worker after caching. The SDK has no abort signal, so abort rejects at once and frees a late worker, but its fetch may continue. |
+| Speech pack | `SpeechRecognition.available({ langs: ['en-US'], processLocally: true })`, then `SpeechRecognition.install()` from the click. `unavailable` means unsupported, so the step is skipped and voice input stays off; recognition must set `processLocally = true` and never fall back to the server. Chrome hides an installed pack until this site has called `install()`, so a first visit can show the step for an already installed pack; that `install()` then returns quickly. |
+| Fakes | `src/lib/device/fakes.ts` exposes all adapters and the combined checks, with scenarios for unsupported, cannot-run, needs download, slow downloads, a stall at 0 then a jump, and an error mid-download. Screens and Playwright use them instead of the device APIs. |
 
 ## 8. Dates and routines
 
@@ -201,6 +215,7 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 | Layer | Tools | What it covers |
 |---|---|---|
 | Unit and component | Vitest, Testing Library | The XState session machine, frame counting and nudge rules, streak and award calculations, routine occurrence maths, Zod schemas, components |
+| Onboarding device checks | Vitest against the fakes in `src/lib/device/fakes.ts` | Prompt API availability and download, voice model cache readiness and download progress, speech pack status and install, and the combined missing-step list, including unsupported, cannot-run, abort and error paths |
 | End to end | Playwright, the installed Chrome (`channel: "chrome"`), run locally only | Full flows: onboarding, sessions in both modes, routines, accounts. Gemini Nano, Phonon, speech recognition and screen capture sit behind small adapters with fakes, since they aren't available in CI |
 | Security rules | Firebase Emulator Suite, `@firebase/rules-unit-testing` | Each user can only read and write their own records; stored times must equal `request.time`; the time zone change limit holds (8.1) |
 | Model evaluation | Our own script and our own labelled screen recordings, run locally with the real Gemini Nano | Measures ship criteria S2 to S4b: false nudges, "done" on finished sessions, wrong "not done", and "done" on off-task sessions and on success screens for the wrong item. Run it before changing any prompt, schema, check or threshold, and before upgrading `firebase` or after a new stable Chrome |
@@ -240,6 +255,8 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 | TanStack Start's static output for Firebase Hosting | **Confirmed** with a test build (Start 1.169.7, Vite 8.4, SPA mode): `dist/client/_shell.html` plus `dist/client/assets/`, and no `index.html`. Deploy `dist/client` with a catch-all rewrite to `/_shell.html` (see 3) |
 | Prerendering `/`, `/privacy`, `/terms` in SPA mode | **Confirmed** end-to-end in a throwaway repro (Start 1.169.7, Router 1.170.46, Vite 8.4, React 19): `spa.maskPath: '/app'` plus explicit `pages` plus `prerender: { autoStaticPathsDiscovery: false, crawlLinks: false }` plus the conditional root `ClientOnly` plus `ssr: false` on `/app` emits content HTML for the three pages and hydrates clean on `/`, `/privacy`, `/terms`, `/app` and unknown URLs. The default `maskPath: '/'` silently drops the `/` content page, and removing the root `ClientOnly` without a replacement reintroduces React #418 (upstream issue #8473, still open) |
 | Exact judge model ID | **Agreed**: `gemini-3.5-flash-lite`, configurable through `VITE_JUDGE_MODEL` |
+| Does `LanguageModel.availability()` say why Nano can't run? | **No.** It resolves to `unavailable` with no reason; the cause is only in `chrome://on-device-internals`. The onboarding check therefore returns an empty reasons list and the UI uses generic wording. A rejected `availability()` call (for example a Permissions-Policy `NotAllowedError`) is the only case that carries a message. |
+| Does a Nano download survive a reload or an abort? | **Not documented.** Chrome owns the download, and the Prompt API spec says aborting session creation may abort the download or may continue it; either way no more `downloadprogress` events fire. Onboarding asks `availability()` again on the next open and re-attaches a monitor when it says `downloading`; it does not promise that the download continued. |
 | Biome's Tailwind class sorting | Experimental, accepted. It only affects development; if it misbehaves, turn the rule off |
 
 ## 15. Landing art
