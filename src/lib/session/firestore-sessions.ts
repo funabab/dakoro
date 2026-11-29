@@ -113,10 +113,14 @@ export function createFirestoreSessionStore(
     return resolved;
   }
 
-  function paths({ db, uid, sdk }: Resolved, sessionId: string) {
+  function slotPath({ db, uid, sdk }: Resolved) {
+    return sdk.doc(db, "users", uid, "sessionState", "current");
+  }
+
+  function paths(ctx: Resolved, sessionId: string) {
     return {
-      session: sdk.doc(db, "users", uid, "sessions", sessionId),
-      slot: sdk.doc(db, "users", uid, "sessionState", "current"),
+      session: ctx.sdk.doc(ctx.db, "users", ctx.uid, "sessions", sessionId),
+      slot: slotPath(ctx),
     };
   }
 
@@ -241,9 +245,8 @@ export function createFirestoreSessionStore(
           const ctx = await context();
           if (cancelled) return;
           const { sdk } = ctx;
-          const { slot } = paths(ctx, "");
           unsubscribe = sdk.onSnapshot(
-            slot,
+            slotPath(ctx),
             (snapshot) => {
               if (!cancelled) listener(slotOf(snapshot));
             },

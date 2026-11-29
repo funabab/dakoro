@@ -184,11 +184,18 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
   }
 
   const sdk = {
-    doc: (_db: unknown, ...segments: string[]): FakeDocumentRef => ({
-      kind: "doc",
-      path: pathOf(segments),
-      id: segments[segments.length - 1] ?? "",
-    }),
+    doc: (_db: unknown, ...segments: string[]): FakeDocumentRef => {
+      if (segments.length === 0 || segments.length % 2 !== 0) {
+        throw new Error(
+          `Invalid document reference. Document references must have an even number of segments, but ${pathOf(segments)} has ${segments.length}.`,
+        );
+      }
+      return {
+        kind: "doc",
+        path: pathOf(segments),
+        id: segments[segments.length - 1] ?? "",
+      };
+    },
     collection: (_db: unknown, ...segments: string[]): FakeCollectionRef => ({
       kind: "collection",
       path: pathOf(segments),

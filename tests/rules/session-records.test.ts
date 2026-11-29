@@ -102,7 +102,7 @@ async function makeStale(path: string, field: string): Promise<void> {
 }
 
 describe("session records", () => {
-  it("creates the record and claims the slot in one transaction", async () => {
+  it("creates the record and claims the slot in one write", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await assertSucceeds(start(db));
 

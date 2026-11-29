@@ -154,4 +154,24 @@ describe("the Firestore session store", () => {
     await store.start(START, OPTIONS);
     expect(seen).toHaveLength(count);
   });
+
+  it("interrupts stale active records and leaves fresh ones alone", async () => {
+    const { fake, store } = setup();
+    await store.start(START, OPTIONS);
+    fake.seed(RECORD, {
+      ...fake.read(RECORD),
+      heartbeatAt: heartbeatAt(OPTIONS.now - OPTIONS.heartbeatTimeoutMs),
+    });
+
+    await expect(store.settleStale(OPTIONS)).resolves.toEqual(["session-1"]);
+    expect(fake.read(RECORD)).toMatchObject({ status: "finished", outcome: "interrupted" });
+
+    fake.seed("users/alice/sessions/session-2", {
+      id: "session-2",
+      status: "active",
+      heartbeatAt: heartbeatAt(OPTIONS.now),
+    });
+    await expect(store.settleStale(OPTIONS)).resolves.toEqual([]);
+    expect(fake.read("users/alice/sessions/session-2")).toMatchObject({ status: "active" });
+  });
 });
