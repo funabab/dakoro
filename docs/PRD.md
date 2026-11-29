@@ -225,7 +225,7 @@ Each area says what must be true. The "Acceptance" lines are what a tester check
 
 ### 9.1 Onboarding (P0)
 
-Onboarding is a set of full-screen steps, in this order:
+The Prompt API check (step 1) runs first, silently, and shows a screen only if it fails, so nobody signs in to a browser that can't run Dakoro. Then the user signs in or continues as a guest (see 9.2), and only then sees the remaining steps. Onboarding is a set of full-screen steps, in this order:
 
 1. **Prompt API check.** Detect whether the browser supports Chrome's Prompt API. If not, show short instructions for turning it on, with a link to Google's official guide. The user can't go further without it.
    - **This device can't run Gemini Nano** is a separate case: the browser has the Prompt API, but Chrome reports that the model can't run on this device (for example, not enough disk space, memory or graphics capability). Show a message saying so, naming what's missing where Chrome reports it. The user can't go further without it.
@@ -235,7 +235,7 @@ Onboarding is a set of full-screen steps, in this order:
 5. **Buddy setup (optional).** The AI partner is always called Buddy. The user picks Buddy's avatar and the name Buddy calls them by.
    - Avatars come from DiceBear: a few chosen styles, each with an endless scroll of random characters.
    - Everything has a default, so the step has a Skip button. The default name is "Friend" ("Hello, Friend").
-6. **Sign in or continue as guest (optional).** See 9.2. This step isn't repeated on later visits.
+   - Skipped when the account has already been through it, for example a returning user signing in on a new device.
 
 Each time the app opens, Dakoro checks steps 1 to 4 again. If one has gone missing (for example, the browser cleared a model), only that step is shown again.
 
@@ -248,14 +248,14 @@ Acceptance:
 ### 9.2 Accounts and sign-in (P0 for sign-in and guest; P1 for reminders and upgrade)
 
 - Google sign-in, through Firebase Auth, is the only sign-in option. There are no usernames or passwords.
-- The user chooses explicitly at the end of onboarding: sign in with Google, or continue as a guest (an anonymous Firebase user). Skipping or closing the step means guest, and the step says so, so nobody becomes a guest without knowing it.
+- The user chooses explicitly before the rest of onboarding, on a sign-in screen that is the first thing a signed-out user sees once the Prompt API check passes: sign in with Google (signing in and signing up are the same), or continue as a guest (an anonymous Firebase user). There is no skip, and the guest option says in plain words what being a guest means, so nobody becomes a guest without knowing it. The screen isn't shown again once the user has chosen.
 - A guest's records are tied to that browser. Clearing the browser's data loses access to them for good, and they can't be reached from other devices. The app says this in plain words.
 - Guests are reminded to sign in on every return visit and after every session, until they sign in. There is no "don't show again".
 - Signing in from a reminder upgrades the guest account, so sessions, routines and awards made as a guest are kept.
 - If the Google account already has Dakoro data (the user signed in elsewhere before), signing in opens that account. The user is told first that this browser's guest data won't carry over. Once they confirm, the guest's records and anonymous user are deleted, since nothing could reach them again.
 - Signed-in users can sign out, which returns them to the sign-in or guest choice. **Guests have no sign-out**: signing out would cut them off from their data for good.
 - Every user, guest or signed in, can delete their account and data (see 9.15).
-- Settings are saved to the account and follow the user across devices (see 9.15). After signing in, the app reloads so the account's settings, including model loading, take effect.
+- Settings are saved to the account and follow the user across devices (see 9.15). The on-device models don't start loading until the user has signed in or continued as a guest, so the account's settings, including model loading, apply from the start. When a guest later signs in to an existing account, the app reloads so that account's settings take effect.
 - **The user's time zone is recorded at their first sign-in**, guest or Google, from the device's system setting. It is stored as a named zone (such as "Africa/Lagos"), not a fixed offset, so daylight saving time is handled. Days, streaks and routines are worked out in this recorded zone, not in whatever zone the device is set to later. It can be changed only through Settings, with limits (see 9.15). A guest who upgrades keeps their zone; signing in to an existing account uses that account's zone.
 
 Acceptance:
@@ -524,7 +524,7 @@ Awards for milestones. The full list, rules and badge style are in Appendix B.
 
 ### 9.15 Settings (P1)
 
-All settings are saved to the user's account and follow them across devices, including model loading and unloading. After signing in, the app reloads so the account's settings take effect; onboarding's model checks make sure the right models are present. Settings changed during a session apply from the next session (see 9.4).
+All settings are saved to the user's account and follow them across devices, including model loading and unloading. When a guest signs in to an existing account, the app reloads so that account's settings take effect; onboarding's model checks make sure the right models are present. Settings changed during a session apply from the next session (see 9.4).
 
 **Appearance**
 - Theme: System (default), Light or Dark.
@@ -563,7 +563,7 @@ All settings are saved to the user's account and follow them across devices, inc
 - Guests see "Sign in with Google" and "Delete my data". There is no sign-out for guests.
 - Signed-in users see who they're signed in as, "Sign out" and "Delete my account and data".
 - What leaves your device: a short explanation. Screenshots stay on the device. The text activity log goes to the cloud judge and is never stored. The plan and the answer to "What got in the way?" are never stored. The goal, the verdict and the summary are saved to the account.
-- Deleting, with confirmation, removes every Firestore record for the user (sessions, activity, routines, awards, settings) and the Firebase Auth user, then returns to the sign-in or guest step of onboarding. The downloaded on-device models stay, since they belong to the browser.
+- Deleting, with confirmation, removes every Firestore record for the user (sessions, activity, routines, awards, settings) and the Firebase Auth user, then returns to the sign-in screen. The downloaded on-device models stay, since they belong to the browser.
 - There is no "Clear activity history" (see 9.12).
 
 ### 9.16 Landing page (P2)
