@@ -17,15 +17,9 @@ export function UpcomingCard({
   offline: boolean;
 }) {
   return (
-    <Card className="dash-list">
+    <Card className="dash-list dash-list--upcoming">
       <Card.Header className="dash-card__head">
         <Card.Title>Up next</Card.Title>
-        {upcoming.length > 0 ? (
-          <Button size="sm" variant="ghost">
-            <HugeiconsIcon icon={Add01Icon} size={16} strokeWidth={2.2} />
-            New routine
-          </Button>
-        ) : null}
       </Card.Header>
       <Card.Content>
         {upcoming.length === 0 ? (
@@ -43,36 +37,42 @@ export function UpcomingCard({
             A routine is a session on a schedule. Buddy has it ready at the time you pick.
           </EriEmpty>
         ) : (
-          <ul className="rows">
-            {upcoming.map((item) => (
-              <li className="rows__item" data-due={item.due || undefined} key={item.id}>
-                <span className="rows__when">{item.when}</span>
-                <span className="rows__main">
-                  <strong>{item.name}</strong>
-                  <small>{item.setup}</small>
-                </span>
-                {item.due ? (
-                  <span className="rows__actions">
-                    <Chip color="accent" size="sm" variant="soft">
-                      {item.closesIn} min left
-                    </Chip>
-                    <Button isDisabled={offline} size="sm" variant="primary">
-                      Join
-                    </Button>
+          <>
+            <ul className="rows">
+              {upcoming.map((item) => (
+                <li className="rows__item" data-due={item.due || undefined} key={item.id}>
+                  <span className="rows__when">{item.when}</span>
+                  <span className="rows__main">
+                    <strong>{item.name}</strong>
+                    <small>{item.setup}</small>
                   </span>
-                ) : (
-                  <Button
-                    aria-label={`Skip ${item.name}, ${item.when}`}
-                    isDisabled={offline}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    Skip
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+                  {item.due ? (
+                    <span className="rows__actions">
+                      <Chip color="accent" size="sm" variant="soft">
+                        {item.closesIn} min left
+                      </Chip>
+                      <Button isDisabled={offline} size="sm" variant="primary">
+                        Join
+                      </Button>
+                    </span>
+                  ) : (
+                    <Button
+                      aria-label={`Skip ${item.name}, ${item.when}`}
+                      isDisabled={offline}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      Skip
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <Button className="rows__add" variant="ghost">
+              <HugeiconsIcon icon={Add01Icon} size={16} strokeWidth={2.2} />
+              New routine
+            </Button>
+          </>
         )}
       </Card.Content>
     </Card>

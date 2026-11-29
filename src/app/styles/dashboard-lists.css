@@ -1,7 +1,35 @@
 /** Dashboard lists (upcoming, activity), Eri's empty states, phone layout. */
 @layer components {
+  /* Same column lines as the row above: 7 under Start, 5 under Check-ins. */
   .dash-list {
-    grid-column: span 6;
+    display: flex;
+    flex-direction: column;
+    grid-column: span 5;
+  }
+
+  .dash-list--upcoming {
+    grid-column: span 7;
+  }
+
+  .dash-list > .card__content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  /* Takes whatever height the list leaves, so the card never ends in air. */
+  .dash-list .rows__add {
+    flex: 1;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 8px;
+    border: 2px dashed color-mix(in srgb, var(--border) 55%, transparent);
+    color: var(--muted);
+  }
+
+  .dash-list .rows__add:is(:hover, [data-hovered="true"]) {
+    border-color: var(--print-ink);
+    color: var(--foreground);
   }
 
   .rows {
