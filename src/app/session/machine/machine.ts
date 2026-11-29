@@ -268,6 +268,7 @@ export function createSessionMachine(deps: SessionDeps) {
       heartbeat: ({ context }) => context.config.heartbeatSeconds * 1000,
       endPromptReminder: ({ context }) => context.config.endPromptReminderSeconds * 1000,
       endPromptInterrupt: ({ context }) => context.config.endPromptInterruptSeconds * 1000,
+      judgeTimeout: ({ context }) => context.config.judgeTimeoutSeconds * 1000,
     },
     actions: {
       ensureModelsLoaded: () => {
@@ -999,8 +1000,15 @@ export function createSessionMachine(deps: SessionDeps) {
                     ],
                   },
                   judging: {
-                    // PRD 9.7: the machine has no judge timeout of its own; a
-                    // failed or invalid call is unclear and asks the user.
+                    // PRD 9.7: a failed, invalid or timed-out judge call is
+                    // unclear and asks the user, so a hung cloud call cannot
+                    // hold the session (or the slot) forever.
+                    after: {
+                      judgeTimeout: {
+                        target: "awaiting",
+                        actions: ["judgeFailed", "askDidFinish"],
+                      },
+                    },
                     invoke: {
                       src: "judge",
                       input: ({ context }) => judgeInput(context),

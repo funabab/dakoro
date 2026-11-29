@@ -254,6 +254,25 @@ describe("9.7 end of session", () => {
     expect(session.actor.getSnapshot().context.outcome).toBe("completed");
   });
 
+  it("treats a judge that never answers as unclear after the judge timeout", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockImplementation(() => new Promise(() => undefined));
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    expect(inEnding(session.actor, "judging")).toBe(true);
+
+    session.clock.increment(session.config.judgeTimeoutSeconds * 1000);
+    await settle();
+
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      verdict: "unclear",
+      question: "did-finish",
+      outcome: null,
+    });
+    expect(inAwaiting(session.actor, "active")).toBe(true);
+  });
+
   it("does not let screen text in the log force a Done", async () => {
     const session = createTestSession({ settings: { autoOpenPip: false } });
     session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Mostly drift." });

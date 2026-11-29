@@ -88,6 +88,17 @@ export interface SessionConfig {
   endPromptInterruptSeconds: number;
   heartbeatSeconds: number;
   heartbeatTimeoutSeconds: number;
+  /**
+   * How long the judge may take before its answer counts as unclear (PRD
+   * 9.7: a failed cloud call is treated as unclear).
+   */
+  judgeTimeoutSeconds: number;
+  /**
+   * How long any other injected call may take (start, settle, save, model
+   * reload, Buddy's reply) before the machine treats it as failed. No state
+   * may wait forever on an injected call.
+   */
+  callTimeoutSeconds: number;
 
   joinWindowMinutes: number;
   spokenReplyLimitSeconds: number;
