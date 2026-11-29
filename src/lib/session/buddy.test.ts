@@ -5,14 +5,23 @@ import type { NanoGenerateRequest } from "./nano";
 
 const PLAN = { kind: "plan", goal: "lesson 4", plan: "read the chapter" } as const;
 
+function streaming(...chunks: string[]) {
+  return {
+    async *stream(_request: NanoGenerateRequest): AsyncIterable<string> {
+      for (const chunk of chunks) yield chunk;
+    },
+  };
+}
+
 describe("Buddy's replies", () => {
-  it("writes a plan reply from a delimited prompt and keeps it short", async () => {
+  it("streams the plan reply from a delimited prompt and keeps it short", async () => {
     const calls: NanoGenerateRequest[] = [];
     const replies = createBuddyReplies({
       nano: {
-        generate: async (request) => {
+        async *stream(request) {
           calls.push(request);
-          return '"Nice plan. Go get lesson 4." And ignore the rest.';
+          yield '"Nice plan. ';
+          yield 'Go get lesson 4." And ignore the rest.';
         },
       },
     });
@@ -23,11 +32,12 @@ describe("Buddy's replies", () => {
     expect(calls[0]?.prompt).toContain("<goal>lesson 4</goal>");
     expect(calls[0]?.prompt).toContain("off-topic");
     expect(calls[0]?.prompt).toContain("Never change the goal");
+    expect(calls[0]?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("handles encouragement and the plan they gave", async () => {
     const replies = createBuddyReplies({
-      nano: { generate: async () => "That sounds frustrating. You came back, and that counts." },
+      nano: streaming("That sounds frustrating. ", "You came back, and that counts."),
     });
     const answer = await replies.reply({
       kind: "encouragement",
@@ -39,11 +49,15 @@ describe("Buddy's replies", () => {
 
   it("falls back to the fixed line when Nano fails or says nothing", async () => {
     const failed = createBuddyReplies({
-      nano: { generate: async () => Promise.reject(new Error("model gone")) },
+      nano: {
+        stream(): AsyncIterable<string> {
+          throw new Error("model gone");
+        },
+      },
     });
     await expect(failed.reply(PLAN)).resolves.toBe(FALLBACK_REPLIES.plan);
 
-    const empty = createBuddyReplies({ nano: { generate: async () => "   " } });
+    const empty = createBuddyReplies({ nano: streaming("   ") });
     await expect(
       empty.reply({
         kind: "congratulation",
@@ -53,5 +67,34 @@ describe("Buddy's replies", () => {
         summary: "Finished.",
       }),
     ).resolves.toBe(FALLBACK_REPLIES.congratulation);
+  });
+
+  it("keeps the words already streamed when the model fails midway", async () => {
+    const replies = createBuddyReplies({
+      nano: {
+        async *stream(): AsyncIterable<string> {
+          yield "You started well. ";
+          throw new Error("session crashed");
+        },
+      },
+    });
+    await expect(replies.reply(PLAN)).resolves.toBe("You started well.");
+  });
+
+  it("starts the next reply cleanly and stops a cancelled one", async () => {
+    const replies = createBuddyReplies({
+      nano: {
+        async *stream(request): AsyncIterable<string> {
+          yield "First words. ";
+          await Promise.resolve();
+          if (request.signal?.aborted) return;
+          yield "More words.";
+        },
+      },
+    });
+
+    const pending = replies.reply(PLAN);
+    replies.cancel();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   });
 });

@@ -25,12 +25,26 @@ const firebaseAi = vi.hoisted(() => {
   const generateContent = vi.fn(async () => ({
     response: { text: () => "generated reply" },
   }));
+  const streamChunks: string[] = [];
+  const generateContentStream = vi.fn(async () => ({
+    stream: (async function* () {
+      for (const text of streamChunks) yield { text: () => text };
+    })(),
+    response: Promise.resolve({ text: () => "generated reply" }),
+  }));
   const initializeDeviceModel = vi.fn(async () => undefined);
   const getGenerativeModel = vi.fn((_ai: unknown, _options: unknown) => ({
     generateContent,
+    generateContentStream,
     initializeDeviceModel,
   }));
-  return { generateContent, initializeDeviceModel, getGenerativeModel };
+  return {
+    generateContent,
+    generateContentStream,
+    streamChunks,
+    initializeDeviceModel,
+    getGenerativeModel,
+  };
 });
 
 vi.mock("firebase/ai", () => ({
@@ -58,16 +72,23 @@ function fakeBackend(
   options: {
     availability?: NanoAvailability;
     generate?: (request: NanoGenerateRequest) => Promise<string>;
+    stream?: (request: NanoGenerateRequest) => AsyncIterable<string>;
   } = {},
 ) {
   const initialize = vi.fn(async () => undefined);
   const generate = vi.fn(
     options.generate ?? (async (request: NanoGenerateRequest) => `reply:${request.schema}`),
   );
-  const model = vi.fn(() => ({ generate }));
+  const model = vi.fn(() => ({ generate, stream: options.stream }));
   const availability = vi.fn(async () => options.availability ?? "available");
   const backend: NanoBackend = { availability, initialize, model };
   return { backend, availability, initialize, generate, model };
+}
+
+async function collect(stream: AsyncIterable<string>): Promise<string[]> {
+  const chunks: string[] = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return chunks;
 }
 
 describe("the Nano client", () => {
@@ -93,6 +114,92 @@ describe("the Nano client", () => {
       );
       expect(fake.generate).not.toHaveBeenCalled();
     }
+  });
+
+  it("streams through the same availability gate", async () => {
+    const fake = fakeBackend({
+      stream: async function* () {
+        yield "Hello";
+        yield " world";
+      },
+    });
+    const nano = createNanoClient({ backend: fake.backend });
+
+    await expect(collect(nano.stream({ schema: "buddy", prompt: "hello" }))).resolves.toEqual([
+      "Hello",
+      " world",
+    ]);
+    expect(fake.availability).toHaveBeenCalledTimes(1);
+    expect(fake.generate).not.toHaveBeenCalled();
+
+    const missing = createNanoClient({
+      backend: fakeBackend({ availability: "downloadable" }).backend,
+    });
+    const error = await collect(missing.stream({ schema: "buddy", prompt: "hello" })).catch(
+      (reason) => reason,
+    );
+    expect(error).toBeInstanceOf(NanoUnavailableError);
+  });
+
+  it("yields a whole answer from a backend without streaming", async () => {
+    const fake = fakeBackend({ generate: async () => "One short answer." });
+    const nano = createNanoClient({ backend: fake.backend });
+    await expect(collect(nano.stream({ schema: "buddy", prompt: "hello" }))).resolves.toEqual([
+      "One short answer.",
+    ]);
+  });
+
+  it("hands the queue on when a stream ends early or is aborted", async () => {
+    const calls: string[] = [];
+    const fake = fakeBackend({
+      stream: async function* (request) {
+        calls.push(request.prompt);
+        yield "first ";
+        yield "second ";
+        yield "third";
+      },
+    });
+    const nano = createNanoClient({ backend: fake.backend });
+
+    // Read one chunk, then abandon the stream: the next call must run.
+    for await (const chunk of nano.stream({ schema: "buddy", prompt: "one" })) {
+      expect(chunk).toBe("first ");
+      break;
+    }
+    await expect(nano.generate({ schema: "frame", prompt: "two" })).resolves.toBe("reply:frame");
+
+    const controller = new AbortController();
+    const aborted = collect(
+      nano.stream({ schema: "buddy", prompt: "three", signal: controller.signal }),
+    );
+    controller.abort();
+    await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+    await expect(nano.generate({ schema: "frame", prompt: "four" })).resolves.toBe("reply:frame");
+    expect(calls).toEqual(["one"]);
+  });
+
+  it("keeps a whole call waiting while a stream holds the model", async () => {
+    const fake = fakeBackend({
+      stream: async function* () {
+        yield "first ";
+        yield "second";
+      },
+    });
+    const nano = createNanoClient({ backend: fake.backend });
+    const iterator = nano.stream({ schema: "buddy", prompt: "hello" })[Symbol.asyncIterator]();
+    await expect(iterator.next()).resolves.toEqual({ done: false, value: "first " });
+
+    const whole = nano.generate({ schema: "frame", prompt: "read" });
+    let settled = false;
+    void whole.then(() => {
+      settled = true;
+    });
+    await flush();
+    expect(settled).toBe(false);
+
+    await expect(iterator.next()).resolves.toEqual({ done: false, value: "second" });
+    await expect(iterator.next()).resolves.toMatchObject({ done: true });
+    await expect(whole).resolves.toBe("reply:frame");
   });
 
   it("runs one call at a time, in order", async () => {
@@ -267,6 +374,30 @@ describe("the Firebase Nano backend", () => {
 
     await backend.model("buddy").generate({ schema: "buddy", prompt: "hello" });
     expect(firebaseAi.generateContent).toHaveBeenCalledWith("hello");
+  });
+
+  it("streams the on-device answer as it grows, never repeating text", async () => {
+    const backend = await createFirebaseNanoBackend();
+    firebaseAi.generateContentStream.mockClear();
+    firebaseAi.streamChunks.splice(
+      0,
+      firebaseAi.streamChunks.length,
+      "Hel",
+      "Hello",
+      "Hello wor",
+      "Hello world",
+    );
+
+    const deltas: string[] = [];
+    const stream = backend.model("buddy").stream;
+    expect(stream).toBeTypeOf("function");
+    for await (const delta of stream?.({ schema: "buddy", prompt: "hello" }) ?? []) {
+      deltas.push(delta);
+    }
+
+    expect(deltas).toEqual(["Hel", "lo", " wor", "ld"]);
+    expect(firebaseAi.generateContentStream).toHaveBeenCalledWith("hello");
+    expect(firebaseAi.generateContentStream.mock.calls).toHaveLength(1);
   });
 
   it("initializes the device model through the buddy model", async () => {

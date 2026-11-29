@@ -96,6 +96,11 @@ export function createFakeNano(options: FakeNanoOptions = {}): FakeNano {
       calls.push(request);
       return take(queues[request.schema]);
     },
+    async *stream(request) {
+      if (availability !== "available") throw new NanoUnavailableError(availability);
+      calls.push(request);
+      yield take(queues[request.schema]);
+    },
     async ensureLoaded() {
       if (availability !== "available") throw new NanoUnavailableError(availability);
       loads += 1;
