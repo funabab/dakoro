@@ -65,6 +65,8 @@
 @import "./styles/dashboard-lists.css";
 @import "./styles/buddy.css";
 @import "./styles/page.css";
+@import "./styles/activity.css";
+@import "./styles/achievements.css";
 
 /* The session view, once the app enters /app/session (remove the shell). */
 @import "./session/styles/frame.css";
