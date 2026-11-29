@@ -555,12 +555,20 @@
 
   .typography--h1,
   .typography-prose h1 {
-    @apply font-display font-bold text-h1;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: var(--text-h1);
+    line-height: var(--text-h1--line-height);
+    letter-spacing: var(--text-h1--letter-spacing);
   }
 
   .typography--h2,
   .typography-prose h2 {
-    @apply font-display font-bold text-h2;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: var(--text-h2);
+    line-height: var(--text-h2--line-height);
+    letter-spacing: var(--text-h2--letter-spacing);
   }
 
   .typography--h3,
@@ -568,18 +576,24 @@
   .typography--h5,
   .typography--h6,
   .typography-prose :is(h3, h4, h5, h6) {
-    @apply font-display font-semibold text-h3;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: var(--text-h3);
+    line-height: var(--text-h3--line-height);
+    letter-spacing: var(--text-h3--letter-spacing);
   }
 
   .typography--body,
   .typography-prose :is(p, li) {
-    @apply text-body;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
   }
 
   .typography--body-sm,
   .typography--body-xs,
   .tooltip {
-    @apply text-small;
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
   }
 
   :is(.popover, .dropdown__popover, .combo-box__popover, .autocomplete__popover)

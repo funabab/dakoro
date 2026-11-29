@@ -1,3 +1,7 @@
+/* Dev-only showroom: needs every HeroUI component style. The route lazy-
+   imports this file behind import.meta.env.DEV, so none of it ships. */
+import "@heroui/styles";
+import "../design-system/components.css";
 import { Link, Toast, Typography } from "@heroui/react";
 import type { ReactNode } from "react";
 import { Actions, Feedback, Fields, Navigation, Surfaces } from "./showcase-components";
