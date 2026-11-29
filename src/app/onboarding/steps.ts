@@ -1,0 +1,104 @@
+/**
+ * The app's screen order, in one place (owner decision 2026-11-29).
+ *
+ * 1. The Prompt API check runs first and silently. It only gets a screen when
+ *    it fails (unsupported, or this device can't run Nano).
+ * 2. Not signed in: the sign-in screen. Guest is a click, never automatic.
+ * 3. Signed in: any missing onboarding steps, in the order below.
+ * 4. Nothing missing: the dashboard.
+ *
+ * This order differs from PRD 9.1 (sign-in is no longer an onboarding step);
+ * the orchestrator updates the PRD. Change the order here only.
+ */
+import type { AuthState } from "../auth/auth-state";
+
+export type OnboardingStepId =
+  | "prompt-api"
+  | "nano-download"
+  | "voice-download"
+  | "speech"
+  | "buddy-setup";
+
+export type PromptApiStatus =
+  | { kind: "unsupported" }
+  | { kind: "cannot-run"; reasons: string[] }
+  | { kind: "ok" };
+
+/**
+ * The device checks. The real implementation lives in `src/lib/device/` and is
+ * built in parallel; the app only depends on this interface (see checks.ts
+ * for the fake used in development and tests).
+ */
+export interface OnboardingChecks {
+  promptApi(): Promise<PromptApiStatus>;
+  missingSteps(): Promise<OnboardingStepId[]>;
+}
+
+/**
+ * Onboarding screens in order. `prompt-api` has no entry here because its
+ * result arrives through `promptApi()` and is handled before everything else.
+ */
+export const ONBOARDING_STEP_ORDER = [
+  "nano-download",
+  "voice-download",
+  "speech",
+  "buddy-setup",
+] as const satisfies readonly OnboardingStepId[];
+
+export type OnboardingScreenStep = (typeof ONBOARDING_STEP_ORDER)[number];
+
+export type AppStep =
+  | { kind: "splash" }
+  | { kind: "sign-in" }
+  | { kind: "onboarding"; step: OnboardingStepId }
+  | { kind: "dashboard" };
+
+export type AppStepPath = "/app/sign-in" | "/app/dashboard" | `/app/onboarding/${OnboardingStepId}`;
+
+export interface GateInput {
+  auth: AuthState;
+  promptApi: PromptApiStatus;
+  missing: OnboardingStepId[];
+}
+
+/**
+ * The single decision point for which screen the app shows. Pure so every
+ * combination is cheap to test and the order can change in one place.
+ */
+export function resolveAppStep({ auth, promptApi, missing }: GateInput): AppStep {
+  // Auth is an input to every branch; the steady state is what matters.
+  if (auth === "loading") return { kind: "splash" };
+
+  // The Prompt API check runs first and silently, and blocks everything else.
+  if (promptApi.kind !== "ok") return { kind: "onboarding", step: "prompt-api" };
+
+  // Sign-in comes before the device setup steps (owner 2026-11-29).
+  if (auth === "signed-out") return { kind: "sign-in" };
+
+  const step = ONBOARDING_STEP_ORDER.find((id) => missing.includes(id));
+  return step ? { kind: "onboarding", step } : { kind: "dashboard" };
+}
+
+/** The URL that shows a resolved step, or null while the splash is up. */
+export function appStepPath(step: AppStep): AppStepPath | null {
+  switch (step.kind) {
+    case "splash":
+      return null;
+    case "sign-in":
+      return "/app/sign-in";
+    case "dashboard":
+      return "/app/dashboard";
+    case "onboarding":
+      return `/app/onboarding/${step.step}`;
+  }
+}
+
+export function isOnboardingStepId(value: string): value is OnboardingStepId {
+  return (
+    value === "prompt-api" ||
+    value === "nano-download" ||
+    value === "voice-download" ||
+    value === "speech" ||
+    value === "buddy-setup"
+  );
+}
