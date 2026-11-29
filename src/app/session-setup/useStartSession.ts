@@ -5,12 +5,11 @@ import { useModelStatus } from "../model-status";
 import { rememberSessionSetup } from "./handoff";
 
 /**
- * Starting a session from either setup form (PRD 9.4). The session screen
- * itself is built in the next batch, so this remembers the setup and opens
- * the placeholder that shows exactly what setup handed over.
+ * Starting a session from either setup form (PRD 9.4). The setup is kept for
+ * the session screen, which reads it once and runs the session machine.
  *
  * Starting while the models are still loading is a loading state, never an
- * error (PRD 9.10): the press waits for `ready` and then opens the same place.
+ * error (PRD 9.10): the press waits for `ready` and then opens the session.
  */
 export function useStartSession() {
   const navigate = useNavigate();

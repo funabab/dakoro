@@ -45,6 +45,7 @@ describe("session config (PRD Appendix A, 9.4, 9.7)", () => {
       defaultExtensionMinutes: 10,
       autoOpenPip: true,
       speaksAloud: true,
+      musicTrack: "lounge",
     });
   });
 

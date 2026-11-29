@@ -1,4 +1,5 @@
 import type { Env } from "~/config/env";
+import { DEFAULT_MUSIC_PRESET } from "../music/presets";
 import type { SessionConfig, SessionMode, SessionSettings } from "./types";
 
 /**
@@ -48,6 +49,7 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   speaksAloud: true,
   voiceInputAvailable: true,
   buddyVoice: "default",
+  musicTrack: DEFAULT_MUSIC_PRESET,
 };
 
 /** Builds the machine's config from the validated environment (TECH-STACK 9). */

@@ -29,6 +29,7 @@
 @import "@heroui/styles/components/empty-state.css" layer(components);
 @import "@heroui/styles/components/progress-bar.css" layer(components);
 @import "@heroui/styles/components/spinner.css" layer(components);
+@import "@heroui/styles/components/progress-circle.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
 @import "@heroui/styles/components/number-field.css" layer(components);
 @import "@heroui/styles/components/textarea.css" layer(components);
@@ -38,6 +39,7 @@
 @import "@heroui/styles/components/close-button.css" layer(components);
 @import "@heroui/styles/components/drawer.css" layer(components);
 @import "@heroui/styles/components/modal.css" layer(components);
+@import "@heroui/styles/components/alert-dialog.css" layer(components);
 @import "@heroui/styles/components/popover.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);
 @import "@heroui/styles/components/kbd.css" layer(components);
@@ -63,6 +65,13 @@
 @import "./styles/dashboard-lists.css";
 @import "./styles/buddy.css";
 @import "./styles/page.css";
+
+/* The session view, once the app enters /app/session (remove the shell). */
+@import "./session/styles/frame.css";
+@import "./session/styles/buddy-face.css";
+@import "./session/styles/parts.css";
+@import "./session/styles/stage.css";
+@import "./session/styles/buddy-window.css";
 
 @layer components {
   :root {

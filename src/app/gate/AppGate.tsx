@@ -310,9 +310,14 @@ export function AppGate() {
     );
   }
 
-  // Sign-in and the onboarding steps bring their own full-page frames (the
-  // approved designs), so neither is wrapped in the shell.
-  if (gate.step.kind === "sign-in" || gate.step.kind === "onboarding") {
+  // Sign-in, the onboarding steps and a running session bring their own
+  // full-page frames (the approved designs), so none is wrapped in the shell.
+  // PRD 9.4: the session is the only thing to do in this tab until it ends.
+  if (
+    gate.step.kind === "sign-in" ||
+    gate.step.kind === "onboarding" ||
+    pathname === "/app/session"
+  ) {
     return <Outlet />;
   }
 

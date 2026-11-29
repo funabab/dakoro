@@ -354,6 +354,9 @@ describe("9.4 session setup and intro", () => {
 
     session.actor.send({ type: "SKIP_PLAN" });
     await settle();
+    expect(inLifecycleChild(session.actor, "intro", "ready")).toBe(true);
+    session.actor.send({ type: "START" });
+    await settle();
     expect(inLifecycle(session.actor, "offlineSession")).toBe(true);
     expect(session.actor.getSnapshot().context).toMatchObject({
       mode: null,
@@ -388,6 +391,24 @@ describe("9.4 session setup and intro", () => {
 
     actor.send({ type: "SET_KEY_NAMES", keyNames: ["edited"] });
     expect(actor.getSnapshot().context.keyNames).toEqual(["edited"]);
+  });
+
+  it("takes key names that arrive after Start and restarts a running watcher", async () => {
+    const session = createTestSession();
+    await beginSession(session, { place: "on-screen", plan: null });
+    expect(session.spies.screenWatch).toHaveBeenCalledOnce();
+
+    session.actor.send({
+      type: "KEY_NAMES_PREPARED",
+      goal: "Finish lesson 4",
+      keyNames: ["lesson 4"],
+    });
+
+    expect(session.actor.getSnapshot().context.keyNames).toEqual(["lesson 4"]);
+    // The watcher captured the old, empty names; it is re-invoked with the
+    // machine's current context without moving the clock.
+    expect(session.spies.screenWatch).toHaveBeenCalledTimes(2);
+    expect(inLifecycle(session.actor, "watching")).toBe(true);
   });
 
   it("ignores key names prepared for an older goal", () => {
@@ -456,6 +477,8 @@ describe("9.4 session setup and intro", () => {
 
     session.actor.send({ type: "SKIP_PLAN" });
     await settle();
+    session.actor.send({ type: "START" });
+    await settle();
 
     expect(inLifecycle(session.actor, "offlineSession")).toBe(true);
     expect(session.actor.getSnapshot().context.buddyReply).toBeNull();
@@ -484,6 +507,8 @@ describe("9.4 session setup and intro", () => {
 
     session.clock.increment(session.config.callTimeoutSeconds * 1000);
     await settle();
+    session.actor.send({ type: "START" });
+    await settle();
 
     expect(inLifecycle(session.actor, "offlineSession")).toBe(true);
     expect(session.actor.getSnapshot().context.buddyReply).toBe(FALLBACK_REPLIES.plan);
@@ -509,6 +534,44 @@ describe("9.4 session setup and intro", () => {
 });
 
 describe("9.5 offline sessions", () => {
+  it("waits for the user's Start after the intro, then starts the timer", async () => {
+    const session = createTestSession();
+    const { actor } = session;
+    actor.send({ type: "SET_GOAL", goal: "Cook dinner" });
+    actor.send({ type: "SET_PLACE", place: "offline" });
+    actor.send({ type: "SET_DURATION", minutes: 25 });
+    actor.send({ type: "START" });
+    await settle();
+    actor.send({ type: "SKIP_PLAN" });
+    await settle();
+
+    expect(inLifecycleChild(actor, "intro", "ready")).toBe(true);
+    expect(actor.getSnapshot().context.sessionId).toBeNull();
+    expect(session.spies.persistenceStart).not.toHaveBeenCalled();
+
+    actor.send({ type: "START" });
+    await settle();
+    expect(inLifecycle(actor, "offlineSession")).toBe(true);
+    expect(session.spies.persistenceStart).toHaveBeenCalledOnce();
+  });
+
+  it("can back out from the ready state without a record", async () => {
+    const session = createTestSession();
+    const { actor } = session;
+    actor.send({ type: "SET_GOAL", goal: "Cook dinner" });
+    actor.send({ type: "SET_PLACE", place: "offline" });
+    actor.send({ type: "START" });
+    await settle();
+    actor.send({ type: "SKIP_PLAN" });
+    await settle();
+    actor.send({ type: "END" });
+    await settle();
+
+    expect(actor.getSnapshot().matches("finished")).toBe(true);
+    expect(actor.getSnapshot().context.outcome).toBe("cancelled");
+    expect(session.spies.persistenceStart).not.toHaveBeenCalled();
+  });
+
   it("does not watch, has no emoji, and says there is nothing to watch", async () => {
     const session = createTestSession();
     await beginSession(session, { place: "offline" });

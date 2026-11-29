@@ -194,6 +194,14 @@ export async function beginSession(
   }
   await settle();
 
+  // PRD 9.5: an offline session waits for the user's Start after the intro.
+  // Most tests want the timer running, so the harness clicks it. A test that
+  // holds the reply open sends START itself once the state reaches `ready`.
+  if (place === "offline") {
+    session.actor.send({ type: "START" });
+    await settle();
+  }
+
   if (place === "on-screen" && options.share !== null) {
     if (options.share === "cancel") {
       session.actor.send({ type: "SHARE_CANCELLED" });
