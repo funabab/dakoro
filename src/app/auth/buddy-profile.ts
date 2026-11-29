@@ -7,10 +7,11 @@ import { z } from "zod";
  * defaults without loading the SDK.
  *
  * The limits match `isProfileText` in `firestore.rules`: text is trimmed,
- * non-empty and capped. Both count Unicode code points, so a name of 40 emoji
- * passes in the app and in the rules. `.trim()` runs before the check, and the
- * app writes the trimmed value, so surrounding spaces never reach the rules'
- * own limit.
+ * non-empty and capped. Firestore's string `size()` counts UTF-16 code units
+ * (JS string length), while Zod 4's `.max()` counts code points, so the cap is
+ * a `.length` refine: a rules test pins 20 emoji at the 40 cap, and 21 is
+ * rejected on both sides. `.trim()` runs before the check, and the app writes
+ * the trimmed value, so surrounding spaces never reach the rules' own limit.
  */
 export const BUDDY_USER_NAME_MAX = 40;
 export const BUDDY_AVATAR_TEXT_MAX = 64;
@@ -20,7 +21,7 @@ function profileText(maxLength: number) {
     .string()
     .trim()
     .min(1, "Buddy needs something to call you.")
-    .refine((value) => [...value].length <= maxLength, {
+    .refine((value) => value.length <= maxLength, {
       message: `Use at most ${maxLength} characters.`,
     });
 }

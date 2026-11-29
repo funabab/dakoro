@@ -94,24 +94,27 @@ describe("buddyProfileSchema", () => {
     ).toBe(false);
   });
 
-  it("counts code points like the rules, so emoji fit the same caps", () => {
+  it("counts the same unit as the rules, so emoji hit the cap together", () => {
     // Built from a code point: src must not contain raw emoji (Emoji.test).
+    // Firestore's size() counts UTF-16 code units (JS string length), while
+    // Zod 4's .max() counts code points, so the schema measures value.length:
+    // 20 emoji are 40 units and fit; 21 are 42 and don't.
     const emoji = String.fromCodePoint(0x1f600);
     const parse = (userName: string) =>
       buddyProfileSchema.safeParse({ userName, avatar: { style: "bottts", seed: "dot" } });
 
-    expect(parse(emoji.repeat(40)).success).toBe(true);
-    expect(parse(emoji.repeat(41)).success).toBe(false);
+    expect(parse(emoji.repeat(20)).success).toBe(true);
+    expect(parse(emoji.repeat(21)).success).toBe(false);
     expect(
       buddyProfileSchema.safeParse({
         userName: "Ada",
-        avatar: { style: emoji.repeat(64), seed: emoji.repeat(64) },
+        avatar: { style: emoji.repeat(32), seed: emoji.repeat(32) },
       }).success,
     ).toBe(true);
     expect(
       buddyProfileSchema.safeParse({
         userName: "Ada",
-        avatar: { style: emoji.repeat(65), seed: "dot" },
+        avatar: { style: emoji.repeat(33), seed: "dot" },
       }).success,
     ).toBe(false);
   });

@@ -190,28 +190,29 @@ describe("the user record at users/{userId}", () => {
     );
   });
 
-  it("counts characters like the app's Zod schema, including emoji", async () => {
+  it("counts the same unit as the app's Zod schema, including emoji", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     const record = doc(db, "users/alice");
     await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
 
     const avatar = (style: string, seed: string) => ({ style, seed });
-    // 40 emoji are 40 characters here, exactly as `[...name].length` counts
-    // them in `buddy-profile.ts`, even though JS string length would say 80.
+    // Firestore's string size() counts UTF-16 code units, which is exactly
+    // what Zod's .max() counts. Each emoji is 2 units, so 20 fit the 40 cap
+    // and 21 don't; the app's schema test pins the same boundary.
     await assertSucceeds(
       updateDoc(record, {
         buddy: {
-          userName: "😀".repeat(40),
-          avatar: avatar("😀".repeat(64), "😀".repeat(64)),
+          userName: "😀".repeat(20),
+          avatar: avatar("😀".repeat(32), "😀".repeat(32)),
         },
       }),
     );
     await assertFails(
-      updateDoc(record, { buddy: { userName: "😀".repeat(41), avatar: avatar("bottts", "dot") } }),
+      updateDoc(record, { buddy: { userName: "😀".repeat(21), avatar: avatar("bottts", "dot") } }),
     );
     await assertFails(
       updateDoc(record, {
-        buddy: { userName: "Ada", avatar: avatar("😀".repeat(65), "dot") },
+        buddy: { userName: "Ada", avatar: avatar("😀".repeat(33), "dot") },
       }),
     );
   });
