@@ -86,7 +86,7 @@ function FooterEri() {
 function FooterLink({ href, children }: { href: string; children: string }) {
   return (
     <a
-      className="decoration-[var(--accent)] decoration-2 underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
+      className="underline decoration-[var(--accent)] decoration-2 underline-offset-4 hover:decoration-4 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
       href={href}
     >
       {children}

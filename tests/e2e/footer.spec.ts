@@ -38,6 +38,15 @@ for (const width of [1440, 1024, 768, 390]) {
   });
 }
 
+test("the inline submission link is underlined at rest", async ({ page }) => {
+  // WCAG 1.4.1: the link sits mid-sentence and must not rely on colour.
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "See our submission" })).toHaveCSS(
+    "text-decoration-line",
+    "underline",
+  );
+});
+
 test("the Terms link navigates to the terms page", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Terms" }).click();
