@@ -41,7 +41,7 @@ export function routineRow(listing: RoutineListing, now: number): RoutineRow {
   const nextText =
     next === null ? "No sessions left" : due ? "Now" : formatWhen(next.start, zone, now);
   const setup = [
-    `${routine.minutes} min`,
+    `${routine.minutes}\u00A0min`,
     routine.mode ? MODES[routine.mode].label : undefined,
     PLACES[routine.where === "on-screen" ? "device" : "offline"].label,
   ]

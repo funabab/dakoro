@@ -57,8 +57,10 @@ export function RoutineCreated({
                     : formatStart(first, routine.schedule.timeZone)}
                 </p>
                 <p className="routine-created__add">
-                  Add to calendar
-                  <InfoTip content={ROUTINE_TIPS.calendarFile} label="Calendar file" />
+                  <span className="info-line">
+                    <span>Add to calendar</span>
+                    <InfoTip content={ROUTINE_TIPS.calendarFile} label="Calendar file" />
+                  </span>
                 </p>
                 <div className="routine-created__calendar">
                   <Button onPress={() => onCalendarFile?.(routine)} variant="secondary">
