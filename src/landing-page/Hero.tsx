@@ -396,8 +396,6 @@ export function Hero() {
 }
 
 /** Before hydration the window shows the first painting's blurred placeholder. */
-const slotPlaceholder: React.CSSProperties = {
-  backgroundImage: `url("${HERO_ART["hero-1-desk-night"].placeholder}")`,
-  backgroundSize: "cover",
-  backgroundPosition: "center",
+const slotPlaceholder = {
+  ["--slot-art" as string]: `url("${HERO_ART["hero-1-desk-night"].placeholder}")`,
 };

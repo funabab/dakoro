@@ -73,7 +73,7 @@ function MarqueeRow({
   tilt: number;
 }) {
   return (
-    <div className="marquee-band" style={{ rotate: `${tilt}deg` }}>
+    <div className="marquee-band" style={{ ["--marquee-tilt" as string]: `${tilt}deg` }}>
       <div className="marquee">
         <div
           className="marquee-track"

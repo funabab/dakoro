@@ -5,11 +5,13 @@
     font-weight: 700;
   }
 
-  .button-group .button,
-  .button-group .button:is(:first-child, :last-child),
-  .toggle-button-group .toggle-button,
-  .toggle-button-group .toggle-button:is(:first-child, :last-child) {
-    border-radius: var(--radius-control-md);
+  /* Option B: peel wipe. WINNER: folded into .button--primary. */
+  .button--primary,
+  .btn-wipe {
+    background-image: linear-gradient(to right, var(--peel-fill) 50%, transparent 50%);
+    background-size: 200% 100%;
+    background-position: 100% 0;
+    background-repeat: no-repeat;
   }
 
   /*
@@ -45,7 +47,7 @@
       --button-squash-y: 0.96;
     }
 
-    @media (hover: hover) {
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
       &:is(:hover, [data-hovered="true"], .is-hovered):not(
           :disabled,
           [aria-disabled="true"],
@@ -92,9 +94,17 @@
       & > svg:last-child:not(:first-child),
       & [data-slot="button-icon-end"] {
         transition: none;
-        translate: none !important;
+        translate: none;
       }
     }
+  }
+
+  /* biome-ignore lint/style/noDescendingSpecificity: specificity (not order) decides this override — the group radius intentionally beats the base button radius. */
+  .button-group .button,
+  .button-group .button:is(:first-child, :last-child),
+  .toggle-button-group .toggle-button,
+  .toggle-button-group .toggle-button:is(:first-child, :last-child) {
+    border-radius: var(--radius-control-md);
   }
 
   .button--primary {
@@ -183,15 +193,6 @@
       > span:last-child {
       translate: 0 0;
     }
-  }
-
-  /* Option B: peel wipe. WINNER: folded into .button--primary. */
-  .button--primary,
-  .btn-wipe {
-    background-image: linear-gradient(to right, var(--peel-fill) 50%, transparent 50%);
-    background-size: 200% 100%;
-    background-position: 100% 0;
-    background-repeat: no-repeat;
   }
 
   .button--primary:is(:hover, [data-hovered="true"], .is-hovered):not(

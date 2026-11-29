@@ -5,6 +5,7 @@
     /* Tape strips: wider than the viewport so the tilt never shows an edge. */
     width: 112vw;
     margin-inline: -6vw;
+    rotate: var(--marquee-tilt, 0deg);
   }
 
   .marquee {
@@ -61,7 +62,7 @@
     .marquee-band {
       width: auto;
       margin-inline: 0;
-      rotate: none !important;
+      rotate: none;
     }
 
     .marquee-track {

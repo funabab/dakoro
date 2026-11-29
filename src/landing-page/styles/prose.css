@@ -25,6 +25,6 @@
   }
 
   .hero[data-measured="true"] .hero-window-slot {
-    background-image: none !important;
+    background-image: none;
   }
 }
