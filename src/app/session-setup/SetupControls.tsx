@@ -78,17 +78,21 @@ export function ChoiceRow<Key extends string>({
   options,
   value,
   onChange,
+  isDisabled = false,
 }: {
   label: string;
   options: Options<Key>;
   value: Key;
   onChange: (value: Key) => void;
+  /** The choice doesn't apply right now: kept in place, dimmed. */
+  isDisabled?: boolean;
 }) {
   return (
     <ToggleButtonGroup
       aria-label={label}
       className="setup-row__choices"
       disallowEmptySelection
+      isDisabled={isDisabled}
       onSelectionChange={(keys) => {
         const next = [...keys][0];
         if (next) onChange(String(next) as Key);

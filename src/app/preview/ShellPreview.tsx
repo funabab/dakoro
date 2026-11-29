@@ -7,6 +7,7 @@ import { SetupModal } from "../session-setup/SetupModal";
 import { GOAL_EXAMPLES, type SetupDraft } from "../session-setup/setup";
 import { AppShell } from "../shell/AppShell";
 import { APP_NAV, type AppPage, type ShellUser } from "../shell/nav";
+import { RoutinesPreview } from "./RoutinesPreview";
 import { EMPTY_DASHBOARD, FULL_DASHBOARD } from "./sample-dashboard";
 
 type Search = Record<string, string | undefined>;
@@ -95,6 +96,8 @@ export function ShellPreview({ search }: { search: Search }) {
           running={running}
           onSeeActivity={() => setPage("activity")}
         />
+      ) : page === "routines" ? (
+        <RoutinesPreview empty={empty} search={search} />
       ) : (
         <section aria-labelledby="later-title" className="dash-later">
           <Eri pose="think" size={120} />
