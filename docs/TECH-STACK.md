@@ -138,7 +138,7 @@ These come from reading the SDK's own code (13.4.0) and from tests. They are why
 
 ### 7.2 Onboarding device checks
 
-The checks behind PRD 9.1 live in `src/lib/device` and are exposed as `createDeviceChecks()` (`promptApi()` and `missingSteps()`). `missingSteps()` runs on every app open and returns only the steps that have gone missing. It never returns `buddy-setup`: the avatar and the name Buddy uses are account data, so the caller decides whether that optional step appears.
+The checks behind PRD 9.1 live in `src/lib/device` and are exposed as `createDeviceChecks()` (`promptApi()` and `missingSteps()`). `missingSteps()` runs on every app open and returns only the steps that have gone missing. It never returns `buddy-setup`: the avatar and the name Buddy uses are account data, so the caller decides whether that optional step appears. `PromptApiStatus` answers "can this device run Nano"; `ok` does not mean the model is downloaded, which is the separate `nano-download` step `missingSteps()` reports.
 
 | Check | How, and why |
 |---|---|
