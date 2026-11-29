@@ -43,6 +43,8 @@ class FakeStore implements SessionRecordStore {
   settleOptions: SessionStartOptions | null = null;
   stale: string[] = ["stale-1"];
   failStart: Error | null = null;
+  subscribes = 0;
+  unsubscribes = 0;
   private slotListener: ((slot: SlotSnapshot | null) => void) | null = null;
 
   async start(_record: SessionStartRecord, options: SessionStartOptions) {
@@ -60,8 +62,10 @@ class FakeStore implements SessionRecordStore {
     return this.stale;
   }
   watchSlot(listener: (slot: SlotSnapshot | null) => void) {
+    this.subscribes += 1;
     this.slotListener = listener;
     return () => {
+      this.unsubscribes += 1;
       this.slotListener = null;
     };
   }
@@ -157,6 +161,37 @@ describe("the session persistence wrapper", () => {
 
     store.emitSlot({ sessionId: "other", heartbeatAt: { toMillis: () => 1_000_000 - TIMEOUT } });
     expect(seen.at(-1)).toBe(false);
+  });
+
+  it("unsubscribes from the store and clears the stale timer on dispose", () => {
+    vi.useFakeTimers();
+    try {
+      let nowMs = 1_000_000;
+      const store = new FakeStore();
+      const persistence = createSessionPersistence({
+        store,
+        now: () => nowMs,
+        heartbeatTimeoutMs: TIMEOUT,
+      });
+      const seen: boolean[] = [];
+      persistence.watchSlot((active) => seen.push(active));
+      store.emitSlot({ sessionId: "other", heartbeatAt: { toMillis: () => nowMs } });
+      expect(seen).toEqual([true]);
+      expect(store.subscribes).toBe(1);
+      expect(vi.getTimerCount()).toBe(1);
+
+      persistence.dispose();
+      expect(store.unsubscribes).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+
+      // Neither a late snapshot nor the old stale deadline reaches anyone.
+      nowMs += TIMEOUT;
+      vi.advanceTimersByTime(TIMEOUT);
+      store.emitSlot(null);
+      expect(seen).toEqual([true]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("flips a watched slot to free when its heartbeat goes stale", () => {

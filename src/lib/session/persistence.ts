@@ -42,6 +42,11 @@ export interface SessionPersistence {
    * and a stale slot both count as no other session.
    */
   watchSlot(listener: (anotherSessionActive: boolean) => void): () => void;
+  /**
+   * Stops watching the slot and clears the stale timer, so a disposed screen
+   * leaves no live Firestore listener or pending timeout behind.
+   */
+  dispose(): void;
 }
 
 /** A slot or heartbeat read, before its timestamp is interpreted. */
@@ -136,6 +141,7 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
   let latestSlot: SlotSnapshot | null = null;
   let hasSlotSnapshot = false;
   let staleTimer: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
 
   function stopStaleTimer(): void {
     if (staleTimer === null) return;
@@ -162,7 +168,7 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
 
   function notifySlot(): void {
     stopStaleTimer();
-    if (!hasSlotSnapshot) return;
+    if (!hasSlotSnapshot || disposed) return;
     const { active, staleIn } = slotState();
     for (const listener of slotListeners) listener(active);
     // A stale slot frees the next start. No further snapshot may arrive, so
@@ -175,7 +181,8 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
     }
   }
 
-  options.store.watchSlot((slot) => {
+  const unsubscribe = options.store.watchSlot((slot) => {
+    if (disposed) return;
     latestSlot = slot;
     hasSlotSnapshot = true;
     notifySlot();
@@ -208,6 +215,7 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
     },
     activeId: () => currentId,
     watchSlot(listener) {
+      if (disposed) return () => undefined;
       slotListeners.add(listener);
       if (hasSlotSnapshot) {
         const { active } = slotState();
@@ -216,6 +224,15 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
       return () => {
         slotListeners.delete(listener);
       };
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      stopStaleTimer();
+      slotListeners.clear();
+      latestSlot = null;
+      hasSlotSnapshot = false;
+      unsubscribe();
     },
   };
 }

@@ -162,6 +162,7 @@ describe("createSessionDeps", () => {
 
   it("releases the voice, speech, window and notifications on dispose", () => {
     const environment = createFakeSessionEnvironment();
+    const disposePersistence = vi.spyOn(environment.persistenceRecords, "dispose");
     environment.voice.speak("Hello");
     environment.speech.start({
       onListening: () => undefined,
@@ -174,6 +175,7 @@ describe("createSessionDeps", () => {
     expect(environment.voice.unloads).toBe(1);
     expect(environment.speech.cancels).toBe(1);
     expect(environment.pip.isOpen()).toBe(false);
+    expect(disposePersistence).toHaveBeenCalledOnce();
   });
 
   it("sends a wrong surface or a cancel to the machine itself", async () => {

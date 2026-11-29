@@ -127,6 +127,7 @@ function reportSlotLoss(
     settleStale: () => persistence.settleStale(),
     activeId: () => persistence.activeId(),
     watchSlot: (listener) => persistence.watchSlot(listener),
+    dispose: () => persistence.dispose(),
   };
 }
 
@@ -240,6 +241,9 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
     dispose() {
       stopWatchingPip();
       stopWatchingSlot();
+      // Removes the store's own listener and any pending stale check, so a
+      // remounted session screen does not stack Firestore watchers.
+      basePersistence.dispose();
       keyNames.dispose();
       capture.dispose();
       voice.unload();

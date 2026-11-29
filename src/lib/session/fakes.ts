@@ -255,6 +255,9 @@ export function createFakePersistence(): FakePersistence {
         slotListeners.delete(listener);
       };
     },
+    dispose() {
+      slotListeners.clear();
+    },
     emitSlotChanged(anotherSessionActive) {
       for (const listener of slotListeners) listener(anotherSessionActive);
     },
