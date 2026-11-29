@@ -132,6 +132,25 @@ test("@session streamed captions follow the voice and the stage stays put", asyn
   expect(slotAfter?.y).toBe(slot?.y);
 });
 
+test("@session End stops a streamed reply's queued speech", async ({ page }) => {
+  await startSession(page, { scenario: "streaming", goal: "Pay the electricity bill" });
+  await bridge(page);
+  await page.getByRole("textbox", { name: "Your plan" }).fill("read the chapter");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.waitForFunction(() => window.__sessionFake?.voiceQueued().length === 2);
+
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
+  await expect(page.locator(".stage__say")).toContainText("So that's the plan.");
+
+  // End clears the second, already-queued line and the caption with it.
+  await page.getByRole("button", { name: "End" }).click();
+  await expect(page.getByRole("heading", { name: "Session ended" })).toBeVisible();
+  expect(await page.evaluate(() => window.__sessionFake?.voiceStarted())).toEqual([
+    "So that's the plan.",
+  ]);
+  expect(await page.evaluate(() => window.__sessionFake?.caption())).toBe("");
+});
+
 test("@session asks before leaving a running session", async ({ page }) => {
   await startSession(page, { goal: "Pay the bill" });
   await page.getByRole("button", { name: "Skip" }).click();

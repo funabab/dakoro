@@ -491,7 +491,6 @@ export function createFakeSessionVoice(options: FakeSessionVoiceOptions = {}): F
       stops += 1;
       queue.length = 0;
       streamedWhole = null;
-      loaded = false;
     },
     playNext() {
       startNext();
