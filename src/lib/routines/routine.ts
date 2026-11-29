@@ -50,6 +50,12 @@ export interface Routine extends RoutineSetup {
   pinned: PinnedOccurrence | null;
 }
 
+/** Everything a routine owns besides its id and server times. */
+export interface RoutineContent extends RoutineSetup {
+  schedule: StoredSchedule;
+  pinned: PinnedOccurrence | null;
+}
+
 /** What the editor hands to `saveRoutine`; filling a blank name is its job. */
 export interface RoutineSaveInput {
   name?: string;
@@ -111,6 +117,20 @@ export const routineSchema = z
   })
   .superRefine(setupIsComplete);
 
+/** The fields the store writes; the id and the server times are the store's. */
+export const routineContentSchema = z
+  .object({
+    name: z.string().trim().min(1).max(40),
+    goal: z.string().trim().min(1).max(2000),
+    where: sessionPlace,
+    mode: sessionMode.nullable(),
+    minutes: minutesSchema,
+    keyNames: keyNamesSchema,
+    schedule: storedScheduleSchema,
+    pinned: pinnedOccurrenceSchema.nullable(),
+  })
+  .superRefine(setupIsComplete);
+
 /** What the editor fills in. A blank name becomes one made from the goal. */
 export const routineSaveInputSchema = z
   .object({
@@ -123,7 +143,16 @@ export const routineSaveInputSchema = z
     schedule: scheduleSchema,
   })
   .superRefine((value, context) => {
-    setupIsComplete({ where: value.where, mode: value.mode ?? null }, context);
+    // The editor sends no mode for an offline routine; a mode that arrives
+    // anyway is ignored rather than refusing the save. On screen one is
+    // required.
+    if (value.where === "on-screen" && (value.mode ?? null) === null) {
+      context.addIssue({
+        code: "custom",
+        message: "On-screen routines need a mode",
+        path: ["mode"],
+      });
+    }
   });
 
 /** Long enough for a name, short enough for "You missed …" in the activity log. */
@@ -134,11 +163,12 @@ export const ROUTINE_NAME_MAX = 40;
  * sentence, cut at a word boundary and marked with an ellipsis when long.
  */
 export function nameFromGoal(goal: string, max = ROUTINE_NAME_MAX): string {
-  const line =
-    goal
-      .trim()
-      .split(/[\n.;,]/)[0]
-      ?.trim() ?? "";
+  const first = goal
+    .trim()
+    .split(/[\n.;,]/)
+    .map((part) => part.trim())
+    .find((part) => part.length > 0);
+  const line = first || goal.trim();
   if (line.length <= max) return line;
   const cut = line.slice(0, max);
   const boundary = cut.lastIndexOf(" ");
