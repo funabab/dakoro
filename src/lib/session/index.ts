@@ -60,6 +60,7 @@ export {
   isSlotFree,
   type SessionPersistence,
   type SessionRecordStore,
+  SessionSlotLostError,
   SessionSlotTakenError,
   type SessionStartOptions,
   type SlotSnapshot,

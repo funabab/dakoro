@@ -14,6 +14,7 @@ import {
   createFakeScreenCapture,
   createFakeSessionEnvironment,
 } from "./fakes";
+import { SessionSlotLostError } from "./persistence";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -84,6 +85,24 @@ describe("createSessionDeps", () => {
     environment.pip.emitClose();
     expect(events).toContainEqual({ type: "ATTENTION_CHANGED", pipOpen: false });
     expect(environment.pipOpens).toBe(1);
+  });
+
+  it("tells the machine when a takeover ends this session's heartbeat", async () => {
+    const persistence = createFakePersistence();
+    persistence.heartbeat = async () => {
+      throw new SessionSlotLostError();
+    };
+    const events: SessionEvent[] = [];
+    const environment = createSessionDeps({
+      config: CONFIG,
+      persistence,
+      nano: createFakeNano(),
+      screen: createFakeScreenCapture(),
+      onEvent: (event) => events.push(event),
+    });
+
+    await expect(environment.persistence.heartbeat()).rejects.toBeInstanceOf(SessionSlotLostError);
+    expect(events).toContainEqual({ type: "HEARTBEAT_TIMEOUT" });
   });
 
   it("releases the voice, speech, window and notifications on dispose", () => {

@@ -6,7 +6,7 @@ import { createJudge, type JudgeAdapter } from "./judge";
 import { createKeyNamesAdapter } from "./key-names";
 import { createNanoClient, type NanoClient } from "./nano";
 import { createSessionNotifications, type SessionNotifications } from "./notifications";
-import type { SessionPersistence } from "./persistence";
+import { type SessionPersistence, SessionSlotLostError } from "./persistence";
 import { createPipManager, type PipManager } from "./pip";
 import { createScreenCapture, type ScreenCapture, type ShareStartResult } from "./screen";
 import { createScreenWatcher } from "./screen-watcher";
@@ -78,6 +78,41 @@ export interface CreateSessionDepsOptions {
 
 const DEFAULT_SPOKEN_REPLY_LIMIT_SECONDS = 30;
 
+function isSlotLost(error: unknown): boolean {
+  return (
+    error instanceof SessionSlotLostError ||
+    (typeof error === "object" &&
+      error !== null &&
+      (error as { code?: unknown }).code === "slot-lost")
+  );
+}
+
+/**
+ * The machine's heartbeat action swallows errors, so a takeover would leave
+ * the old tab running until its next save. Report the lost slot as the
+ * heartbeat timeout the machine already handles: it ends the session as
+ * Interrupted on this device (PRD 9.7).
+ */
+function reportSlotLoss(
+  persistence: SessionPersistence,
+  send: (event: SessionEvent) => void,
+): SessionPersistence {
+  return {
+    start: (record) => persistence.start(record),
+    async heartbeat() {
+      try {
+        await persistence.heartbeat();
+      } catch (error) {
+        if (isSlotLost(error)) send({ type: "HEARTBEAT_TIMEOUT" });
+        throw error;
+      }
+    },
+    finish: (record) => persistence.finish(record),
+    settleStale: () => persistence.settleStale(),
+    activeId: () => persistence.activeId(),
+  };
+}
+
 export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnvironment {
   const nano = options.nano ?? createNanoClient();
   const judge = options.judge ?? createJudge();
@@ -101,6 +136,7 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
   const sendEvent = (event: SessionEvent): void => {
     options.onEvent?.(event);
   };
+  const persistence = reportSlotLoss(options.persistence, sendEvent);
 
   capture.onShareStopped(() => {
     sendEvent({ type: "SHARE_STOPPED" });
@@ -130,7 +166,7 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
   return {
     now: options.now ?? (() => performance.now()),
     newSessionId: options.newSessionId ?? (() => crypto.randomUUID()),
-    persistence: options.persistence,
+    persistence,
     judge: (input) => judge.judge(input),
     buddy,
     keyNames: {

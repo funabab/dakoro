@@ -4,6 +4,7 @@ import {
   isRecordStale,
   isSlotFree,
   type SessionRecordStore,
+  SessionSlotLostError,
   SessionSlotTakenError,
   type SessionStartOptions,
   type SlotSnapshot,
@@ -158,10 +159,13 @@ export function createFirestoreSessionStore(
       const { session, slot } = paths(ctx, sessionId);
       await sdk.runTransaction(db, async (transaction) => {
         const slotSnapshot = await transaction.get(slot);
-        transaction.update(session, { heartbeatAt: sdk.serverTimestamp() });
-        if (slotSnapshot.exists() && slotSnapshot.get("sessionId") === sessionId) {
-          transaction.update(slot, { heartbeatAt: sdk.serverTimestamp() });
+        // Only the session holding the slot may keep its record fresh. A tab
+        // that wakes after a takeover must not run a second active session.
+        if (!slotSnapshot.exists() || slotSnapshot.get("sessionId") !== sessionId) {
+          throw new SessionSlotLostError();
         }
+        transaction.update(session, { heartbeatAt: sdk.serverTimestamp() });
+        transaction.update(slot, { heartbeatAt: sdk.serverTimestamp() });
       });
     },
 

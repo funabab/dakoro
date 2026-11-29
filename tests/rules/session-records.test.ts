@@ -180,6 +180,23 @@ describe("session records", () => {
     );
   });
 
+  it("denies a heartbeat after another session took over the slot", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db, { id: "s1" });
+    await makeStale(SLOT, "heartbeatAt");
+    await start(db, { id: "s2" });
+
+    // The old tab wakes and tries to stay fresh while s2 runs.
+    await assertFails(
+      updateDoc(doc(db, "users/alice/sessions/s1"), { heartbeatAt: serverTimestamp() }),
+    );
+
+    const taker = writeBatch(db);
+    taker.update(doc(db, "users/alice/sessions/s2"), { heartbeatAt: serverTimestamp() });
+    taker.update(doc(db, SLOT), { heartbeatAt: serverTimestamp() });
+    await assertSucceeds(taker.commit());
+  });
+
   it("finishes with server time, releases the slot and stores no log or plan", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await start(db);

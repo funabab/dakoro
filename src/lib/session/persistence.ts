@@ -51,6 +51,20 @@ export class SessionSlotTakenError extends Error {
   }
 }
 
+/**
+ * The slot moved to another session (a stale takeover or another tab). The
+ * record must not stay fresh, and the machine ends this session as Interrupted
+ * (PRD 9.7).
+ */
+export class SessionSlotLostError extends Error {
+  readonly code = "slot-lost";
+
+  constructor(message = "Another session took over this one.") {
+    super(message);
+    this.name = "SessionSlotLostError";
+  }
+}
+
 function timestampMillis(value: unknown): number | null {
   if (typeof value !== "object" || value === null) return null;
   const toMillis = (value as { toMillis?: unknown }).toMillis;

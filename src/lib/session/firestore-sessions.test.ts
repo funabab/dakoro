@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionStartRecord } from "~/app/session/machine/types";
 import { createFakeFirestore } from "../../../tests/support/fake-firestore";
 import { createFirestoreSessionStore } from "./firestore-sessions";
-import { SessionSlotTakenError } from "./persistence";
+import { SessionSlotLostError, SessionSlotTakenError } from "./persistence";
 
 const START: SessionStartRecord = {
   id: "session-1",
@@ -65,5 +65,24 @@ describe("the Firestore session store", () => {
 
     await expect(store.start(START, OPTIONS)).resolves.toBeUndefined();
     expect(fake.read(SLOT)).toMatchObject({ sessionId: "session-1" });
+  });
+
+  it("refuses to heartbeat a record after another session took the slot", async () => {
+    const { fake, store } = setup();
+    await store.start(START, OPTIONS);
+    const before = fake.read(RECORD)?.heartbeatAt;
+    // A second tab claimed it after this one went quiet.
+    fake.seed(SLOT, { sessionId: "session-2", heartbeatAt: heartbeatAt(OPTIONS.now) });
+
+    await expect(store.heartbeat("session-1")).rejects.toBeInstanceOf(SessionSlotLostError);
+    expect(fake.read(RECORD)?.heartbeatAt).toBe(before);
+  });
+
+  it("refuses a heartbeat once the slot is gone", async () => {
+    const { fake, store } = setup();
+    await store.start(START, OPTIONS);
+    fake.remove(SLOT);
+
+    await expect(store.heartbeat("session-1")).rejects.toBeInstanceOf(SessionSlotLostError);
   });
 });

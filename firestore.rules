@@ -107,10 +107,16 @@ service cloud.firestore {
         && isOptionalText(request.resource.data.technicalIssue, 500);
     }
 
-    function isHeartbeatUpdate() {
+    // Only the session holding the one-session slot may refresh its record,
+    // so a tab that wakes after a takeover cannot keep a second session
+    // active (PRD 9.7).
+    function isHeartbeatUpdate(userId) {
       return resource.data.status == 'active'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heartbeatAt'])
-        && request.resource.data.heartbeatAt == request.time;
+        && request.resource.data.heartbeatAt == request.time
+        && get(
+          /databases/$(database)/documents/users/$(userId)/sessionState/current
+        ).data.sessionId == resource.data.id;
     }
 
     // The stale record rule (PRD 9.7) runs on the first device that notices.
@@ -229,7 +235,7 @@ service cloud.firestore {
         && request.resource.data.id == sessionId
         && claimsSlot(userId, sessionId);
       allow update: if isOwner(userId)
-        && (isHeartbeatUpdate() || isFinishUpdate() || isStaleInterrupt());
+        && (isHeartbeatUpdate(userId) || isFinishUpdate() || isStaleInterrupt());
       allow delete: if false;
     }
 
