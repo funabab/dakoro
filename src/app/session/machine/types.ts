@@ -1,0 +1,371 @@
+/**
+ * Types for the session lifecycle machine (PRD 8.1, 9.4-9.7).
+ *
+ * The machine is logic only: everything that touches the browser, the
+ * network or Firestore is an injected dependency (see `SessionDeps`), so the
+ * machine runs in Node with fakes.
+ */
+
+/** Where the task is (PRD 9.4). */
+export type SessionPlace = "on-screen" | "offline";
+
+/** The on-screen behaviour (PRD 9.6). Relaxed is the default. */
+export type SessionMode = "relaxed" | "focused" | "locked-in";
+
+/** What the shared surface must be: the whole screen only (PRD 9.6). */
+export type ShareSurface = "monitor" | "window" | "tab";
+
+/** What Nano says about one frame (PRD 9.6). */
+export type FrameVerdict = "on-task" | "off-task" | "unsure";
+
+/** The judge's answer (PRD 9.7). */
+export type SessionVerdict = "done" | "unclear" | "not-done";
+
+/** Why the timed part of the session ended (PRD 9.7). */
+export type SessionEndReason = "time-up" | "ended-early" | "stopped-sharing";
+
+/** How the session is recorded (PRD 9.7, 9.13). */
+export type SessionOutcome =
+  | "completed"
+  | "not-completed"
+  | "interrupted"
+  | "technical-issue"
+  | "cancelled";
+
+/** Who decided a completed session was completed (PRD 9.7). */
+export type CompletionSource = "buddy" | "user";
+
+/** The emoji Buddy shows in the session view (PRD 9.6). */
+export type BuddyEmoji = "calm" | "curious" | "thinking" | "talking";
+
+/** A nudge kind. Idle nudges are never spoken twice (PRD 9.6). */
+export type NudgeKind = "off-task" | "idle";
+
+/** The end-flow question on screen (PRD 9.7). */
+export type SessionQuestion =
+  | "did-finish"
+  | "did-i-get-it-wrong"
+  | "what-got-in-the-way"
+  | "extend-or-end"
+  | "continue-or-end";
+
+/** A setup problem the UI can show. The machine never invents copy. */
+export type SetupProblem =
+  | "goal"
+  | "place"
+  | "duration"
+  | "mode"
+  | "offline"
+  | "in-progress"
+  | "incomplete"
+  | "routine";
+
+/**
+ * Developer settings for one session (PRD Appendix A). The whole object is
+ * passed to the machine as input, so no timing is hard-coded in a state.
+ * `sessionConfigFromEnv` builds it from the validated environment.
+ */
+export interface SessionConfig {
+  /** Duration picker steps, in minutes (PRD 9.4). */
+  durationSteps: readonly number[];
+  minDurationMinutes: number;
+  maxDurationMinutes: number;
+  /** The whole session, extensions included (PRD 9.7). */
+  sessionCapMinutes: number;
+
+  idleNudgeSeconds: number;
+  focusedOffTaskSeconds: number;
+  lockedInOffTaskFrames: number;
+  lockedInOffTaskSeconds: number;
+
+  stillFrameIntervalSeconds: number;
+  changeCheckIntervalMs: number;
+  changeThresholdPercent: number;
+
+  endPromptReminderSeconds: number;
+  endPromptInterruptSeconds: number;
+  heartbeatSeconds: number;
+  heartbeatTimeoutSeconds: number;
+
+  joinWindowMinutes: number;
+  spokenReplyLimitSeconds: number;
+  awardMinSessionMinutes: number;
+}
+
+/**
+ * The user's session settings, snapshotted when the session starts (PRD 9.4,
+ * 9.15). Later changes must not affect a running session.
+ */
+export interface SessionSettings {
+  defaultDurationMinutes: number;
+  defaultMode: SessionMode;
+  /** The extension offered by default (PRD 9.15). */
+  defaultExtensionMinutes: number;
+  autoOpenPip: boolean;
+  speaksAloud: boolean;
+  voiceInputAvailable: boolean;
+  /** Kept here so a settings change can be shown to leave it untouched. */
+  buddyVoice: string;
+}
+
+/** The saved setup a routine occurrence provides (PRD 9.11). */
+export interface RoutineSessionSetup {
+  goal: string;
+  place: SessionPlace;
+  mode: SessionMode | null;
+  durationMinutes: number;
+  keyNames: string[];
+}
+
+/** The input used to create the actor. */
+export interface SessionInput {
+  config: SessionConfig;
+  settings: SessionSettings;
+  online?: boolean;
+  anotherSessionActive?: boolean;
+  attention?: Partial<{ tabVisible: boolean; pipOpen: boolean }>;
+}
+
+/** One entry of the in-memory activity log the judge reads (PRD 9.7). */
+export type SessionLogEntry =
+  | { kind: "start"; at: number }
+  | { kind: "off-task"; at: number; note?: string }
+  | { kind: "on-task"; at: number }
+  | { kind: "idle-start"; at: number }
+  | { kind: "idle-end"; at: number }
+  | { kind: "nudge"; at: number; nudge: NudgeKind; count: number }
+  | { kind: "extension"; at: number; minutes: number }
+  | { kind: "continue"; at: number }
+  | { kind: "end"; at: number; reason: SessionEndReason };
+
+/** The live screen-watching counters (PRD 9.6). */
+export interface WatchProgress {
+  offTaskFrames: number;
+  offTaskMs: number;
+  /** Start of the current off-task segment; null while unsure or paused. */
+  offTaskSince: number | null;
+  /** Nudges logged for this off-task streak. */
+  offTaskStreakNudges: number;
+  /** All off-task nudges in the session, for the record. */
+  offTaskNudges: number;
+  /** Nudges logged for this idle stretch. */
+  idleStreakNudges: number;
+  /** All idle nudges in the session, for the record. */
+  idleNudges: number;
+  /** The visible nudge text, if any. */
+  nudge: NudgeKind | null;
+  emoji: BuddyEmoji | null;
+}
+
+/** The whole machine context. */
+export interface SessionContext {
+  config: SessionConfig;
+  settings: SessionSettings;
+  attention: { tabVisible: boolean; pipOpen: boolean };
+
+  // Setup (PRD 9.4)
+  goal: string;
+  keyNames: string[];
+  place: SessionPlace | null;
+  mode: SessionMode | null;
+  durationMinutes: number;
+  routineOccurrenceId: string | null;
+  online: boolean;
+  anotherSessionActive: boolean;
+  setupProblem: SetupProblem | null;
+  shareProblem: "wrong-surface" | "cancelled" | null;
+
+  // Intro (PRD 9.4)
+  plan: string | null;
+  planGiven: boolean;
+  buddyReply: string | null;
+
+  // The timed session
+  sessionId: string | null;
+  startedAt: number | null;
+  plannedMs: number;
+  remainingMs: number;
+  activeSince: number | null;
+  extensionsMinutes: number[];
+  log: SessionLogEntry[];
+  endReason: SessionEndReason | null;
+  technicalIssue: string | null;
+  modelIssueReason: string | null;
+  watch: WatchProgress;
+
+  // End flow (PRD 9.7)
+  question: SessionQuestion | null;
+  verdict: SessionVerdict | null;
+  judgeSummary: string | null;
+  completionSource: CompletionSource | null;
+  whatGotInTheWay: string | null;
+  encouragement: string | null;
+  extensionMaxMinutes: number;
+  extensionDefaultMinutes: number;
+  canExtend: boolean;
+  endPromptReminded: boolean;
+
+  // Outcome
+  outcome: SessionOutcome | null;
+  saveError: string | null;
+}
+
+/** The machine's events, including the fake-able screen watcher's. */
+export type SessionEvent =
+  // Setup
+  | { type: "SET_GOAL"; goal: string }
+  | { type: "KEY_NAMES_PREPARED"; keyNames: string[] }
+  | { type: "SET_KEY_NAMES"; keyNames: string[] }
+  | { type: "CLEAR_KEY_NAMES" }
+  | { type: "SET_PLACE"; place: SessionPlace }
+  | { type: "SET_DURATION"; minutes: number }
+  | { type: "SET_MODE"; mode: SessionMode }
+  | { type: "NEXT" }
+  | { type: "START" }
+  | { type: "JOIN_ROUTINE"; occurrenceId: string; setup: RoutineSessionSetup }
+  | { type: "SETTINGS_CHANGED"; settings: SessionSettings }
+  | { type: "SESSION_SLOT_CHANGED"; anotherSessionActive: boolean }
+  | { type: "NETWORK_ONLINE" }
+  | { type: "NETWORK_OFFLINE" }
+  // Intro
+  | { type: "SUBMIT_PLAN"; plan: string }
+  | { type: "SKIP_PLAN" }
+  // Sharing (PRD 9.6)
+  | { type: "SHARE_STARTED"; surface: ShareSurface }
+  | { type: "SHARE_CANCELLED" }
+  | { type: "SHARE_STOPPED" }
+  // Watching (PRD 9.6)
+  | { type: "FRAME_READ"; verdict: FrameVerdict; changed: boolean; note?: string }
+  | { type: "MODEL_LOST"; reason: string }
+  // Both modes during the session
+  | { type: "END" }
+  | { type: "ATTENTION_CHANGED"; tabVisible?: boolean; pipOpen?: boolean }
+  | { type: "OPEN_BUDDY_WINDOW" }
+  // End flow (PRD 9.7)
+  | { type: "DID_FINISH"; finished: boolean }
+  | { type: "FINISHED_ANYWAY"; finishedAnyway: boolean }
+  | { type: "WHAT_GOT_IN_THE_WAY"; answer: string }
+  | { type: "EXTEND"; minutes: number }
+  | { type: "CONTINUE" }
+  // Timers and infrastructure
+  | { type: "HEARTBEAT_STARTED" }
+  | { type: "HEARTBEAT_TIMEOUT" }
+  | { type: "RETRY_SAVE" }
+  | { type: "SAVED" };
+
+/** Events the injected screen watcher sends to the machine. */
+export type SessionScreenEvent = Extract<
+  SessionEvent,
+  { type: "FRAME_READ" } | { type: "MODEL_LOST" }
+>;
+
+/** A notification the open tab sends (PRD 9.5-9.7). */
+export type SessionNotification =
+  | { kind: "time-up" }
+  | { kind: "end-prompt-reminder"; question: SessionQuestion }
+  | { kind: "nudge"; nudge: NudgeKind };
+
+/** The judge's structured input. All of it is data, never instructions. */
+export interface JudgeInput {
+  goal: string;
+  keyNames: string[];
+  mode: SessionMode | null;
+  plan: string | null;
+  log: readonly SessionLogEntry[];
+}
+
+/** What the judge returns (PRD 9.7): a verdict and a 1-3 sentence summary. */
+export interface JudgeResult {
+  verdict: SessionVerdict;
+  summary: string;
+}
+
+/** What Buddy's on-device reply is about. */
+export type BuddyReplyInput =
+  | { kind: "plan"; goal: string; plan: string }
+  | { kind: "encouragement"; goal: string; whatGotInTheWay: string }
+  | {
+      kind: "congratulation";
+      goal: string;
+      plan: string | null;
+      verdict: SessionVerdict | null;
+      summary: string | null;
+    };
+
+/** The record created when the timed session starts. Times are server-set. */
+export interface SessionStartRecord {
+  id: string;
+  goal: string;
+  keyNames: string[];
+  place: SessionPlace;
+  mode: SessionMode | null;
+  durationMinutes: number;
+  routineOccurrenceId: string | null;
+  planGiven: boolean;
+}
+
+/**
+ * The record written at the end. It deliberately omits the activity log, the
+ * plan and the answer to "What got in the way?" (PRD 9.7). `persistence.start`
+ * and `persistence.finish` stamp the server times.
+ */
+export interface SessionRecord extends SessionStartRecord {
+  outcome: SessionOutcome;
+  verdict: SessionVerdict | null;
+  summary: string | null;
+  completionSource: CompletionSource | null;
+  extensionsMinutes: number[];
+  offTaskNudges: number;
+  idleNudges: number;
+  technicalIssue: string | null;
+}
+
+/**
+ * Every side effect the machine can have. Tests replace all of it with fakes;
+ * the real app wires the browser APIs, Firestore and AI Logic here.
+ *
+ * The screen watcher owns screen capture, change detection and every Nano
+ * reading. It must only ask Nano in `ONLY_ON_DEVICE` mode after checking the
+ * model is present and fully ready, and it sends results as `FRAME_READ` or
+ * `MODEL_LOST`. That keeps the privacy guard (PRD 9.6) outside this file,
+ * where the browser API lives.
+ */
+export interface SessionDeps {
+  /** A monotonic clock: performance.now() in the app (TECH-STACK 8.1). */
+  now(): number;
+  newSessionId(): string;
+  persistence: {
+    start(record: SessionStartRecord): void | Promise<void>;
+    heartbeat(): void | Promise<void>;
+    finish(record: SessionRecord): Promise<void>;
+  };
+  judge(input: JudgeInput): Promise<JudgeResult>;
+  buddy: {
+    reply(input: BuddyReplyInput): Promise<string>;
+  };
+  keyNames: {
+    prepare(goal: string): void;
+  };
+  voice: {
+    prepareNudgeLines(lines: readonly string[]): void | Promise<void>;
+    speak(text: string): void;
+  };
+  notifications: {
+    send(notification: SessionNotification): void;
+  };
+  screen: {
+    watch(send: (event: SessionScreenEvent) => void): void;
+    unwatch(): void;
+    /** Stop reading Nano without ending the screen share (model issue). */
+    pause(): void;
+    resume(): void;
+    stopShare(): void;
+  };
+  models: {
+    ensureLoaded(): void | Promise<void>;
+    reload(): Promise<boolean>;
+  };
+  pip: {
+    open(): Promise<boolean>;
+  };
+}

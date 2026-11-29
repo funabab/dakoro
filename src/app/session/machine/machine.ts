@@ -1,0 +1,1155 @@
+import { assign, fromPromise, raise, setup } from "xstate";
+import {
+  clampDuration,
+  defaultExtensionMinutes,
+  extensionLimitMinutes,
+  isDurationAllowed,
+  isExtensionAllowed,
+  minutesToMs,
+  modeNudges,
+} from "./config";
+import { COULD_NOT_CONFIRM_LINE, NUDGE_LINES, QUESTION_LINES } from "./messages";
+import { toSessionRecord, toSessionStartRecord } from "./record";
+import { judgeResultSchema } from "./schemas";
+import type {
+  BuddyReplyInput,
+  JudgeInput,
+  JudgeResult,
+  SessionContext,
+  SessionDeps,
+  SessionEvent,
+  SessionInput,
+  SessionQuestion,
+  SessionRecord,
+  SessionVerdict,
+  WatchProgress,
+} from "./types";
+import {
+  applyFrame,
+  beginIdle,
+  createWatchProgress,
+  endIdle,
+  type NudgeEffect,
+  repeatIdle,
+} from "./watching";
+
+type EventOf<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
+
+const ALL_NUDGE_LINES = Object.values(NUDGE_LINES);
+
+/** XState's done event is not part of the machine's event union. */
+function outputOf<T>(event: SessionEvent): T {
+  return (event as unknown as { output: T }).output;
+}
+
+function errorOf(event: SessionEvent): unknown {
+  return (event as unknown as { error?: unknown }).error;
+}
+
+function questionLine(question: SessionQuestion, context: SessionContext): string {
+  if (question === "did-finish" && context.verdict === "unclear") {
+    return `${COULD_NOT_CONFIRM_LINE} ${QUESTION_LINES[question]}`;
+  }
+  if (question === "did-i-get-it-wrong" && context.judgeSummary !== null) {
+    return `${context.judgeSummary} ${QUESTION_LINES[question]}`;
+  }
+  return QUESTION_LINES[question];
+}
+
+function questionUpdate(
+  question: SessionQuestion,
+  context: SessionContext,
+): Partial<SessionContext> {
+  if (question === "extend-or-end") {
+    const plannedMinutes = context.plannedMs / 60_000;
+    const limit = extensionLimitMinutes(plannedMinutes, context.config);
+    return {
+      question,
+      endPromptReminded: false,
+      canExtend: limit >= context.config.minDurationMinutes,
+      extensionMaxMinutes: limit,
+      extensionDefaultMinutes: defaultExtensionMinutes(
+        context.settings.defaultExtensionMinutes,
+        plannedMinutes,
+        context.config,
+      ),
+    };
+  }
+  if (question === "continue-or-end") {
+    return {
+      question,
+      endPromptReminded: false,
+      canExtend: false,
+      extensionMaxMinutes: 0,
+      extensionDefaultMinutes: 0,
+    };
+  }
+  return { question, endPromptReminded: false };
+}
+
+/** Drops the streak but keeps the session's nudge totals. */
+function resetStreak(watch: WatchProgress, mode: SessionContext["mode"]): WatchProgress {
+  return {
+    ...watch,
+    offTaskFrames: 0,
+    offTaskMs: 0,
+    offTaskSince: null,
+    offTaskStreakNudges: 0,
+    idleStreakNudges: 0,
+    nudge: null,
+    emoji: mode === null ? null : "calm",
+  };
+}
+
+function judgeInput(context: SessionContext): JudgeInput {
+  return {
+    goal: context.goal,
+    keyNames: [...context.keyNames],
+    mode: context.place === "on-screen" ? context.mode : null,
+    plan: context.plan,
+    log: context.log,
+  };
+}
+
+function initialContext(input: SessionInput): SessionContext {
+  const durationMinutes = clampDuration(input.settings.defaultDurationMinutes, input.config);
+  return {
+    config: input.config,
+    settings: input.settings,
+    attention: {
+      tabVisible: input.attention?.tabVisible ?? true,
+      pipOpen: input.attention?.pipOpen ?? false,
+    },
+    goal: "",
+    keyNames: [],
+    place: null,
+    mode: input.settings.defaultMode,
+    durationMinutes,
+    routineOccurrenceId: null,
+    online: input.online ?? true,
+    anotherSessionActive: input.anotherSessionActive ?? false,
+    setupProblem: null,
+    shareProblem: null,
+    plan: null,
+    planGiven: false,
+    buddyReply: null,
+    sessionId: null,
+    startedAt: null,
+    plannedMs: 0,
+    remainingMs: 0,
+    activeSince: null,
+    extensionsMinutes: [],
+    log: [],
+    endReason: null,
+    technicalIssue: null,
+    modelIssueReason: null,
+    watch: createWatchProgress(input.settings.defaultMode),
+    question: null,
+    verdict: null,
+    judgeSummary: null,
+    completionSource: null,
+    whatGotInTheWay: null,
+    encouragement: null,
+    extensionMaxMinutes: 0,
+    extensionDefaultMinutes: 0,
+    canExtend: false,
+    endPromptReminded: false,
+    outcome: null,
+    saveError: null,
+  };
+}
+
+/**
+ * Builds the machine for one session. The dependencies are closed over, so
+ * the returned machine runs in Node with fakes; the developer config and the
+ * user's settings arrive as the actor's input.
+ */
+export function createSessionMachine(deps: SessionDeps) {
+  const playNudgeEffects = (context: SessionContext, effects: NudgeEffect[]) => {
+    for (const effect of effects) {
+      if (effect.line === null) continue;
+      if (context.settings.speaksAloud) deps.voice.speak(effect.line);
+      if (!context.attention.pipOpen) {
+        deps.notifications.send({ kind: "nudge", nudge: effect.nudge });
+      }
+    }
+  };
+
+  return setup({
+    types: {
+      context: {} as SessionContext,
+      events: {} as SessionEvent,
+      input: {} as SessionInput,
+    },
+    guards: {
+      goalValid: ({ context }) => context.goal.trim().length > 0,
+      placeSelected: ({ context }) => context.place !== null,
+      durationAllowed: ({ context }) => isDurationAllowed(context.durationMinutes, context.config),
+      durationAllowedAndOnScreen: ({ context }) =>
+        isDurationAllowed(context.durationMinutes, context.config) && context.place === "on-screen",
+      modeSelected: ({ context }) => context.mode !== null,
+      setupComplete: ({ context }) =>
+        context.goal.trim().length > 0 &&
+        context.place !== null &&
+        isDurationAllowed(context.durationMinutes, context.config) &&
+        (context.place === "offline" || context.mode !== null),
+      startBlockedOffline: ({ context }) => !context.online,
+      startBlockedBySession: ({ context }) => context.anotherSessionActive,
+      noActiveSession: ({ event }) =>
+        !(event as EventOf<"SESSION_SLOT_CHANGED">).anotherSessionActive,
+      routineSetupValid: ({ event }) => {
+        const { setup: routine } = event as EventOf<"JOIN_ROUTINE">;
+        return (
+          routine.goal.trim().length > 0 &&
+          Number.isInteger(routine.durationMinutes) &&
+          routine.durationMinutes > 0 &&
+          (routine.place === "offline" || routine.mode !== null)
+        );
+      },
+      onScreen: ({ context }) => context.place === "on-screen",
+      offlinePlace: ({ context }) => context.place === "offline",
+      wholeScreenShared: ({ event }) => (event as EventOf<"SHARE_STARTED">).surface === "monitor",
+      frameChanged: ({ event }) => (event as EventOf<"FRAME_READ">).changed,
+      nudgesEnabled: ({ context }) =>
+        context.place === "on-screen" && context.mode !== null && modeNudges(context.mode),
+      modelReloaded: ({ event }) => outputOf<boolean>(event) === true,
+      judgeDone: ({ event }) => outputOf<JudgeResult>(event).verdict === "done",
+      judgeUnclear: ({ event }) => outputOf<JudgeResult>(event).verdict === "unclear",
+      planNotBlank: ({ event }) => (event as EventOf<"SUBMIT_PLAN">).plan.trim().length > 0,
+      didFinishYes: ({ context, event }) =>
+        context.question === "did-finish" && (event as EventOf<"DID_FINISH">).finished,
+      didFinishNo: ({ context, event }) =>
+        context.question === "did-finish" && !(event as EventOf<"DID_FINISH">).finished,
+      finishedAnywayYes: ({ context, event }) =>
+        context.question === "did-i-get-it-wrong" &&
+        (event as EventOf<"FINISHED_ANYWAY">).finishedAnyway,
+      finishedAnywayNo: ({ context, event }) =>
+        context.question === "did-i-get-it-wrong" &&
+        !(event as EventOf<"FINISHED_ANYWAY">).finishedAnyway,
+      whatGotInTheWayAnswer: ({ context, event }) =>
+        context.question === "what-got-in-the-way" &&
+        (event as EventOf<"WHAT_GOT_IN_THE_WAY">).answer.trim().length > 0,
+      extensionOffered: ({ context, event }) => {
+        if (context.question !== "extend-or-end" || !context.canExtend) return false;
+        return isExtensionAllowed(
+          (event as EventOf<"EXTEND">).minutes,
+          context.plannedMs / 60_000,
+          context.config,
+        );
+      },
+      continueOfferedOnScreen: ({ context }) =>
+        context.question === "continue-or-end" && context.place === "on-screen",
+      continueOfferedOffline: ({ context }) =>
+        context.question === "continue-or-end" && context.place === "offline",
+      endOffered: ({ context }) =>
+        context.question === "extend-or-end" || context.question === "continue-or-end",
+      sessionStarted: ({ context }) => context.sessionId !== null,
+      saveFailed: ({ context }) => context.saveError !== null,
+    },
+    actors: {
+      judge: fromPromise<JudgeResult, JudgeInput>(async ({ input }) => {
+        const result = await deps.judge(input);
+        return judgeResultSchema.parse(result);
+      }),
+      buddyReply: fromPromise<string, BuddyReplyInput>(({ input }) => deps.buddy.reply(input)),
+      reloadModel: fromPromise<boolean, void>(() => deps.models.reload()),
+      saveSession: fromPromise<void, SessionRecord>(({ input }) => deps.persistence.finish(input)),
+    },
+    delays: {
+      untilTimeUp: ({ context }) => Math.max(0, context.remainingMs),
+      idle: ({ context }) => context.config.idleNudgeSeconds * 1000,
+      idleRepeat: ({ context }) => context.config.idleNudgeSeconds * 1000,
+      heartbeat: ({ context }) => context.config.heartbeatSeconds * 1000,
+      endPromptReminder: ({ context }) => context.config.endPromptReminderSeconds * 1000,
+      endPromptInterrupt: ({ context }) => context.config.endPromptInterruptSeconds * 1000,
+    },
+    actions: {
+      ensureModelsLoaded: () => {
+        void Promise.resolve(deps.models.ensureLoaded()).catch(() => undefined);
+      },
+      setGoal: assign(({ event }) => {
+        const { goal } = event as EventOf<"SET_GOAL">;
+        if (goal.trim().length > 0) deps.keyNames.prepare(goal);
+        return { goal, keyNames: [], setupProblem: null };
+      }),
+      setKeyNames: assign(({ event }) => ({
+        keyNames: [...(event as EventOf<"KEY_NAMES_PREPARED">).keyNames],
+        setupProblem: null,
+      })),
+      clearKeyNames: assign(({ context }) => {
+        if (context.goal.trim().length > 0) deps.keyNames.prepare(context.goal);
+        return { keyNames: [], setupProblem: null };
+      }),
+      setPlace: assign(({ context, event }) => {
+        const { place } = event as EventOf<"SET_PLACE">;
+        return {
+          place,
+          mode: place === "offline" ? null : (context.mode ?? context.settings.defaultMode),
+          setupProblem: null,
+        };
+      }),
+      setDuration: assign(({ event }) => ({
+        durationMinutes: (event as EventOf<"SET_DURATION">).minutes,
+        setupProblem: null,
+      })),
+      setMode: assign(({ event }) => ({
+        mode: (event as EventOf<"SET_MODE">).mode,
+        setupProblem: null,
+      })),
+      applySettingsInSetup: assign(({ context, event }) => {
+        const { settings } = event as EventOf<"SETTINGS_CHANGED">;
+        const durationMinutes =
+          context.durationMinutes === context.settings.defaultDurationMinutes
+            ? clampDuration(settings.defaultDurationMinutes, context.config)
+            : context.durationMinutes;
+        const mode =
+          context.mode === context.settings.defaultMode ? settings.defaultMode : context.mode;
+        return {
+          settings,
+          durationMinutes,
+          mode: context.place === "offline" ? null : mode,
+        };
+      }),
+      setSessionSlot: assign(({ event }) => ({
+        anotherSessionActive: (event as EventOf<"SESSION_SLOT_CHANGED">).anotherSessionActive,
+      })),
+      markOffline: assign({ online: false }),
+      markOnline: assign({ online: true }),
+      clearSetupProblem: assign({ setupProblem: null, shareProblem: null }),
+      refuseGoal: assign({ setupProblem: "goal" }),
+      refusePlace: assign({ setupProblem: "place" }),
+      refuseDuration: assign({ setupProblem: "duration" }),
+      refuseMode: assign({ setupProblem: "mode" }),
+      refuseStart: assign({ setupProblem: "incomplete" }),
+      refuseRoutine: assign({ setupProblem: "routine" }),
+      showOffline: assign({ setupProblem: "offline" }),
+      showInProgress: assign({ setupProblem: "in-progress" }),
+      prepareStart: assign(({ context }) => ({
+        mode: context.place === "offline" ? null : context.mode,
+        setupProblem: null,
+      })),
+      joinRoutine: assign(({ event }) => {
+        const { occurrenceId, setup: routine } = event as EventOf<"JOIN_ROUTINE">;
+        return {
+          goal: routine.goal,
+          keyNames: [...routine.keyNames],
+          place: routine.place,
+          mode: routine.place === "offline" ? null : routine.mode,
+          durationMinutes: routine.durationMinutes,
+          routineOccurrenceId: occurrenceId,
+          setupProblem: null,
+          shareProblem: null,
+          plan: null,
+          planGiven: false,
+          buddyReply: null,
+          watch: createWatchProgress(routine.place === "on-screen" ? routine.mode : null),
+        };
+      }),
+      recordPlan: assign(({ event }) => {
+        const plan = (event as EventOf<"SUBMIT_PLAN">).plan.trim();
+        return { plan, planGiven: true };
+      }),
+      skipPlan: assign({ plan: null, planGiven: false }),
+      recordBuddyReply: assign(({ event }) => ({
+        buddyReply: outputOf<string>(event),
+      })),
+      speakBuddyReply: ({ context, event }) => {
+        if (context.settings.speaksAloud) deps.voice.speak(outputOf<string>(event));
+      },
+      prepareNudgeAudio: () => {
+        void Promise.resolve(deps.voice.prepareNudgeLines(ALL_NUDGE_LINES)).catch(() => undefined);
+      },
+      createSessionIdentity: assign(({ context }) => {
+        const startedAt = deps.now();
+        const plannedMs = minutesToMs(context.durationMinutes);
+        const mode = context.place === "on-screen" ? context.mode : null;
+        return {
+          sessionId: deps.newSessionId(),
+          startedAt,
+          plannedMs,
+          remainingMs: plannedMs,
+          activeSince: null,
+          log: [{ kind: "start", at: startedAt }],
+          watch: createWatchProgress(mode),
+          extensionsMinutes: [],
+          endReason: null,
+          technicalIssue: null,
+          modelIssueReason: null,
+          question: null,
+          verdict: null,
+          judgeSummary: null,
+          completionSource: null,
+          whatGotInTheWay: null,
+          encouragement: null,
+          canExtend: false,
+          extensionMaxMinutes: 0,
+          extensionDefaultMinutes: 0,
+          endPromptReminded: false,
+          outcome: null,
+          saveError: null,
+        };
+      }),
+      persistStart: ({ context }) => {
+        void Promise.resolve(deps.persistence.start(toSessionStartRecord(context))).catch(
+          () => undefined,
+        );
+      },
+      beginActivePhase: assign(({ context }) => {
+        const mode = context.place === "on-screen" ? context.mode : null;
+        return {
+          activeSince: deps.now(),
+          endReason: null,
+          question: null,
+          endPromptReminded: false,
+          watch: resetStreak(context.watch, mode),
+        };
+      }),
+      logContinue: assign(({ context }) => ({
+        log: [...context.log, { kind: "continue", at: deps.now() }],
+      })),
+      extendSession: assign(({ context, event }) => {
+        const { minutes } = event as EventOf<"EXTEND">;
+        const added = minutesToMs(minutes);
+        return {
+          plannedMs: context.plannedMs + added,
+          remainingMs: context.remainingMs + added,
+          activeSince: null,
+          extensionsMinutes: [...context.extensionsMinutes, minutes],
+          log: [...context.log, { kind: "extension", at: deps.now(), minutes }],
+          question: null,
+          endPromptReminded: false,
+        };
+      }),
+      timeUp: assign(({ context }) => ({
+        endReason: "time-up" as const,
+        remainingMs: 0,
+        activeSince: null,
+        log: [...context.log, { kind: "end", at: deps.now(), reason: "time-up" as const }],
+      })),
+      endEarly: assign(({ context }) => {
+        const endedAt = deps.now();
+        const elapsed = context.activeSince === null ? 0 : endedAt - context.activeSince;
+        return {
+          endReason: "ended-early" as const,
+          remainingMs: Math.max(0, context.remainingMs - elapsed),
+          activeSince: null,
+          log: [...context.log, { kind: "end", at: endedAt, reason: "ended-early" as const }],
+        };
+      }),
+      shareStopped: assign(({ context }) => {
+        const endedAt = deps.now();
+        const elapsed = context.activeSince === null ? 0 : endedAt - context.activeSince;
+        return {
+          endReason: "stopped-sharing" as const,
+          remainingMs: Math.max(0, context.remainingMs - elapsed),
+          activeSince: null,
+          log: [...context.log, { kind: "end", at: endedAt, reason: "stopped-sharing" as const }],
+        };
+      }),
+      startWatching: ({ self }) => {
+        deps.screen.watch((event) => self.send(event));
+      },
+      stopWatching: () => {
+        deps.screen.unwatch();
+      },
+      pauseReading: assign(({ context }) => {
+        deps.screen.pause();
+        return { watch: { ...context.watch, offTaskSince: null, nudge: null } };
+      }),
+      resumeReading: assign(({ context }) => {
+        deps.screen.resume();
+        const mode = context.place === "on-screen" ? context.mode : null;
+        return { watch: resetStreak(context.watch, mode) };
+      }),
+      modelLost: assign(({ event }) => ({
+        modelIssueReason: (event as EventOf<"MODEL_LOST">).reason,
+      })),
+      noticeWrongSurface: assign({ shareProblem: "wrong-surface", setupProblem: null }),
+      noticeShareCancelled: assign({ shareProblem: "cancelled", setupProblem: null }),
+      stopShare: () => {
+        deps.screen.stopShare();
+      },
+      updateAttention: assign(({ context, event }) => {
+        const changed = event as EventOf<"ATTENTION_CHANGED">;
+        return {
+          attention: {
+            tabVisible: changed.tabVisible ?? context.attention.tabVisible,
+            pipOpen: changed.pipOpen ?? context.attention.pipOpen,
+          },
+        };
+      }),
+      openBuddyWindow: ({ self }) => {
+        void deps.pip
+          .open()
+          .then((opened) => {
+            if (opened) self.send({ type: "ATTENTION_CHANGED", pipOpen: true });
+          })
+          .catch(() => undefined);
+      },
+      maybeOpenBuddyWindow: ({ context, self }) => {
+        if (!context.settings.autoOpenPip) return;
+        void deps.pip
+          .open()
+          .then((opened) => {
+            if (opened) self.send({ type: "ATTENTION_CHANGED", pipOpen: true });
+          })
+          .catch(() => undefined);
+      },
+      handleFrame: assign(({ context, event: rawEvent }) => {
+        const event = rawEvent as EventOf<"FRAME_READ">;
+        const update = applyFrame({
+          watch: context.watch,
+          log: context.log,
+          verdict: event.verdict,
+          note: event.note,
+          now: deps.now(),
+          mode: context.mode,
+          config: context.config,
+        });
+        playNudgeEffects(context, update.effects);
+        return { watch: update.watch, log: update.log };
+      }),
+      beginIdle: assign(({ context }) => {
+        const update = beginIdle({
+          watch: context.watch,
+          log: context.log,
+          now: deps.now(),
+          mode: context.mode,
+        });
+        playNudgeEffects(context, update.effects);
+        return { watch: update.watch, log: update.log };
+      }),
+      repeatIdle: assign(({ context }) => {
+        const update = repeatIdle({
+          watch: context.watch,
+          log: context.log,
+          now: deps.now(),
+          mode: context.mode,
+        });
+        playNudgeEffects(context, update.effects);
+        return { watch: update.watch, log: update.log };
+      }),
+      leaveIdleAndHandleFrame: assign(({ context, event: rawEvent }) => {
+        const event = rawEvent as EventOf<"FRAME_READ">;
+        const ended = endIdle({
+          watch: context.watch,
+          log: context.log,
+          now: deps.now(),
+          mode: context.mode,
+        });
+        const update = applyFrame({
+          watch: ended.watch,
+          log: ended.log,
+          verdict: event.verdict,
+          note: event.note,
+          now: deps.now(),
+          mode: context.mode,
+          config: context.config,
+        });
+        playNudgeEffects(context, update.effects);
+        return { watch: update.watch, log: update.log };
+      }),
+      notifyTimeUpIfUnattended: ({ context }) => {
+        if (
+          context.endReason === "time-up" &&
+          !context.attention.tabVisible &&
+          !context.attention.pipOpen
+        ) {
+          deps.notifications.send({ kind: "time-up" });
+        }
+      },
+      setJudgeVerdict: assign(({ event }) => {
+        const { verdict, summary } = outputOf<JudgeResult>(event);
+        return { verdict, judgeSummary: summary };
+      }),
+      judgeFailed: assign({ verdict: "unclear" as SessionVerdict, judgeSummary: null }),
+      setBuddyDone: assign(({ event }) => {
+        const { verdict, summary } = outputOf<JudgeResult>(event);
+        return {
+          verdict,
+          judgeSummary: summary,
+          outcome: "completed" as const,
+          completionSource: "buddy" as const,
+          activeSince: null,
+        };
+      }),
+      askDidFinish: assign(({ context }) => {
+        const question: SessionQuestion = "did-finish";
+        if (context.settings.speaksAloud) deps.voice.speak(questionLine(question, context));
+        return questionUpdate(question, context);
+      }),
+      askDidGetItWrong: assign(({ context }) => {
+        const question: SessionQuestion = "did-i-get-it-wrong";
+        if (context.settings.speaksAloud) deps.voice.speak(questionLine(question, context));
+        return questionUpdate(question, context);
+      }),
+      askWhatGotInTheWay: assign(({ context }) => {
+        const question: SessionQuestion = "what-got-in-the-way";
+        if (context.settings.speaksAloud) deps.voice.speak(questionLine(question, context));
+        return questionUpdate(question, context);
+      }),
+      askNextStep: assign(({ context }) => {
+        const question: SessionQuestion =
+          context.endReason === "time-up" ? "extend-or-end" : "continue-or-end";
+        if (context.settings.speaksAloud) deps.voice.speak(questionLine(question, context));
+        return questionUpdate(question, context);
+      }),
+      remindEndPrompt: assign(({ context }) => {
+        if (context.question !== null) {
+          deps.notifications.send({ kind: "end-prompt-reminder", question: context.question });
+        }
+        return { endPromptReminded: true };
+      }),
+      setWhatGotInTheWay: assign(({ event }) => ({
+        whatGotInTheWay: (event as EventOf<"WHAT_GOT_IN_THE_WAY">).answer.trim(),
+      })),
+      speakEncouragement: assign(({ context, event }) => {
+        const text = outputOf<string>(event);
+        if (context.settings.speaksAloud) deps.voice.speak(text);
+        return { encouragement: text };
+      }),
+      speakCongratulation: ({ context, event }) => {
+        if (context.settings.speaksAloud) deps.voice.speak(outputOf<string>(event));
+      },
+      completeByUser: assign({
+        outcome: "completed" as const,
+        completionSource: "user" as const,
+        activeSince: null,
+      }),
+      setNotCompleted: assign({
+        outcome: "not-completed" as const,
+        completionSource: null,
+        activeSince: null,
+      }),
+      interruptSession: assign({
+        outcome: "interrupted" as const,
+        completionSource: null,
+        activeSince: null,
+      }),
+      technicalIssue: assign(({ context }) => ({
+        outcome: "technical-issue" as const,
+        completionSource: null,
+        activeSince: null,
+        technicalIssue: `${context.modelIssueReason ?? "on-device model unavailable"}, reload failed`,
+      })),
+      cancelSession: assign({
+        outcome: "cancelled" as const,
+        completionSource: null,
+        activeSince: null,
+      }),
+      heartbeat: () => {
+        void Promise.resolve(deps.persistence.heartbeat()).catch(() => undefined);
+      },
+      saveFailed: assign(({ event }) => {
+        const error = errorOf(event);
+        return {
+          saveError: error instanceof Error ? error.message : "Could not save the session",
+        };
+      }),
+      clearSaveError: assign({ saveError: null }),
+    },
+  }).createMachine({
+    id: "session",
+    initial: "phases",
+    context: ({ input }) => initialContext(input),
+    states: {
+      phases: {
+        type: "parallel",
+        on: {
+          ATTENTION_CHANGED: { actions: "updateAttention" },
+          OPEN_BUDDY_WINDOW: { actions: "openBuddyWindow" },
+          HEARTBEAT_TIMEOUT: {
+            guard: "sessionStarted",
+            target: "#session.saving",
+            actions: "interruptSession",
+          },
+        },
+        states: {
+          lifecycle: {
+            initial: "setup",
+            states: {
+              setup: {
+                entry: "ensureModelsLoaded",
+                initial: "form",
+                on: {
+                  SETTINGS_CHANGED: { actions: "applySettingsInSetup" },
+                  SESSION_SLOT_CHANGED: { actions: "setSessionSlot" },
+                },
+                states: {
+                  form: {
+                    initial: "goal",
+                    on: {
+                      SET_GOAL: { actions: "setGoal" },
+                      KEY_NAMES_PREPARED: { actions: "setKeyNames" },
+                      SET_KEY_NAMES: { actions: "setKeyNames" },
+                      CLEAR_KEY_NAMES: { actions: "clearKeyNames" },
+                      SET_PLACE: { actions: "setPlace" },
+                      SET_DURATION: [
+                        { guard: "durationAllowed", actions: "setDuration" },
+                        { actions: "refuseDuration" },
+                      ],
+                      SET_MODE: { actions: "setMode" },
+                      NETWORK_OFFLINE: { target: "offline", actions: "markOffline" },
+                      START: [
+                        {
+                          guard: "startBlockedOffline",
+                          target: "offline",
+                          actions: "markOffline",
+                        },
+                        { guard: "startBlockedBySession", target: "inProgress" },
+                        { guard: "setupComplete", target: "#intro", actions: "prepareStart" },
+                        { actions: "refuseStart" },
+                      ],
+                      JOIN_ROUTINE: [
+                        {
+                          guard: "startBlockedOffline",
+                          target: "offline",
+                          actions: "markOffline",
+                        },
+                        { guard: "startBlockedBySession", target: "inProgress" },
+                        { guard: "routineSetupValid", target: "#intro", actions: "joinRoutine" },
+                        { actions: "refuseRoutine" },
+                      ],
+                    },
+                    states: {
+                      hist: { type: "history" },
+                      goal: {
+                        on: {
+                          NEXT: [
+                            { guard: "goalValid", target: "place" },
+                            { actions: "refuseGoal" },
+                          ],
+                        },
+                      },
+                      place: {
+                        on: {
+                          NEXT: [
+                            { guard: "placeSelected", target: "duration" },
+                            { actions: "refusePlace" },
+                          ],
+                        },
+                      },
+                      duration: {
+                        on: {
+                          NEXT: [
+                            { guard: "durationAllowedAndOnScreen", target: "mode" },
+                            { guard: "durationAllowed", actions: raise({ type: "START" }) },
+                            { actions: "refuseDuration" },
+                          ],
+                        },
+                      },
+                      mode: {
+                        on: {
+                          NEXT: [
+                            { guard: "modeSelected", actions: raise({ type: "START" }) },
+                            { actions: "refuseMode" },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                  offline: {
+                    entry: "showOffline",
+                    on: {
+                      NETWORK_ONLINE: {
+                        target: "form.hist",
+                        actions: ["markOnline", "clearSetupProblem"],
+                      },
+                      START: { actions: "showOffline" },
+                      JOIN_ROUTINE: { actions: "showOffline" },
+                    },
+                  },
+                  inProgress: {
+                    entry: "showInProgress",
+                    on: {
+                      SESSION_SLOT_CHANGED: [
+                        {
+                          guard: "noActiveSession",
+                          target: "form.hist",
+                          actions: ["setSessionSlot", "clearSetupProblem"],
+                        },
+                        { actions: "setSessionSlot" },
+                      ],
+                      START: { actions: "showInProgress" },
+                      JOIN_ROUTINE: { actions: "showInProgress" },
+                    },
+                  },
+                },
+              },
+              intro: {
+                id: "intro",
+                initial: "greeting",
+                states: {
+                  greeting: {
+                    on: {
+                      SUBMIT_PLAN: {
+                        guard: "planNotBlank",
+                        target: "reply",
+                        actions: "recordPlan",
+                      },
+                      SKIP_PLAN: { target: "done", actions: "skipPlan" },
+                    },
+                  },
+                  reply: {
+                    invoke: {
+                      src: "buddyReply",
+                      input: ({ context }) => ({
+                        kind: "plan" as const,
+                        goal: context.goal,
+                        plan: context.plan ?? "",
+                      }),
+                      onDone: {
+                        target: "done",
+                        actions: ["recordBuddyReply", "speakBuddyReply"],
+                      },
+                      onError: { target: "done" },
+                    },
+                  },
+                  done: {
+                    always: [
+                      { guard: "onScreen", target: "#sharingStart" },
+                      { target: "#starting" },
+                    ],
+                  },
+                },
+              },
+              sharingStart: {
+                id: "sharingStart",
+                initial: "prompt",
+                entry: "prepareNudgeAudio",
+                states: { prompt: {}, retry: {} },
+                on: {
+                  SHARE_STARTED: [
+                    { guard: "wholeScreenShared", target: "#starting" },
+                    { target: ".retry", actions: ["stopShare", "noticeWrongSurface"] },
+                  ],
+                  SHARE_CANCELLED: {
+                    target: ".retry",
+                    actions: ["stopShare", "noticeShareCancelled"],
+                  },
+                  END: { target: "#session.finished", actions: ["stopShare", "cancelSession"] },
+                },
+              },
+              sharingContinue: {
+                id: "sharingContinue",
+                initial: "prompt",
+                entry: ["stopShare", "prepareNudgeAudio"],
+                states: { prompt: {}, retry: {} },
+                on: {
+                  SHARE_STARTED: [
+                    { guard: "wholeScreenShared", target: "#watching", actions: "logContinue" },
+                    { target: ".retry", actions: ["stopShare", "noticeWrongSurface"] },
+                  ],
+                  SHARE_CANCELLED: {
+                    target: ".retry",
+                    actions: ["stopShare", "noticeShareCancelled"],
+                  },
+                  END: { target: "#session.saving", actions: "setNotCompleted" },
+                },
+              },
+              starting: {
+                id: "starting",
+                entry: [
+                  "createSessionIdentity",
+                  "persistStart",
+                  raise({ type: "HEARTBEAT_STARTED" }),
+                  "maybeOpenBuddyWindow",
+                ],
+                always: [{ guard: "onScreen", target: "#watching" }, { target: "#offlineSession" }],
+              },
+              watching: {
+                id: "watching",
+                initial: "active",
+                entry: ["beginActivePhase", "startWatching"],
+                exit: "stopWatching",
+                after: {
+                  untilTimeUp: { target: "#ending", actions: "timeUp" },
+                },
+                on: {
+                  END: { target: "#ending", actions: ["endEarly", "stopShare"] },
+                  SHARE_STOPPED: {
+                    target: "#ending",
+                    actions: ["shareStopped", "stopShare"],
+                  },
+                  MODEL_LOST: { target: ".issue", actions: "modelLost" },
+                },
+                states: {
+                  active: {
+                    after: {
+                      idle: { target: "idle", actions: "beginIdle" },
+                    },
+                    on: {
+                      FRAME_READ: [
+                        {
+                          guard: "frameChanged",
+                          target: "active",
+                          reenter: true,
+                          actions: "handleFrame",
+                        },
+                        { actions: "handleFrame" },
+                      ],
+                    },
+                  },
+                  idle: {
+                    initial: "first",
+                    states: {
+                      first: {
+                        after: {
+                          idleRepeat: {
+                            guard: "nudgesEnabled",
+                            target: "again",
+                            actions: "repeatIdle",
+                          },
+                        },
+                      },
+                      again: {
+                        after: {
+                          idleRepeat: {
+                            guard: "nudgesEnabled",
+                            target: "again",
+                            reenter: true,
+                            actions: "repeatIdle",
+                          },
+                        },
+                      },
+                    },
+                    on: {
+                      FRAME_READ: [
+                        {
+                          guard: "frameChanged",
+                          target: "active",
+                          actions: "leaveIdleAndHandleFrame",
+                        },
+                      ],
+                    },
+                  },
+                  issue: {
+                    entry: "pauseReading",
+                    invoke: {
+                      src: "reloadModel",
+                      onDone: [
+                        {
+                          guard: "modelReloaded",
+                          target: "active",
+                          actions: "resumeReading",
+                        },
+                        { target: "#session.saving", actions: "technicalIssue" },
+                      ],
+                      onError: { target: "#session.saving", actions: "technicalIssue" },
+                    },
+                  },
+                },
+              },
+              offlineSession: {
+                id: "offlineSession",
+                entry: "beginActivePhase",
+                after: {
+                  untilTimeUp: { target: "#ending", actions: "timeUp" },
+                },
+                on: {
+                  END: { target: "#ending", actions: "endEarly" },
+                },
+              },
+              ending: {
+                id: "ending",
+                initial: "route",
+                entry: "notifyTimeUpIfUnattended",
+                states: {
+                  route: {
+                    always: [
+                      { guard: "offlinePlace", target: "awaiting", actions: "askDidFinish" },
+                      { target: "judging" },
+                    ],
+                  },
+                  judging: {
+                    invoke: {
+                      src: "judge",
+                      input: ({ context }) => judgeInput(context),
+                      onDone: [
+                        {
+                          guard: "judgeDone",
+                          target: "congratulating",
+                          actions: "setBuddyDone",
+                        },
+                        {
+                          guard: "judgeUnclear",
+                          target: "awaiting",
+                          actions: ["setJudgeVerdict", "askDidFinish"],
+                        },
+                        {
+                          target: "awaiting",
+                          actions: ["setJudgeVerdict", "askDidGetItWrong"],
+                        },
+                      ],
+                      onError: {
+                        target: "awaiting",
+                        actions: ["judgeFailed", "askDidFinish"],
+                      },
+                    },
+                  },
+                  awaiting: {
+                    initial: "active",
+                    states: {
+                      active: {
+                        after: {
+                          endPromptReminder: {
+                            target: "reminded",
+                            actions: "remindEndPrompt",
+                          },
+                        },
+                      },
+                      reminded: {
+                        after: {
+                          endPromptInterrupt: {
+                            target: "#session.saving",
+                            actions: "interruptSession",
+                          },
+                        },
+                      },
+                    },
+                    on: {
+                      DID_FINISH: [
+                        {
+                          guard: "didFinishYes",
+                          target: "congratulating",
+                          actions: "completeByUser",
+                        },
+                        {
+                          guard: "didFinishNo",
+                          target: "awaiting",
+                          reenter: true,
+                          actions: "askWhatGotInTheWay",
+                        },
+                      ],
+                      FINISHED_ANYWAY: [
+                        {
+                          guard: "finishedAnywayYes",
+                          target: "congratulating",
+                          actions: "completeByUser",
+                        },
+                        {
+                          guard: "finishedAnywayNo",
+                          target: "awaiting",
+                          reenter: true,
+                          actions: "askWhatGotInTheWay",
+                        },
+                      ],
+                      WHAT_GOT_IN_THE_WAY: [
+                        {
+                          guard: "whatGotInTheWayAnswer",
+                          target: "encouraging",
+                          actions: "setWhatGotInTheWay",
+                        },
+                      ],
+                      EXTEND: [
+                        {
+                          guard: "extensionOffered",
+                          target: "resume",
+                          actions: "extendSession",
+                        },
+                      ],
+                      CONTINUE: [
+                        { guard: "continueOfferedOnScreen", target: "#sharingContinue" },
+                        {
+                          guard: "continueOfferedOffline",
+                          target: "#offlineSession",
+                          actions: "logContinue",
+                        },
+                      ],
+                      END: [
+                        {
+                          guard: "endOffered",
+                          target: "#session.saving",
+                          actions: "setNotCompleted",
+                        },
+                      ],
+                    },
+                  },
+                  encouraging: {
+                    invoke: {
+                      src: "buddyReply",
+                      input: ({ context }) => ({
+                        kind: "encouragement" as const,
+                        goal: context.goal,
+                        whatGotInTheWay: context.whatGotInTheWay ?? "",
+                      }),
+                      onDone: {
+                        target: "awaiting",
+                        actions: ["speakEncouragement", "askNextStep"],
+                      },
+                      onError: { target: "awaiting", actions: "askNextStep" },
+                    },
+                  },
+                  congratulating: {
+                    entry: "stopShare",
+                    invoke: {
+                      src: "buddyReply",
+                      input: ({ context }) => ({
+                        kind: "congratulation" as const,
+                        goal: context.goal,
+                        plan: context.plan,
+                        verdict: context.verdict,
+                        summary: context.judgeSummary,
+                      }),
+                      onDone: {
+                        target: "#session.saving",
+                        actions: "speakCongratulation",
+                      },
+                      onError: { target: "#session.saving" },
+                    },
+                  },
+                  resume: {
+                    always: [
+                      { guard: "onScreen", target: "#watching" },
+                      { target: "#offlineSession" },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+          heartbeat: {
+            initial: "off",
+            states: {
+              off: {
+                on: { HEARTBEAT_STARTED: "beating" },
+              },
+              beating: {
+                after: {
+                  heartbeat: {
+                    target: "beating",
+                    reenter: true,
+                    actions: "heartbeat",
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      saving: {
+        entry: "stopShare",
+        invoke: {
+          src: "saveSession",
+          input: ({ context }) => toSessionRecord(context),
+          onDone: { target: "finished" },
+          onError: { actions: "saveFailed" },
+        },
+        on: {
+          NETWORK_ONLINE: {
+            guard: "saveFailed",
+            target: "saving",
+            reenter: true,
+            actions: "clearSaveError",
+          },
+          RETRY_SAVE: {
+            target: "saving",
+            reenter: true,
+            actions: "clearSaveError",
+          },
+        },
+      },
+      finished: { type: "final" },
+    },
+  });
+}
