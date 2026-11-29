@@ -5,6 +5,7 @@ import { createFakeSessionEnvironment, type FakeSessionEnvironment } from "~/lib
 import { BuddyWindow } from "./BuddyWindow";
 import { fakeSessionConfig } from "./fake-session";
 import { DEFAULT_SESSION_CONFIG } from "./machine/config";
+import { FakeAudio } from "./music/fake-audio";
 import { type SessionEnvironmentFactory, SessionScreen } from "./SessionScreen";
 import type { SessionSetup } from "./types";
 
@@ -253,6 +254,26 @@ describe("sharing and watching", () => {
       place: "on-screen",
     });
     expect(screen.getByRole("button", { name: "Back to dashboard" })).toBeVisible();
+  });
+
+  it("stops the music when the session ends", async () => {
+    FakeAudio.made = [];
+    vi.stubGlobal("Audio", FakeAudio);
+    try {
+      const environment = fakeEnvironment();
+      const user = await reachWatching(environment);
+      await user.click(screen.getByLabelText("Calming music"));
+      expect(FakeAudio.made.length).toBeGreaterThan(0);
+      expect(FakeAudio.made.some((audio) => !audio.paused)).toBe(true);
+
+      await user.click(screen.getByRole("button", { name: "End" }));
+      await screen.findByRole("heading", { name: "Session ended" });
+
+      expect(FakeAudio.made.every((audio) => audio.paused)).toBe(true);
+      expect(FakeAudio.made.every((audio) => audio.src === "")).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows the offline chip when the network goes away", async () => {

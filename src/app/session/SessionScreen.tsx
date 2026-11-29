@@ -104,6 +104,20 @@ function ticking(phase: Phase) {
   return phase === "watching" || phase === "issue" || phase === "offline-watching";
 }
 
+/** True while the session view (and with it the music control) is on screen. */
+function musicStage(phase: Phase) {
+  return (
+    phase === "intro" ||
+    phase === "reply" ||
+    phase === "ready" ||
+    phase === "share" ||
+    phase === "share-retry" ||
+    phase === "share-continue" ||
+    phase === "starting" ||
+    ticking(phase)
+  );
+}
+
 function clockFor(snapshot: SnapshotShape, setup: SessionSetup, now: number): SessionClock {
   const phase = phaseOf(snapshot);
   const plannedMs = snapshot.context.plannedMs || setup.minutes * 60_000;
@@ -405,7 +419,7 @@ function SessionRunner({
   const model = useModelStatus();
   const modelLoading = forceLoading ?? run.fake?.modelLoading ?? model === "loading";
   const [music, setMusic] = useState<MusicState>({ on: false, volume: 40 });
-  useSessionMusic(music, run.settings.musicTrack);
+  useSessionMusic(music, run.settings.musicTrack, musicStage(phase));
   const [started, setStarted] = useState(false);
   const [voiceReady, setVoiceReady] = useState(
     run.fake || run.external ? !run.voiceInputOff : false,
