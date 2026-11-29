@@ -10,9 +10,15 @@ import type {
   SessionScreenEvent,
   SessionStartRecord,
 } from "~/app/session/machine/types";
+import type { NanoAvailability } from "~/lib/device/prompt-api";
 import { createSessionDeps, type SessionEnvironment } from "./create-session-deps";
 import type { JudgeAdapter } from "./judge";
-import type { NanoClient, NanoGenerateRequest, NanoSchemaName } from "./nano";
+import {
+  type NanoClient,
+  type NanoGenerateRequest,
+  type NanoSchemaName,
+  NanoUnavailableError,
+} from "./nano";
 import type { CapturedFrame, ScreenCapture, ShareStartResult } from "./screen";
 
 /**
@@ -27,6 +33,10 @@ export interface FakeNanoOptions {
   readonly frame?: string | readonly string[];
   readonly keyNames?: string | readonly string[];
   readonly buddy?: string | readonly string[];
+  /** The model state `availability()` and every call see. */
+  readonly availability?: NanoAvailability;
+  /** One reload result, or a list consumed per call; the last one repeats. */
+  readonly reload?: boolean | readonly boolean[];
 }
 
 export interface FakeNano extends NanoClient {
@@ -46,6 +56,11 @@ function take(queue: string[]): string {
   return queue[0] ?? "";
 }
 
+function takeValue<T>(queue: T[], fallback: T): T {
+  if (queue.length > 1) return queue.shift() ?? fallback;
+  return queue[0] ?? fallback;
+}
+
 export function createFakeNano(options: FakeNanoOptions = {}): FakeNano {
   const queues: Record<NanoSchemaName, string[]> = {
     frame: [...(typeof options.frame === "string" ? [options.frame] : (options.frame ?? []))],
@@ -58,22 +73,31 @@ export function createFakeNano(options: FakeNanoOptions = {}): FakeNano {
     if (queues[schema].length === 0) queues[schema].push(DEFAULT_NANO[schema]);
   }
 
+  const availability = options.availability ?? "available";
+  const reloads: boolean[] = [
+    ...(typeof options.reload === "boolean" ? [options.reload] : (options.reload ?? [])),
+  ];
+  if (reloads.length === 0) reloads.push(true);
+
   const calls: NanoGenerateRequest[] = [];
   let loads = 0;
-  let reloads = 0;
+  let reloadCount = 0;
 
   const client: NanoClient = {
-    availability: async () => "available",
+    availability: async () => availability,
     async generate(request) {
+      if (availability !== "available") throw new NanoUnavailableError(availability);
       calls.push(request);
       return take(queues[request.schema]);
     },
     async ensureLoaded() {
+      if (availability !== "available") throw new NanoUnavailableError(availability);
       loads += 1;
     },
     async reload() {
-      reloads += 1;
-      return true;
+      reloadCount += 1;
+      if (availability !== "available") return false;
+      return takeValue(reloads, true);
     },
   };
 
@@ -84,7 +108,7 @@ export function createFakeNano(options: FakeNanoOptions = {}): FakeNano {
       return loads;
     },
     get reloads() {
-      return reloads;
+      return reloadCount;
     },
   };
 }
@@ -111,36 +135,51 @@ export interface FakeScreenCapture extends ScreenCapture {
   emitShareStopped(): void;
 }
 
-export function createFakeScreenCapture(): FakeScreenCapture {
+export interface FakeScreenCaptureOptions {
+  /** What the picker returns; the start, wrong-surface and cancel paths. */
+  readonly share?: ShareStartResult;
+}
+
+export function createFakeScreenCapture(options: FakeScreenCaptureOptions = {}): FakeScreenCapture {
+  const share: ShareStartResult = options.share ?? { kind: "started", surface: "monitor" };
   let callback: ((frame: CapturedFrame) => void) | null = null;
+  let paused = false;
   let sharing = false;
   const stopped = new Set<() => void>();
 
   return {
     requestShare: async (): Promise<ShareStartResult> => {
-      sharing = true;
-      return { kind: "started", surface: "monitor" };
+      sharing = share.kind === "started";
+      paused = false;
+      return share;
     },
     start(next) {
       callback = next;
+      paused = false;
     },
     unwatch() {
       callback = null;
+      paused = false;
     },
     async settle() {
       // The fake has no asynchronous grab; the last frame is already out.
     },
     pause() {
-      callback = null;
+      // The real capture keeps its callback and only stops scheduling.
+      paused = true;
     },
-    resume() {},
+    resume() {
+      paused = false;
+    },
     stopShare() {
       sharing = false;
       callback = null;
+      paused = false;
     },
     dispose() {
       sharing = false;
       callback = null;
+      paused = false;
       stopped.clear();
     },
     onShareStopped(listener) {
@@ -151,11 +190,13 @@ export function createFakeScreenCapture(): FakeScreenCapture {
       return sharing;
     },
     emitFrame(frame) {
-      callback?.(frame);
+      if (!paused) callback?.(frame);
     },
     emitShareStopped() {
+      if (!sharing) return;
       sharing = false;
       callback = null;
+      paused = false;
       for (const listener of stopped) listener();
     },
   };
@@ -192,6 +233,7 @@ export function createFakePersistence(): FakePersistence {
 export interface FakeSessionOptions {
   judge?: JudgeResult;
   nano?: FakeNanoOptions;
+  share?: ShareStartResult;
   now?: () => number;
   newSessionId?: () => string;
 }
@@ -229,6 +271,7 @@ export function createFakeSessionEnvironment(
   const buddyInputs: BuddyReplyInput[] = [];
   let sink: ((event: SessionEvent) => void) | null = null;
   let screenSend: ((event: SessionScreenEvent) => void) | null = null;
+  let screenPaused = false;
   let pipOpens = 0;
 
   const environment = createSessionDeps({
@@ -240,7 +283,7 @@ export function createFakeSessionEnvironment(
     nano,
     judge,
     persistence,
-    screen: createFakeScreenCapture(),
+    screen: createFakeScreenCapture({ share: options.share }),
     notifications: {
       send: (notification) => {
         notifications.push(notification);
@@ -266,16 +309,24 @@ export function createFakeSessionEnvironment(
   });
 
   // The fake screen is driven directly, not through capture and Nano, so UI
-  // demos can say exactly which frame verdict arrives and when.
+  // demos can say exactly which frame verdict arrives and when. `pause` stops
+  // delivery like the real watcher does after MODEL_LOST, and `resume` lets
+  // frames through again.
   environment.screen.watch = (send) => {
     screenSend = send;
+    screenPaused = false;
   };
   environment.screen.unwatch = () => {
     screenSend = null;
+    screenPaused = false;
   };
   environment.screen.settle = async () => undefined;
-  environment.screen.pause = () => undefined;
-  environment.screen.resume = () => undefined;
+  environment.screen.pause = () => {
+    screenPaused = true;
+  };
+  environment.screen.resume = () => {
+    screenPaused = false;
+  };
   environment.screen.stopShare = () => undefined;
 
   const fakeBuddy = environment.buddy.reply;
@@ -297,6 +348,7 @@ export function createFakeSessionEnvironment(
       sink = next;
     },
     emitFrame(verdict, changed = true, note) {
+      if (screenPaused) return;
       screenSend?.(
         note === undefined
           ? { type: "FRAME_READ", verdict, changed }
@@ -304,6 +356,8 @@ export function createFakeSessionEnvironment(
       );
     },
     emitModelLost(reason = "Gemini Nano is not available on this device.") {
+      // The real watcher pauses capture before it reports model loss.
+      screenPaused = true;
       screenSend?.({ type: "MODEL_LOST", reason });
     },
     emitShareStopped() {
