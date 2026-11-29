@@ -15,7 +15,7 @@ const POSE: Record<string, EriPose> = {
   google: "cheer",
   guest: "point",
   pending: "think",
-  error: "think",
+  error: "oops",
 };
 
 /**

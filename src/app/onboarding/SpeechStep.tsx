@@ -88,6 +88,7 @@ export function SpeechStep({
               </Button>
             )
           }
+          failed={failed}
           fraction={phase === "done" ? 1 : 0}
           idleNote={
             failed ? (

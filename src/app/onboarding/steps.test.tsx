@@ -39,6 +39,8 @@ describe("SpeechStep (PRD 9.1 step 4)", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("voice input off");
+    const eri = document.querySelector(".trail__eri picture[data-active] img");
+    expect(eri?.getAttribute("src")).toContain("eri-oops");
   });
 });
 
@@ -48,6 +50,13 @@ describe("BuddySetupStep (PRD 9.1 step 5)", () => {
     render(<BuddySetupStep onContinue={onContinue} />);
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(onContinue).toHaveBeenCalledWith({ name: "Friend", avatar: { kind: "eri" } });
+  });
+
+  it("draws Eri as a head and shoulders in the picker", () => {
+    render(<BuddySetupStep />);
+    const cell = screen.getAllByRole("option")[0]?.querySelector("img");
+    expect(cell?.getAttribute("src")).toContain("eri-head-calm");
+    expect(cell?.getAttribute("srcset")).toContain("eri-head-calm-256w.avif");
   });
 
   it("hands back the typed name, and offers Eri as the first avatar", () => {

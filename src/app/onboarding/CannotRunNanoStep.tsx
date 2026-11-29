@@ -57,7 +57,7 @@ export function CannotRunNanoStep({
             </Link>
           </>
         }
-        eri="sleep"
+        eri="oops"
         line={
           storage && !hardware
             ? "Free up space, then check again."
