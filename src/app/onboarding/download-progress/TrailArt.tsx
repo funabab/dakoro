@@ -2,8 +2,6 @@ import { AnchorIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type MotionValue, motion as m, useMotionValueEvent, useTransform } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { DecorativeArtEntry } from "../../../landing/art";
-import { STICKER_ART } from "../../../landing/sticker-art";
 import { ERI_ART, type EriArtEntry } from "../../eri-art";
 import {
   type DownloadPhase,
@@ -23,19 +21,19 @@ const SIZES = {
 
 /**
  * Every pose Eri can take on the trail, stacked in one box; one shows at a
- * time. The start and end keep the landing stickers, which match the new
- * set in scale and baseline. The walk has two frames.
+ * time. All of them come from the app's pose set, drawn at one scale on
+ * one baseline. The walk has two frames.
  */
 const POSES: readonly {
   name: "wave" | "think" | "walk" | "cheer" | "oops";
-  art: DecorativeArtEntry | EriArtEntry;
+  art: EriArtEntry;
   frame?: "a" | "b";
 }[] = [
-  { name: "wave", art: STICKER_ART["eri-wave"] },
-  { name: "think", art: STICKER_ART["eri-think"] },
+  { name: "wave", art: ERI_ART["eri-wave"] },
+  { name: "think", art: ERI_ART["eri-think"] },
   { name: "walk", art: ERI_ART["eri-walk-a"], frame: "a" },
   { name: "walk", art: ERI_ART["eri-walk-b"], frame: "b" },
-  { name: "cheer", art: STICKER_ART["eri-cheer"] },
+  { name: "cheer", art: ERI_ART["eri-cheer"] },
   { name: "oops", art: ERI_ART["eri-oops"] },
 ];
 
@@ -197,9 +195,7 @@ export function TrailArt({
         <span className="trail__eri-body">
           {POSES.map(({ name, art, frame }) => (
             <picture data-active={pose === name || undefined} data-frame={frame} key={art.id}>
-              {"avifSrcset" in art ? (
-                <source sizes={`${dims.eri}px`} srcSet={art.avifSrcset} type="image/avif" />
-              ) : null}
+              <source sizes={`${dims.eri}px`} srcSet={art.avifSrcset} type="image/avif" />
               <img
                 alt=""
                 decoding="async"

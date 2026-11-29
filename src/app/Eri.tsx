@@ -2,7 +2,21 @@ import { type CSSProperties, useState } from "react";
 import { STICKER_ART } from "../landing/sticker-art";
 import { ERI_ART } from "./eri-art";
 
-/** `oops` is for things that went wrong; it comes from the round 7 pose set. */
+/**
+ * `wave`, `think`, `cheer` and `oops` come from the app's own pose set
+ * (`src/assets/eri/`). `sleep` and `point` have not been redrawn yet, so
+ * they still use the landing stickers.
+ */
+const POSE_ART = {
+  wave: ERI_ART["eri-wave"],
+  think: ERI_ART["eri-think"],
+  cheer: ERI_ART["eri-cheer"],
+  oops: ERI_ART["eri-oops"],
+  sleep: STICKER_ART["eri-sleep"],
+  point: STICKER_ART["eri-point"],
+} as const;
+
+/** `oops` is for things that went wrong. */
 export type EriPose = "wave" | "think" | "sleep" | "cheer" | "point" | "oops";
 
 /**
@@ -24,7 +38,7 @@ export function Eri({
   /** Mirror the sticker so Eri faces the other way. */
   flip?: boolean;
 }) {
-  const art = pose === "oops" ? ERI_ART["eri-oops"] : STICKER_ART[`eri-${pose}`];
+  const art = POSE_ART[pose];
   const [wiggle, setWiggle] = useState(0);
   return (
     <span

@@ -102,4 +102,14 @@ describe("TrailProgress", () => {
     );
     expect(showing(container)).toEqual(["eri-oops"]);
   });
+
+  it("draws every trail pose from the app's pose set, with AVIF", () => {
+    const { container } = render(<TrailProgress fraction={0} label="Gemini Nano" phase="idle" />);
+    const pictures = [...container.querySelectorAll(".trail__eri picture")];
+    expect(pictures).toHaveLength(6);
+    for (const picture of pictures) {
+      expect(picture.querySelector('source[type="image/avif"]')).not.toBeNull();
+      expect(picture.querySelector("img")?.getAttribute("src")).toContain("/assets/eri/");
+    }
+  });
 });
