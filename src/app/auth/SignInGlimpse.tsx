@@ -4,7 +4,6 @@ import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import { Emoji } from "../../design-system/Emoji";
 import { Eri, type EriPose } from "../Eri";
-import { ThemeButton } from "../ThemeButton";
 import { BuddyGlimpse } from "./BuddyGlimpse";
 import { type SignInAttention, SignInForm, type SignInStatus } from "./SignInForm";
 
@@ -49,7 +48,6 @@ export function SignInGlimpse({
             />
             <img alt="Dakoro" className="app-mark-dark" height={40} src={lockupDark} width={156} />
           </span>
-          <ThemeButton />
         </header>
         <main aria-labelledby="sign-in-title" className="sig__main" data-enter id="main">
           <span className="sig__eri" key={reaction}>
@@ -67,7 +65,7 @@ export function SignInGlimpse({
         </main>
       </div>
 
-      <aside aria-label="What a session looks like" className="sig__stage paper-grain" data-enter>
+      <aside aria-hidden="true" className="sig__stage paper-grain" data-enter>
         <div aria-hidden="true" className="sig__desk" inert>
           <div className="sig__screen">
             <div className="sig__tabs">
