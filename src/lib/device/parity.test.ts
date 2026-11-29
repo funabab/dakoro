@@ -308,6 +308,23 @@ const voiceScenarios: readonly ParityScenario<
     run: voiceDownload,
   },
   {
+    name: "fails fast when storage blocks every read",
+    environment: {
+      caches: {
+        keys: async () => {
+          throw new DOMException("Blocked", "SecurityError");
+        },
+        open: async () => ({
+          match: async () => undefined,
+          keys: async () => [],
+        }),
+      },
+      load: voiceLoader([1]),
+    },
+    fake: { canSave: false },
+    run: voiceDownload,
+  },
+  {
     name: "does not start when the download is already aborted",
     environment: { load: voiceLoader([1]), isReady: async () => true },
     fake: {},

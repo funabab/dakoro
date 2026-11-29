@@ -288,6 +288,20 @@ describe("downloadVoiceModel", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  it("fails fast, before loading, when storage blocks every read", async () => {
+    const load = vi.fn<VoiceModelLoader>();
+    const caches = fakeStorage(fakeCache({}), {
+      keys: async () => {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+
+    await expect(downloadVoiceModel(vi.fn(), undefined, { caches, load })).rejects.toThrow(
+      VOICE_NOT_CACHED_MESSAGE,
+    );
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("reports progress, then disposes the worker", async () => {
     const dispose = vi.fn();
     const events = [

@@ -261,10 +261,18 @@ export async function downloadVoiceModel(
 
   // phonon-tts keeps the checkpoint in the Cache API. Without it the save
   // check below can never pass, so stop before fetching about 66 MB and
-  // failing the wait with a misleading "storage may be full". An injected
-  // `isReady` replaces that check and owns how the save is verified.
-  if (!environment.isReady && !cacheStorageFrom(environment)) {
-    throw new Error(VOICE_NOT_CACHED_MESSAGE);
+  // failing the wait with a misleading "storage may be full". A storage that
+  // exists but blocks every call (blocked site data throws from `keys()`) is
+  // the same dead end. An injected `isReady` replaces that check and owns how
+  // the save is verified.
+  if (!environment.isReady) {
+    const storage = cacheStorageFrom(environment);
+    if (!storage) throw new Error(VOICE_NOT_CACHED_MESSAGE);
+    try {
+      await storage.keys();
+    } catch {
+      throw new Error(VOICE_NOT_CACHED_MESSAGE);
+    }
   }
 
   const load = environment.load ?? defaultVoiceModelLoader;
