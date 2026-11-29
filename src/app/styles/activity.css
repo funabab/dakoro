@@ -92,6 +92,13 @@
     text-align: left;
   }
 
+  /* A row in a list stays put: no lift on hover or press, only its tint. */
+  .act-rows .act-row:is(:hover, [data-hovered="true"], :active, [data-pressed="true"]) {
+    translate: none;
+    scale: none;
+    transform: none;
+  }
+
   .act-rows .rows__main {
     width: 100%;
   }
