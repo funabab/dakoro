@@ -5,7 +5,15 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 let testEnv: RulesTestEnvironment;
@@ -210,6 +218,38 @@ describe("session records", () => {
     taker.update(doc(db, "users/alice/sessions/s2"), { heartbeatAt: serverTimestamp() });
     taker.update(doc(db, SLOT), { heartbeatAt: serverTimestamp() });
     await assertSucceeds(taker.commit());
+  });
+
+  it("ties the slot to a session record the user has", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+
+    // A slot pointing at a session that does not exist would leave every
+    // device showing "in progress" for three minutes.
+    await assertFails(
+      setDoc(doc(db, SLOT), { sessionId: "ghost", heartbeatAt: serverTimestamp() }),
+    );
+
+    await start(db, { id: "s1" });
+    // Even a stale slot can only be taken over by a record that exists.
+    await makeStale(SLOT, "heartbeatAt");
+    await assertFails(
+      updateDoc(doc(db, SLOT), { sessionId: "ghost", heartbeatAt: serverTimestamp() }),
+    );
+  });
+
+  it("releases the slot only with a finished record or a stale slot", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db, { id: "s1" });
+
+    // A live slot for a live record cannot be deleted just to free it.
+    await assertFails(deleteDoc(doc(db, SLOT)));
+
+    await makeStale(SLOT, "heartbeatAt");
+    await assertSucceeds(deleteDoc(doc(db, SLOT)));
+
+    // The finish transaction still releases its own slot.
+    await start(db, { id: "s2" });
+    await assertSucceeds(finish(db, {}, { id: "s2" }));
   });
 
   it("finishes with server time, releases the slot and stores no log or plan", async () => {

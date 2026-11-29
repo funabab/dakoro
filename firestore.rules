@@ -165,6 +165,19 @@ service cloud.firestore {
         && isStale(resource.data.heartbeatAt);
     }
 
+    // The slot only ever points at a session record that is there and active.
+    // `existsAfter` sees the record this same transaction creates, so a start
+    // and a stale takeover both pass, while a slot for a session that never
+    // existed is refused (PRD 9.7).
+    function claimsActiveRecord(userId, sessionId) {
+      return existsAfter(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        ).data.status == 'active';
+    }
+
     // The start transaction writes the record and the slot together; the
     // claim only counts if the slot's post-write heartbeat is this request.
     function claimsSlot(userId, sessionId) {
@@ -242,7 +255,8 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
         && isSessionId(request.resource.data.sessionId)
-        && request.resource.data.heartbeatAt == request.time;
+        && request.resource.data.heartbeatAt == request.time
+        && claimsActiveRecord(userId, request.resource.data.sessionId);
       allow update: if isOwner(userId)
         && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
         && isSessionId(request.resource.data.sessionId)
@@ -250,9 +264,24 @@ service cloud.firestore {
         && (
           request.resource.data.sessionId == resource.data.sessionId
           || isStale(resource.data.heartbeatAt)
+        )
+        && claimsActiveRecord(userId, request.resource.data.sessionId);
+      // Finishing (or settling a stale record) releases the slot in the same
+      // transaction that finishes the record, so `getAfter` sees it. A slot
+      // whose own heartbeat went stale may also be dropped. A live slot for a
+      // live record cannot be deleted, so it cannot be stolen by deleting it.
+      allow delete: if isOwner(userId)
+        && (
+          (
+            existsAfter(
+              /databases/$(database)/documents/users/$(userId)/sessions/$(resource.data.sessionId)
+            )
+            && getAfter(
+              /databases/$(database)/documents/users/$(userId)/sessions/$(resource.data.sessionId)
+            ).data.status == 'finished'
+          )
+          || isStale(resource.data.heartbeatAt)
         );
-      // Finishing releases the slot. Only the owner can reach it at all.
-      allow delete: if isOwner(userId);
     }
 
     // One record per session (PRD 9.7). The start document holds only the
