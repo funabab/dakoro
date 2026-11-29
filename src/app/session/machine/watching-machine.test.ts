@@ -387,6 +387,20 @@ describe("9.6 on-screen sessions", () => {
     expect(inLifecycleChild(session.actor, "watching", "issue")).toBe(true);
   });
 
+  it("hands its own goal and key names to the screen watcher", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    await beginSession(session, {
+      mode: "relaxed",
+      goal: "Finish lesson 4",
+      keyNames: ["lesson 4", "flashcards"],
+    });
+
+    expect(session.spies.screenWatch).toHaveBeenCalledWith(expect.any(Function), {
+      goal: "Finish lesson 4",
+      keyNames: ["lesson 4", "flashcards"],
+    });
+  });
+
   it("keeps the session running when an injected side effect fails", async () => {
     const session = createTestSession();
     session.spies.prepareNudgeLines.mockRejectedValueOnce(new Error("voice model"));
