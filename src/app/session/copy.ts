@@ -19,30 +19,48 @@ function how(voice: boolean) {
   return voice ? "Type it or tap the mic." : "Type it in the message box.";
 }
 
-function modeLine(mode: SessionMode) {
+/** The build's nudge time, in the words Buddy would say. */
+function nudgeTime(seconds: number) {
+  const whole = Math.max(1, Math.round(seconds));
+  if (whole < 60 || whole % 60 !== 0) {
+    return `${whole} ${whole === 1 ? "second" : "seconds"}`;
+  }
+  const minutes = whole / 60;
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+
+function modeLine(mode: SessionMode, focusedOffTaskSeconds: number) {
   switch (mode) {
     case "relaxed":
       return "I stay quiet in Relaxed, so no nudges.";
     case "locked-in":
       return "In Locked in, I speak up sooner when you drift.";
     default:
-      return "In Focused, I speak up after 2 minutes off task.";
+      return `In Focused, I speak up after ${nudgeTime(focusedOffTaskSeconds)} off task.`;
   }
 }
 
 /**
  * Buddy's hello for the intro (PRD 9.4). On-screen covers the privacy model
- * and the chosen mode; offline says it isn't watching anything. When the
+ * and the chosen mode; offline says it isn't watching anything. The privacy
+ * line is exact (PRD 8.4, 9.7): screenshots stay on the device, but a short
+ * text log of what Buddy saw goes to the cloud judge at the end. When the
  * browser has no notification permission, Buddy also says what that costs
  * (owner, round 5).
  */
-export function buddyIntro(setup: SessionSetup, voice: boolean, notificationsOff: boolean) {
+export function buddyIntro(
+  setup: SessionSetup,
+  voice: boolean,
+  notificationsOff: boolean,
+  focusedOffTaskSeconds: number,
+) {
   const reach = notificationsOff ? ` ${NOTIFICATIONS_OFF_LINE}` : "";
   const plan = `What's your plan? ${how(voice)}`;
   if (setup.where === "offline") {
     return `Hi, I'm Buddy. I'm not watching anything this time, just keeping time.${reach} ${plan}`;
   }
-  return `Hi, I'm Buddy. I read your screen on this computer, and nothing leaves it. ${modeLine(
+  return `Hi, I'm Buddy. I read your screen on this computer. Screenshots never leave it; only a short text note of what I saw goes to check the session at the end. ${modeLine(
     setup.mode ?? "relaxed",
+    focusedOffTaskSeconds,
   )}${reach} ${plan}`;
 }

@@ -1,4 +1,4 @@
-import { Button, Spinner } from "@heroui/react";
+import { AlertDialog, Button, Spinner } from "@heroui/react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   type ReactNode,
@@ -54,6 +54,7 @@ import { SessionNotice } from "./SessionNotice";
 import { SessionStage } from "./SessionStage";
 import { SESSION_TIPS } from "./tips";
 import type { BuddyLook, BuddyStatus, MusicState, SessionClock, SessionSetup, Turn } from "./types";
+import { useLeaveGuard } from "./useLeaveGuard";
 
 /** Where the machine is, flattened for the view (5a's states only). */
 type Phase =
@@ -103,6 +104,48 @@ function phaseOf(snapshot: SnapshotShape): Phase {
 /** True while the timed session runs and the clock must tick. */
 function ticking(phase: Phase) {
   return phase === "watching" || phase === "issue" || phase === "offline-watching";
+}
+
+/**
+ * Moves focus to the next thing that matters when a phase change takes the
+ * focused control away (Skip, Send, Share, End). A notice's heading, the
+ * stage's first control, or Buddy's words when every control is busy.
+ */
+function focusAfterPhase(phase: Phase) {
+  const main = document.querySelector<HTMLElement>("#main");
+  if (!main) return;
+  if (musicStage(phase)) {
+    const action = main.querySelector<HTMLElement>('[data-part="slot"] button:not([disabled])');
+    if (action) {
+      action.focus();
+      return;
+    }
+    const said = main.querySelector<HTMLElement>('[data-part="say"]');
+    if (said?.textContent?.trim()) {
+      said.focus();
+      return;
+    }
+  }
+  main.querySelector<HTMLElement>("h1")?.focus();
+}
+
+/** True once this tab has claimed (or is claiming) a session record. */
+function holdsRecord(phase: Phase) {
+  return phase === "starting" || ticking(phase) || phase === "ending" || phase === "saving";
+}
+
+/** True while the session view (and with it the music control) is on screen. */
+function musicStage(phase: Phase) {
+  return (
+    phase === "intro" ||
+    phase === "reply" ||
+    phase === "ready" ||
+    phase === "share" ||
+    phase === "share-retry" ||
+    phase === "share-continue" ||
+    phase === "starting" ||
+    ticking(phase)
+  );
 }
 
 function clockFor(snapshot: SnapshotShape, setup: SessionSetup, now: number): SessionClock {
@@ -190,7 +233,13 @@ function useVoiceTurn(
     setSecondsLeft(limitSeconds);
     setListening(true);
     speech.start({
-      onListening: setListening,
+      // Chrome can stop on its own at the speaking limit, with no result.
+      // That arrives as onListening(false) alone, so the countdown must end
+      // here too.
+      onListening: (listening) => {
+        setListening(listening);
+        if (!listening) clearTimer();
+      },
       onLevel: () => undefined,
       onResult: (text) => {
         clearTimer();
@@ -414,12 +463,20 @@ function SessionRunner({
   const model = useModelStatus();
   const modelLoading = forceLoading ?? run.fake?.modelLoading ?? model === "loading";
   const [music, setMusic] = useState<MusicState>({ on: false, volume: 40 });
-  useSessionMusic(music, run.settings.musicTrack);
+  useSessionMusic(music, run.settings.musicTrack, musicStage(phase));
   const [started, setStarted] = useState(false);
   const [voiceReady, setVoiceReady] = useState(
     run.fake || run.external ? !run.voiceInputOff : false,
   );
   const [saveEndingSent, setSaveEndingSent] = useState(false);
+  // A record exists from the claim until the save settles. The blocked
+  // navigation waits for the end to be recorded before it goes through.
+  const recordActive =
+    holdsRecord(phase) && !(phase === "saving" && snapshot.context.saveError !== null);
+  const blocker = useLeaveGuard(recordActive);
+  const [leaveConfirmed, setLeaveConfirmed] = useState(false);
+  const leaveResolved = useRef(false);
+  const blockerWasBlocked = useRef(false);
 
   // The real speech pack's quality is probed once; the mic appears only
   // when Chrome can recognise speech on this computer.
@@ -485,6 +542,19 @@ function SessionRunner({
     document.querySelector<HTMLElement>("#main h1")?.focus();
   }, [started]);
 
+  // A phase change removes the control that had focus. Move it to the next
+  // meaningful element instead of letting it fall to <body>.
+  const lastPhase = useRef<Phase | null>(null);
+  useEffect(() => {
+    if (!started) return;
+    const previous = lastPhase.current;
+    lastPhase.current = phase;
+    // The dialog owns focus while it is open; Keep going focuses after it.
+    if (blocker.status === "blocked") return;
+    if (previous === null || previous === phase) return;
+    focusAfterPhase(phase);
+  }, [blocker.status, phase, started]);
+
   useEffect(() => {
     if (!started || actor.getSnapshot().status !== "active") return;
     actor.send({ type: online ? "NETWORK_ONLINE" : "NETWORK_OFFLINE" });
@@ -510,6 +580,37 @@ function SessionRunner({
     actor.send({ type: "END" });
   }, [actor, phase, saveEndingSent]);
 
+  // The user confirmed leaving. A claim in flight has no End handler yet, so
+  // end as soon as the timed states are reached; ending and saving already
+  // send their own END.
+  useEffect(() => {
+    if (!leaveConfirmed) return;
+    if (phase === "watching" || phase === "issue" || phase === "offline-watching") {
+      actor.send({ type: "END" });
+    }
+  }, [actor, leaveConfirmed, phase]);
+
+  // Let the blocked navigation through only once the record has settled. A
+  // failed save is left to the stale rule instead of trapping the user here.
+  useEffect(() => {
+    if (!leaveConfirmed || leaveResolved.current) return;
+    if (blocker.status !== "blocked" || recordActive) return;
+    leaveResolved.current = true;
+    blocker.proceed();
+  }, [blocker, leaveConfirmed, recordActive]);
+
+  // Keep going closes the dialog. The trigger is hidden, so put focus back
+  // on the session's next control rather than letting the browser drop it.
+  useEffect(() => {
+    if (blocker.status === "blocked") {
+      blockerWasBlocked.current = true;
+      return;
+    }
+    if (!blockerWasBlocked.current) return;
+    blockerWasBlocked.current = false;
+    if (!leaveConfirmed) focusAfterPhase(phase);
+  }, [blocker.status, leaveConfirmed, phase]);
+
   const voice = useVoiceTurn(run.environment.speech, run.config.spokenReplyLimitSeconds, (text) =>
     actor.send({ type: "SUBMIT_PLAN", plan: text }),
   );
@@ -523,6 +624,16 @@ function SessionRunner({
     }
     actor.send(event);
   };
+  const leaveDialog = (
+    <LeaveSessionDialog
+      open={blocker.status === "blocked" && !leaveConfirmed}
+      onEnd={() => {
+        setLeaveConfirmed(true);
+        send({ type: "END" });
+      }}
+      onKeepGoing={() => blocker.status === "blocked" && blocker.reset()}
+    />
+  );
   const context = snapshot.context;
   const goal = context.goal || setup.goal;
   const keyNames = context.keyNames.length > 0 ? context.keyNames : setup.keyNames;
@@ -530,7 +641,7 @@ function SessionRunner({
   const introTurn: Turn = {
     id: "hello",
     who: "buddy",
-    text: buddyIntro(setup, voiceReady, run.notifyOff),
+    text: buddyIntro(setup, voiceReady, run.notifyOff, run.config.focusedOffTaskSeconds),
   };
   const liveReply = captions.live ? captions.text : null;
   const replyText = liveReply ?? context.buddyReply;
@@ -719,12 +830,15 @@ function SessionRunner({
 
   if (phase === "ending" || phase === "saving" || phase === "finished") {
     return (
-      <EndedNotice
-        context={context}
-        onBack={() => void navigate({ to: "/app/dashboard", search: true })}
-        onRetry={() => send({ type: "RETRY_SAVE" })}
-        phase={phase}
-      />
+      <>
+        <EndedNotice
+          context={context}
+          onBack={() => void navigate({ to: "/app/dashboard", search: true })}
+          onRetry={() => send({ type: "RETRY_SAVE" })}
+          phase={phase}
+        />
+        {leaveDialog}
+      </>
     );
   }
 
@@ -745,27 +859,73 @@ function SessionRunner({
   const thinking = (phase === "reply" && captions.text.length === 0) || phase === "starting";
 
   return (
-    <SessionStage
-      actions={actions}
-      buddy={buddy}
-      clock={clock}
-      loading={modelLoading}
-      music={music}
-      offline={!online}
-      onMusicChange={setMusic}
-      resting={resting}
-      setup={setup}
-      status={status}
-      thinking={thinking}
-      title={title}
-      turns={turns}
-    />
+    <>
+      <SessionStage
+        actions={actions}
+        buddy={buddy}
+        clock={clock}
+        loading={modelLoading}
+        music={music}
+        offline={!online}
+        onMusicChange={setMusic}
+        resting={resting}
+        setup={setup}
+        status={status}
+        thinking={thinking}
+        title={title}
+        turns={turns}
+      />
+      {leaveDialog}
+    </>
   );
 }
 
 /** The machine's nudge kinds and the window's two lines share one mapping. */
 function nudgeKey(nudge: NudgeKind): keyof typeof NUDGE_TEXT {
   return nudge === "idle" ? "idle" : "drift";
+}
+
+/**
+ * The router holds the navigation while a session record exists, so leaving
+ * is a decision the user makes (PRD 9.4). End sends END through the machine
+ * and the held navigation proceeds once the record is saved.
+ */
+function LeaveSessionDialog({
+  open,
+  onEnd,
+  onKeepGoing,
+}: {
+  open: boolean;
+  onEnd: () => void;
+  onKeepGoing: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <AlertDialog isOpen>
+      {/* The dialog is opened by the router's held navigation, not a button. */}
+      <AlertDialog.Trigger className="hidden" />
+      <AlertDialog.Backdrop>
+        <AlertDialog.Container size="sm">
+          <AlertDialog.Dialog>
+            <AlertDialog.Header>
+              <AlertDialog.Heading>End this session?</AlertDialog.Heading>
+            </AlertDialog.Header>
+            <AlertDialog.Body>
+              <p>Leaving ends the session. You can start another when you're ready.</p>
+            </AlertDialog.Body>
+            <AlertDialog.Footer>
+              <Button onPress={onKeepGoing} variant="secondary">
+                Keep going
+              </Button>
+              <Button onPress={onEnd} variant="danger">
+                End session
+              </Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
+    </AlertDialog>
+  );
 }
 
 function BackToDashboard({ onNavigate }: { onNavigate: ReturnType<typeof useNavigate> }) {

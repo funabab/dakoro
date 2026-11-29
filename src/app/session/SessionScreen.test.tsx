@@ -1,16 +1,57 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSessionEnvironment, type FakeSessionEnvironment } from "~/lib/session/fakes";
 import { BuddyWindow } from "./BuddyWindow";
 import { fakeSessionConfig } from "./fake-session";
 import { DEFAULT_SESSION_CONFIG } from "./machine/config";
+import { FakeAudio } from "./music/fake-audio";
 import { type SessionEnvironmentFactory, SessionScreen } from "./SessionScreen";
 import type { SessionSetup } from "./types";
 
+const leaveMock = vi.hoisted(() => {
+  type Blocked = { status: "blocked"; proceed: () => void; reset: () => void };
+  type Options = {
+    shouldBlockFn: () => boolean | Promise<boolean>;
+    enableBeforeUnload?: boolean | (() => boolean);
+  };
+  let blocked: Blocked | null = null;
+  let options: Options | null = null;
+  return {
+    setBlocked(next: Blocked | null) {
+      blocked = next;
+    },
+    get blocked() {
+      return blocked;
+    },
+    setOptions(next: Options | null) {
+      options = next;
+    },
+    get options() {
+      return options;
+    },
+  };
+});
+
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
-  return { ...actual, useNavigate: () => () => undefined };
+  return {
+    ...actual,
+    useNavigate: () => () => undefined,
+    useBlocker: (options: unknown) => {
+      leaveMock.setOptions(options as Parameters<typeof leaveMock.setOptions>[0]);
+      return (
+        leaveMock.blocked ?? {
+          status: "idle",
+          current: undefined,
+          next: undefined,
+          action: undefined,
+          proceed: undefined,
+          reset: undefined,
+        }
+      );
+    },
+  };
 });
 
 const DEVICE: SessionSetup = {
@@ -84,7 +125,11 @@ beforeEach(() => {
   clockNow = 0;
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  leaveMock.setBlocked(null);
+  leaveMock.setOptions(null);
+});
 
 describe("the intro", () => {
   it("asks for the plan with a mic when voice input is on", async () => {
@@ -128,6 +173,28 @@ describe("the intro", () => {
       plan: "pay the bill and log in",
     });
     expect(screen.queryByText("pay the bill and log in")).toBeNull();
+  });
+
+  it("clears the countdown when listening stops on its own", async () => {
+    const environment = fakeEnvironment();
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    vi.useFakeTimers();
+    try {
+      const baseline = vi.getTimerCount();
+      fireEvent.click(screen.getByRole("button", { name: "Say it" }));
+      expect(screen.getByText("Listening")).toBeVisible();
+      const during = vi.getTimerCount();
+      expect(during).toBeGreaterThan(baseline);
+
+      act(() => environment.speech.emitListening(false));
+
+      expect(screen.queryByText("Listening")).toBeNull();
+      expect(vi.getTimerCount()).toBe(during - 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("cancels a recording without sending it", async () => {
@@ -221,15 +288,19 @@ describe("the intro", () => {
 });
 
 describe("sharing and watching", () => {
-  async function reachWatching(environment: FakeSessionEnvironment) {
+  async function reachWatchingView(environment: FakeSessionEnvironment) {
     const user = userEvent.setup();
-    renderSession(DEVICE, environment);
+    const view = renderSession(DEVICE, environment);
     await screen.findByRole("heading", { name: "Session with Buddy" });
     await user.click(screen.getByRole("button", { name: "Skip" }));
     await screen.findByRole("button", { name: "Share screen" });
     await user.click(screen.getByRole("button", { name: "Share screen" }));
     await screen.findByRole("button", { name: "Open Buddy window" });
-    return user;
+    return { user, view };
+  }
+
+  async function reachWatching(environment: FakeSessionEnvironment) {
+    return (await reachWatchingView(environment)).user;
   }
 
   it("starts from a whole-screen share and shows the calm face", async () => {
@@ -319,6 +390,111 @@ describe("sharing and watching", () => {
       place: "on-screen",
     });
     expect(screen.getByRole("button", { name: "Back to dashboard" })).toBeVisible();
+  });
+
+  it("stops the music when the session ends", async () => {
+    FakeAudio.made = [];
+    vi.stubGlobal("Audio", FakeAudio);
+    try {
+      const environment = fakeEnvironment();
+      const user = await reachWatching(environment);
+      await user.click(screen.getByLabelText("Calming music"));
+      expect(FakeAudio.made.length).toBeGreaterThan(0);
+      expect(FakeAudio.made.some((audio) => !audio.paused)).toBe(true);
+
+      await user.click(screen.getByRole("button", { name: "End" }));
+      await screen.findByRole("heading", { name: "Session ended" });
+
+      expect(FakeAudio.made.every((audio) => audio.paused)).toBe(true);
+      expect(FakeAudio.made.every((audio) => audio.src === "")).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("moves focus to the next meaningful element as the session moves on", async () => {
+    const environment = fakeEnvironment();
+    const user = userEvent.setup();
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(await screen.findByRole("button", { name: "Share screen" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Share screen" }));
+    expect(await screen.findByRole("button", { name: "Open Buddy window" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "End" }));
+    expect(await screen.findByRole("heading", { name: "Session ended" })).toHaveFocus();
+  });
+
+  it("moves focus after the plan is sent", async () => {
+    const environment = fakeEnvironment();
+    const user = userEvent.setup();
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    await user.type(screen.getByRole("textbox", { name: "Your plan" }), "pay the bill");
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("button", { name: "Share screen" })).toHaveFocus();
+  });
+
+  it("asks before leaving a running session and ends it on confirm", async () => {
+    const environment = fakeEnvironment();
+    const { user, view } = await reachWatchingView(environment);
+    expect(leaveMock.options?.shouldBlockFn()).toBe(true);
+    const beforeUnload = leaveMock.options?.enableBeforeUnload;
+    expect(typeof beforeUnload === "function" ? beforeUnload() : beforeUnload).toBe(true);
+
+    const proceed = vi.fn();
+    const reset = vi.fn();
+    leaveMock.setBlocked({ status: "blocked", proceed, reset });
+    view.rerender(
+      <SessionScreen
+        config={CONFIG}
+        createEnvironment={factoryFor(environment)}
+        handoff={{ kind: "setup", setup: DEVICE }}
+      />,
+    );
+
+    expect(await screen.findByRole("alertdialog")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "End this session?" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "End session" }));
+
+    await waitFor(() => expect(environment.persistenceRecords.finishes).toHaveLength(1));
+    await waitFor(() => expect(proceed).toHaveBeenCalled());
+    expect(reset).not.toHaveBeenCalled();
+  });
+
+  it("keeps the session going when the user says so", async () => {
+    const environment = fakeEnvironment();
+    const { user, view } = await reachWatchingView(environment);
+    const proceed = vi.fn();
+    const reset = vi.fn();
+    leaveMock.setBlocked({ status: "blocked", proceed, reset });
+    view.rerender(
+      <SessionScreen
+        config={CONFIG}
+        createEnvironment={factoryFor(environment)}
+        handoff={{ kind: "setup", setup: DEVICE }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Keep going" }));
+
+    expect(reset).toHaveBeenCalled();
+    expect(proceed).not.toHaveBeenCalled();
+    expect(environment.persistenceRecords.finishes).toHaveLength(0);
+  });
+
+  it("lets the intro leave without a record", async () => {
+    const environment = fakeEnvironment();
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    expect(leaveMock.options?.shouldBlockFn()).toBe(false);
+    const beforeUnload = leaveMock.options?.enableBeforeUnload;
+    expect(typeof beforeUnload === "function" ? beforeUnload() : beforeUnload).toBe(false);
   });
 
   it("shows the offline chip when the network goes away", async () => {

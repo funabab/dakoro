@@ -11,12 +11,18 @@ import {
  * Plays the calming music for the session view's music control. The
  * player, and with it the first request for a music file, is only made
  * when the music is switched on; leaving the session lets go of it all.
+ * `enabled` is false once the session view is gone (the ended page or a
+ * notice), so no audio outlives the view that offered the control.
  *
  * Chrome only lets a page start sound after a click or key press. A
  * session always starts with one, but if the music is already on before
  * any (a reload), it starts with the user's first one.
  */
-export function useSessionMusic(music: MusicState, preset: MusicPreset = DEFAULT_MUSIC_PRESET) {
+export function useSessionMusic(
+  music: MusicState,
+  preset: MusicPreset = DEFAULT_MUSIC_PRESET,
+  enabled = true,
+) {
   const player = useRef<MusicPlayer | undefined>(undefined);
 
   useEffect(
@@ -33,6 +39,13 @@ export function useSessionMusic(music: MusicState, preset: MusicPreset = DEFAULT
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the volume has its own effect, so a change of volume never restarts the music.
   useEffect(() => {
+    if (!enabled) {
+      // The control is gone: close the player at once instead of fading, so
+      // nothing is left playing under the page that replaced the session.
+      player.current?.close();
+      player.current = undefined;
+      return;
+    }
     if (!music.on) {
       player.current?.stop();
       return;
@@ -52,5 +65,5 @@ export function useSessionMusic(music: MusicState, preset: MusicPreset = DEFAULT
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
     };
-  }, [music.on, preset]);
+  }, [enabled, music.on, preset]);
 }
