@@ -197,6 +197,11 @@ export function useAppGate(): AppGateValue {
 export function AppGate() {
   const gate = useAppGate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // Set only once the matched route has loaded (its lazy chunk is in and the
+  // match is resolved), so it, not `pathname`, decides when the screen exists.
+  const resolvedPathname = useRouterState({
+    select: (state) => state.resolvedLocation?.pathname,
+  });
   const navigate = useNavigate();
   const expected = gate.step ? appStepPath(gate.step) : null;
   const redirected = useRef(false);
@@ -215,20 +220,28 @@ export function AppGate() {
   }, [expected, pathname, navigate]);
 
   // A gate redirect lands on an already-mounted screen, so focus would fall to
-  // <body> and nothing would announce it. Once the URL settles, move focus to
-  // the new screen's heading (or its main region) for keyboard and
-  // screen-reader users.
+  // <body> and nothing would announce it. Once the URL settles and the target
+  // route's chunk has loaded, move focus to the new screen's heading (or its
+  // main region) for keyboard and screen-reader users.
   useEffect(() => {
-    if (!redirected.current || !expected || pathname !== expected) return;
+    if (
+      !redirected.current ||
+      !expected ||
+      pathname !== expected ||
+      resolvedPathname !== expected
+    ) {
+      return;
+    }
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    // The router updates the location before the new child reaches the DOM,
-    // so wait a few frames for its heading instead of focusing the old screen.
+    // The resolved match and the child's commit are not the same tick, so give
+    // the heading a few frames. This is a safety net, not the old wait: the
+    // chunk decision above means the route is already loaded.
     const focusScreen = () => {
       const main = document.getElementById("main");
       const heading = main?.querySelector("h1");
-      if (!heading && attempts < 10) {
+      if (!heading && attempts < 5) {
         attempts += 1;
         timer = setTimeout(focusScreen, 16);
         return;
@@ -241,7 +254,7 @@ export function AppGate() {
     return () => {
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [expected, pathname]);
+  }, [expected, pathname, resolvedPathname]);
 
   if (gate.checks.status === "error") {
     return (
@@ -251,7 +264,9 @@ export function AppGate() {
     );
   }
 
-  if (!gate.step || !expected || pathname !== expected) {
+  // While the target route's chunk loads, the old match may still be rendered
+  // (or return null): keep the splash instead of showing an empty screen.
+  if (!gate.step || !expected || pathname !== expected || resolvedPathname !== expected) {
     return (
       <AppShell variant="fullscreen">
         <Splash />

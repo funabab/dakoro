@@ -3,7 +3,9 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
+  type RouteComponent,
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -124,10 +126,12 @@ function renderGateRouter({
   initialPath = "/app",
   stepChecks = checks(),
   readAccount = async () => account(),
+  dashboardComponent,
 }: {
   initialPath?: string;
   stepChecks?: OnboardingChecks;
   readAccount?: (uid: string) => Promise<UserRecord | null>;
+  dashboardComponent?: RouteComponent;
 } = {}) {
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const appRoute = createRoute({
@@ -147,7 +151,7 @@ function renderGateRouter({
   const dashboardRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "dashboard",
-    component: () => <h1 tabIndex={-1}>Dashboard screen</h1>,
+    component: dashboardComponent ?? (() => <h1 tabIndex={-1}>Dashboard screen</h1>),
   });
   const onboardingRoute = createRoute({
     getParentRoute: () => appRoute,
@@ -390,6 +394,44 @@ describe("AppGate", () => {
     await waitFor(() => expect(onboarding).toHaveFocus());
 
     act(() => screen.getByRole("button", { name: "Complete nano" }).click());
+
+    const dashboard = await screen.findByRole("heading", { name: "Dashboard screen" });
+    await waitFor(() => expect(dashboard).toHaveFocus());
+  });
+
+  it("keeps the splash until the target route's chunk has loaded, then focuses its heading", async () => {
+    signInAs("alice");
+    let release: (() => void) | undefined;
+    const loaded = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const DelayedDashboard = lazyRouteComponent(async () => {
+      await loaded;
+      return { default: () => <h1 tabIndex={-1}>Dashboard screen</h1> };
+    });
+
+    const { router } = renderGateRouter({
+      initialPath: "/app/sign-in",
+      stepChecks: checks({ missingSteps: async () => ["nano-download"] }),
+      dashboardComponent: DelayedDashboard,
+    });
+
+    const onboarding = await screen.findByRole("heading", { name: "Onboarding screen" });
+    await waitFor(() => expect(onboarding).toHaveFocus());
+
+    act(() => screen.getByRole("button", { name: "Complete nano" }).click());
+
+    // The URL changes at once, but the dashboard chunk is still loading.
+    await waitFor(() => expect(router.state.location.pathname).toBe("/app/dashboard"));
+    expect(router.state.resolvedLocation?.pathname).toBe("/app/onboarding/nano-download");
+    expect(screen.getByText("Getting Dakoro ready…")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dashboard screen" })).toBeNull();
+    expect(document.activeElement).not.toBe(document.getElementById("main"));
+
+    await act(async () => {
+      release?.();
+      await loaded;
+    });
 
     const dashboard = await screen.findByRole("heading", { name: "Dashboard screen" });
     await waitFor(() => expect(dashboard).toHaveFocus());
