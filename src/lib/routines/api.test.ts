@@ -6,8 +6,9 @@ import {
   RoutineTooLongError,
   SkipNotAllowedError,
 } from "./api";
+import { buildIcs } from "./calendar";
 import { createFakeRoutineApi, type FakeRoutineApiOptions } from "./fakes";
-import { occurrencesIn } from "./occurrences";
+import { occurrencesIn, ruleStarts } from "./occurrences";
 import type { RoutineSaveInput } from "./routine";
 import { ALL_DAYS, type Schedule } from "./schedule";
 
@@ -229,6 +230,49 @@ describe("editing (PRD 9.11)", () => {
     setNow(at("2026-11-30T08:20:00Z"));
     const edited = await api.saveRoutine(draft({ name: "New reading" }), created.id);
     expect(edited.pinned).toBeNull();
+  });
+
+  it("keeps a counted routine's start, end and calendar when only the goal changes", async () => {
+    const { api, setNow } = setup(at("2026-11-30T07:55:00Z")); // 08:55 Berlin
+    const counted: Schedule = { ...daily, end: { kind: "after", count: 5 } };
+    const created = await api.saveRoutine(draft({ name: "Morning reading", schedule: counted }));
+    expect(created.schedule.start).toBe("2026-11-30");
+    const calendar = buildIcs({
+      id: created.id,
+      name: created.name,
+      minutes: created.minutes,
+      schedule: created.schedule,
+    });
+
+    // Three occurrences have happened (30 Nov, 1 and 2 Dec) when the goal
+    // changes and the schedule stays as it was.
+    setNow(at("2026-12-02T12:00:00Z")); // 13:00 Berlin
+    const edited = await api.saveRoutine(
+      draft({ name: "Morning reading", goal: "Read two chapters", schedule: counted }),
+      created.id,
+    );
+
+    // An edit must not restart the count: still five occurrences, ending on
+    // 4 Dec, and the calendar the user already exported keeps its end date.
+    expect(edited.schedule.start).toBe("2026-11-30");
+    expect(edited.schedule.rule).toContain("COUNT=5");
+    expect(
+      ruleStarts(edited.schedule, { from: created.createdAt, to: at("2027-01-01T00:00:00Z") }),
+    ).toEqual([
+      at("2026-11-30T08:00:00Z"),
+      at("2026-12-01T08:00:00Z"),
+      at("2026-12-02T08:00:00Z"),
+      at("2026-12-03T08:00:00Z"),
+      at("2026-12-04T08:00:00Z"),
+    ]);
+    expect(
+      buildIcs({
+        id: edited.id,
+        name: edited.name,
+        minutes: edited.minutes,
+        schedule: edited.schedule,
+      }),
+    ).toBe(calendar);
   });
 });
 

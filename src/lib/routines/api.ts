@@ -362,11 +362,13 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
         time: parsed.schedule.time,
         timeZone: options.timeZone,
       };
-      // A COUNT rule counts from the first day, so the first day becomes the
-      // first occurrence the user actually gets (PRD 9.11). Otherwise a
+      // A new COUNT rule counts from the first day, so the first day becomes
+      // the first occurrence the user actually gets (PRD 9.11). Otherwise a
       // routine created after today's time gives one occurrence fewer than
-      // asked and its calendar starts with an event that already passed.
-      schedule.start = countedStart(schedule, now());
+      // asked and its calendar starts with an event that already passed. An
+      // edit leaves the start alone: the count keeps going, and the calendar
+      // already exported does not move its end date.
+      if (!existing) schedule.start = countedStart(schedule, now());
       const content: RoutineContent = {
         name,
         goal: parsed.goal,
