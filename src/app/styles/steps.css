@@ -37,6 +37,14 @@
     line-height: 1.4;
   }
 
+  /* The one-word answer, then its detail as a quieter line under it. */
+  .icon-rows__detail {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 400;
+  }
+
   .icon-rows__item[data-missing] {
     border-color: var(--danger);
     background: var(--danger-soft);
@@ -65,19 +73,7 @@
     font-weight: 400;
   }
 
-  .flag-address__set {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 6px;
-    color: var(--muted);
-  }
-
   @media (min-width: 640px) {
-    .icon-rows__body:has(.flag-address) {
-      flex-wrap: nowrap;
-    }
-
     .flag-address code {
       white-space: nowrap;
     }

@@ -41,11 +41,10 @@ describe("PromptApiMissingStep", () => {
     render(<PromptApiMissingStep onCheckAgain={onCheckAgain} />);
 
     expect(screen.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
-    expect(screen.getByText("chrome://flags/#prompt-api-for-gemini-nano")).toBeInTheDocument();
-    expect(
-      screen.getByText("chrome://flags/#optimization-guide-on-device-model"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Relaunch Chrome")).toBeInTheDocument();
+    expect(screen.getByText(/Chrome 148 or newer/)).toBeInTheDocument();
+    expect(screen.getByText(/On a computer/)).toBeInTheDocument();
+    expect(screen.getByText("Relaunch Chrome after updating")).toBeInTheDocument();
+    expect(screen.queryByText(/chrome:\/\/flags/)).toBeNull();
     expect(
       screen.getByRole("link", { name: "Get the latest Chrome (opens in a new tab)" }),
     ).toHaveAttribute("href", "https://www.google.com/chrome/");

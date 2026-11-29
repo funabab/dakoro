@@ -100,8 +100,11 @@ test("a browser without the Prompt API gets the switches", async ({ page }) => {
   await page.goto("/app?fakeChecks=no-prompt-api");
 
   await expect(page.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
-  await expect(page.getByText("chrome://flags/#prompt-api-for-gemini-nano")).toBeVisible();
-  await expect(page.getByText("chrome://flags/#optimization-guide-on-device-model")).toBeVisible();
+  await expect(page.getByText(/Chrome 148 or newer/)).toBeVisible();
+  await expect(page.getByText(/On a computer/)).toBeVisible();
+  await expect(page.getByText("Relaunch Chrome after updating")).toBeVisible();
+  // The old flag rows required turning on flags Chrome no longer gates the API behind.
+  await expect(page.getByText(/chrome:\/\/flags/)).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: "Get the latest Chrome (opens in a new tab)" }),
   ).toHaveAttribute("href", "https://www.google.com/chrome/");
