@@ -20,9 +20,9 @@ export const Route = createFileRoute("/")({
           rel: "preload",
           as: "image",
           type: "image/avif",
-          imagesizes: "100vw",
-          imagesrcset: hero.avifSrcset,
-          fetchpriority: "high",
+          imageSizes: "100vw",
+          imageSrcSet: hero.avifSrcset,
+          fetchPriority: "high",
         },
       ],
     };
