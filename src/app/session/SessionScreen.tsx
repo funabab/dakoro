@@ -855,8 +855,12 @@ function SessionRunner({
   }
 
   // Buddy is thinking until its first words are ready to show; those words
-  // then take the bubble over while the rest streams (PRD 9.9).
-  const thinking = (phase === "reply" && captions.text.length === 0) || phase === "starting";
+  // then take the bubble over while the rest streams (PRD 9.9). A reply that
+  // is live with nothing shown yet is still thinking: between the model
+  // finishing and its first audio, the stage would otherwise fall back to
+  // the intro text while the Share button is already up.
+  const thinking =
+    phase === "starting" || (captions.text.length === 0 && (phase === "reply" || captions.live));
 
   return (
     <>

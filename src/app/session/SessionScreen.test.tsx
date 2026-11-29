@@ -231,6 +231,11 @@ describe("the intro", () => {
     // Both sentences were generated; no audio has started, so no caption.
     await waitFor(() => expect(environment.spoken).toEqual(["Nice plan.", "Go get lesson 4."]));
     expect(screen.queryByText("Nice plan.")).toBeNull();
+    // The reply is written but waiting on its first audio: Buddy is thinking,
+    // not showing the intro text under a Share button.
+    expect(await screen.findByRole("button", { name: "Share screen" })).toBeVisible();
+    expect(screen.getByText("Buddy is thinking")).toBeInTheDocument();
+    expect(screen.queryByText(/What's your plan\?/)).toBeNull();
 
     // The first line starts: only it is shown, though the second exists.
     act(() => environment.voice.playNext());
