@@ -1,32 +1,44 @@
 import { Avatar, Style } from "@dicebear/core";
 import { useEffect, useState } from "react";
+import type { BuddyStyleId } from "./styles";
+
+export { BUDDY_STYLES, type BuddyStyleId, seedAt } from "./styles";
 
 /**
- * The DiceBear styles Buddy can wear (PRD 9.1 step 5): characters, not
- * portraits of people, all free to use without attribution (CC0, and
- * Bottts' own free licence). Each style's data is a separate chunk that
- * loads when it is first shown, and is drawn in the browser. `face` is the
- * character that stands for the style in the picker.
+ * Each style's data is a separate chunk. It loads when the style is first
+ * drawn (the user's own avatar, or a style chosen in the picker) and is
+ * drawn in the browser, so opening the picker loads one style, not all.
  */
-export const BUDDY_STYLES = [
-  { id: "thumbs", label: "Blobs", face: 10, load: () => import("@dicebear/styles/thumbs.json") },
-  {
-    id: "critters",
-    label: "Critters",
-    face: 0,
-    load: () => import("@dicebear/styles/critters.json"),
-  },
-  { id: "moods", label: "Moods", face: 1, load: () => import("@dicebear/styles/moods.json") },
-  { id: "sprouts", label: "Sprouts", face: 0, load: () => import("@dicebear/styles/sprouts.json") },
-  {
-    id: "bottts-neutral",
-    label: "Robots",
-    face: 2,
-    load: () => import("@dicebear/styles/bottts-neutral.json"),
-  },
-] as const;
+const LOADERS = {
+  critters: () => import("@dicebear/styles/critters.json"),
+  "fun-emoji": () => import("@dicebear/styles/fun-emoji.json"),
+  adventurer: () => import("@dicebear/styles/adventurer.json"),
+  sprouts: () => import("@dicebear/styles/sprouts.json"),
+  avataaars: () => import("@dicebear/styles/avataaars.json"),
+  "pixel-art": () => import("@dicebear/styles/pixel-art.json"),
+  thumbs: () => import("@dicebear/styles/thumbs.json"),
+  "big-smile": () => import("@dicebear/styles/big-smile.json"),
+  moods: () => import("@dicebear/styles/moods.json"),
+  "adventurer-neutral": () => import("@dicebear/styles/adventurer-neutral.json"),
+  "bottts-neutral": () => import("@dicebear/styles/bottts-neutral.json"),
+  "avataaars-neutral": () => import("@dicebear/styles/avataaars-neutral.json"),
+  "pixel-art-neutral": () => import("@dicebear/styles/pixel-art-neutral.json"),
+} satisfies Record<BuddyStyleId, () => Promise<unknown>>;
 
-export type BuddyStyleId = (typeof BUDDY_STYLES)[number]["id"];
+/**
+ * The picker's style buttons: one small drawing per style, made ahead of
+ * time by `scripts/build-buddy-faces.mjs`, so showing the row of styles
+ * loads no style data.
+ */
+const FACES = import.meta.glob<string>("./faces/*.svg", {
+  eager: true,
+  import: "default",
+  query: "?url",
+});
+
+export function styleFace(id: BuddyStyleId) {
+  return FACES[`./faces/${id}.svg`];
+}
 
 /**
  * Buddy's avatar: Eri, the mascot, until the user picks a DiceBear
@@ -41,11 +53,6 @@ export const DEFAULT_BUDDY_AVATAR: BuddyAvatarChoice = { kind: "eri" };
 /** The name Buddy uses until the user gives one (PRD 9.1 step 5). */
 export const DEFAULT_BUDDY_NAME = "Friend";
 
-/** The character at a position in a style's endless scroll. */
-export function seedAt(style: BuddyStyleId, index: number) {
-  return `${style}-${index}`;
-}
-
 const loaded = new Map<BuddyStyleId, Style>();
 const loading = new Map<BuddyStyleId, Promise<Style>>();
 const drawn = new Map<string, string>();
@@ -53,8 +60,7 @@ const drawn = new Map<string, string>();
 function loadStyle(id: BuddyStyleId) {
   let request = loading.get(id);
   if (!request) {
-    const source = BUDDY_STYLES.find((style) => style.id === id) ?? BUDDY_STYLES[0];
-    request = source.load().then((module) => {
+    request = (LOADERS[id] ?? LOADERS.critters)().then((module) => {
       const style = new Style(module.default);
       loaded.set(id, style);
       return style;

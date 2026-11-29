@@ -1,5 +1,5 @@
 import { ListBox, ToggleButton, ToggleButtonGroup } from "@heroui/react";
-import { type UIEvent, useState } from "react";
+import { type UIEvent, useEffect, useRef, useState } from "react";
 import { STICKER_ART } from "../../landing/sticker-art";
 import {
   BUDDY_STYLES,
@@ -7,6 +7,7 @@ import {
   type BuddyStyleId,
   drawAvatar,
   seedAt,
+  styleFace,
   useBuddyStyle,
 } from "./avatar";
 
@@ -18,7 +19,8 @@ const ERI = STICKER_ART["eri-wave"];
  * The picker for Buddy's avatar (PRD 9.1 step 5, and later Settings):
  * Eri first, always, then an endless scroll of characters in the chosen
  * DiceBear style. The styles are switched with their own faces instead of
- * words. The scroll area has a fixed height, so switching style or
+ * words, in one row that scrolls sideways; only the chosen style's data is
+ * loaded. The scroll area has a fixed height, so switching style or
  * loading more moves nothing around it.
  */
 export function BuddyAvatarPicker({
@@ -41,27 +43,37 @@ export function BuddyAvatarPicker({
     if (box.scrollTop + box.clientHeight > box.scrollHeight - 160) setCount((n) => n + PAGE);
   }
 
+  const rail = useStyleRail(styleId);
+
   return (
     <div className="buddy-pick">
-      <ToggleButtonGroup
-        aria-label="Character style"
-        className="buddy-pick__styles"
-        disallowEmptySelection
-        onSelectionChange={(keys) => {
-          const next = [...keys][0];
-          if (!next) return;
-          setStyleId(String(next) as BuddyStyleId);
-          setCount(PAGE);
-        }}
-        selectedKeys={[styleId]}
-        selectionMode="single"
-      >
-        {BUDDY_STYLES.map((item) => (
-          <ToggleButton aria-label={item.label} id={item.id} isIconOnly key={item.id}>
-            <StyleFace face={item.face} id={item.id} />
-          </ToggleButton>
-        ))}
-      </ToggleButtonGroup>
+      <div className="buddy-pick__rail" ref={rail}>
+        <ToggleButtonGroup
+          aria-label="Character style"
+          className="buddy-pick__styles"
+          disallowEmptySelection
+          onSelectionChange={(keys) => {
+            const next = [...keys][0];
+            if (!next) return;
+            setStyleId(String(next) as BuddyStyleId);
+            setCount(PAGE);
+          }}
+          selectedKeys={[styleId]}
+          selectionMode="single"
+        >
+          {BUDDY_STYLES.map((item) => (
+            <ToggleButton
+              aria-label={item.label}
+              data-style={item.id}
+              id={item.id}
+              isIconOnly
+              key={item.id}
+            >
+              <img alt="" className="buddy-pick__face" draggable={false} src={styleFace(item.id)} />
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      </div>
       <ListBox
         aria-label="Buddy's avatar"
         className="buddy-pick__grid"
@@ -121,15 +133,44 @@ export function BuddyAvatarPicker({
   );
 }
 
-/** A style shown by its first character. */
-function StyleFace({ id, face }: { id: BuddyStyleId; face: number }) {
-  const style = useBuddyStyle(id);
-  return style ? (
-    <img
-      alt=""
-      className="buddy-pick__face"
-      draggable={false}
-      src={drawAvatar(style, id, seedAt(id, face))}
-    />
-  ) : null;
+/**
+ * The row of styles: keeps the chosen style in view with room for its
+ * neighbours, and lets a mouse wheel move the row sideways, since most
+ * mice cannot scroll that way.
+ */
+function useStyleRail(styleId: BuddyStyleId) {
+  const rail = useRef<HTMLDivElement>(null);
+  const shown = useRef(false);
+
+  useEffect(() => {
+    const box = rail.current;
+    const chosen = box?.querySelector<HTMLElement>(`[data-style="${styleId}"]`);
+    if (!box || !chosen) return;
+    const room = chosen.offsetWidth;
+    const from = box.getBoundingClientRect();
+    const at = chosen.getBoundingClientRect();
+    const before = at.left - room - from.left;
+    const after = at.right + room - from.right;
+    const move = before < 0 ? before : Math.max(after, 0);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (move) box.scrollBy({ left: move, behavior: shown.current && !calm ? "smooth" : "instant" });
+    shown.current = true;
+  }, [styleId]);
+
+  useEffect(() => {
+    const box = rail.current;
+    if (!box) return;
+    function wheel(event: WheelEvent) {
+      if (!box || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      const end = box.scrollWidth - box.clientWidth;
+      const next = Math.min(end, Math.max(0, box.scrollLeft + event.deltaY));
+      if (next === box.scrollLeft) return;
+      event.preventDefault();
+      box.scrollLeft = next;
+    }
+    box.addEventListener("wheel", wheel, { passive: false });
+    return () => box.removeEventListener("wheel", wheel);
+  }, []);
+
+  return rail;
 }

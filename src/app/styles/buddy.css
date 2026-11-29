@@ -21,6 +21,18 @@
 }
 
 /* ---------- The picker: styles by face, then an endless grid ---------- */
+@property --buddy-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --buddy-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer components {
   .buddy-pick {
     --buddy-cell: 60px;
@@ -32,12 +44,55 @@
     width: 100%;
   }
 
+  /*
+   * The styles sit in one row that scrolls sideways. An edge fades only
+   * while there is more beyond it: the fade widths follow the scroll
+   * position, and stay at zero when every style fits.
+   */
+  .buddy-pick__rail {
+    max-width: 100%;
+    padding: 4px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 48px;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--buddy-fade-start),
+      #000 calc(100% - var(--buddy-fade-end)),
+      transparent
+    );
+    animation: buddy-rail-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+
+  @keyframes buddy-rail-fade {
+    0% {
+      --buddy-fade-start: 0px;
+      --buddy-fade-end: 36px;
+    }
+
+    8%,
+    92% {
+      --buddy-fade-start: 36px;
+      --buddy-fade-end: 36px;
+    }
+
+    100% {
+      --buddy-fade-start: 36px;
+      --buddy-fade-end: 0px;
+    }
+  }
+
   .buddy-pick__styles {
     display: flex;
     gap: 6px;
+    width: max-content;
   }
 
   .buddy-pick__styles .toggle-button {
+    flex: none;
     width: 44px;
     min-width: 44px;
     height: 44px;
