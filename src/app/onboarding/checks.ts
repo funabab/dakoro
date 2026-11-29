@@ -13,6 +13,7 @@ export const FAKE_CHECK_SCENARIOS = [
   "cannot-run",
   "needs-nano",
   "slowDownloads",
+  "errorMidDownload",
 ] as const;
 
 export type FakeCheckScenario = (typeof FAKE_CHECK_SCENARIOS)[number];
@@ -30,10 +31,16 @@ const FAKE_CHECK_OPTIONS: Record<FakeCheckScenario, FakeDeviceChecksOptions> = {
   },
   "needs-nano": { promptApi: { needsDownload: true } },
   // Playwright measures the download composition while it moves: four reports
-  // a quarter apart, 250ms each, so every phase stays observable.
+  // a quarter apart, 600ms each, so every phase (and its fades) stays observable.
   slowDownloads: {
-    promptApi: { needsDownload: true, download: { stepMs: 250 } },
-    voiceModel: { ready: false, download: { stepMs: 250 } },
+    promptApi: { needsDownload: true, download: { stepMs: 600 } },
+    voiceModel: { ready: false, download: { stepMs: 600 } },
+    speech: { status: "missing" },
+  },
+  // The first download stops after two reports, for the error state's look.
+  errorMidDownload: {
+    promptApi: { needsDownload: true, download: { steps: [0.2, 0.4], errorAfter: 2 } },
+    voiceModel: { ready: false, download: { steps: [0.3, 0.6], errorAfter: 2 } },
     speech: { status: "missing" },
   },
 };

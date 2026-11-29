@@ -82,6 +82,20 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+test("a stopped download keeps its composition and offers Try again", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app?fakeChecks=errorMidDownload");
+  await page.getByRole("button", { name: "Continue as guest" }).click();
+  await expect(page.getByRole("heading", { name: "Gemini Nano" })).toBeVisible();
+
+  const before = await partBoxes(page);
+  await page.getByRole("button", { name: "Download" }).click();
+
+  await expect(page.getByRole("alert")).toHaveText("fake download failed");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  expectSameBoxes(before, await partBoxes(page), "error");
+});
+
 test("a browser without the Prompt API gets the switches", async ({ page }) => {
   await page.goto("/app?fakeChecks=no-prompt-api");
 
