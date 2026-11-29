@@ -188,6 +188,9 @@ export function createSessionMachine(deps: SessionDeps) {
     },
     guards: {
       goalValid: ({ context }) => context.goal.trim().length > 0,
+      keyNamesForCurrentGoal: ({ context, event }) =>
+        context.goal.trim().length > 0 &&
+        (event as EventOf<"KEY_NAMES_PREPARED">).goal === context.goal,
       placeSelected: ({ context }) => context.place !== null,
       durationAllowed: ({ context }) => isDurationAllowed(context.durationMinutes, context.config),
       eventDurationAllowed: ({ context, event }) =>
@@ -731,7 +734,9 @@ export function createSessionMachine(deps: SessionDeps) {
                     initial: "goal",
                     on: {
                       SET_GOAL: { actions: "setGoal" },
-                      KEY_NAMES_PREPARED: { actions: "setKeyNames" },
+                      KEY_NAMES_PREPARED: [
+                        { guard: "keyNamesForCurrentGoal", actions: "setKeyNames" },
+                      ],
                       SET_KEY_NAMES: { actions: "setKeyNames" },
                       CLEAR_KEY_NAMES: { actions: "clearKeyNames" },
                       SET_PLACE: { actions: "setPlace" },

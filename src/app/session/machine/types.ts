@@ -229,7 +229,12 @@ export interface SessionContext {
 export type SessionEvent =
   // Setup
   | { type: "SET_GOAL"; goal: string }
-  | { type: "KEY_NAMES_PREPARED"; keyNames: string[] }
+  /**
+   * The goal is echoed from `keyNames.prepare`, so an answer that arrives
+   * after the user has typed a newer goal is ignored instead of overwriting
+   * the names for the current one.
+   */
+  | { type: "KEY_NAMES_PREPARED"; goal: string; keyNames: string[] }
   | { type: "SET_KEY_NAMES"; keyNames: string[] }
   | { type: "CLEAR_KEY_NAMES" }
   | { type: "SET_PLACE"; place: SessionPlace }

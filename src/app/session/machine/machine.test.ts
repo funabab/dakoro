@@ -321,7 +321,11 @@ describe("9.4 session setup and intro", () => {
     actor.send({ type: "SET_GOAL", goal: "Finish lesson 4" });
     expect(session.spies.keyNamesPrepare).toHaveBeenCalledWith("Finish lesson 4");
 
-    actor.send({ type: "KEY_NAMES_PREPARED", keyNames: ["lesson 4", "course page"] });
+    actor.send({
+      type: "KEY_NAMES_PREPARED",
+      goal: "Finish lesson 4",
+      keyNames: ["lesson 4", "course page"],
+    });
     expect(actor.getSnapshot().context.keyNames).toEqual(["lesson 4", "course page"]);
 
     actor.send({ type: "CLEAR_KEY_NAMES" });
@@ -331,6 +335,35 @@ describe("9.4 session setup and intro", () => {
 
     actor.send({ type: "SET_KEY_NAMES", keyNames: ["edited"] });
     expect(actor.getSnapshot().context.keyNames).toEqual(["edited"]);
+  });
+
+  it("ignores key names prepared for an older goal", () => {
+    const session = createTestSession();
+    const { actor } = session;
+
+    actor.send({ type: "SET_GOAL", goal: "Finish lesson 4" });
+    actor.send({
+      type: "KEY_NAMES_PREPARED",
+      goal: "Finish lesson 4",
+      keyNames: ["lesson 4"],
+    });
+    expect(actor.getSnapshot().context.keyNames).toEqual(["lesson 4"]);
+
+    actor.send({ type: "SET_GOAL", goal: "Finish lesson 5" });
+    expect(actor.getSnapshot().context.keyNames).toEqual([]);
+    actor.send({
+      type: "KEY_NAMES_PREPARED",
+      goal: "Finish lesson 4",
+      keyNames: ["stale names"],
+    });
+    expect(actor.getSnapshot().context.keyNames).toEqual([]);
+
+    actor.send({
+      type: "KEY_NAMES_PREPARED",
+      goal: "Finish lesson 5",
+      keyNames: ["lesson 5"],
+    });
+    expect(actor.getSnapshot().context.keyNames).toEqual(["lesson 5"]);
   });
 
   it("takes the plan turn, and the plan cannot change the verdict", async () => {
