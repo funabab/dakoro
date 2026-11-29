@@ -117,6 +117,37 @@ test("@session asks before leaving a running session", async ({ page }) => {
   await expect(page).toHaveURL(/\/app\/dashboard/);
 });
 
+test("@session a finished session is not restarted by Back", async ({ page }) => {
+  await startSession(page, { goal: "Pay the bill" });
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Share screen" }).click();
+  await page.getByRole("button", { name: "End" }).click();
+  await expect(page.getByText("This session is saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Back to dashboard" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard/);
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "No session to show" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Session with Buddy" })).toHaveCount(0);
+  await expect(page.getByText("Pay the bill")).toHaveCount(0);
+});
+
+test("@session a reload mid-session does not restart the intro", async ({ page }) => {
+  await startSession(page, { goal: "Pay the bill" });
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Share screen" }).click();
+  await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+
+  page.once("dialog", async (dialog) => {
+    expect(dialog.type()).toBe("beforeunload");
+    await dialog.accept();
+  });
+  await page.reload();
+
+  await expect(page.getByRole("heading", { name: "No session to show" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Session with Buddy" })).toHaveCount(0);
+});
+
 test("@session an offline session waits for Start and never watches", async ({ page }) => {
   await startSession(page, { where: "offline", goal: "Cook dinner from the new recipe" });
 
