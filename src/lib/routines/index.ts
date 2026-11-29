@@ -45,6 +45,7 @@ export {
 export {
   canJoin,
   canSkip,
+  countedStart,
   firstRuleOccurrence,
   lastRuleStart,
   type MissedOptions,

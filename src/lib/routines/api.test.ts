@@ -7,6 +7,7 @@ import {
   SkipNotAllowedError,
 } from "./api";
 import { createFakeRoutineApi, type FakeRoutineApiOptions } from "./fakes";
+import { occurrencesIn } from "./occurrences";
 import type { RoutineSaveInput } from "./routine";
 import { ALL_DAYS, type Schedule } from "./schedule";
 
@@ -110,6 +111,24 @@ describe("the first occurrence and the join window (PRD 9.11 acceptance)", () =>
     });
     expect(upcoming.map((occurrence) => occurrence.start)).toEqual([at("2026-12-01T08:00:00Z")]);
     expect((await api.catchUpMissed()).map((occurrence) => occurrence.start)).toEqual([]);
+  });
+
+  it("seeds a counted routine at the first occurrence after creation", async () => {
+    const { api } = setup(at("2026-11-30T08:05:00Z")); // 09:05 Berlin
+    const saved = await api.saveRoutine(
+      draft({ schedule: { ...daily, end: { kind: "after", count: 3 } } }),
+    );
+
+    // The editor seeded 30 Nov, but its 09:00 had passed at 09:05. Counting
+    // from that day would give the user two of the three they asked for.
+    expect(saved.schedule.start).toBe("2026-12-01");
+    expect(
+      occurrencesIn(
+        saved,
+        { from: saved.createdAt, to: at("2026-12-10T00:00:00Z") },
+        { now: saved.createdAt, joinWindowMinutes: 10 },
+      ).map((occurrence) => occurrence.start),
+    ).toEqual([at("2026-12-01T08:00:00Z"), at("2026-12-02T08:00:00Z"), at("2026-12-03T08:00:00Z")]);
   });
 
   it("cannot skip once the start has passed, and cannot join before it", async () => {

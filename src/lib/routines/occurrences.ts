@@ -118,6 +118,32 @@ export function lastRuleStart(schedule: StoredSchedule): number | null {
   return last === null ? null : instantAt(last, schedule.timeZone);
 }
 
+/** An instant's date on the routine's wall clock, "YYYY-MM-DD". */
+function wallDate(instant: number, timeZone: string): string {
+  return wallAt(instant, timeZone).toISOString().slice(0, 10);
+}
+
+/** A stored schedule's first day and time as the instant it happens. */
+function scheduleStart(schedule: StoredSchedule): number {
+  const [year, month, day] = schedule.start.split("-").map(Number) as [number, number, number];
+  const [hours, minutes] = schedule.time.split(":").map(Number) as [number, number];
+  return instantAt(new Date(Date.UTC(year, month - 1, day, hours, minutes)), schedule.timeZone);
+}
+
+/**
+ * The stored first day moved to the first occurrence Dakoro counts, when the
+ * editor's seeded day and time have already passed (PRD 9.11). A COUNT rule
+ * then counts the same N occurrences the calendar file shows, because both
+ * start at that occurrence (RFC 5545 3.8.5.3); without the move the calendar
+ * counts an occurrence that happened before the routine existed and the user
+ * gets one fewer. A schedule whose first day is still ahead is left alone.
+ */
+export function countedStart(schedule: StoredSchedule, now: number): string {
+  if (scheduleStart(schedule) >= now) return schedule.start;
+  const next = ruleStarts(schedule, { from: now, to: now + NEXT_START_HORIZON_MS }, 1, "oldest")[0];
+  return next === undefined ? schedule.start : wallDate(next, schedule.timeZone);
+}
+
 /** A wall-clock date read as if it were UTC, the way rrule emits occurrences. */
 function wallAt(instant: number, timeZone: string): Date {
   const date = new TZDate(instant, timeZone);

@@ -11,6 +11,7 @@ import type { RoutineStore } from "./firestore-routines";
 import {
   canJoin,
   canSkip,
+  countedStart,
   missedOccurrences,
   nextStart,
   occurrenceAt,
@@ -29,7 +30,7 @@ import {
   type RoutineSaveInput,
   routineSaveInputSchema,
 } from "./routine";
-import { ruleFromChoices } from "./schedule";
+import { ruleFromChoices, type StoredSchedule } from "./schedule";
 
 /**
  * The small typed API the routines page and the dashboard call (PRD 9.11).
@@ -348,6 +349,17 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
       if (!name) throw new Error("A routine needs a goal to make a name from.");
       const mode = parsed.where === "offline" ? null : parsed.mode;
       const keyNames = parsed.where === "offline" ? [] : [...(parsed.keyNames ?? [])];
+      const schedule: StoredSchedule = {
+        rule: ruleFromChoices(parsed.schedule),
+        start: parsed.schedule.start,
+        time: parsed.schedule.time,
+        timeZone: options.timeZone,
+      };
+      // A COUNT rule counts from the first day, so the first day becomes the
+      // first occurrence the user actually gets (PRD 9.11). Otherwise a
+      // routine created after today's time gives one occurrence fewer than
+      // asked and its calendar starts with an event that already passed.
+      schedule.start = countedStart(schedule, now());
       const content: RoutineContent = {
         name,
         goal: parsed.goal,
@@ -355,12 +367,7 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
         mode: mode ?? null,
         minutes: parsed.minutes,
         keyNames,
-        schedule: {
-          rule: ruleFromChoices(parsed.schedule),
-          start: parsed.schedule.start,
-          time: parsed.schedule.time,
-          timeZone: options.timeZone,
-        },
+        schedule,
         pinned: null,
       };
 
