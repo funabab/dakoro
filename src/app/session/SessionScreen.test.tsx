@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSessionEnvironment, type FakeSessionEnvironment } from "~/lib/session/fakes";
@@ -165,6 +165,26 @@ describe("the intro", () => {
       plan: "pay the bill and log in",
     });
     expect(screen.queryByText("pay the bill and log in")).toBeNull();
+  });
+
+  it("clears the countdown when listening stops on its own", async () => {
+    const environment = fakeEnvironment();
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Say it" }));
+      expect(screen.getByText("Listening")).toBeVisible();
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+      act(() => environment.speech.emitListening(false));
+
+      expect(screen.queryByText("Listening")).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("cancels a recording without sending it", async () => {

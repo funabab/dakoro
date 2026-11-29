@@ -226,7 +226,13 @@ function useVoiceTurn(
     setSecondsLeft(limitSeconds);
     setListening(true);
     speech.start({
-      onListening: setListening,
+      // Chrome can stop on its own at the speaking limit, with no result.
+      // That arrives as onListening(false) alone, so the countdown must end
+      // here too.
+      onListening: (listening) => {
+        setListening(listening);
+        if (!listening) clearTimer();
+      },
       onLevel: () => undefined,
       onResult: (text) => {
         clearTimer();
