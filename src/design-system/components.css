@@ -5,6 +5,12 @@
     --z-index-toast: var(--z-toast);
   }
 
+  /* HeroUI's short texts are spans, so the base rule for p and headings misses them. */
+  :is(.button, .alert__title, .alert__description, .description, .error-message, .field-error),
+  :is(.tooltip, .popover__dialog, .modal__heading, .alert-dialog__heading) {
+    text-wrap: balance;
+  }
+
   .button {
     border: 2px solid transparent;
     border-radius: var(--radius-control-md);

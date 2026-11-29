@@ -47,6 +47,12 @@
     color: var(--muted);
   }
 
+  /* Centred copy is balanced, never left with one word on its last line (owner). */
+  :is(.page-empty, .dash-later, .app-col) :is(p, li),
+  :is(.info-tip__lead, .info-tip__list > span) {
+    text-wrap: balance;
+  }
+
   /* ---------- Info tips: a quiet (i) after a label ---------- */
 
   /*

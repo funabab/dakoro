@@ -29,4 +29,25 @@
     color: var(--accent-foreground);
     background: var(--accent);
   }
+
+  /*
+   * No orphan words (owner): a block of text never ends on a line with
+   * one word in it. Headings and short lines are balanced, so their
+   * lines come out about the same length; running text is "pretty",
+   * which only reworks the last lines. Words are never broken to do it.
+   */
+  :is(h1, h2, h3, h4, h5, h6, caption, figcaption, legend, summary, label, button, th),
+  :is([role="alert"], [role="status"]) {
+    text-wrap: balance;
+  }
+
+  :is(p, li, dt, dd, blockquote, td) {
+    text-wrap: pretty;
+  }
+
+  /* Short text set on its centre reads as a shape, so it is balanced too. */
+  :is(p, li, dd)[data-balance],
+  :is(dialog, [role="dialog"], [role="alertdialog"]) :is(p, li, dd) {
+    text-wrap: balance;
+  }
 }
