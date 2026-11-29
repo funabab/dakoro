@@ -20,7 +20,7 @@ afterEach(() => {
 // Rendering the whole editor (two date pickers, a time field and the setup
 // tray) takes longer than the default 5s when the other UI test files run
 // beside it; these tests still finish in a second or two undisturbed.
-vi.setConfig({ testTimeout: 45_000, hookTimeout: 45_000 });
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 /** Sunday 29 November 2026, 19:00 in London, the previews' clock. */
 const NOW = Date.UTC(2026, 10, 29, 19, 0);
