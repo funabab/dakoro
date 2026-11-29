@@ -26,7 +26,11 @@ import {
   resolveAppStep,
 } from "../onboarding/steps";
 import { AppShell } from "../shell/AppShell";
+import { APP_NAV, type ShellUser } from "../shell/nav";
 import { Splash } from "../shell/Splash";
+
+/** The signed-in destinations the shell may show; all share one gate step. */
+const APP_PAGE_PATHS: ReadonlySet<string> = new Set(APP_NAV.map((item) => item.to));
 
 type ChecksState =
   | { status: "loading" }
@@ -40,6 +44,8 @@ type ChecksState =
       uid: string | null;
       promptApi: PromptApiStatus;
       missing: OnboardingStepId[];
+      /** The account's Buddy profile, for the dashboard greeting. */
+      buddy: BuddyProfile | null;
     }
   | { status: "error" };
 
@@ -49,6 +55,8 @@ export interface AppGateValue {
   /** The resolved screen, or null while the splash or an error is showing. */
   step: AppStep | null;
   promptApi: PromptApiStatus | null;
+  /** The account's Buddy profile once the record is read, else null. */
+  buddy: BuddyProfile | null;
   /** The device actions the onboarding screens run. */
   device: OnboardingDeviceActions;
   /** Marks a step done for this session; the device checks own the real state. */
@@ -120,6 +128,7 @@ export function AppGateProvider({
             deviceMissing,
             buddyConfigured: account?.buddy !== undefined,
           }),
+          buddy: account?.buddy ?? null,
         });
       })
       .catch((error: unknown) => {
@@ -172,6 +181,7 @@ export function AppGateProvider({
         checks: state,
         step,
         promptApi: ready ? ready.promptApi : null,
+        buddy: ready ? ready.buddy : null,
         device: checks,
         completeStep,
         saveBuddy,
@@ -204,10 +214,16 @@ export function AppGate() {
   });
   const navigate = useNavigate();
   const expected = gate.step ? appStepPath(gate.step) : null;
+  // The signed-in app shares one gate step: every shell destination is a
+  // valid URL once nothing is missing, so the gate must not bounce the
+  // sidebar's links back to the dashboard.
+  const onStepPath =
+    expected !== null &&
+    (pathname === expected || (gate.step?.kind === "dashboard" && APP_PAGE_PATHS.has(pathname)));
   const redirected = useRef(false);
 
   useEffect(() => {
-    if (!expected || pathname === expected) return;
+    if (!expected || onStepPath) return;
     const target = appPathTarget(expected);
     redirected.current = true;
     // `search: true` keeps the query string, so a development `?fakeChecks=`
@@ -217,19 +233,14 @@ export function AppGate() {
     } else {
       void navigate({ to: target.to, replace: true, search: true });
     }
-  }, [expected, pathname, navigate]);
+  }, [expected, onStepPath, navigate]);
 
   // A gate redirect lands on an already-mounted screen, so focus would fall to
   // <body> and nothing would announce it. Once the URL settles and the target
   // route's chunk has loaded, move focus to the new screen's heading (or its
   // main region) for keyboard and screen-reader users.
   useEffect(() => {
-    if (
-      !redirected.current ||
-      !expected ||
-      pathname !== expected ||
-      resolvedPathname !== expected
-    ) {
+    if (!redirected.current || !expected || !onStepPath || resolvedPathname !== pathname) {
       return;
     }
     let attempts = 0;
@@ -254,7 +265,7 @@ export function AppGate() {
     return () => {
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [expected, pathname, resolvedPathname]);
+  }, [expected, onStepPath, pathname, resolvedPathname]);
 
   if (gate.checks.status === "error") {
     return (
@@ -266,7 +277,7 @@ export function AppGate() {
 
   // While the target route's chunk loads, the old match may still be rendered
   // (or return null): keep the splash instead of showing an empty screen.
-  if (!gate.step || !expected || pathname !== expected || resolvedPathname !== expected) {
+  if (!gate.step || !expected || !onStepPath || resolvedPathname !== pathname) {
     return (
       <AppShell variant="fullscreen">
         <Splash />
@@ -281,11 +292,27 @@ export function AppGate() {
   }
 
   const variant = gate.step.kind === "dashboard" ? "main" : "fullscreen";
+  const signOut = () => {
+    void gate.auth.signOutAccount().catch((error: unknown) => {
+      console.error("Dakoro couldn't sign out.", error);
+    });
+  };
   return (
-    <AppShell variant={variant}>
+    <AppShell onSignOut={signOut} user={shellUser(gate.auth)} variant={variant}>
       <Outlet />
     </AppShell>
   );
+}
+
+/** The account as the shell shows it: a guest, or Google's name and email. */
+function shellUser(auth: AuthContextValue): ShellUser {
+  if (auth.state !== "google") return { kind: "guest" };
+  const email = auth.user?.email ?? "";
+  return {
+    kind: "google",
+    name: auth.user?.displayName?.trim() || email || "Friend",
+    email,
+  };
 }
 
 function ChecksError({ onRetry }: { onRetry: () => void }) {

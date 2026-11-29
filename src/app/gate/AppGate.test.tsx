@@ -146,7 +146,12 @@ function renderGateRouter({
   const signInRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "sign-in",
-    component: () => <h1 tabIndex={-1}>Sign in screen</h1>,
+    // The real screen brings its own full-page layout and <main id="main">.
+    component: () => (
+      <main id="main" tabIndex={-1}>
+        <h1 tabIndex={-1}>Sign in screen</h1>
+      </main>
+    ),
   });
   const dashboardRoute = createRoute({
     getParentRoute: () => appRoute,
@@ -168,10 +173,15 @@ function renderGateRouter({
       );
     },
   });
+  const routinesRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "routines",
+    component: () => <h1 tabIndex={-1}>Routines screen</h1>,
+  });
 
   const router = createRouter({
     routeTree: rootRoute.addChildren([
-      appRoute.addChildren([signInRoute, dashboardRoute, onboardingRoute]),
+      appRoute.addChildren([signInRoute, dashboardRoute, onboardingRoute, routinesRoute]),
     ]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
     scrollRestoration: false,
@@ -435,6 +445,14 @@ describe("AppGate", () => {
 
     const dashboard = await screen.findByRole("heading", { name: "Dashboard screen" });
     await waitFor(() => expect(dashboard).toHaveFocus());
+  });
+
+  it("keeps a shell destination instead of bouncing it to the dashboard", async () => {
+    signInAs("alice");
+    const { router } = renderGateRouter({ initialPath: "/app/routines" });
+
+    expect(await screen.findByRole("heading", { name: "Routines screen" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/app/routines");
   });
 
   it("takes a returning account from sign-in straight to the dashboard", async () => {

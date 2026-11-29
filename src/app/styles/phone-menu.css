@@ -1,0 +1,58 @@
+/** Phone navigation: a compact menu button and the drawer it opens. */
+@layer components {
+  .phone-menu {
+    display: none;
+  }
+
+  @media (max-width: 860px) {
+    .shell,
+    .shell[data-collapsed] {
+      grid-template-columns: minmax(0, 1fr);
+      background: var(--background);
+    }
+
+    .shell__side {
+      display: none;
+    }
+
+    /* No inset sheet on phones: the content takes the full width. */
+    .shell .shell__main {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+    }
+
+    /* Floats on its own, like the landing's controls: no bar behind it. */
+    .phone-menu {
+      position: fixed;
+      top: calc(10px + env(safe-area-inset-top));
+      right: 12px;
+      z-index: 20;
+      display: block;
+    }
+
+    .phone-menu .phone-menu__button {
+      width: 44px;
+      height: 44px;
+      border: 2px solid var(--print-ink);
+      background: var(--surface);
+      color: var(--foreground);
+      box-shadow: 3px 3px 0 var(--print-ink);
+    }
+  }
+
+  /* The drawer holds the whole sidebar. */
+  .phone-menu__drawer {
+    width: min(86vw, 320px);
+    padding: 0;
+    background: var(--surface);
+  }
+
+  .phone-menu__drawer .side {
+    padding-top: 18px;
+  }
+
+  .phone-menu__drawer .side__guest {
+    min-width: 0;
+  }
+}
