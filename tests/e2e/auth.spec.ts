@@ -1,5 +1,41 @@
 import { expect, type Page, test } from "@playwright/test";
-import { listAuthUids, readUserRecord, writeBuddyProfile } from "./emulators";
+import { readUserRecord, writeBuddyProfile } from "./emulators";
+
+/**
+ * The signed-in uid, read from this page's own Firebase Auth IndexedDB entry.
+ * Diffing the Auth emulator's global account list (the old way) breaks as soon
+ * as two specs run at once: each would see the other's new account.
+ */
+async function signedInUid(page: Page): Promise<string> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("firebaseLocalStorageDb");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const store = db
+        .transaction("firebaseLocalStorage", "readonly")
+        .objectStore("firebaseLocalStorage");
+      const entries = await new Promise<Array<{ fbase_key?: string; value?: string }>>(
+        (resolve, reject) => {
+          const request = store.getAll();
+          request.onsuccess = () =>
+            resolve(request.result as Array<{ fbase_key?: string; value?: string }>);
+          request.onerror = () => reject(request.error);
+        },
+      );
+      for (const entry of entries) {
+        if (!entry.fbase_key?.includes(":authUser:")) continue;
+        const user = typeof entry.value === "string" ? JSON.parse(entry.value) : null;
+        if (typeof user?.uid === "string") return user.uid;
+      }
+    } finally {
+      db.close();
+    }
+    throw new Error("No signed-in user in Firebase Auth's IndexedDB.");
+  });
+}
 
 /**
  * The paths the app has put in the URL, including history API replacements.
@@ -47,7 +83,6 @@ test.describe("@auth", () => {
 
   test("an explicit guest reaches the dashboard with fake checks", async ({ page }) => {
     await page.goto("/app?fakeChecks=all-ok");
-    const accountsBefore = await listAuthUids();
 
     await expect(page).toHaveURL(/\/app\/sign-in\?fakeChecks=all-ok$/);
     await page.getByRole("button", { name: "Continue as guest" }).click();
@@ -61,6 +96,7 @@ test.describe("@auth", () => {
     expect(
       await page.locator("#buddy-setup-title").evaluate((el) => getComputedStyle(el).outlineStyle),
     ).toBe("none");
+    const uid = await signedInUid(page);
     await page.getByRole("button", { name: "Continue" }).click();
 
     await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=all-ok$/);
@@ -68,11 +104,8 @@ test.describe("@auth", () => {
     await expect(page.locator("#dashboard-title")).toBeFocused();
     await expect(page.getByText("Guest")).toBeVisible();
 
-    // The guest sign-in wrote users/{uid} in the emulator, not just in memory.
-    const created = (await listAuthUids()).filter((uid) => !accountsBefore.includes(uid));
-    expect(created).toHaveLength(1);
-    const uid = created[0];
-    if (!uid) throw new Error("The guest click did not create an account.");
+    // The guest sign-in wrote users/{uid} in the emulator, not just in memory,
+    // and Continue wrote the default Buddy profile on the same record.
     await expect
       .poll(async () => (await readUserRecord(uid)) !== null, {
         message: "users/{uid} should exist after the first sign-in",
@@ -82,22 +115,26 @@ test.describe("@auth", () => {
     const record = await readUserRecord(uid);
     expect(record?.fields?.timeZone?.stringValue).toBeTruthy();
     expect(record?.fields?.createdAt?.timestampValue).toBeTruthy();
+    const buddy = record?.fields?.buddy?.mapValue?.fields;
+    expect(buddy?.userName?.stringValue).toBe("Friend");
+    const avatar = buddy?.avatar?.mapValue?.fields;
+    expect(avatar?.style?.stringValue).toBe("bottts-neutral");
+    expect(avatar?.seed?.stringValue).toBe("friend");
   });
 
   test("a returning account reloads on the dashboard without a detour", async ({ page }) => {
     await recordAppPaths(page);
     await page.goto("/app?fakeChecks=all-ok");
-    const accountsBefore = await listAuthUids();
 
     await page.getByRole("button", { name: "Continue as guest" }).click();
     await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+    const uid = await signedInUid(page);
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page).toHaveURL(/\/app\/dashboard/);
 
-    const created = (await listAuthUids()).filter((uid) => !accountsBefore.includes(uid));
-    const uid = created[0];
-    if (!uid) throw new Error("The guest click did not create an account.");
     await expect.poll(async () => (await readUserRecord(uid)) !== null).toBe(true);
+    // Continue already wrote the defaults; store an Ada profile on this page's
+    // own uid, so the reload is a returning account wherever it runs.
     await writeBuddyProfile(uid);
 
     // The account now has a Buddy profile, so this tab is a returning account.

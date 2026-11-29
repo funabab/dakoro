@@ -1,45 +1,43 @@
 /**
  * REST helpers for the local Firebase emulators. They let a spec prove what
  * the app actually wrote without going through the app's own SDK.
+ *
+ * The signed-in uid is read from the page's own Firebase Auth storage in
+ * `auth.spec.ts`, not from the emulator's global account list: two specs can
+ * run at once without stepping on each other's accounts.
  */
 const project = process.env.GCLOUD_PROJECT ?? "demo-dakoro";
 
-function emulatorHost(name: "FIREBASE_AUTH_EMULATOR_HOST" | "FIRESTORE_EMULATOR_HOST"): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is missing. Run \`pnpm test:e2e\`.`);
+function firestoreHost(): string {
+  const value = process.env.FIRESTORE_EMULATOR_HOST;
+  if (!value) throw new Error("FIRESTORE_EMULATOR_HOST is missing. Run `pnpm test:e2e`.");
   return value;
 }
 
-/** Every account in the Auth emulator, by uid. */
-export async function listAuthUids(): Promise<string[]> {
-  const response = await fetch(
-    `http://${emulatorHost("FIREBASE_AUTH_EMULATOR_HOST")}/identitytoolkit.googleapis.com/v1/projects/${project}/accounts:query`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer owner" },
-      body: "{}",
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Auth emulator account query failed (HTTP ${response.status}).`);
-  }
-
-  const body = (await response.json()) as { userInfo?: Array<{ localId?: string }> };
-  return (body.userInfo ?? []).flatMap((user) => (user.localId ? [user.localId] : []));
+export interface EmulatorBuddyProfile {
+  userName?: { stringValue?: string };
+  avatar?: {
+    mapValue?: {
+      fields?: {
+        style?: { stringValue?: string };
+        seed?: { stringValue?: string };
+      };
+    };
+  };
 }
 
 export interface EmulatorUserRecord {
   fields?: {
     timeZone?: { stringValue?: string };
     createdAt?: { timestampValue?: string };
-    buddy?: { mapValue?: unknown };
+    buddy?: { mapValue?: { fields?: EmulatorBuddyProfile } };
   };
 }
 
 /** The `users/{uid}` document as the Firestore emulator stores it, or null. */
 export async function readUserRecord(uid: string): Promise<EmulatorUserRecord | null> {
   const response = await fetch(
-    `http://${emulatorHost("FIRESTORE_EMULATOR_HOST")}/v1/projects/${project}/databases/(default)/documents/users/${encodeURIComponent(uid)}`,
+    `http://${firestoreHost()}/v1/projects/${project}/databases/(default)/documents/users/${encodeURIComponent(uid)}`,
     { headers: { Authorization: "Bearer owner" } },
   );
   if (response.status === 404) return null;
@@ -56,7 +54,7 @@ export async function readUserRecord(uid: string): Promise<EmulatorUserRecord | 
  */
 export async function writeBuddyProfile(uid: string, userName = "Ada"): Promise<void> {
   const response = await fetch(
-    `http://${emulatorHost("FIRESTORE_EMULATOR_HOST")}/v1/projects/${project}/databases/(default)/documents/users/${encodeURIComponent(uid)}?updateMask.fieldPaths=buddy`,
+    `http://${firestoreHost()}/v1/projects/${project}/databases/(default)/documents/users/${encodeURIComponent(uid)}?updateMask.fieldPaths=buddy`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: "Bearer owner" },
