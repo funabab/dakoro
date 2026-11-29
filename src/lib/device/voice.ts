@@ -51,7 +51,23 @@ export interface VoiceModelAdapter {
 export interface VoiceModelEnvironment {
   caches?: CacheStorageLike;
   load?: VoiceModelLoader;
+  /**
+   * How the download waits for phonon-tts's cache write. Defaults to
+   * `isVoiceModelReady()`; injectable so tests can pace the write themselves.
+   */
+  isReady?: () => Promise<boolean>;
+  /** Milliseconds between readiness checks. Default 250. */
+  readyPollMs?: number;
+  /** Milliseconds to wait for the cache write before failing. Default 15000. */
+  readyTimeoutMs?: number;
 }
+
+const READY_POLL_MS = 250;
+const READY_TIMEOUT_MS = 15_000;
+
+/** The download's bytes arrived but the browser did not keep them. */
+export const VOICE_SAVE_FAILED_MESSAGE =
+  "The voice model downloaded but couldn't be saved (storage may be full). Try again.";
 
 interface HubModel {
   readonly repo: string;
@@ -217,6 +233,12 @@ const defaultVoiceModelLoader: VoiceModelLoader = (options) =>
  * phonon-tts has no abort signal. Aborting rejects this promise at once and
  * disposes the worker if the load finishes later, but the worker's fetch may
  * keep running, so the browser can still finish caching the model.
+ *
+ * The package stores the downloaded bytes from the page with a fire-and-forget
+ * `storeBytes()` that only warns on a quota error (`index.js`, `fetch.js`), so
+ * `load()` resolving means the bytes arrived, not that the cache has them.
+ * Progress reaches 1 only after `isVoiceModelReady()` confirms the write;
+ * otherwise the promise rejects once the deadline passes.
  */
 export async function downloadVoiceModel(
   onProgress: (fraction: number) => void,
@@ -226,6 +248,7 @@ export async function downloadVoiceModel(
   throwIfAborted(signal);
 
   const load = environment.load ?? defaultVoiceModelLoader;
+  const isReady = environment.isReady ?? (() => isVoiceModelReady(environment));
   const reporter = createFileProgressReporter(onProgress);
   const loading = load({
     lang: "en",
@@ -236,7 +259,64 @@ export async function downloadVoiceModel(
 
   const tts = await loadWithAbort(loading, signal);
   tts.dispose();
+
+  const ready = await waitForCachedVoice(
+    isReady,
+    {
+      pollMs: environment.readyPollMs ?? READY_POLL_MS,
+      timeoutMs: environment.readyTimeoutMs ?? READY_TIMEOUT_MS,
+    },
+    signal,
+  );
+  if (!ready) throw new Error(VOICE_SAVE_FAILED_MESSAGE);
+
   reporter.finish();
+}
+
+async function waitForCachedVoice(
+  isReady: () => Promise<boolean>,
+  options: { pollMs: number; timeoutMs: number },
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const deadline = Date.now() + options.timeoutMs;
+
+  for (;;) {
+    throwIfAborted(signal);
+
+    let ready = false;
+    try {
+      ready = await isReady();
+    } catch {
+      // Blocked storage leaves the voice missing; keep waiting for the same
+      // deadline rather than failing with an unrelated error.
+    }
+    if (ready) return true;
+
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return false;
+    await wait(Math.min(options.pollMs, remaining), signal);
+  }
+}
+
+function wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  if (!signal) {
+    return new Promise((resolve) => {
+      setTimeout(resolve, milliseconds);
+    });
+  }
+  throwIfAborted(signal);
+
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortReason(signal));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, milliseconds);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 function loadWithAbort(

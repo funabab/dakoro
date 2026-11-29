@@ -163,11 +163,66 @@ describe("downloadVoiceModel", () => {
     });
     const seen: number[] = [];
 
-    await downloadVoiceModel((fraction) => seen.push(fraction), undefined, { load });
+    await downloadVoiceModel((fraction) => seen.push(fraction), undefined, {
+      load,
+      isReady: async () => true,
+    });
 
     expect(seen).toEqual([0, 0.5, 0.99, 1]);
     expect(dispose).toHaveBeenCalledOnce();
     expect(load).toHaveBeenCalledWith(expect.objectContaining({ lang: "en" }));
+  });
+
+  it("holds back 1 until a slow cache write lands", async () => {
+    const load: VoiceModelLoader = async (options) => {
+      options.onProgress?.(progress("weights", 0, 100));
+      options.onProgress?.(progress("weights", 100, 100));
+      return { dispose: vi.fn() };
+    };
+    let checks = 0;
+    const isReady = vi.fn(async () => {
+      checks += 1;
+      return checks >= 3;
+    });
+    const seen: number[] = [];
+
+    await downloadVoiceModel((fraction) => seen.push(fraction), undefined, {
+      load,
+      isReady,
+      readyPollMs: 1,
+      readyTimeoutMs: 1000,
+    });
+
+    expect(seen).toEqual([0, 0.99, 1]);
+    expect(isReady).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects when the browser never keeps the model, such as a full disk", async () => {
+    const seen: number[] = [];
+
+    await expect(
+      downloadVoiceModel((fraction) => seen.push(fraction), undefined, {
+        load: async () => ({ dispose: vi.fn() }),
+        isReady: async () => false,
+        readyPollMs: 1,
+        readyTimeoutMs: 20,
+      }),
+    ).rejects.toThrow(/couldn't be saved/);
+    expect(seen).not.toContain(1);
+  });
+
+  it("rejects with the abort reason while waiting for the cache", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    const download = downloadVoiceModel(vi.fn(), controller.signal, {
+      load: async () => ({ dispose: vi.fn() }),
+      isReady: async () => false,
+      readyPollMs: 1000,
+      readyTimeoutMs: 10_000,
+    });
+    setTimeout(() => controller.abort(reason), 1);
+
+    await expect(download).rejects.toBe(reason);
   });
 
   it("stays at 0 then jumps when the weights length is unknown", async () => {
@@ -178,7 +233,10 @@ describe("downloadVoiceModel", () => {
     };
     const seen: number[] = [];
 
-    await downloadVoiceModel((fraction) => seen.push(fraction), undefined, { load });
+    await downloadVoiceModel((fraction) => seen.push(fraction), undefined, {
+      load,
+      isReady: async () => true,
+    });
 
     expect(seen).toEqual([1]);
   });
@@ -224,7 +282,7 @@ describe("downloadVoiceModel", () => {
 
   it("is what the adapter's download() calls", async () => {
     const load = vi.fn<VoiceModelLoader>(async () => ({ dispose: vi.fn() }));
-    const adapter = createVoiceModelAdapter({ load });
+    const adapter = createVoiceModelAdapter({ load, isReady: async () => true });
     await adapter.download(vi.fn());
     expect(load).toHaveBeenCalledOnce();
   });
