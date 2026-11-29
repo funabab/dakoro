@@ -199,6 +199,35 @@ describe("the end flow", () => {
     expect(handlers.onExtend).toHaveBeenCalledWith(10);
   });
 
+  it("takes any whole minute from 1, so a two-minute extension is possible", async () => {
+    const user = userEvent.setup();
+    const handlers = renderEnd({
+      question: "extend-or-end",
+      encouragement: "That's a real blocker, not you.",
+      extensionMaxMinutes: 7,
+      extensionDefaultMinutes: 7,
+    });
+    const field = screen.getByRole("textbox", { name: "Minutes" });
+    await user.clear(field);
+    await user.type(field, "2");
+    await user.click(screen.getByRole("button", { name: "Extend" }));
+    expect(handlers.onExtend).toHaveBeenCalledWith(2);
+  });
+
+  it("offers Extend with the maximum when 1-4 minutes are left under the cap", async () => {
+    const user = userEvent.setup();
+    const handlers = renderEnd({
+      question: "extend-or-end",
+      encouragement: "That's a real blocker, not you.",
+      extensionMaxMinutes: 3,
+      extensionDefaultMinutes: 3,
+    });
+    expect(screen.queryByRole("slider", { name: "How much longer" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Minutes" })).toHaveValue("3 min");
+    await user.click(screen.getByRole("button", { name: "Extend" }));
+    expect(handlers.onExtend).toHaveBeenCalledWith(3);
+  });
+
   it("only offers End when the session cap is reached", () => {
     renderEnd({
       question: "extend-or-end",

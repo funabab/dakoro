@@ -321,6 +321,11 @@
     gap: 16px;
   }
 
+  /* With no slider (one step or none), the minutes field stands centred. */
+  .ses-extend__picker[data-compact] {
+    justify-content: center;
+  }
+
   .ses-extend__slider {
     flex: 1;
   }
