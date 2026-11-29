@@ -101,6 +101,38 @@ describe("createDeviceChecks", () => {
     await expect(createDeviceChecks({ promptApi }).missingSteps()).resolves.toEqual(["prompt-api"]);
   });
 
+  it("still asks for the voice step when the cache check fails", async () => {
+    const voiceModel = {
+      isReady: async () => {
+        throw new Error("storage blocked");
+      },
+      download: vi.fn(),
+    };
+    const device = createDeviceChecks({
+      promptApi: createFakePromptApi(),
+      voiceModel,
+      speech: createFakeSpeech(),
+    });
+
+    await expect(device.missingSteps()).resolves.toEqual(["voice-download"]);
+  });
+
+  it("skips the optional speech step when its check fails", async () => {
+    const speech = {
+      status: async () => {
+        throw new Error("speech broke");
+      },
+      install: vi.fn(),
+    };
+    const device = createDeviceChecks({
+      promptApi: createFakePromptApi(),
+      voiceModel: createFakeVoiceModel(),
+      speech,
+    });
+
+    await expect(device.missingSteps()).resolves.toEqual([]);
+  });
+
   it("works with the real adapters in a browser without the APIs", async () => {
     // jsdom has neither LanguageModel, Cache API nor SpeechRecognition.
     await expect(createDeviceChecks().missingSteps()).resolves.toEqual(["prompt-api"]);

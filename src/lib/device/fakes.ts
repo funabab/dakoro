@@ -1,6 +1,7 @@
 import type { OnboardingChecks, PromptApiStatus } from "~/app/onboarding/steps";
 import { abortReason } from "./abort";
 import { createDeviceChecks } from "./device-checks";
+import { createProgressReporter } from "./progress";
 import type { PromptApiAdapter } from "./prompt-api";
 import type { SpeechAdapter, SpeechStatus } from "./speech";
 import type { VoiceModelAdapter } from "./voice";
@@ -49,6 +50,17 @@ export async function runFakeDownload(
   if (signal?.aborted) throw abortReason(signal);
 }
 
+/** The same 0–1, never-backwards contract the real downloads give the screens. */
+async function fakeDownload(
+  script: FakeDownloadScript | undefined,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const reporter = createProgressReporter(onProgress);
+  await runFakeDownload(script, (fraction) => reporter.report(fraction), signal);
+  reporter.finish();
+}
+
 export interface FakePromptApiOptions {
   readonly status?: PromptApiStatus;
   readonly needsDownload?: boolean;
@@ -69,7 +81,7 @@ export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePro
     async download(onProgress, signal) {
       downloads += 1;
       if (options.download instanceof Error) throw options.download;
-      await runFakeDownload(options.download, onProgress, signal);
+      await fakeDownload(options.download, onProgress, signal);
     },
     get downloads() {
       return downloads;
@@ -94,7 +106,7 @@ export function createFakeVoiceModel(options: FakeVoiceModelOptions = {}): FakeV
     async download(onProgress, signal) {
       downloads += 1;
       if (options.download instanceof Error) throw options.download;
-      await runFakeDownload(options.download, onProgress, signal);
+      await fakeDownload(options.download, onProgress, signal);
     },
     get downloads() {
       return downloads;

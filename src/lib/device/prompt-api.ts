@@ -168,6 +168,9 @@ export async function downloadNano(
   if (!languageModel) {
     throw new Error("Chrome's Prompt API is not available, so Gemini Nano can't download.");
   }
+  if (typeof languageModel.create !== "function") {
+    throw new Error("Chrome's Prompt API can't create a session, so Gemini Nano can't download.");
+  }
 
   const reporter = createProgressReporter(onProgress);
   let session: NanoSession | undefined;

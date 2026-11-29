@@ -71,7 +71,7 @@ describe("createFakePromptApi", () => {
     await expect(fake.needsDownload()).resolves.toBe(true);
     await fake.download((fraction) => seen.push(fraction));
 
-    expect(seen).toEqual([0.5, 1]);
+    expect(seen).toEqual([0.5, 0.99, 1]);
     expect(fake.downloads).toBe(1);
   });
 

@@ -47,11 +47,24 @@ export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): Onboardi
         return ["prompt-api"];
       }
 
-      if (!(await voiceModel.isReady())) steps.push("voice-download");
+      let voiceReady = false;
+      try {
+        voiceReady = await voiceModel.isReady();
+      } catch {
+        // A failed cache read must not block onboarding; the voice step will
+        // make the real download attempt and report its own failure.
+        voiceReady = false;
+      }
+      if (!voiceReady) steps.push("voice-download");
 
       // Unsupported means the step is skipped and voice input is off (PRD
-      // 9.1). Only a pack that can be installed asks for the step.
-      if ((await speech.status()) === "missing") steps.push("speech");
+      // 9.1). Only a pack that can be installed asks for the step. A throwing
+      // check is treated the same way: speech is optional, so it cannot block.
+      try {
+        if ((await speech.status()) === "missing") steps.push("speech");
+      } catch {
+        // Leave the optional speech step out.
+      }
 
       return steps;
     },
