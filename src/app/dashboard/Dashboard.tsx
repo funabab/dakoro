@@ -138,7 +138,7 @@ export function Dashboard({
           </Button>
         </Alert>
       ) : null}
-      {data.notifications === "off" ? (
+      {data.notifications === "granted" ? null : (
         <Alert className="dash__notice" status="accent">
           <Alert.Indicator />
           <Alert.Content>
@@ -153,12 +153,25 @@ export function Dashboard({
                 />
               </span>
             </Alert.Title>
+            {data.notifications === "denied" ? (
+              <Alert.Description>
+                Blocked in Chrome&apos;s site settings. Open the padlock in the address bar and
+                allow notifications for this site.
+              </Alert.Description>
+            ) : null}
           </Alert.Content>
-          <Button isPending={asking} onPress={onEnableNotifications} size="sm" variant="secondary">
-            Turn on notifications
-          </Button>
+          {data.notifications === "off" ? (
+            <Button
+              isPending={asking}
+              onPress={onEnableNotifications}
+              size="sm"
+              variant="secondary"
+            >
+              Turn on notifications
+            </Button>
+          ) : null}
         </Alert>
-      ) : null}
+      )}
 
       <div className="dash-hero">
         <p className="dash-hero__hello">

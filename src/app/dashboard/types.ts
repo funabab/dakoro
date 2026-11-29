@@ -1,5 +1,6 @@
 import type { IconSvgElement } from "@hugeicons/react";
 import type { BuddyAvatarChoice } from "../buddy/avatar";
+import type { NotificationChoice } from "../notifications";
 
 export type SessionPlace = "device" | "offline";
 export type SessionMode = "relaxed" | "focused" | "locked-in";
@@ -68,7 +69,8 @@ export interface DashboardData {
   activity: readonly ActivityEntry[];
   /** Recently completed sessions, newest first, to do again. */
   recent: readonly RecentSession[];
-  notifications: "granted" | "off";
+  /** The browser's notification permission, for the dashboard's notice. */
+  notifications: NotificationChoice;
   /** An award earned outside a session, celebrated on arrival (PRD 9.3). */
   award?: { title: string; detail: string };
 }

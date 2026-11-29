@@ -143,6 +143,18 @@ describe("Dashboard (first visit)", () => {
     expect(onEnableNotifications).toHaveBeenCalled();
   });
 
+  it("says how to allow notifications once they are blocked", () => {
+    render(<Dashboard data={{ ...EMPTY, notifications: "denied" }} hour={19} />);
+    expect(screen.getByText(/Blocked in Chrome's site settings/)).toBeInTheDocument();
+    // The browser never prompts again, so a button here would do nothing.
+    expect(screen.queryByRole("button", { name: "Turn on notifications" })).not.toBeInTheDocument();
+  });
+
+  it("says nothing about notifications once they are on", () => {
+    render(<Dashboard data={{ ...EMPTY, notifications: "granted" }} hour={19} />);
+    expect(screen.queryByText("Buddy can't reach you outside this tab")).not.toBeInTheDocument();
+  });
+
   it("keeps every info tip on this screen", () => {
     render(<Dashboard data={{ ...EMPTY, recent: RECENT }} hour={19} />);
     expect(screen.getByRole("button", { name: "About Again" })).toBeInTheDocument();
