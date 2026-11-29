@@ -1,10 +1,21 @@
+@layer theme, base, components, utilities;
+
 @import "tailwindcss";
-/* HeroUI supplies the theme bridge, component styles and tw-animate-css utilities. */
-@import "@heroui/styles";
+/*
+ * HeroUI prelude only (base, theme, utilities). Component styles are NOT
+ * global: the full @heroui/styles sheet ships ~430 KB of component CSS for
+ * every component, so each route imports just the component styles it
+ * uses — see landing.css for the landing set. The design-system showcase
+ * (dev only) imports the full sheet itself.
+ */
+@import "@heroui/styles/base" layer(base);
+@import "@heroui/styles/base/scrollbar.css" layer(base);
+@import "@heroui/styles/utilities";
+@import "@heroui/styles/variants";
+@import "@heroui/styles/themes/default" layer(theme);
 @import "./design-system/fonts.css" layer(base);
 @import "./design-system/tokens.css";
 @import "./design-system/materials.css";
-@import "./design-system/components.css";
 
 @layer base {
   body {

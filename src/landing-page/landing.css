@@ -3,6 +3,44 @@
  * Import order below matches the original single-file cascade exactly.
  */
 
+/* HeroUI component styles the landing actually uses (shared primitives
+   first, as the HeroUI import order requires). Kept out of the global
+   stylesheet so other routes never download components they don't use.
+   Tailwind's `reference` gives this entry the theme and variants the
+   component CSS compiles against, without emitting a second copy of
+   preflight or the utilities. */
+@import "tailwindcss" reference;
+@import "@heroui/styles/themes/default" reference;
+@import "@heroui/styles/utilities" reference;
+@import "@heroui/styles/variants" reference;
+@import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/description.css" layer(components);
+@import "@heroui/styles/components/error-message.css" layer(components);
+@import "@heroui/styles/components/field-error.css" layer(components);
+@import "@heroui/styles/components/label.css" layer(components);
+@import "@heroui/styles/components/accordion.css" layer(components);
+@import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/button-group.css" layer(components);
+@import "@heroui/styles/components/toggle-button.css" layer(components);
+@import "@heroui/styles/components/toggle-button-group.css" layer(components);
+@import "@heroui/styles/components/list-box-item.css" layer(components);
+@import "@heroui/styles/components/list-box-section.css" layer(components);
+@import "@heroui/styles/components/list-box.css" layer(components);
+@import "@heroui/styles/components/slider.css" layer(components);
+@import "@heroui/styles/components/chip.css" layer(components);
+@import "@heroui/styles/components/spinner.css" layer(components);
+@import "@heroui/styles/components/input.css" layer(components);
+@import "@heroui/styles/components/textfield.css" layer(components);
+@import "@heroui/styles/components/card.css" layer(components);
+@import "@heroui/styles/components/avatar.css" layer(components);
+@import "@heroui/styles/components/modal.css" layer(components);
+@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/select.css" layer(components);
+
+/* Our design-system overrides ride with the HeroUI component set (same
+   layer, right after it) so their cascade matches the old single sheet. */
+@import "../design-system/components.css";
+
 @import "./styles/base.css";
 @import "./styles/nav.css";
 @import "./styles/hero.css";
