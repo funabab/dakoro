@@ -181,23 +181,29 @@ export function WhoFor() {
   return (
     <section aria-labelledby="who-for-title" className="l-section relative" data-band="who-for">
       <div className="l-container">
-        <RiseText
-          as="h2"
-          className="t-statement"
-          id="who-for-title"
-          label="For anyone who'd rather not do it alone."
-          trailing={<WhoForEri />}
-          words={[
-            "For",
-            "anyone",
-            "who’d",
-            "rather",
-            "not",
-            "do",
-            "it",
-            { text: "alone.", className: "t-peel" },
-          ]}
-        />
+        {/* Eri is a sibling of the heading, not inside it: Chrome drops a
+            heading's role when it contains an interactive control (WCAG
+            1.3.1/2.4.6). The inline h2 keeps Eri tucked against the last
+            word exactly as before. */}
+        <div className="t-statement">
+          <RiseText
+            as="h2"
+            className="t-statement inline"
+            id="who-for-title"
+            label="For anyone who'd rather not do it alone."
+            words={[
+              "For",
+              "anyone",
+              "who’d",
+              "rather",
+              "not",
+              "do",
+              "it",
+              { text: "alone.", className: "t-peel" },
+            ]}
+          />
+          <WhoForEri />
+        </div>
       </div>
       <div className="mt-[clamp(48px,7vw,112px)] grid gap-[clamp(8px,1.4vw,20px)]">
         <MarqueeRow
