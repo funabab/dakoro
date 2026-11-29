@@ -1,10 +1,10 @@
 import { Modal } from "@heroui/react";
-import { ClientOnly } from "@tanstack/react-router";
-import { motion, useReducedMotion } from "motion/react";
 import {
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
+  type CSSProperties,
+  type MouseEvent,
+  type PointerEvent,
   type Ref,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -14,466 +14,414 @@ import lockupLight from "../assets/brand/logo-lockup-light.svg";
 import { useThemeState } from "../design-system/theme";
 import { SECTION_ART } from "../landing/section-art";
 import { STICKER_ART } from "../landing/sticker-art";
-import { MoonIcon, SunIcon } from "./icons";
+import { ArrowIcon, MoonIcon, SunIcon } from "./icons";
 import { LandingCta } from "./LandingCta";
+import { getNavScroll, INITIAL_NAV_SCROLL, NAV_SCROLL_LOCK_EVENT } from "./nav-scroll";
 
+const MENU_ID = "dakoro-site-menu";
+const HACKATHON_URL = "#";
 const NAV_LINKS = [
-  { href: "#how", label: "How it works", preview: "how" },
-  { href: "#privacy", label: "Privacy", preview: "privacy" },
-  { href: "#faq", label: "FAQ", preview: "faq" },
+  { href: "#how", label: "How it works", caption: "A work session", art: "step-2-work" },
+  { href: "#privacy", label: "Privacy", caption: "Nobody else does", art: "privacy" },
+  { href: "#faq", label: "FAQ", caption: "Questions, answered", art: "eri-think" },
 ] as const;
 
-type PreviewKey = (typeof NAV_LINKS)[number]["preview"];
+type SectionHref = (typeof NAV_LINKS)[number]["href"];
 
-function Wordmark() {
-  return (
-    <a
-      aria-label="Dakoro home"
-      className="l-nav-chip l-nav-logo shrink-0 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--focus)]"
-      href="/"
-    >
-      <img
-        alt=""
-        className="h-[26px] w-auto sm:h-[30px] dark:hidden"
-        height={56}
-        src={lockupLight}
-        width={219}
-      />
-      <img
-        alt=""
-        className="hidden h-[26px] w-auto sm:h-[30px] dark:block"
-        height={56}
-        src={lockupDark}
-        width={219}
-      />
+function Wordmark({ decorative = false }: { decorative?: boolean }) {
+  // Theme is chosen by the root class, independent of the OS theme.
+  const marks = (
+    <>
+      <img alt="" className="nav-mark-light" height={56} src={lockupLight} width={219} />
+      <img alt="" className="nav-mark-dark" height={56} src={lockupDark} width={219} />
+    </>
+  );
+  return decorative ? (
+    <span aria-hidden="true" className="nav-wordmark">
+      {marks}
+    </span>
+  ) : (
+    <a aria-label="Dakoro home" className="nav-wordmark" href="/">
+      {marks}
     </a>
   );
 }
 
-/** Light/dark switch in the menu overlay. Reads the theme on the client only. */
 function ThemeSwitch() {
   const state = useThemeState();
   const dark = state?.resolvedTheme === "dark";
-  const [spin, setSpin] = useState(false);
   return (
     <button
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="l-icon-button"
-      data-spin={spin || undefined}
+      className="nav-theme"
       disabled={!state}
-      onClick={() => {
-        state?.setTheme(dark ? "light" : "dark");
-        setSpin((s) => !s);
-      }}
+      onClick={() => state?.setTheme(dark ? "light" : "dark")}
       type="button"
     >
-      {dark ? <SunIcon className="h-5 w-5" /> : <MoonIcon className="h-5 w-5" />}
+      {dark ? <SunIcon className="size-5" /> : <MoonIcon className="size-5" />}
+      <span>{dark ? "Light mode" : "Dark mode"}</span>
     </button>
   );
 }
 
-function SafeThemeSwitch() {
-  return (
-    <ClientOnly
-      fallback={
-        <button aria-label="Switch theme" className="l-icon-button" disabled type="button">
-          <MoonIcon className="h-5 w-5" />
-        </button>
-      }
-    >
-      <ThemeSwitch />
-    </ClientOnly>
-  );
+function moveMenuFace(event: PointerEvent<HTMLButtonElement>) {
+  if (
+    event.pointerType !== "mouse" ||
+    !window.matchMedia(
+      "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
+    ).matches
+  ) {
+    return;
+  }
+  const button = event.currentTarget;
+  const rect = button.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width - 0.5;
+  const y = (event.clientY - rect.top) / rect.height - 0.5;
+  button.style.setProperty("--menu-pull-x", `${x * 10}px`);
+  button.style.setProperty("--menu-pull-y", `${y * 8}px`);
 }
 
-/** Tiny magnetic pull toward the pointer (fine pointers, motion OK). */
-function useMagnetic<T extends HTMLElement>(strength = 6) {
-  const ref = useRef<T>(null);
-  const reduced = useReducedMotion();
-  return {
-    ref,
-    onPointerMove: (event: ReactPointerEvent) => {
-      const el = ref.current;
-      if (!el || reduced || event.pointerType !== "mouse") {
-        return;
-      }
-      const r = el.getBoundingClientRect();
-      const dx = event.clientX - (r.left + r.width / 2);
-      const dy = event.clientY - (r.top + r.height / 2);
-      const clampTo = (v: number) => Math.max(-strength, Math.min(strength, v / 6));
-      el.style.translate = `${clampTo(dx)}px ${clampTo(dy)}px`;
-    },
-    onPointerLeave: () => {
-      if (ref.current) {
-        ref.current.style.translate = "0px 0px";
-      }
-    },
-  };
+function resetMenuFace(event: PointerEvent<HTMLButtonElement>) {
+  event.currentTarget.style.removeProperty("--menu-pull-x");
+  event.currentTarget.style.removeProperty("--menu-pull-y");
 }
 
-/**
- * Crafted Menu/Close toggle: two crayon lines morph into an X while the
- * label rolls between Menu and Close. Magnetic pull + wipe hover match the
- * approved button treatment.
- */
 function MenuToggle({
-  open,
   expanded,
   onPress,
   buttonRef,
-  label,
 }: {
-  open: boolean;
   expanded?: boolean;
-  onPress: () => void;
+  onPress: (event: MouseEvent<HTMLButtonElement>) => void;
   buttonRef?: Ref<HTMLButtonElement>;
-  label: string;
 }) {
-  const mag = useMagnetic<HTMLButtonElement>(6);
+  const close = expanded === undefined;
   return (
     <button
+      aria-controls={close ? undefined : MENU_ID}
       aria-expanded={expanded}
-      aria-label={label}
-      className="l-menu-btn"
-      data-open={open || undefined}
+      aria-haspopup={close ? undefined : "dialog"}
+      aria-label={close ? "Close menu" : "Open menu"}
+      className="nav-toggle"
+      data-close={close || undefined}
       onClick={onPress}
-      onPointerLeave={mag.onPointerLeave}
-      onPointerMove={mag.onPointerMove}
-      ref={(node) => {
-        mag.ref.current = node;
-        if (typeof buttonRef === "function") {
-          buttonRef(node);
-        } else if (buttonRef) {
-          buttonRef.current = node;
-        }
-      }}
+      onPointerCancel={resetMenuFace}
+      onPointerLeave={resetMenuFace}
+      onPointerMove={moveMenuFace}
+      ref={buttonRef}
       type="button"
     >
-      <span aria-hidden="true" className="menu-lines" data-open={open || undefined}>
-        <span />
-        <span />
-      </span>
-      <span aria-hidden="true" className="menu-roll">
-        <span>{open ? "Close" : "Menu"}</span>
-        <span>{open ? "Menu" : "Close"}</span>
+      <span aria-hidden="true" className="nav-toggle-face">
+        <svg
+          aria-hidden="true"
+          className="nav-toggle-lines"
+          fill="none"
+          viewBox="0 0 24 24"
+          width="24"
+          height="24"
+        >
+          <path d="M2.5 12.4c5.4-1 11.7-.4 18.8-.7" />
+          <path d="M3.3 11.7c5.1.6 10.8.4 16.9-.3" />
+        </svg>
+        <span className="nav-toggle-roll">
+          <span>Menu</span>
+          <span>Close</span>
+        </span>
       </span>
     </button>
   );
 }
 
-const PREVIEW_COPY: Record<PreviewKey, { title: string; body: string }> = {
-  how: { title: "How a session goes", body: "Setup, work, check-in." },
-  privacy: { title: "Private by design", body: "Screens never leave." },
-  faq: { title: "Questions, answered", body: "Eri has thoughts." },
-};
-
-function PreviewArt({ active }: { active: PreviewKey }) {
+function PreviewArt({ active }: { active: SectionHref }) {
+  const sticker = STICKER_ART["eri-think"];
   return (
-    <div aria-hidden="true" className="nav-preview">
-      <PreviewPicture art="how" label="Buddy watching over a session" shown={active === "how"} />
-      <PreviewPicture art="privacy" label="Eri hugging a padlock" shown={active === "privacy"} />
-      <img
-        alt=""
-        className={`nav-preview-img nav-preview-sticker ${active === "faq" ? "is-shown" : ""}`}
-        height={STICKER_ART["eri-think"].height}
-        loading="lazy"
-        sizes="320px"
-        src={STICKER_ART["eri-think"].src}
-        srcSet={STICKER_ART["eri-think"].webpSrcset}
-        width={STICKER_ART["eri-think"].width}
-      />
-      <div className="nav-preview-caption">
-        <p className="font-display text-h3 font-extrabold">{PREVIEW_COPY[active].title}</p>
-        <p className="text-body text-[var(--muted)]">{PREVIEW_COPY[active].body}</p>
-      </div>
-    </div>
-  );
-}
-
-function PreviewPicture({
-  art,
-  label,
-  shown,
-}: {
-  art: "how" | "privacy";
-  label: string;
-  shown: boolean;
-}) {
-  const entry = art === "how" ? SECTION_ART["step-2-work"] : SECTION_ART.privacy;
-  return (
-    <picture className={`nav-preview-img ${shown ? "is-shown" : ""}`}>
-      <source sizes="30vw" srcSet={entry.avifSrcset} type="image/avif" />
-      <source sizes="30vw" srcSet={entry.webpSrcset} type="image/webp" />
-      <img
-        alt={label}
-        className="h-full w-full object-cover"
-        decoding="async"
-        height={entry.height}
-        loading="lazy"
-        src={entry.src}
-        width={entry.width}
-      />
-    </picture>
-  );
-}
-
-/** Full-screen menu (owner round 2, item 11f). */
-function NavMenu({
-  state,
-  origin,
-  current,
-  onClose,
-}: {
-  state: "open" | "closing";
-  origin: { x: number; y: number };
-  current: string | null;
-  onClose: () => void;
-}) {
-  const reduced = useReducedMotion();
-  const [hovered, setHovered] = useState<PreviewKey>("how");
-  const eri = STICKER_ART["eri-wave"];
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-  }, []);
-
-  const go = (event: ReactMouseEvent, href: string) => {
-    event.preventDefault();
-    onClose();
-    window.setTimeout(
-      () => {
-        document.querySelector(href)?.scrollIntoView();
-        window.location.hash = href;
-      },
-      reduced ? 0 : 250,
-    );
-  };
-
-  return (
-    <Modal.Backdrop
-      className="nav-menu-overlay"
-      data-state={state}
-      isDismissable
-      isOpen
-      onOpenChange={(v) => {
-        if (!v) {
-          onClose();
-        }
-      }}
-    >
-      <Modal.Container className="nav-menu-wrap" placement="center">
-        <Modal.Dialog
-          aria-label="Menu"
-          className="nav-menu-panel paper-grain"
-          data-state={state}
-          style={{
-            ["--menu-x" as string]: `${origin.x}px`,
-            ["--menu-y" as string]: `${origin.y}px`,
-          }}
-        >
-          <div className="nav-menu-top">
-            <MenuToggle buttonRef={closeRef} label="Close menu" onPress={onClose} open />
-          </div>
-          <div className="nav-menu-grid">
-            <div className="nav-menu-links">
-              <p className="t-eyebrow">Where to?</p>
-              <nav aria-label="Site sections">
-                <ul className="grid">
-                  {NAV_LINKS.map(({ href, label, preview }, i) => (
-                    <motion.li
-                      animate={state === "open" ? { opacity: 1, x: 0 } : { opacity: 0, x: -24 }}
-                      initial={false}
-                      key={label}
-                      transition={{
-                        delay: reduced ? 0 : 0.15 + i * 0.07,
-                        type: "spring",
-                        stiffness: 380,
-                        damping: 30,
-                      }}
-                    >
-                      <a
-                        aria-current={current === href ? "true" : undefined}
-                        className="nav-menu-link"
-                        data-current={current === href || undefined}
-                        href={href}
-                        onClick={(event) => {
-                          go(event, href);
-                        }}
-                        onFocus={() => {
-                          setHovered(preview);
-                        }}
-                        onPointerEnter={() => {
-                          setHovered(preview);
-                        }}
-                      >
-                        <span aria-hidden="true" className="nav-menu-dot" />
-                        {label}
-                      </a>
-                    </motion.li>
-                  ))}
-                </ul>
-              </nav>
-            </div>
-            <div className="nav-menu-side">
-              <PreviewArt active={hovered} />
-            </div>
-          </div>
-          <div className="nav-menu-strip">
-            <span className="flex items-center gap-3">
-              <SafeThemeSwitch />
-              <span className="text-small text-[var(--muted)]">Light or dark</span>
-            </span>
-            <LandingCta />
-            <span className="nav-menu-links-row">
-              <a href="https://github.com/funabab/dakoro">Source code</a>
-            </span>
-            <img
-              alt=""
-              className="eri-bob h-16 w-16 -rotate-6"
-              height={eri.height}
-              loading="lazy"
-              sizes="64px"
-              src={eri.src}
-              width={eri.width}
-            />
-          </div>
-          <div className="nav-menu-artstrip" aria-hidden="true">
-            {(["step-2-work", "privacy"] as const).map((id) => (
+    <figure aria-hidden="true" className="nav-art" data-preview={active}>
+      <div className="nav-art-stack">
+        {NAV_LINKS.map(({ art, href }) => {
+          const className = "nav-art-panel";
+          if (art === "eri-think") {
+            return (
+              <div className={className} data-active={href === active} key={href}>
+                <img
+                  className="nav-art-eri"
+                  alt=""
+                  decoding="async"
+                  height={sticker.height}
+                  sizes="(max-width: 767px) 96px, 260px"
+                  src={sticker.src}
+                  srcSet={sticker.webpSrcset}
+                  width={sticker.width}
+                />
+              </div>
+            );
+          }
+          const painting = SECTION_ART[art];
+          const sizes = "(max-width: 767px) 33vw, (max-width: 1440px) 34vw, 490px";
+          return (
+            <picture className={className} data-active={href === active} key={href}>
+              <source sizes={sizes} srcSet={painting.avifSrcset} type="image/avif" />
+              <source sizes={sizes} srcSet={painting.webpSrcset} type="image/webp" />
               <img
                 alt=""
-                className="deco-frame h-20 w-20 object-cover"
-                height={SECTION_ART[id].height}
-                key={id}
-                loading="lazy"
-                src={SECTION_ART[id].src}
-                width={SECTION_ART[id].width}
+                decoding="async"
+                height={painting.height}
+                src={painting.src}
+                width={painting.width}
               />
-            ))}
-            <img
-              alt=""
-              className="h-20 w-20 object-contain"
-              height={STICKER_ART["eri-think"].height}
-              loading="lazy"
-              src={STICKER_ART["eri-think"].src}
-              width={STICKER_ART["eri-think"].width}
-            />
-          </div>
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+            </picture>
+          );
+        })}
+      </div>
+      <figcaption className="nav-art-caption">
+        {NAV_LINKS.map(({ caption, href }) => (
+          <span data-active={href === active} key={href}>
+            {caption}
+          </span>
+        ))}
+      </figcaption>
+    </figure>
   );
 }
 
-/** Raised once the page scrolls; hidden while scrolling down, shown on the way up. */
-function useNavState() {
-  const [raised, setRaised] = useState(false);
-  const [hidden, setHidden] = useState(false);
+function NavMenu({
+  current,
+  dialogRef,
+  onJump,
+}: {
+  current: SectionHref | null;
+  dialogRef: Ref<HTMLDivElement>;
+  onJump: (href: SectionHref) => void;
+}) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const [preview, setPreview] = useState<SectionHref | null>(null);
+  const eri = STICKER_ART["eri-wave"];
+
   useEffect(() => {
-    let last = window.scrollY;
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const y = window.scrollY;
-        setRaised(y > 24);
-        if (Math.abs(y - last) > 6) {
-          setHidden(y > last && y > 240);
-          last = y;
-        }
-      });
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
+    window.dispatchEvent(new CustomEvent(NAV_SCROLL_LOCK_EVENT, { detail: true }));
+    closeRef.current?.focus({ preventScroll: true });
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
+      window.dispatchEvent(new CustomEvent(NAV_SCROLL_LOCK_EVENT, { detail: false }));
     };
   }, []);
-  return { raised, hidden };
+
+  return (
+    <Modal.Container className="nav-menu-wrap" placement="center" size="full">
+      <Modal.Dialog
+        aria-label="Menu"
+        className="nav-menu-panel paper-grain"
+        data-lenis-prevent
+        id={MENU_ID}
+      >
+        {({ close }) => (
+          <div className="nav-menu-layout" ref={dialogRef}>
+            <div className="nav-menu-brand">
+              <Wordmark decorative />
+            </div>
+            <div className="nav-menu-close">
+              <MenuToggle buttonRef={closeRef} onPress={close} />
+            </div>
+            <nav aria-label="Site sections" className="nav-menu-links">
+              <ul>
+                {NAV_LINKS.map(({ href, label }) => (
+                  <li key={href}>
+                    <a
+                      aria-current={current === href ? "location" : undefined}
+                      className="nav-menu-link"
+                      href={`/${href}`}
+                      onClick={(event) => {
+                        if (
+                          window.location.pathname !== "/" ||
+                          event.ctrlKey ||
+                          event.metaKey ||
+                          event.shiftKey ||
+                          event.altKey
+                        )
+                          return;
+                        event.preventDefault();
+                        onJump(href);
+                        close();
+                      }}
+                      onFocus={() => setPreview(href)}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse") setPreview(href);
+                      }}
+                    >
+                      <span className="nav-menu-type">
+                        {label}
+                        <svg
+                          aria-hidden="true"
+                          className="nav-menu-pencil"
+                          viewBox="0 0 240 12"
+                          preserveAspectRatio="none"
+                        >
+                          <path d="M2 9C40 3 73 4 104 6s67 1 134-3M39 10c37-3 62-2 94-1" />
+                        </svg>
+                      </span>
+                      <span aria-hidden="true" className="nav-menu-arrow">
+                        <ArrowIcon />
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+            <PreviewArt active={preview ?? current ?? "#how"} />
+            <div className="nav-menu-foot">
+              <ThemeSwitch />
+              <div className="nav-menu-external">
+                <a href="https://github.com/funabab/dakoro">GitHub</a>
+                <a
+                  aria-disabled="true"
+                  href={HACKATHON_URL}
+                  onClick={(event) => event.preventDefault()}
+                >
+                  Hackathon
+                </a>
+              </div>
+              <img
+                alt=""
+                className="nav-menu-eri"
+                decoding="async"
+                height={eri.height}
+                sizes="80px"
+                src={eri.src}
+                srcSet={eri.webpSrcset}
+                width={eri.width}
+              />
+              <div className="nav-menu-cta">
+                <LandingCta />
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal.Dialog>
+    </Modal.Container>
+  );
 }
 
-/** Current section for the aria-current mark. */
-function useCurrentSection(): string | null {
-  const [current, setCurrent] = useState<string | null>(null);
+function useNavScroll() {
+  const [state, setState] = useState(INITIAL_NAV_SCROLL);
   useEffect(() => {
-    const sections = ["#how", "#privacy", "#faq"]
-      .map((id) => document.querySelector(id))
-      .filter((el): el is Element => el !== null);
-    if (sections.length === 0) {
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setCurrent(`#${entry.target.id}`);
-          }
-        }
-      },
-      { rootMargin: "-40% 0px -55% 0px" },
-    );
-    for (const section of sections) {
-      io.observe(section);
-    }
+    let last = { ...INITIAL_NAV_SCROLL, anchor: Math.max(0, window.scrollY) };
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const next = getNavScroll(last, window.scrollY);
+      if (next.hidden !== last.hidden || next.raised !== last.raised) setState(next);
+      last = next;
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
     return () => {
-      io.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
     };
   }, []);
-  return current;
+  return state;
+}
+
+function getCurrentSection(): SectionHref | null {
+  const marker = window.innerHeight * 0.37;
+  return (
+    NAV_LINKS.find(({ href }) => {
+      const section = document.getElementById(href.slice(1));
+      const rect = section?.getBoundingClientRect();
+      return rect && rect.top <= marker && rect.bottom > marker;
+    })?.href ?? null
+  );
+}
+
+function jumpToSection(href: SectionHref) {
+  const target = document.getElementById(href.slice(1));
+  if (!target) return;
+  if (window.location.hash !== href) window.history.pushState(window.history.state, "", href);
+  target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ behavior: "instant" });
 }
 
 export function SiteNav() {
-  const { raised, hidden } = useNavState();
-  const current = useCurrentSection();
-  const reduced = useReducedMotion();
-  const [menuState, setMenuState] = useState<"closed" | "open" | "closing">("closed");
-  const [origin, setOrigin] = useState({ x: 0, y: 0 });
-  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const { raised, hidden } = useNavScroll();
+  const [current, setCurrent] = useState<SectionHref | null>(null);
+  const [open, setOpen] = useState(false);
+  const [origin, setOrigin] = useState<CSSProperties>();
+  const pendingJump = useRef<SectionHref | null>(null);
 
-  const openMenu = () => {
-    const r = menuBtnRef.current?.getBoundingClientRect();
-    if (r) {
-      setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-    }
-    setMenuState("open");
-  };
-
-  const closeMenu = () => {
-    const done = () => {
-      setMenuState("closed");
-      menuBtnRef.current?.focus({ preventScroll: true });
-    };
-    if (reduced) {
-      done();
+  // The prerendered steps stack until their viewport check runs. Re-align an
+  // initial section fragment after that layout change, preserving history restores.
+  useEffect(() => {
+    const href = window.location.hash;
+    if (
+      window.location.pathname !== "/" ||
+      !NAV_LINKS.some((link) => link.href === href) ||
+      performance
+        .getEntriesByType("navigation")
+        .some(
+          (entry) => entry instanceof PerformanceNavigationTiming && entry.type === "back_forward",
+        )
+    )
       return;
-    }
-    setMenuState("closing");
-    window.setTimeout(done, 320);
-  };
+
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (window.location.hash === href) {
+          document.getElementById(href.slice(1))?.scrollIntoView({ behavior: "instant" });
+        }
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  // The portal detaches after HeroUI's exit. Jump after scroll lock and focus
+  // restoration have both had a frame to clear.
+  const dialogRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    return () => {
+      const href = pendingJump.current;
+      pendingJump.current = null;
+      if (href) requestAnimationFrame(() => requestAnimationFrame(() => jumpToSection(href)));
+    };
+  }, []);
+
+  function openMenu(event: MouseEvent<HTMLButtonElement>) {
+    const trigger = event.currentTarget;
+    const rect = trigger.getBoundingClientRect();
+    trigger.focus({ preventScroll: true });
+    setCurrent(getCurrentSection());
+    setOrigin({
+      "--menu-x": `${rect.left + rect.width / 2}px`,
+      "--menu-y": `${rect.top + rect.height / 2}px`,
+    } as CSSProperties);
+    setOpen(true);
+  }
 
   return (
     <>
       <header className="l-nav" data-hidden={hidden} data-raised={raised}>
         <Wordmark />
-        <div className="l-nav-chip l-nav-controls">
-          <MenuToggle
-            buttonRef={menuBtnRef}
-            expanded={menuState !== "closed"}
-            label="Open menu"
-            onPress={openMenu}
-            open={false}
-          />
+        <div className="l-nav-controls">
           <LandingCta />
+          <MenuToggle expanded={open} onPress={openMenu} />
         </div>
       </header>
-      {menuState !== "closed" ? (
+      <Modal.Backdrop
+        className="nav-menu-overlay"
+        isDismissable={false}
+        isOpen={open}
+        onOpenChange={setOpen}
+        style={origin}
+        variant="transparent"
+      >
         <NavMenu
           current={current}
-          onClose={closeMenu}
-          origin={origin}
-          state={menuState === "closing" ? "closing" : "open"}
+          dialogRef={dialogRef}
+          onJump={(href) => {
+            pendingJump.current = href;
+          }}
         />
-      ) : null}
+      </Modal.Backdrop>
     </>
   );
 }
