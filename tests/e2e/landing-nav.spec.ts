@@ -86,8 +86,9 @@ test.describe("phone navigation", () => {
     await page.getByRole("button", { name: "Open menu" }).tap();
     const menu = page.getByRole("dialog", { name: "Menu", exact: true });
     await expect(menu.getByRole("button", { name: "Close menu" })).toBeInViewport();
-    await menu.getByRole("button", { name: "Dark mode" }).tap();
+    await menu.getByRole("button", { name: "Switch to dark mode" }).tap();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(menu.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
     await menu.getByRole("button", { name: "Get the link" }).tap();
     const copy = page.getByRole("dialog", { name: "Get the link" }).getByRole("button", {
       name: "Copy link",

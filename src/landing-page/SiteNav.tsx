@@ -52,6 +52,7 @@ function ThemeSwitch() {
   const dark = state?.resolvedTheme === "dark";
   return (
     <button
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       className="nav-theme"
       disabled={!state}
       onClick={() => state?.setTheme(dark ? "light" : "dark")}
