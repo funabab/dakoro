@@ -33,6 +33,21 @@ test("the paper menu traps focus, locks scroll, and restores focus on close or E
   await expect(trigger).toBeFocused();
 });
 
+test("follows the system scheme and clears the old toggle's choice", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(() => {
+    localStorage.setItem("heroui-theme", "dark");
+  });
+  await page.goto("/");
+
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate(() => localStorage.getItem("heroui-theme"))).toBeNull();
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveAttribute("data-theme", "dark");
+});
+
 test("a section link closes the menu, scrolls, and focuses its destination", async ({ page }) => {
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Open menu" });
