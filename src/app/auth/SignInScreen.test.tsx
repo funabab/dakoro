@@ -15,10 +15,10 @@ afterEach(cleanup);
 describe("SignInScreen", () => {
   it("offers Google and guest, and explains what a guest is", () => {
     render(<SignInScreen />);
-    expect(screen.getByRole("heading", { name: "Welcome to Dakoro" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your seat’s ready." })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Continue as guest" })).toBeEnabled();
-    expect(screen.getByText(/lives only in this browser/i)).toBeInTheDocument();
+    expect(screen.getByText(/Guest records stay in this browser/i)).toBeInTheDocument();
   });
 
   it("disables both choices while a sign-in is pending", async () => {
@@ -35,7 +35,7 @@ describe("SignInScreen", () => {
     await user.click(screen.getByRole("button", { name: "Continue with Google" }));
 
     expect(signIn).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Waiting for Google/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Continue as guest" })).toBeDisabled();
 
     finish();
@@ -51,8 +51,19 @@ describe("SignInScreen", () => {
 
     await user.click(screen.getByRole("button", { name: "Continue with Google" }));
 
-    expect(await screen.findByText(/pop-ups/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+    expect(await screen.findByText(/Allow pop-ups/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again with Google" })).toBeEnabled();
+  });
+
+  it("keeps the failure for any other error, with retry", async () => {
+    const user = userEvent.setup();
+    const signIn = vi.fn(() => Promise.reject({ code: "auth/internal-error" }));
+    render(<SignInScreen signIn={signIn} />);
+
+    await user.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+    expect(await screen.findByText(/didn't finish/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again with Google" })).toBeEnabled();
   });
 
   it("stays quiet when the user closes the popup", async () => {

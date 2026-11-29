@@ -274,6 +274,12 @@ export function AppGate() {
     );
   }
 
+  // Sign-in brings its own full-page layout (the approved direction C), so it
+  // is not wrapped in the app frame.
+  if (gate.step.kind === "sign-in") {
+    return <Outlet />;
+  }
+
   const variant = gate.step.kind === "dashboard" ? "main" : "fullscreen";
   return (
     <AppShell variant={variant}>

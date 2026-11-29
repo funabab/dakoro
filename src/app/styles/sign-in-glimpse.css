@@ -1,0 +1,302 @@
+/**
+ * Sign-in: a quiet sign-in column and a plum stage showing a session in
+ * progress.
+ */
+@layer components {
+  .sig {
+    display: grid;
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    min-height: 100svh;
+  }
+
+  .sig__side {
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+
+  .sig__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--app-bar-h);
+    padding: 12px var(--app-margin);
+  }
+
+  .sig__mark {
+    display: inline-flex;
+  }
+
+  .sig__mark img {
+    width: auto;
+    height: 36px;
+  }
+
+  .sig__main {
+    align-self: center;
+    width: 100%;
+    max-width: calc(25rem + 2 * var(--app-margin));
+    margin-inline: auto;
+    padding: 16px var(--app-margin) 72px;
+  }
+
+  /* Eri, silent: the pose changes with the button in focus. */
+  .sig__eri {
+    display: inline-flex;
+    margin: 0 0 4px -6px;
+    transform-origin: 50% 100%;
+  }
+
+  .sig__title {
+    margin-bottom: 28px;
+    font: 800 var(--text-h1) / 1 var(--font-display);
+    letter-spacing: -0.03em;
+  }
+
+  /* ---------- The stage ---------- */
+
+  .sig__stage {
+    --stage-ink: #f8eedf;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 12px 12px 12px 0;
+    padding: clamp(24px, 3vw, 44px);
+    overflow: clip;
+    border: 2px solid var(--print-ink);
+    border-radius: 28px;
+    background: #5a2fa6;
+    color: var(--stage-ink);
+  }
+
+  :is(.dark, [data-theme="dark"]) .sig__stage {
+    background: #2c2244;
+  }
+
+  .sig__desk {
+    position: relative;
+    align-self: center;
+    justify-self: center;
+    width: min(100%, 31rem);
+    margin: 40px 56px 64px 40px;
+    color: var(--foreground);
+  }
+
+  .sig__screen {
+    overflow: hidden;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-lg);
+    background: var(--background);
+    box-shadow: 6px 6px 0 rgb(29 23 41 / 55%);
+  }
+
+  .sig__tabs {
+    display: flex;
+    gap: 4px;
+    padding: 8px 12px 0;
+    background: var(--surface-secondary);
+  }
+
+  .sig__tabs span {
+    padding: 6px 12px;
+    border-radius: 10px 10px 0 0;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .sig__tabs span[data-active] {
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  .sig__page {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+    padding: 22px 24px 84px;
+  }
+
+  .sig__page strong {
+    font: 700 1.375rem / 1.1 var(--font-display);
+  }
+
+  .sig__page small {
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .sig__page b {
+    font: 800 2.5rem / 1 var(--font-display);
+  }
+
+  .sig__page i {
+    width: 62%;
+    height: 10px;
+    border-radius: 99px;
+    background: var(--surface-tertiary);
+  }
+
+  .sig__page i + i {
+    width: 44%;
+  }
+
+  .sig__page em {
+    margin-top: 6px;
+    padding: 8px 22px;
+    border-radius: var(--radius-control-md);
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+    font-style: normal;
+    font-weight: 700;
+  }
+
+  .sig__desk .card {
+    box-shadow: 4px 4px 0 rgb(29 23 41 / 55%);
+  }
+
+  .sig__pip {
+    position: absolute;
+    right: -44px;
+    bottom: -40px;
+  }
+
+  .sig__streak {
+    position: absolute;
+    top: -30px;
+    right: -52px;
+    padding: 12px 14px;
+  }
+
+  .sig__streak-count {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font: 800 1.25rem / 1 var(--font-display);
+  }
+
+  .sig__week {
+    display: flex;
+    gap: 4px;
+    margin-top: 10px;
+  }
+
+  .sig__week li {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--default);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 45%, transparent);
+  }
+
+  .sig__week li[data-level="1"] {
+    background: color-mix(in srgb, var(--accent) 38%, var(--background));
+  }
+
+  .sig__week li[data-level="2"] {
+    background: color-mix(in srgb, var(--accent) 68%, var(--background));
+  }
+
+  .sig__week li[data-level="3"] {
+    background: var(--accent);
+  }
+
+  .sig__routine {
+    position: absolute;
+    bottom: -52px;
+    left: -36px;
+    padding: 12px 14px;
+  }
+
+  .sig__routine .card__content {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .sig__routine p {
+    margin-top: 4px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .sig__pip,
+    .sig__streak,
+    .sig__routine {
+      animation: sig-float 7s ease-in-out infinite alternate;
+    }
+
+    .sig__streak {
+      animation-duration: 8.5s;
+      animation-delay: -3s;
+    }
+
+    .sig__routine {
+      animation-duration: 6s;
+      animation-delay: -1.5s;
+    }
+
+    .sig__eri {
+      animation: sig-eri-pop 320ms var(--app-spring) both;
+    }
+
+    .sig > [data-enter],
+    .sig__side > [data-enter] {
+      animation: app-rise 420ms var(--app-ease-out) both;
+    }
+  }
+
+  @keyframes sig-eri-pop {
+    from {
+      scale: 0.9 0.82;
+    }
+  }
+
+  @keyframes sig-float {
+    from {
+      translate: 0 -5px;
+    }
+    to {
+      translate: 0 5px;
+    }
+  }
+
+  @media (max-width: 960px) {
+    .sig {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sig__main {
+      max-width: 30rem;
+      padding-bottom: 24px;
+    }
+
+    .sig__stage {
+      margin: 0 12px 12px;
+      padding: 24px 20px 12px;
+      border-radius: 22px;
+    }
+
+    .sig__desk {
+      justify-self: stretch;
+      width: auto;
+      margin: 44px 14px 76px 10px;
+    }
+
+    .sig__pip,
+    .sig__streak {
+      right: -16px;
+    }
+
+    /* Two overlays fit a phone; three collide. */
+    .sig__routine {
+      display: none;
+    }
+
+    .sig__desk {
+      margin-bottom: 52px;
+    }
+  }
+}
