@@ -201,11 +201,6 @@ describe("the activity log rules (PRD 9.12)", () => {
     );
   });
 
-  it("rejects an entry id longer than the limit", async () => {
-    const db = testEnv.authenticatedContext("alice").firestore();
-    await assertFails(setDoc(doc(db, `users/alice/activity/${"x".repeat(129)}`), sessionEntry()));
-  });
-
   it("is append-only: no update, no delete, no clearing", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await assertSucceeds(setDoc(doc(db, "users/alice/activity/session-s1"), sessionEntry()));

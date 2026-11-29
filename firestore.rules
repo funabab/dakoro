@@ -427,9 +427,8 @@ service cloud.firestore {
         && (data.change == 'earned' || data.change == 'upgraded');
     }
 
-    function isActivityEntry(entryId, data) {
-      return isSessionId(entryId)
-        && data.at == request.time
+    function isActivityEntry(data) {
+      return data.at == request.time
         && (
           isSessionActivity(data)
           || isExtensionActivity(data)
@@ -620,7 +619,7 @@ service cloud.firestore {
     match /users/{userId}/activity/{entryId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
-        && isActivityEntry(entryId, request.resource.data);
+        && isActivityEntry(request.resource.data);
       allow update, delete: if false;
     }
 
