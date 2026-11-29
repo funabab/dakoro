@@ -1,0 +1,114 @@
+/**
+ * App shell: collapsible sidebar (two treatments), no top bar.
+ * The rail keeps every icon at the same x as the expanded sidebar (16px
+ * in from the panel's padding), so collapsing only clips the labels:
+ * nothing jumps sideways.
+ */
+@layer components {
+  .shell {
+    --side-open: 264px;
+    --side-rail: 76px;
+    --side-w: var(--side-open);
+    --shell-gap: 12px;
+    display: grid;
+    grid-template-columns: var(--side-w) minmax(0, 1fr);
+    min-height: 100svh;
+  }
+
+  .shell[data-collapsed] {
+    --side-w: var(--side-rail);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .shell {
+      transition: grid-template-columns 260ms var(--app-ease-out);
+    }
+  }
+
+  .shell__skip {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 60;
+    padding: 8px 14px;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-md);
+    background: var(--background);
+    color: var(--foreground);
+    font-weight: 700;
+    translate: 0 -200%;
+  }
+
+  .shell__skip:focus-visible {
+    translate: 0 0;
+  }
+
+  .shell__side {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: 100svh;
+    min-width: 0;
+  }
+
+  .shell__main {
+    min-width: 0;
+    outline: none;
+  }
+
+  /* ---------- Option A: floating printed panel ---------- */
+
+  .shell[data-variant="a"] {
+    --side-open: 280px;
+    --side-rail: 92px;
+  }
+
+  .shell[data-variant="a"] .shell__side {
+    padding: var(--shell-gap) 4px var(--shell-gap) var(--shell-gap);
+  }
+
+  .shell[data-variant="a"] .side {
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-xl);
+    background: var(--surface);
+    box-shadow: var(--print-overlay-shadow);
+  }
+
+  /* Ink, not plum: Start session is the only plum block in the panel. */
+  .shell[data-variant="a"] .side__pill {
+    background: var(--foreground);
+  }
+
+  .shell[data-variant="a"] .side__item[aria-current="page"] {
+    color: var(--background);
+  }
+
+  /* ---------- Option B: flush tone, content as a paper sheet ---------- */
+
+  .shell[data-variant="b"] {
+    background: var(--surface-hover);
+  }
+
+  :is(.dark, [data-theme="dark"]) .shell[data-variant="b"] {
+    background: #17121f;
+  }
+
+  .shell[data-variant="b"] .shell__main {
+    position: relative;
+    margin: var(--shell-gap) var(--shell-gap) var(--shell-gap) 0;
+    /* A soft edge: ink lines are kept for the cards on the sheet. */
+    border: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
+    border-radius: 22px;
+    background: var(--background);
+  }
+
+  .shell[data-variant="b"] .side__pill {
+    border: 2px solid var(--print-ink);
+    background: var(--background);
+    box-shadow: 3px 3px 0 var(--print-ink);
+  }
+
+  .shell[data-variant="b"] .side__item:not([aria-current="page"]):is(:hover, [data-hovered]) {
+    background: color-mix(in srgb, var(--foreground) 9%, transparent);
+  }
+}

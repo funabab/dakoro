@@ -1,0 +1,103 @@
+/** Phone navigation: a floating dock and the menu drawer. */
+@layer components {
+  .dock {
+    display: none;
+  }
+
+  @media (max-width: 860px) {
+    .shell,
+    .shell[data-collapsed] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .shell__side {
+      display: none;
+    }
+
+    .shell__main {
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+
+    .shell[data-variant="b"] .shell__main {
+      margin: 8px;
+      border-radius: var(--radius-control-xl);
+    }
+
+    .dock {
+      position: fixed;
+      right: 12px;
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      left: 12px;
+      z-index: 20;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      align-items: center;
+      height: 68px;
+      padding-inline: 6px;
+      border: 2px solid var(--print-ink);
+      border-radius: var(--radius-control-xl);
+      background: var(--surface);
+      box-shadow: var(--print-overlay-shadow);
+    }
+
+    .dock .dock__item {
+      display: grid;
+      justify-items: center;
+      gap: 2px;
+      width: 100%;
+      height: 56px;
+      padding: 6px 0 4px;
+      border-radius: var(--radius-control-md);
+      color: var(--muted);
+      font-size: var(--text-caption);
+      font-weight: 700;
+      letter-spacing: 0;
+      line-height: 1.2;
+      text-decoration: none;
+    }
+
+    .dock .dock__item[aria-current="page"] {
+      background: var(--accent-soft);
+      color: var(--accent-soft-foreground);
+    }
+
+    .dock .dock__start {
+      justify-self: center;
+      width: 52px;
+      height: 52px;
+      translate: 0 -14px;
+    }
+
+    /* The lifted button keeps its lift through press and hover. */
+    .dock .dock__start:is(:active, [data-pressed="true"]) {
+      translate: 2px -12px;
+    }
+
+    .dock .dock__start:is(:hover, [data-hovered="true"]):not(:active, [data-pressed="true"]) {
+      translate: -2px -16px;
+    }
+  }
+
+  /* The drawer holds the whole sidebar. */
+  .dock__drawer {
+    width: min(86vw, 320px);
+    padding: 0;
+    background: var(--surface);
+  }
+
+  .dock__drawer .side {
+    padding-top: 18px;
+  }
+
+  .dock__drawer .side__item[aria-current="page"] {
+    color: var(--background);
+  }
+
+  .dock__drawer .side__pill {
+    background: var(--foreground);
+  }
+
+  .dock__drawer .side__guest {
+    min-width: 0;
+  }
+}
