@@ -93,11 +93,91 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 
 | Technology | Version | Use and notes |
 |---|---|---|
-| XState | 5 | **The session lifecycle**: setup, intro, sharing, watching, nudge states, end prompts, Extend or Continue, the reminder and Interrupted timers, and the heartbeat. Every rule in PRD 9.4 to 9.7 maps to a state or a transition. The machine is tested without a browser |
+| XState | 5 | **The session lifecycle** (see 5.1): setup, intro, sharing, watching, nudge states, end prompts, Extend or Continue, the reminder and Interrupted timers, and the heartbeat. Every rule in PRD 9.4 to 9.7 maps to a state or a transition. The machine is tested without a browser |
 | TanStack Query | 5 | Firestore reads and writes for the dashboard, activity, routines, awards and settings: caching, loading states and integration with Router loaders |
 | Firestore live listeners | (Firebase SDK) | Only where live updates are needed, such as the "A session is in progress" check |
 | TanStack Form | latest | Forms: routine creation and editing, settings, session setup |
 | Zod | 4 | One schema per Firestore document type, form, model output (frame readings, judge verdicts) and the environment configuration. Validate every model response before use |
+
+### 5.1 The session machine
+
+The machine lives in `src/app/session/machine/`. `createSessionMachine(deps)` returns a `setup({ types, actions, guards, actors, delays }).createMachine(...)`; the developer config and the user's settings are the actor's input. `DEFAULT_SESSION_CONFIG` mirrors Appendix A, `sessionConfigFromEnv` maps the `VITE_*` values, and a test keeps the two in step. No timing is written inside a state.
+
+```mermaid
+stateDiagram-v2
+  state "Setup" as Setup
+  state "Intro (max 3 turns)" as Intro
+  state "Share screen" as Sharing
+  state "Claim the session" as Claim
+  state "Watching (on-screen)" as Watching
+  state "Offline timer" as Offline
+  state "End flow" as Ending
+  state "Finish the last read" as Settle
+  state "Judge (on-screen)" as Judging
+  state "End prompt" as Awaiting
+  state "Congratulating" as Congratulating
+  state "Encouraging" as Encouraging
+  state "Model issue" as Issue
+  state "Re-share" as Resharing
+  state "Save record" as Saving
+  state "Finished" as Finished
+
+  [*] --> Setup
+  Setup --> Intro: START / JOIN_ROUTINE
+  Setup --> Setup: offline or another session (notice, retry)
+  Intro --> Sharing: on-screen
+  Intro --> Claim: offline
+  Sharing --> Sharing: window, tab or cancel (explain; End offered)
+  Sharing --> Finished: End (cancelled, no record)
+  Sharing --> Claim: whole screen
+  Claim --> Watching: on-screen
+  Claim --> Offline: offline
+  Claim --> Setup: slot lost, claim rejected or timed out (in progress, no record)
+  Watching --> Watching: frames / idle / nudges
+  Watching --> Issue: model lost
+  Issue --> Watching: reload ok
+  Issue --> Saving: reload failed or timed out (technical issue)
+  Watching --> Ending: time up / End / share stopped
+  Offline --> Ending: time up / End
+  Ending --> Settle
+  Settle --> Judging: on-screen
+  Settle --> Awaiting: offline "Did you finish?"
+  Judging --> Awaiting: unclear / not done / failed / timed out
+  Judging --> Congratulating: done (Buddy detected)
+  Awaiting --> Awaiting: next question (reminder + 1 min → Interrupted)
+  Awaiting --> Encouraging: not done, what got in the way
+  Encouraging --> Awaiting: encouragement or fallback, then Extend or End
+  Awaiting --> Congratulating: Yes (user confirmed)
+  Awaiting --> Watching: Extend (the share is kept)
+  Awaiting --> Resharing: Continue, or Extend after the share stopped
+  Awaiting --> Offline: Continue (offline)
+  Awaiting --> Saving: End / reminder + 1 min (Interrupted)
+  Resharing --> Resharing: window, tab or cancel (explain; End offered)
+  Resharing --> Watching: whole screen
+  Resharing --> Saving: End (Not completed)
+  Congratulating --> Saving: reply or fallback line
+  Saving --> Finished
+```
+
+**Side effects are injected.** `SessionDeps` holds the monotonic clock (`performance.now`), session id, Firestore start/heartbeat/finish, the judge, Buddy's reply, key-name preparation, voice, notifications, the screen watcher, model load/reload and the PiP window. `assign` stays pure; effects run in actions, `enqueueActions` or invoked actors. The screen watcher owns capture, change detection and every Nano reading; it must check the model is present and fully ready before each `ONLY_ON_DEVICE` call, never send frames when it is not, and reports `FRAME_READ` or `MODEL_LOST`. It runs as an invoked `fromCallback` in the `screen` parallel region, so stopping the machine (a tab unmount) runs its cleanup and calls `unwatch`. The machine never sees an image. The same dependency object is replaced with fakes in Vitest. A PiP window that finishes opening after the machine stopped does not send to it.
+
+**Timers.** XState delays drive the workout timer, idle and idle repeats, the heartbeat, the end-prompt reminder/interrupt, the judge timeout and the shared call timeout; tests use `SimulatedClock`. Elapsed session time is monotonic, so changing the computer clock cannot stretch it. Firestore stamps recorded times with `serverTimestamp()`.
+
+**Nothing waits forever.** Every awaited injected call has a timeout or an escape, and `End` is accepted in every session state. `judgeTimeoutSeconds` (default 30) makes a hung judge unclear; `callTimeoutSeconds` (default 30) bounds the start claim, the last screen read, the save, the model reload and Buddy's reply. The three reply states fall back to `FALLBACK_REPLIES` in `messages.ts`, so a completed session is still saved and an encouragement still reaches the next step. A shape test walks the machine definition and flags a non-final state or awaited actor with no obvious way out; it is a tripwire (any own non-done event counts as an escape, so `RETRY_SAVE` alone keeps `saving` passing), not a proof.
+
+**A save that cannot succeed.** `saving` stops refreshing the record after a non-retryable Firestore error (`permission-denied`, `invalid-argument`) or `saveMaxAttempts` failed attempts (default 5, `VITE_SAVE_MAX_ATTEMPTS`). The attempt count, the error and the give-up stay in context for the session view, which still offers Retry; the heartbeat stops, so after `heartbeatTimeoutSeconds` the stale rule marks the record Interrupted and frees the one-session slot. Trade-off: a manual Retry can still race the stale rule (the persistence adapter decides who wins), and when the stale rule settles the record the reason for the save failure is not stored, because it only lived in the tab. A save that is merely slow keeps beating until it lands.
+
+**The last screen read.** When the end flow starts, the watcher stops scheduling and the machine waits in `settle` for a read already running (PRD 9.7). The watcher contract: `settle()` resolves only after the in-flight frame has been delivered as `FRAME_READ` and no later frame will arrive; `unwatch()` stops delivery at once, so the machine calls it only after `settle()` has resolved. Any last `FRAME_READ` is added to the log without a nudge, and only then does the judge run; `judging` is the thinking state. The fake watcher enforces the same contract. An Extend restarts the watcher on the same share; a Continue asks for a new whole-screen share.
+
+**Decisions where the PRD leaves room.**
+- The timed session starts when the whole-screen share is accepted (on-screen) or after the intro (offline); setup and intro are not counted. `End` on the first Share screen cancels without a record, because the user is backing out before a session starts.
+- Extend accepts any whole minute from 1, although setup's manual input starts at 5: PRD 9.7's acceptance extends a session by 2 minutes. The picker still shows the duration steps and the manual input takes the smaller value.
+- Emoji stages: calm with no off-task streak, curious at one off-task frame, thinking from two, talking while a nudge is visible. Relaxed stays calm. Idle uses the same idle setting as its nudge and clears on a changed frame.
+- The end-prompt reminder applies to every prompt and restarts with each new question. The judge has a `judgeTimeoutSeconds` (default 30); a failed, invalid or timed-out answer is unclear and asks the user, so a hung cloud call cannot hold the session. Settings are snapshotted at setup, so changes during the intro or session never affect it.
+- The Firestore transaction that claims the one-session slot runs in the persistence adapter; the machine awaits it as `startSession`, checks the slot again at the real start (not only when Start is pressed), and treats a lost, rejected or timed-out claim as "A session is in progress" with no identity, record or heartbeat. A late write from a timed-out claim has no heartbeat, so the stale-record rule frees it. The routine occurrence maths (join window, missed), the real screen watcher, the PiP window and awards stay outside the machine; it takes `anotherSessionActive` and a routine's saved setup as input/events.
+
+**What is stored.** `toSessionRecord` writes the setup, outcome, verdict, summary, who confirmed completion, extensions, nudge counts, `planGiven`, the routine occurrence and a technical issue. It never writes the activity log, the plan, the answer to "What got in the way?", or screenshots. The log lives in context for the session only and is passed to the judge as data.
+
 
 ## 6. Firebase
 
@@ -214,6 +294,9 @@ The device's clock is never trusted (PRD 10). The proper design is server-side t
 | `VITE_END_PROMPT_INTERRUPT_SECONDS` | 60 | Interrupted after the reminder |
 | `VITE_HEARTBEAT_SECONDS` | 60 | Session heartbeat |
 | `VITE_HEARTBEAT_TIMEOUT_SECONDS` | 180 | Interrupted after no heartbeat |
+| `VITE_JUDGE_TIMEOUT_SECONDS` | 30 | A judge call that takes longer is unclear (PRD 9.7's failed call) |
+| `VITE_CALL_TIMEOUT_SECONDS` | 30 | Upper bound for any other awaited injected call (start, settle, save, reload, Buddy's reply) |
+| `VITE_SAVE_MAX_ATTEMPTS` | 5 | Failed saves before the heartbeat stops and the stale rule frees the slot |
 | `VITE_JOIN_WINDOW_MINUTES` | 10 | Routine join window |
 | `VITE_SPOKEN_REPLY_LIMIT_SECONDS` | 30 | Spoken reply limit |
 | `VITE_AWARD_MIN_SESSION_MINUTES` | 10 | Minimum session length for awards |
