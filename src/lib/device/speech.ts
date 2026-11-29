@@ -181,8 +181,10 @@ export function createSpeechAdapter(
     quality: () => quality,
     async install() {
       // A screen may install straight from its click, so probe when nothing
-      // has settled a quality yet. Chrome's activation window covers one
-      // `available()` await; with no pack there is nothing to install.
+      // has settled a quality yet. That path makes both probe calls first, so
+      // the click's transient activation has to outlast them. The onboarding
+      // screen has already been checked before it appears, so its Install
+      // click goes straight to installSpeechPack() with no await in between.
       if (!quality) await check();
       if (!quality) throw new Error(SPEECH_NOT_INSTALLABLE_MESSAGE);
       return installSpeechPack(quality, environment);
