@@ -422,6 +422,28 @@ describe("sharing and watching", () => {
     expect(environment.persistenceRecords.finishes).toHaveLength(0);
   });
 
+  it("keeps the session going on Escape", async () => {
+    const environment = fakeEnvironment();
+    const { user, view } = await reachWatchingView(environment);
+    const proceed = vi.fn();
+    const reset = vi.fn();
+    leaveMock.setBlocked({ status: "blocked", proceed, reset });
+    view.rerender(
+      <SessionScreen
+        config={CONFIG}
+        createEnvironment={factoryFor(environment)}
+        handoff={{ kind: "setup", setup: DEVICE }}
+      />,
+    );
+
+    await screen.findByRole("alertdialog");
+    await user.keyboard("{Escape}");
+
+    expect(reset).toHaveBeenCalled();
+    expect(proceed).not.toHaveBeenCalled();
+    expect(environment.persistenceRecords.finishes).toHaveLength(0);
+  });
+
   it("waits for the save on the ended page instead of asking again", async () => {
     const environment = fakeEnvironment();
     const { user, view } = await reachWatchingView(environment);

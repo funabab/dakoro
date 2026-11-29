@@ -893,10 +893,10 @@ function LeaveSessionDialog({
 }) {
   if (!open) return null;
   return (
-    <AlertDialog isOpen>
+    <AlertDialog isOpen onOpenChange={(isOpen) => !isOpen && onKeepGoing()}>
       {/* The dialog is opened by the router's held navigation, not a button. */}
       <AlertDialog.Trigger className="hidden" />
-      <AlertDialog.Backdrop>
+      <AlertDialog.Backdrop isKeyboardDismissDisabled={false}>
         <AlertDialog.Container size="sm">
           <AlertDialog.Dialog>
             <AlertDialog.Header>
