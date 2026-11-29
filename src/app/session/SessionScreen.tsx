@@ -540,9 +540,11 @@ function SessionRunner({
     if (!started) return;
     const previous = lastPhase.current;
     lastPhase.current = phase;
+    // The dialog owns focus while it is open; Keep going focuses after it.
+    if (blocker.status === "blocked") return;
     if (previous === null || previous === phase) return;
     focusAfterPhase(phase);
-  }, [phase, started]);
+  }, [blocker.status, phase, started]);
 
   useEffect(() => {
     if (!started || actor.getSnapshot().status !== "active") return;
