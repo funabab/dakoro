@@ -31,6 +31,8 @@ export interface FirestoreSessionStoreOptions {
   getDb?: () => Promise<Firestore>;
   /** Defaults to the current signed-in user. */
   getUserId?: () => Promise<string | null> | string | null;
+  /** Tests supply a stand-in for the SDK; the app imports the real one. */
+  sdk?: FirestoreSdk;
 }
 
 interface Resolved {
@@ -85,7 +87,7 @@ export function createFirestoreSessionStore(
     const db = options.getDb ? await options.getDb() : await defaultDb();
     const uid = options.getUserId ? await options.getUserId() : await defaultUserId();
     if (!uid) throw unauthenticated();
-    const sdk = await import("firebase/firestore");
+    const sdk = options.sdk ?? (await import("firebase/firestore"));
     return { db, uid, sdk };
   }
 
@@ -127,7 +129,15 @@ export function createFirestoreSessionStore(
       const { session, slot } = paths(ctx, record.id);
       await sdk.runTransaction(db, async (transaction) => {
         const snapshot = await transaction.get(slot);
-        if (!isSlotFree(slotOf(snapshot), startOptions.now, startOptions.heartbeatTimeoutMs)) {
+        const current = slotOf(snapshot);
+        if (current?.sessionId === record.id) {
+          // The SDK reruns the update function when a commit's response is
+          // lost. If the slot already holds this session's own id, that first
+          // commit landed: the record exists and this is the user's own
+          // session, not a takeover (PRD 9.7, TECH-STACK 8.1).
+          const sessionSnapshot = await transaction.get(session);
+          if (sessionSnapshot.exists()) return;
+        } else if (!isSlotFree(current, startOptions.now, startOptions.heartbeatTimeoutMs)) {
           throw new SessionSlotTakenError();
         }
         transaction.set(session, {
