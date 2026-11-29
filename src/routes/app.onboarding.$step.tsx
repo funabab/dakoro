@@ -6,7 +6,6 @@ import { frameDoneSteps } from "../app/onboarding/OnboardingFrame";
 import { PromptApiStep } from "../app/onboarding/PromptApiStep";
 import { SpeechStep } from "../app/onboarding/SpeechStep";
 import { isOnboardingStepId } from "../app/onboarding/steps";
-import { VoiceDownloadStep } from "../app/onboarding/VoiceDownloadStep";
 
 export const Route = createFileRoute("/app/onboarding/$step")({
   component: OnboardingRoute,
@@ -41,9 +40,10 @@ function OnboardingRoute() {
       );
     case "voice-download":
       return (
-        <VoiceDownloadStep
+        <ModelDownloadStep
           done={done}
           download={gate.device.downloadVoiceModel}
+          model="voice"
           onComplete={() => gate.completeStep("voice-download")}
         />
       );
