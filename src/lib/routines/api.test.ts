@@ -265,14 +265,20 @@ describe("editing (PRD 9.11)", () => {
       at("2026-12-03T08:00:00Z"),
       at("2026-12-04T08:00:00Z"),
     ]);
+    // The calendar's start and rule (its COUNT) are unchanged. The rest of the
+    // file carries a DTSTAMP of when it was built, so only these lines compare.
+    const scheduleLines = (file: string) =>
+      file.split("\r\n").filter((line) => line.startsWith("DTSTART") || line.startsWith("RRULE"));
     expect(
-      buildIcs({
-        id: edited.id,
-        name: edited.name,
-        minutes: edited.minutes,
-        schedule: edited.schedule,
-      }),
-    ).toBe(calendar);
+      scheduleLines(
+        buildIcs({
+          id: edited.id,
+          name: edited.name,
+          minutes: edited.minutes,
+          schedule: edited.schedule,
+        }),
+      ),
+    ).toEqual(scheduleLines(calendar));
   });
 });
 
