@@ -19,9 +19,9 @@
     "check:modes": "node scripts/check-inference-modes.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-dakoro \"vitest run --config vitest.rules.config.ts\"",
-    "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-dakoro \"playwright test\"",
-    "emulators": "firebase emulators:start --project demo-dakoro",
+    "test:rules": "node scripts/emulator-ports.mjs rules",
+    "test:e2e": "node scripts/emulator-ports.mjs e2e",
+    "emulators": "node scripts/emulator-ports.mjs start",
     "prepare": "lefthook install"
   },
   "devDependencies": {
