@@ -79,6 +79,22 @@ describe("Dashboard (first visit)", () => {
     expect(screen.queryByRole("button", { name: /microphone|speak/i })).not.toBeInTheDocument();
   });
 
+  it("explains the three chips with one tip after them", () => {
+    render(<Dashboard data={EMPTY} example="Clear my inbox" hour={19} />);
+    const tools = document.querySelector(".composer__tools");
+    if (!tools) throw new Error("missing composer tools");
+    // The approved preview (owner, 2026-11-29): one (i) after the chips.
+    expect(
+      [...tools.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")),
+    ).toEqual([
+      "Where: This device",
+      "How long: 25 minutes",
+      "Mode: Relaxed",
+      "About Session settings",
+    ]);
+    expect(tools.querySelector(".setup-head")).toBeNull();
+  });
+
   it("starts with the typed goal and the chosen setup", async () => {
     const user = userEvent.setup();
     const onStart = vi.fn();

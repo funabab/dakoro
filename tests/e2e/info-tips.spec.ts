@@ -95,14 +95,21 @@ for (const viewport of [
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
-    // The composer's chip popovers carry the same tips.
-    for (const name of ["Where: This device", "How long: 25 minutes", "Mode: Relaxed"]) {
-      await page.getByRole("button", { name }).click();
-      await expect(page.locator(".setup-head.info-line")).toBeVisible();
-      await expectAligned(page, `${name} popover`);
-      await page.keyboard.press("Escape");
-      await expect(page.locator(".setup-head.info-line")).toHaveCount(0);
-    }
+    // The composer carries one tip after the chips, as the approved preview
+    // shows (owner, 2026-11-29); each chip's menu carries none, so nothing
+    // can be clipped by the menu's overflow.
+    const composerTip = page.getByRole("button", { name: "About Session settings" });
+    await expect(composerTip).toBeVisible();
+    await page.getByRole("button", { name: "Where: This device" }).click();
+    await expect(page.getByRole("menu", { name: "Where" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "About Where" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu", { name: "Where" })).toHaveCount(0);
+    // Tab reaches the tip right after the last chip.
+    await page.getByRole("button", { name: "Mode: Relaxed" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(composerTip).toBeFocused();
+    await page.keyboard.press("Escape");
 
     // The speech step's title. This tab is already a guest, so the gate sends
     // it straight there.
@@ -119,6 +126,9 @@ for (const viewport of [
  * so it catches a tooltip left behind a modal backdrop or popover.
  */
 async function expectTipOnTop(page: Page, trigger: ReturnType<Page["locator"]>, where: string) {
+  // The pointer can still sit where the last overlay's trigger was; the new
+  // trigger may now be under it, and a hover that doesn't move is no hover.
+  await page.mouse.move(0, 0);
   await trigger.hover();
   const tip = page.locator(".tooltip:visible").last();
   await expect(tip, `${where}: no tooltip opened`).toBeVisible();
@@ -170,15 +180,13 @@ for (const scheme of ["light", "dark"] as const) {
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
 
-      // Inside a chip's popover on the dashboard.
-      await page.getByRole("button", { name: "Where: This device" }).click();
-      const head = page.locator(".setup-head.info-line").last();
-      await expect(head).toBeVisible();
-      await expectTipOnTop(page, head.getByRole("button", { name: "About Where" }), "chip popover");
-      // Escape closes the tip first; the second closes the popover.
+      // The composer's single tip after the chips, outside any overlay.
+      await expectTipOnTop(
+        page,
+        page.getByRole("button", { name: "About Session settings" }),
+        "composer",
+      );
       await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
-      await expect(head).toHaveCount(0);
 
       // Inside the phone drawer, over the model status row.
       if (viewport.width <= 860) {
@@ -194,3 +202,35 @@ for (const scheme of ["light", "dark"] as const) {
     });
   }
 }
+
+/**
+ * The composer's tip on a touch screen (owner, 2026-11-29): the (i) after the
+ * chips opens on tap, where a tooltip never would, and Tab reaches it.
+ */
+test.describe("composer tip on touch", () => {
+  test.use({ hasTouch: true });
+
+  test("the single chip tip opens on tap and covers all three settings", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoApp(page, "all-ok");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.locator("#dash-title")).toBeVisible();
+
+    const tip = page.getByRole("button", { name: "About Session settings" });
+    await tip.scrollIntoViewIfNeeded();
+    await tip.tap();
+    const pop = page.locator(".info-tip__pop");
+    await expect(pop).toBeVisible();
+    await expect(pop).toContainText("How this session runs.");
+    for (const label of ["Where", "How long", "Mode"]) {
+      await expect(pop.getByText(label, { exact: true })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(pop).toHaveCount(0);
+
+    // Tab reaches it right after the last chip.
+    await page.getByRole("button", { name: "Mode: Relaxed" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(tip).toBeFocused();
+  });
+});

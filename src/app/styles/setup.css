@@ -24,12 +24,26 @@
     color: var(--muted);
   }
 
-  /* The one label inside a chip's menu or the duration popover. */
-  .setup-head {
-    padding: 8px 10px 2px;
+  /* The one (i) after the chips (owner, 2026-11-29, approved preview): the
+     three settings shape the session together, so they share one tip rather
+     than hiding one in each chip's menu. */
+  .composer .composer__tools .info-tip {
+    display: grid;
+    flex: none;
+    place-items: center;
+    grid-template-rows: 100%;
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: var(--radius-control-pill);
     color: var(--muted);
-    font-size: var(--text-small);
-    font-weight: 700;
+  }
+
+  .composer .composer__tools .info-tip:is(:hover, [data-hovered="true"], :focus-visible) {
+    color: var(--foreground);
   }
 
   .setup-chip__option {
