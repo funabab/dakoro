@@ -78,6 +78,7 @@ export function sessionFinishData(record: SessionRecord): Record<string, unknown
     summary: record.summary,
     completionSource: record.completionSource,
     extensionsMinutes: [...record.extensionsMinutes],
+    workedMinutes: record.workedMinutes,
     offTaskNudges: record.offTaskNudges,
     idleNudges: record.idleNudges,
     technicalIssue: record.technicalIssue,

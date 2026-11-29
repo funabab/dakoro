@@ -355,6 +355,12 @@ export interface SessionRecord extends SessionStartRecord {
   summary: string | null;
   completionSource: CompletionSource | null;
   extensionsMinutes: number[];
+  /**
+   * The time the timed part actually ran, in whole minutes, from the
+   * monotonic clock. The end flow and any time spent deciding are excluded,
+   * so an early end is not credited for the judge and prompts that followed.
+   */
+  workedMinutes: number;
   offTaskNudges: number;
   idleNudges: number;
   technicalIssue: string | null;

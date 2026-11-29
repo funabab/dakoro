@@ -742,17 +742,27 @@ export function createSessionMachine(deps: SessionDeps) {
         completionSource: null,
         activeSince: null,
       }),
-      interruptSession: assign({
-        outcome: "interrupted" as const,
-        completionSource: null,
-        activeSince: null,
+      interruptSession: assign(({ context }) => {
+        const at = deps.now();
+        const elapsed = context.activeSince === null ? 0 : at - context.activeSince;
+        return {
+          outcome: "interrupted" as const,
+          completionSource: null,
+          remainingMs: Math.max(0, context.remainingMs - elapsed),
+          activeSince: null,
+        };
       }),
-      technicalIssue: assign(({ context }) => ({
-        outcome: "technical-issue" as const,
-        completionSource: null,
-        activeSince: null,
-        technicalIssue: `${context.modelIssueReason ?? "on-device model unavailable"}, reload failed`,
-      })),
+      technicalIssue: assign(({ context }) => {
+        const at = deps.now();
+        const elapsed = context.activeSince === null ? 0 : at - context.activeSince;
+        return {
+          outcome: "technical-issue" as const,
+          completionSource: null,
+          remainingMs: Math.max(0, context.remainingMs - elapsed),
+          activeSince: null,
+          technicalIssue: `${context.modelIssueReason ?? "on-device model unavailable"}, reload failed`,
+        };
+      }),
       cancelSession: assign({
         outcome: "cancelled" as const,
         completionSource: null,

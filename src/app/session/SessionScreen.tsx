@@ -473,6 +473,10 @@ function SessionRunner({
   // navigation waits for the end to be recorded before it goes through.
   const recordActive =
     holdsRecord(phase) && !(phase === "saving" && snapshot.context.saveError !== null);
+  // END is already on its way once the session is ending or saving (End, time
+  // up, sharing stopped), so a Back press there has nothing left to ask; it
+  // only waits for the save.
+  const endingByItself = phase === "ending" || phase === "saving";
   const blocker = useLeaveGuard(recordActive);
   const [leaveConfirmed, setLeaveConfirmed] = useState(false);
   const leaveResolved = useRef(false);
@@ -590,6 +594,14 @@ function SessionRunner({
     }
   }, [actor, leaveConfirmed, phase]);
 
+  // A Back press on the ended page is a leave too, but there is no question
+  // to ask: END was already sent. Treat it as confirmed and let the save
+  // settle, without the dialog.
+  useEffect(() => {
+    if (blocker.status !== "blocked" || !endingByItself) return;
+    setLeaveConfirmed(true);
+  }, [blocker.status, endingByItself]);
+
   // Let the blocked navigation through only once the record has settled. A
   // failed save is left to the stale rule instead of trapping the user here.
   useEffect(() => {
@@ -626,7 +638,7 @@ function SessionRunner({
   };
   const leaveDialog = (
     <LeaveSessionDialog
-      open={blocker.status === "blocked" && !leaveConfirmed}
+      open={blocker.status === "blocked" && !leaveConfirmed && !endingByItself}
       onEnd={() => {
         setLeaveConfirmed(true);
         send({ type: "END" });
@@ -906,10 +918,10 @@ function LeaveSessionDialog({
 }) {
   if (!open) return null;
   return (
-    <AlertDialog isOpen>
+    <AlertDialog isOpen onOpenChange={(isOpen) => !isOpen && onKeepGoing()}>
       {/* The dialog is opened by the router's held navigation, not a button. */}
       <AlertDialog.Trigger className="hidden" />
-      <AlertDialog.Backdrop>
+      <AlertDialog.Backdrop isKeyboardDismissDisabled={false}>
         <AlertDialog.Container size="sm">
           <AlertDialog.Dialog>
             <AlertDialog.Header>
