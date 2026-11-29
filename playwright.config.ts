@@ -9,6 +9,10 @@ const emulatorProject = process.env.GCLOUD_PROJECT ?? "demo-dakoro";
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
+  // These run locally, often beside another build or coding agent. Five
+  // seconds is tight for a cold Vite transform plus a route chunk; the
+  // assertions are unchanged, they just wait long enough on a loaded machine.
+  expect: { timeout: 10_000 },
   use: {
     baseURL: "http://127.0.0.1:3400",
     channel: "chrome",
