@@ -189,61 +189,6 @@
     text-align: center;
   }
 
-  /* ---------- Layout B: a row ---------- */
-
-  .ach[data-layout="list"] .ach-set__items {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .ach .ach-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) 11rem;
-    gap: 16px;
-    align-items: center;
-    justify-items: start;
-    height: auto;
-    min-height: 88px;
-    padding: 12px 20px 16px 16px;
-    border-radius: 20px;
-    background: var(--surface);
-    color: inherit;
-    font-weight: 400;
-    text-align: left;
-    white-space: normal;
-  }
-
-  .ach-row__main {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .ach-row__main strong {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font: 700 1.125rem / 1.2 var(--font-display);
-  }
-
-  .ach-row__main .ach-new {
-    position: static;
-  }
-
-  .ach-row__main small {
-    color: var(--muted);
-    font-size: var(--text-small);
-    line-height: 1.4;
-    text-wrap: pretty;
-  }
-
-  .ach-row__state {
-    display: grid;
-    justify-items: center;
-    gap: 6px;
-    width: 100%;
-  }
-
   /* ---------- An award's detail ---------- */
 
   .modal__dialog.ach-detail {
@@ -513,20 +458,6 @@
 
     .ach .ach-tile {
       padding: 18px 8px 14px;
-    }
-
-    .ach .ach-row {
-      grid-template-columns: auto minmax(0, 1fr);
-      padding: 12px 14px 14px 12px;
-    }
-
-    .ach-row__state {
-      grid-column: 2;
-      justify-items: start;
-    }
-
-    .ach-row__state .ach-meter__count {
-      text-align: left;
     }
 
     .modal__dialog.ach-detail {

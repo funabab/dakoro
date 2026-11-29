@@ -25,7 +25,7 @@ const GOOGLE_USER: ShellUser = { kind: "google", name: "Tola Adeyemi", email: "t
  * `buddy=<DiceBear style>` (Eri otherwise), `example=<0–7>` to fix the
  * placeholder, and `modal=open|typed|offline-task` for the setup modal.
  * Activity: `page=activity` plus `filter=…`, `open=<id>`.
- * Achievements: `page=achievements` plus `layout=list`, `award_open=<id>`,
+ * Achievements: `page=achievements` plus `award_open=<id>`,
  * `fresh=<id,id>`; `moment=one|many` shows the award card on the dashboard and
  * `moment=one-open|many-open` the celebration dialog its See opens.
  * The first visit defaults to a guest whose models are still loading.
@@ -120,7 +120,7 @@ export function ShellPreview({ search }: { search: Search }) {
           search={search}
         />
       ) : page === "achievements" ? (
-        <AchievementsPreview empty={empty} fresh={fresh} initial={award} search={search} />
+        <AchievementsPreview empty={empty} fresh={fresh} initial={award} />
       ) : page === "routines" ? (
         <RoutinesPreview empty={empty} search={search} />
       ) : page === "settings" ? (

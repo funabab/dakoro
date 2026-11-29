@@ -50,18 +50,16 @@ export function ActivityPreview({
 }
 
 /**
- * Achievements in the preview: `page=achievements` plus `layout=list`
- * (the alternative), `award_open=<award id>` for a detail and
+ * Achievements in the preview: `page=achievements` plus
+ * `award_open=<award id>` for a detail and
  * `fresh=<id,id>` for awards that just arrived. `state=empty` is a new
  * guest with nothing earned.
  */
 export function AchievementsPreview({
-  search,
   empty,
   fresh,
   initial,
 }: {
-  search: Search;
   empty: boolean;
   fresh: readonly string[];
   initial?: string;
@@ -71,7 +69,6 @@ export function AchievementsPreview({
       fresh={fresh}
       initial={initial}
       key={`${initial}-${fresh.join()}`}
-      layout={search.layout === "list" ? "list" : "shelf"}
       states={empty ? {} : SAMPLE_AWARDS}
     />
   );
