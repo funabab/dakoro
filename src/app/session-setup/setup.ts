@@ -23,6 +23,16 @@ export interface SetupDraft {
 }
 
 /**
+ * The defaults both setup forms start from (PRD 9.6: Relaxed, 25 minutes,
+ * this device). The account's Settings will replace them once it exists.
+ */
+export const DEFAULT_SETUP: Omit<SetupDraft, "goal"> = {
+  where: "device",
+  minutes: 25,
+  mode: "relaxed",
+};
+
+/**
  * Goal examples for the field's placeholder (owner, round 4). One is
  * picked at random each time a goal field appears, whether or not the
  * user has sessions. This list is the only place they live.

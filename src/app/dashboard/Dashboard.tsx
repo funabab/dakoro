@@ -13,7 +13,7 @@ import { Emoji } from "../../design-system/Emoji";
 import { BuddyAvatar } from "../buddy/BuddyAvatar";
 import { InfoTip } from "../InfoTip";
 import { SetupComposer } from "../session-setup/SetupComposer";
-import type { SetupDraft } from "../session-setup/setup";
+import { DEFAULT_SETUP, type SetupDraft } from "../session-setup/setup";
 import { ActivityCard } from "./ActivityCard";
 import { AgainList } from "./AgainList";
 import { StreakCard } from "./StreakCard";
@@ -36,7 +36,7 @@ export function Dashboard({
   data,
   hour,
   offline = false,
-  defaults = { where: "device", minutes: 25, mode: "relaxed" },
+  defaults = DEFAULT_SETUP,
   maxMinutes = 180,
   busy = false,
   running,

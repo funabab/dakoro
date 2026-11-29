@@ -16,7 +16,7 @@ export const Route = createFileRoute("/app/session")({
  * batch; until then this screen only shows what setup handed over (the goal,
  * where, how long and the mode), so nothing pretends to be a run.
  */
-function SessionPlaceholder() {
+export function SessionPlaceholder() {
   const [setup] = useState(readSessionSetup);
   const navigate = useNavigate();
 

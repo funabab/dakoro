@@ -60,6 +60,12 @@ export function PhoneMenu(props: Omit<SidebarProps, "collapsed" | "onToggle">) {
                   close();
                   focusChosenPage();
                 }}
+                onStart={() => {
+                  // The setup modal lives in the shell, outside the drawer, so
+                  // the drawer closes first and the modal takes focus.
+                  props.onStart?.();
+                  close();
+                }}
                 onSignOut={props.onSignOut}
               />
             </Drawer.Dialog>

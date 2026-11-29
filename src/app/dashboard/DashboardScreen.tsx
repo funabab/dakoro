@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { env } from "~/config/runtime";
 import { useAuth } from "../auth/AuthProvider";
 import { ERI_AVATAR } from "../auth/buddy-profile";
 import { buddyAvatarFromProfile } from "../buddy/avatar";
@@ -76,6 +77,7 @@ export function DashboardScreen() {
       onEnableNotifications={() => void enableNotifications()}
       onNewRoutine={() => void navigate({ to: "/app/routines", search: true })}
       onSeeActivity={() => void navigate({ to: "/app/activity", search: true })}
+      maxMinutes={env.VITE_MAX_SESSION_MINUTES}
       onStart={start}
     />
   );

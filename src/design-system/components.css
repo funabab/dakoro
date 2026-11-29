@@ -476,6 +476,39 @@
     font-size: var(--text-body);
   }
 
+  /*
+   * The stepper is one box. HeroUI sizes the group for a 1px border and lets
+   * the input's padding set the row, so with the 2px printed border the row
+   * was taller than the box and the buttons were cut off at the bottom.
+   * The row now fills the box exactly, and the buttons are plain cells with
+   * one dividing line each instead of a second border and corners of their own.
+   */
+  .number-field__group {
+    grid-template-rows: 100%;
+    height: 40px;
+  }
+
+  .number-field__input {
+    height: 100%;
+    padding-block: 0;
+  }
+
+  .number-field__increment-button,
+  .number-field__decrement-button {
+    height: 100%;
+    border-width: 0;
+    border-radius: 0;
+    border-color: var(--field-border);
+  }
+
+  .number-field__decrement-button {
+    border-inline-end-width: 1px;
+  }
+
+  .number-field__increment-button {
+    border-inline-start-width: 1px;
+  }
+
   /* Add print beneath HeroUI’s focus and invalid rings without changing their colours. */
   :is(.input, .textarea):is(:focus, [data-focused="true"]),
   .input-group:has(:is(input, textarea):focus),
@@ -486,8 +519,6 @@
     --tw-shadow: var(--print-focused-field-shadow);
   }
 
-  .number-field__increment-button,
-  .number-field__decrement-button,
   .input-group:has([data-slot="input-group-prefix"], [data-slot="input-group-suffix"])
     .input-group__input {
     border-radius: var(--radius-control-md);
