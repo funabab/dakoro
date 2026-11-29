@@ -438,6 +438,69 @@ describe("sharing and watching", () => {
     expect(environment.persistenceRecords.finishes).toHaveLength(0);
   });
 
+  it("keeps the session going on Escape", async () => {
+    const environment = fakeEnvironment();
+    const { user, view } = await reachWatchingView(environment);
+    const proceed = vi.fn();
+    const reset = vi.fn();
+    leaveMock.setBlocked({ status: "blocked", proceed, reset });
+    view.rerender(
+      <SessionScreen
+        config={CONFIG}
+        createEnvironment={factoryFor(environment)}
+        handoff={{ kind: "setup", setup: DEVICE }}
+      />,
+    );
+
+    await screen.findByRole("alertdialog");
+    await user.keyboard("{Escape}");
+
+    expect(reset).toHaveBeenCalled();
+    expect(proceed).not.toHaveBeenCalled();
+    expect(environment.persistenceRecords.finishes).toHaveLength(0);
+  });
+
+  it("waits for the save on the ended page instead of asking again", async () => {
+    const environment = fakeEnvironment();
+    const { user, view } = await reachWatchingView(environment);
+
+    // Hold the save so the ended page stays in "saving".
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const finish = environment.persistence.finish.bind(environment.persistence);
+    environment.persistence.finish = async (record) => {
+      await held;
+      await finish(record);
+    };
+
+    await user.click(screen.getByRole("button", { name: "End" }));
+    expect(await screen.findByText("Saving this session…")).toBeVisible();
+
+    const proceed = vi.fn();
+    const reset = vi.fn();
+    leaveMock.setBlocked({ status: "blocked", proceed, reset });
+    view.rerender(
+      <SessionScreen
+        config={CONFIG}
+        createEnvironment={factoryFor(environment)}
+        handoff={{ kind: "setup", setup: DEVICE }}
+      />,
+    );
+
+    // END was already sent, so Back must not ask "End this session?" again.
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(reset).not.toHaveBeenCalled();
+
+    await act(async () => {
+      release();
+      await held;
+    });
+    await waitFor(() => expect(proceed).toHaveBeenCalled());
+    expect(environment.persistenceRecords.finishes).toHaveLength(1);
+  });
+
   it("lets the intro leave without a record", async () => {
     const environment = fakeEnvironment();
     renderSession(DEVICE, environment);

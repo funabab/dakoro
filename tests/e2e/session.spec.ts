@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 /**
  * The session flow with the session fakes: no screen capture, model or
@@ -44,6 +44,69 @@ async function startSession(
   await page.locator(".composer").getByRole("button", { name: "Start session" }).click();
   await expect(page).toHaveURL(/\/app\/session/);
   await expect(page.locator(".ses")).toBeVisible();
+}
+
+/** Long enough that the session's two/three-line goal box must clip it. */
+const LONG_GOAL =
+  "Pay the electricity bill, sort out the meter reading before Friday, find the " +
+  "old account number in the folder under the stairs, and ask the landlord about " +
+  "the second meter that nobody has read since last winter.";
+
+/**
+ * A dialog must be fully on screen and on top. `toBeVisible()` passes for an
+ * element below the viewport, and a Playwright click scrolls to it by script
+ * even under React Aria's `overflow: hidden`; this uses the browser's own hit
+ * test instead, the same check a mouse or a finger makes.
+ */
+async function expectDialogOnTop(
+  dialog: Locator,
+  where: string,
+  { centred = false }: { centred?: boolean } = {},
+) {
+  await expect(dialog, `${where}: not in the viewport`).toBeInViewport();
+  const box = await dialog.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const target = document.elementFromPoint(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+    );
+    return {
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom,
+      onTop: Boolean(target && node.contains(target)),
+      width: window.innerWidth,
+      height: window.innerHeight,
+    };
+  });
+  expect(box.top, `${where}: starts above the viewport`).toBeGreaterThanOrEqual(0);
+  expect(box.bottom, `${where}: runs past the bottom of the viewport`).toBeLessThanOrEqual(
+    box.height,
+  );
+  expect(box.left, `${where}: starts left of the viewport`).toBeGreaterThanOrEqual(0);
+  expect(box.right, `${where}: runs past the right of the viewport`).toBeLessThanOrEqual(box.width);
+  if (centred) {
+    expect(
+      Math.abs((box.left + box.right) / 2 - box.width / 2),
+      `${where}: not centred sideways`,
+    ).toBeLessThanOrEqual(1);
+  }
+  expect(box.onTop, `${where}: the page covers the dialog`).toBe(true);
+}
+
+/** Clicks a control where it is; no scripted scroll-into-view. */
+async function clickWhereItIs(page: Page, control: Locator, where: string) {
+  await expect(control, `${where}: not in the viewport`).toBeInViewport();
+  const point = await control.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const target = document.elementFromPoint(x, y);
+    return { x, y, onTop: Boolean(target && node.contains(target)) };
+  });
+  expect(point.onTop, `${where}: covered by the page`).toBe(true);
+  await page.mouse.click(point.x, point.y);
 }
 
 async function bridge(page: Page) {
@@ -102,23 +165,58 @@ test("@session start, skip, share, nudge, stop sharing and the end flow", async 
   await expect(page).toHaveURL(/\/app\/dashboard/);
 });
 
-test("@session asks before leaving a running session", async ({ page }) => {
-  await startSession(page, { goal: "Pay the bill" });
-  await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Share screen" }).click();
-  await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const) {
+  for (const scheme of ["light", "dark"] as const) {
+    test.describe(`@session dialogs at ${viewport.width}, ${scheme}`, () => {
+      test.use({ viewport, colorScheme: scheme });
 
-  await page.evaluate(() => window.history.back());
-  await expect(page.getByRole("alertdialog")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "End this session?" })).toBeVisible();
-  await page.getByRole("button", { name: "Keep going" }).click();
-  await expect(page).toHaveURL(/\/app\/session/);
-  await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+      test("asks before leaving a running session", async ({ page }) => {
+        await startSession(page, { goal: LONG_GOAL });
 
-  await page.evaluate(() => window.history.back());
-  await page.getByRole("button", { name: "End session" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
-});
+        // The goal's "Show all" dialog: on screen and on top, Escape closes it.
+        await clickWhereItIs(page, page.getByRole("button", { name: "Show all" }), "Show all");
+        const goalDialog = page.getByRole("dialog", { name: "Your goal" });
+        await expectDialogOnTop(goalDialog, "goal dialog");
+        await page.keyboard.press("Escape");
+        await expect(goalDialog).toHaveCount(0);
+
+        await page.getByRole("button", { name: "Skip" }).click();
+        await page.getByRole("button", { name: "Share screen" }).click();
+        await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+
+        // Escape keeps going, the same as Keep going.
+        await page.evaluate(() => window.history.back());
+        const dialog = page.getByRole("alertdialog");
+        await expectDialogOnTop(dialog, "leave dialog", { centred: true });
+        await expect(page.getByRole("heading", { name: "End this session?" })).toBeInViewport();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+        await expect(page).toHaveURL(/\/app\/session/);
+        await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+
+        // Keep going restores the session.
+        await page.evaluate(() => window.history.back());
+        await expectDialogOnTop(dialog, "leave dialog", { centred: true });
+        await clickWhereItIs(page, page.getByRole("button", { name: "Keep going" }), "Keep going");
+        await expect(page).toHaveURL(/\/app\/session/);
+        await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+
+        // End session goes to the dashboard.
+        await page.evaluate(() => window.history.back());
+        await expectDialogOnTop(dialog, "leave dialog", { centred: true });
+        await clickWhereItIs(
+          page,
+          page.getByRole("button", { name: "End session" }),
+          "End session",
+        );
+        await expect(page).toHaveURL(/\/app\/dashboard/);
+      });
+    });
+  }
+}
 
 test("@session a finished session is not restarted by Back", async ({ page }) => {
   await startSession(page, { scenario: "done", goal: "Pay the bill" });
