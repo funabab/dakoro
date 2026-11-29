@@ -1,7 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { BrushstrokeProgress } from "./BrushstrokeProgress";
-import { JarProgress } from "./JarProgress";
 import { milestoneNote, percentOf } from "./shared";
 import { TrailProgress } from "./TrailProgress";
 
@@ -29,20 +27,20 @@ describe("download progress helpers", () => {
     expect(percentOf(-1)).toBe(0);
   });
 
-  it("changes the note only at milestones", () => {
+  it("changes the live line only at milestones", () => {
     expect(milestoneNote("downloading", 0.1)).toBe(milestoneNote("downloading", 0.24));
     expect(milestoneNote("downloading", 0.24)).not.toBe(milestoneNote("downloading", 0.25));
     expect(milestoneNote("starting", 0)).toMatch(/start/i);
   });
 });
 
-describe.each([
-  ["brushstroke", BrushstrokeProgress],
-  ["trail", TrailProgress],
-  ["jar", JarProgress],
-])("%s concept", (_name, Concept) => {
+describe("TrailProgress", () => {
+  const action = <button type="button">Continue</button>;
+
   it("exposes a labelled progressbar with the percentage", () => {
-    render(<Concept fraction={0.42} label="Gemini Nano" motion="reduced" phase="downloading" />);
+    render(
+      <TrailProgress fraction={0.42} label="Gemini Nano" motion="reduced" phase="downloading" />,
+    );
     const bar = screen.getByRole("progressbar", { name: "Gemini Nano" });
     expect(bar).toHaveAttribute("aria-valuenow", "42");
     expect(bar).toHaveAttribute("aria-valuetext", "42%");
@@ -50,10 +48,26 @@ describe.each([
 
   it("reports no number while Chrome hasn't started or is unpacking", () => {
     for (const phase of ["starting", "finishing"] as const) {
-      render(<Concept fraction={phase === "starting" ? 0 : 1} label="Voice" phase={phase} />);
+      render(<TrailProgress fraction={phase === "starting" ? 0 : 1} label="Voice" phase={phase} />);
       const bar = screen.getByRole("progressbar", { name: "Voice" });
       expect(bar).not.toHaveAttribute("aria-valuenow");
       cleanup();
     }
+  });
+
+  it("offers the action only before the download and when it is done", () => {
+    const props = { action, label: "Gemini Nano", motion: "reduced" } as const;
+    const { rerender } = render(<TrailProgress {...props} fraction={0} phase="idle" />);
+    expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+    rerender(<TrailProgress {...props} fraction={0.5} phase="downloading" />);
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<TrailProgress {...props} fraction={1} phase="done" />);
+    expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+  });
+
+  it("keeps the action outside the progressbar, whose children are presentational", () => {
+    render(<TrailProgress action={action} fraction={1} label="Gemini Nano" phase="done" />);
+    const bar = screen.getByRole("progressbar", { name: "Gemini Nano" });
+    expect(bar.contains(screen.getByRole("button", { name: "Continue" }))).toBe(false);
   });
 });

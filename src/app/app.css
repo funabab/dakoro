@@ -22,7 +22,6 @@
 @import "@heroui/styles/components/list-box.css" layer(components);
 @import "@heroui/styles/components/menu-item.css" layer(components);
 @import "@heroui/styles/components/menu.css" layer(components);
-@import "@heroui/styles/components/slider.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/alert.css" layer(components);
 @import "@heroui/styles/components/empty-state.css" layer(components);
@@ -30,7 +29,6 @@
 @import "@heroui/styles/components/spinner.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
 @import "@heroui/styles/components/textfield.css" layer(components);
-@import "@heroui/styles/components/separator.css" layer(components);
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/avatar.css" layer(components);
 @import "@heroui/styles/components/drawer.css" layer(components);
@@ -46,8 +44,7 @@
 @import "./styles/sign-in-form.css";
 @import "./styles/sign-in-glimpse.css";
 @import "./styles/steps.css";
-@import "./styles/progress.css";
-@import "./styles/stage-step.css";
+@import "./styles/download.css";
 @import "./styles/shell.css";
 @import "./styles/sidebar.css";
 @import "./styles/phone-menu.css";
