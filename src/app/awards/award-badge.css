@@ -1,0 +1,72 @@
+/* Award badges: drawn stand-ins for the generated images (PRD B.10). */
+@layer components {
+  .award-badge {
+    --rim: #2a8f7d;
+    --ink: #281e33;
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: var(--award);
+    height: var(--award);
+    color: var(--ink);
+  }
+
+  .award-badge[data-tier="bronze"] {
+    --rim: #c9824a;
+  }
+
+  .award-badge[data-tier="silver"] {
+    --rim: #b4bcc8;
+  }
+
+  .award-badge[data-tier="gold"] {
+    --rim: #ecbd3f;
+  }
+
+  .award-badge[data-tier="diamond"] {
+    --rim: #bfe6f5;
+  }
+
+  .award-badge__rim {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--ink);
+    border-radius: var(--radius-control-pill);
+    background: var(--rim);
+    box-shadow:
+      inset 0 3px 0 rgb(255 255 255 / 35%),
+      inset 0 -4px 0 rgb(40 30 51 / 18%);
+  }
+
+  .award-badge__centre {
+    display: grid;
+    place-items: center;
+    width: 68%;
+    height: 68%;
+    border: 2px solid var(--ink);
+    border-radius: var(--radius-control-pill);
+    background: #faf0e6;
+  }
+
+  /* The brand anchor, same size and place on every badge. */
+  .award-badge__anchor {
+    position: absolute;
+    bottom: 1%;
+    left: 50%;
+    display: grid;
+    translate: -50% 0;
+  }
+
+  .award-badge__ribbon {
+    position: absolute;
+    bottom: -16%;
+    left: 50%;
+    width: 44%;
+    height: 40%;
+    translate: -50% 0;
+    background: #1e6f62;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 75% 80%, 50% 100%, 25% 80%, 0 100%);
+  }
+}
