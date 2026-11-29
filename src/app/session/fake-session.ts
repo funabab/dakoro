@@ -4,7 +4,9 @@ import {
   type FakeSessionEnvironment,
   type FakeSessionOptions,
 } from "~/lib/session/fakes";
-import type { FrameVerdict, SessionConfig } from "./machine/types";
+import type { EarnedAward } from "../awards/AwardBadge";
+import { SAMPLE_AWARDS } from "../awards/engine";
+import type { FrameVerdict, JudgeResult, SessionConfig } from "./machine/types";
 import type { SessionSetup } from "./types";
 
 /**
@@ -24,6 +26,14 @@ export const FAKE_SESSION_SCENARIOS = [
   "cancelled",
   "no-voice",
   "loading",
+  "done",
+  "unclear",
+  "not-done",
+  "not-done-then-done",
+  "awards",
+  "judge-offline",
+  "model-lost",
+  "save-offline",
 ] as const;
 
 export type FakeSessionScenario = (typeof FAKE_SESSION_SCENARIOS)[number];
@@ -68,6 +78,43 @@ export interface FakeSessionRun {
   /** Forces the loading state, which the model store does not reach yet. */
   modelLoading: boolean;
   notifyOff: boolean;
+  /** Awards the end-of-session engine reports for this scenario. */
+  awards: readonly EarnedAward[];
+}
+
+function judgeFor(scenario: FakeSessionScenario): JudgeResult | readonly JudgeResult[] {
+  if (scenario === "unclear") {
+    return {
+      verdict: "unclear",
+      summary: "The screen was mostly still, so I couldn't tell what got done.",
+    };
+  }
+  if (scenario === "not-done" || scenario === "not-done-then-done") {
+    const notDone: JudgeResult = {
+      verdict: "not-done",
+      summary: "I saw the bill page, then YouTube for most of the rest.",
+    };
+    if (scenario === "not-done-then-done") {
+      return [notDone, { verdict: "done", summary: "You worked through the goal after all." }];
+    }
+    return notDone;
+  }
+  return { verdict: "done", summary: "You worked through the goal from start to finish." };
+}
+
+/** Buddy's two model calls in an end-to-end run: encouragement, then praise. */
+function buddyLines(scenario: FakeSessionScenario, setup: SessionSetup) {
+  if (scenario === "not-done" || scenario === "not-done-then-done") {
+    return ["A missing login code, that happens. Want to keep going?", "You did it. Bill paid."];
+  }
+  if (scenario === "done" || scenario === "awards" || scenario === "unclear") {
+    return ["You did it. Bill paid."];
+  }
+  return [
+    setup.where === "offline"
+      ? "Good plan. Press Start when you're ready."
+      : "So that's the plan. Share your whole screen and I'll start.",
+  ];
 }
 
 function environmentOptions(
@@ -76,12 +123,11 @@ function environmentOptions(
 ): FakeSessionOptions {
   const names = setup.keyNames.length > 0 ? setup.keyNames : ["focus"];
   const options: FakeSessionOptions = {
+    judge: judgeFor(scenario),
     nano: {
       keyNames: JSON.stringify({ keyNames: names }),
-      buddy:
-        setup.where === "offline"
-          ? "Good plan. Press Start when you're ready."
-          : "So that's the plan. Share your whole screen and I'll start.",
+      buddy: buddyLines(scenario, setup),
+      ...(scenario === "model-lost" ? { reload: false } : {}),
     },
     pip: scenario === "pip",
     speechQuality: scenario === "no-voice" ? undefined : "command",
@@ -98,12 +144,28 @@ export function createFakeSessionRun(
   setup: SessionSetup,
   config: SessionConfig,
 ): FakeSessionRun {
+  const environment = createFakeSessionEnvironment(environmentOptions(scenario, setup));
+  if (scenario === "judge-offline") {
+    environment.judge = async () => {
+      throw new Error("The judge could not be reached.");
+    };
+  }
+  if (scenario === "save-offline") {
+    const finish = environment.persistence.finish;
+    environment.persistence.finish = async (record) => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        throw Object.assign(new Error("The network is offline."), { code: "unavailable" });
+      }
+      return finish(record);
+    };
+  }
   return {
-    environment: createFakeSessionEnvironment(environmentOptions(scenario, setup)),
+    environment,
     config: fakeSessionConfig(config),
     anotherSessionActive: scenario === "in-progress",
     modelLoading: scenario === "loading",
     notifyOff: scenario === "notify-off",
+    awards: scenario === "awards" ? SAMPLE_AWARDS : [],
   };
 }
 

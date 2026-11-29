@@ -16,18 +16,27 @@ import { isVoiceInputOff } from "~/lib/device/voice-input";
 import { createSessionDeps, type SessionEnvironment } from "~/lib/session/create-session-deps";
 import { createFirestoreSessionStore } from "~/lib/session/firestore-sessions";
 import type { SpeechSession } from "~/lib/session/speech";
+import type { EarnedAward } from "../awards/AwardBadge";
+import {
+  type AwardEngine,
+  createDefaultAwardEngine,
+  createFakeAwardEngine,
+} from "../awards/engine";
 import { useModelStatus } from "../model-status";
 import type { SessionHandoff } from "../session-setup/handoff";
 import { useOnline } from "../shell/useOnline";
 import { BuddyWindow, ISSUE_TEXT, NUDGE_TEXT } from "./BuddyWindow";
 import {
   buddyIntro,
+  CANCELLED_LINE,
   GETTING_READY_LINE,
   READY_FOR_START_LINE,
   SHARE_CANCELLED_LINE,
   SHARE_LOADING_LINE,
   WRONG_SURFACE_LINE,
 } from "./copy";
+import { type EndPhase, EndScreen } from "./EndScreen";
+import type { EndStep } from "./end";
 import {
   createFakeSessionBridge,
   createFakeSessionRun,
@@ -97,6 +106,17 @@ function phaseOf(snapshot: SnapshotShape): Phase {
   if (snapshot.matches("phases.lifecycle.offlineSession")) return "offline-watching";
   if (snapshot.matches("phases.lifecycle.ending")) return "ending";
   return "unknown";
+}
+
+/** Where the end flow is, for the one screen that shows it (PRD 9.7). */
+function endPhaseOf(snapshot: SnapshotShape): EndPhase {
+  if (snapshot.matches("phases.lifecycle.ending.settle")) return "settle";
+  if (snapshot.matches("phases.lifecycle.ending.judging")) return "judging";
+  if (snapshot.matches("phases.lifecycle.ending.awaiting")) return "awaiting";
+  if (snapshot.matches("phases.lifecycle.ending.encouraging")) return "encouraging";
+  if (snapshot.matches("phases.lifecycle.ending.congratulating")) return "congratulating";
+  if (snapshot.matches("saving")) return "saving";
+  return "finished";
 }
 
 /** True while the timed session runs and the clock must tick. */
@@ -264,6 +284,12 @@ export interface SessionScreenProps {
   notifyOff?: boolean;
   /** Test seam: force the mic off or on instead of reading the device flag. */
   voiceAvailable?: boolean;
+  /** The account is a guest: after the end message, remind them to sign in. */
+  guest?: boolean;
+  /** Signing in from the reminder (PRD 9.2). */
+  onSignIn?: () => void;
+  /** Test seam: the awards engine; #16 replaces its default. */
+  awards?: AwardEngine;
 }
 
 interface ScreenRun {
@@ -273,6 +299,7 @@ interface ScreenRun {
   settings: SessionSettings;
   input: SessionInput;
   fake: ReturnType<typeof createFakeSessionRun> | null;
+  awardEngine: AwardEngine;
   /** An injected environment: its speech adapter already knows its pack. */
   external: boolean;
   quality: { current: SpeechQuality | undefined };
@@ -336,6 +363,9 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
       },
     },
     fake,
+    awardEngine:
+      props.awards ??
+      (fake ? createFakeAwardEngine({ session: fake.awards }) : createDefaultAwardEngine()),
     external: props.createEnvironment !== undefined,
     quality,
     voiceInputOff,
@@ -365,6 +395,9 @@ function SessionRunner({
   modelLoading: forceLoading,
   notifyOff,
   voiceAvailable,
+  guest = false,
+  onSignIn,
+  awards: awardsProp,
 }: SessionScreenProps & { handoff: SessionHandoff }) {
   const navigate = useNavigate();
   const setup = handoff.setup;
@@ -382,6 +415,9 @@ function SessionRunner({
         modelLoading: forceLoading,
         notifyOff,
         voiceAvailable,
+        guest,
+        onSignIn,
+        awards: awardsProp,
       },
       handoff,
     ),
@@ -398,6 +434,8 @@ function SessionRunner({
     () => actor.getSnapshot(),
   ) as SnapshotShape;
   const phase = phaseOf(snapshot);
+  const endPhase = endPhaseOf(snapshot);
+  const context = snapshot.context;
   const now = useNow(ticking(phase), run.environment.now);
   const clock = clockFor(snapshot, setup, now);
   const status = statusFor(snapshot);
@@ -410,7 +448,10 @@ function SessionRunner({
   const [voiceReady, setVoiceReady] = useState(
     run.fake || run.external ? !run.voiceInputOff : false,
   );
-  const [saveEndingSent, setSaveEndingSent] = useState(false);
+  const [endStep, setEndStep] = useState<EndStep>("message");
+  const [earned, setEarned] = useState<readonly EarnedAward[] | null>(null);
+  const [awardsLoading, setAwardsLoading] = useState(false);
+  const evaluated = useRef<string | null>(null);
 
   // The real speech pack's quality is probed once; the mic appears only
   // when Chrome can recognise speech on this computer.
@@ -493,20 +534,38 @@ function SessionRunner({
     return () => document.removeEventListener("visibilitychange", onChange);
   }, [actor]);
 
-  // 5b owns the end flow. Until it lands, the minimal ended page saves the
-  // outcome the machine already knows and nothing else.
+  // PRD 9.7: awards earned during the session are celebrated after Buddy's
+  // end message. The progress engine (#16) is asked only once the record is
+  // saved, and only for an outcome that can earn an award. Until #16 lands,
+  // the default engine returns none; the fake engine supplies them in DEV.
   useEffect(() => {
-    if (phase !== "ending" || saveEndingSent) return;
-    setSaveEndingSent(true);
-    actor.send({ type: "END" });
-  }, [actor, phase, saveEndingSent]);
+    if (phase !== "finished" || !context.sessionId) return;
+    if (context.outcome !== "completed" && context.outcome !== "not-completed") return;
+    if (evaluated.current === context.sessionId) return;
+    evaluated.current = context.sessionId;
+    setAwardsLoading(true);
+    run.awardEngine.session(context.sessionId).then(
+      (list) => {
+        setEarned(list);
+        setAwardsLoading(false);
+      },
+      () => {
+        setEarned([]);
+        setAwardsLoading(false);
+      },
+    );
+  }, [phase, context.sessionId, context.outcome, run.awardEngine]);
 
-  const voice = useVoiceTurn(run.environment.speech, run.config.spokenReplyLimitSeconds, (text) =>
-    actor.send({ type: "SUBMIT_PLAN", plan: text }),
-  );
+  const voice = useVoiceTurn(run.environment.speech, run.config.spokenReplyLimitSeconds, (text) => {
+    const current = actor.getSnapshot().context;
+    if (current.question === "what-got-in-the-way") {
+      actor.send({ type: "WHAT_GOT_IN_THE_WAY", answer: text });
+    } else {
+      actor.send({ type: "SUBMIT_PLAN", plan: text });
+    }
+  });
 
   const send = (event: SessionEvent) => actor.send(event);
-  const context = snapshot.context;
   const goal = context.goal || setup.goal;
   const keyNames = context.keyNames.length > 0 ? context.keyNames : setup.keyNames;
   const nudge = phase === "watching" || phase === "issue" ? context.watch.nudge : null;
@@ -700,12 +759,56 @@ function SessionRunner({
   }
 
   if (phase === "ending" || phase === "saving" || phase === "finished") {
+    const back = () => void navigate({ to: "/app/dashboard", search: true });
+    if (phase === "finished" && context.outcome === "cancelled") {
+      return (
+        <SessionNotice
+          action={<BackToDashboard onNavigate={navigate} />}
+          pose="wave"
+          title="Session closed"
+        >
+          {CANCELLED_LINE}
+        </SessionNotice>
+      );
+    }
+    const hasAwards = earned !== null && earned.length > 0;
+    const finish = () => {
+      if (hasAwards) setEndStep("awards");
+      else if (guest) setEndStep("guest");
+      else back();
+    };
+    const afterAwards = () => {
+      if (guest) setEndStep("guest");
+      else back();
+    };
     return (
-      <EndedNotice
+      <EndScreen
+        awards={earned ?? []}
+        awardsLoading={awardsLoading}
+        clock={clock}
         context={context}
-        onBack={() => void navigate({ to: "/app/dashboard", search: true })}
-        onRetry={() => send({ type: "RETRY_SAVE" })}
-        phase={phase}
+        look={buddy}
+        music={music}
+        onAwardsContinue={afterAwards}
+        onBack={back}
+        onContinue={() => send({ type: "CONTINUE" })}
+        onDidFinish={(finished) => send({ type: "DID_FINISH", finished })}
+        onDone={finish}
+        onEnd={() => send({ type: "END" })}
+        onExtend={(minutes) => send({ type: "EXTEND", minutes })}
+        onFinishedAnyway={(finishedAnyway) => send({ type: "FINISHED_ANYWAY", finishedAnyway })}
+        onGuestLater={back}
+        onGuestSignIn={() => onSignIn?.()}
+        onMusicChange={setMusic}
+        onRetrySave={() => send({ type: "RETRY_SAVE" })}
+        onWhatGotInTheWay={(answer) => send({ type: "WHAT_GOT_IN_THE_WAY", answer })}
+        online={online}
+        phase={endPhase}
+        setup={setup}
+        step={endStep}
+        title={title}
+        voice={voice}
+        voiceReady={voiceReady}
       />
     );
   }
@@ -768,55 +871,6 @@ function NoSession() {
       title="No session to show"
     >
       Start a session from the dashboard and it will open here.
-    </SessionNotice>
-  );
-}
-
-function EndedNotice({
-  context,
-  phase,
-  onBack,
-  onRetry,
-}: {
-  context: SessionContext;
-  phase: "ending" | "saving" | "finished";
-  onBack: () => void;
-  onRetry: () => void;
-}) {
-  const failed = context.saveError !== null;
-  const saving = phase !== "finished" && !failed;
-  return (
-    <SessionNotice
-      action={
-        failed ? (
-          <>
-            <Button onPress={onRetry} variant="primary">
-              Try saving again
-            </Button>
-            <Button onPress={onBack} variant="secondary">
-              Back to dashboard
-            </Button>
-          </>
-        ) : phase === "finished" ? (
-          <Button onPress={onBack} variant="primary">
-            Back to dashboard
-          </Button>
-        ) : undefined
-      }
-      pose="cheer"
-      title="Session ended"
-    >
-      {failed ? (
-        "This session couldn't be saved yet."
-      ) : saving ? (
-        <>
-          <Spinner color="current" size="sm" /> <span>Saving this session…</span>
-        </>
-      ) : context.outcome === "cancelled" ? (
-        "Nothing was recorded."
-      ) : (
-        "This session is saved."
-      )}
     </SessionNotice>
   );
 }

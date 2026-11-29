@@ -141,6 +141,7 @@
 
   .ses-tip-after .button.info-tip,
   .ses-composer .button.info-tip,
+  .ses-ribbon .button.info-tip,
   .ses-music .button.info-tip,
   .stage__resting .button.info-tip,
   .stage__face-tip .button.info-tip {
@@ -296,6 +297,124 @@
     gap: 12px;
   }
 
+  .ses-actions__detail {
+    padding-left: 10px;
+    border-left: 2px solid currentColor;
+    font-weight: 600;
+    opacity: 0.85;
+  }
+
+  .ses-extend {
+    display: grid;
+    gap: 16px;
+    width: min(100%, 22rem);
+  }
+
+  /* As wide as its buttons, so the tip sits right after End. */
+  .ses-extend .ses-actions {
+    justify-self: center;
+  }
+
+  .ses-extend__picker {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .ses-extend__slider {
+    flex: 1;
+  }
+
+  .ses-extend__minutes {
+    width: 6.5rem;
+  }
+
+  .ses-extend__minutes .number-field__input {
+    text-align: center;
+  }
+
+  /* ---------- What Buddy saw ---------- */
+
+  .ses-ribbon {
+    display: grid;
+    gap: 6px;
+    min-width: min(100%, 18rem);
+  }
+
+  /* The key and its info tip: one row, centred on each other. */
+  .ses-ribbon__foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ses-ribbon__bar {
+    display: flex;
+    gap: 2px;
+    height: 12px;
+    overflow: hidden;
+    border-radius: var(--radius-control-pill);
+  }
+
+  .ses-ribbon .ses-ribbon__bar i {
+    min-width: 3px;
+  }
+
+  .ses-ribbon [data-kind="on"] {
+    --kind: var(--success);
+  }
+
+  .ses-ribbon [data-kind="off"] {
+    --kind: var(--peel-fill);
+  }
+
+  .ses-ribbon [data-kind="idle"] {
+    --kind: var(--border);
+  }
+
+  .ses-ribbon .ses-ribbon__bar i,
+  .ses-ribbon .ses-ribbon__key i {
+    background: var(--kind);
+  }
+
+  .ses-ribbon__key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 400;
+    line-height: 1.4;
+  }
+
+  .ses-ribbon__key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .ses-ribbon p.ses-ribbon__key i {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-control-pill);
+  }
+
+  .ses-ribbon__key b {
+    color: var(--foreground);
+  }
+
+  /* The end message's quiet save line, inside the bubble. */
+  .ses-save-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 400;
+  }
+
   /* ---------- Whole-screen guide ---------- */
 
   .ses-guide {
@@ -319,7 +438,7 @@
     white-space: nowrap;
   }
 
-  .ses-guide li i {
+  .ses-guide li .ses-guide__badge {
     position: absolute;
     top: -9px;
     right: -9px;
@@ -339,7 +458,7 @@
     color: var(--foreground);
   }
 
-  .ses-guide li[data-ok] i {
+  .ses-guide li[data-ok] .ses-guide__badge {
     background: var(--success);
     color: var(--success-foreground);
   }

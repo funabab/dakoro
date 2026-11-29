@@ -54,8 +54,8 @@ async function emitFrame(page: Page, verdict: "on-task" | "off-task") {
   await page.evaluate((value) => window.__sessionFake?.emitFrame(value), verdict);
 }
 
-test("@session start, skip, share, nudge, stop sharing and the ended page", async ({ page }) => {
-  await startSession(page, { mode: "Focused", goal: "Pay the electricity bill" });
+test("@session start, skip, share, nudge, stop sharing and the end flow", async ({ page }) => {
+  await startSession(page, { scenario: "done", mode: "Focused", goal: "Pay the electricity bill" });
 
   // The intro: title, goal, facts and the plan question; no transcript.
   await expect(page.getByText("Pay the electricity bill")).toBeVisible();
@@ -89,13 +89,16 @@ test("@session start, skip, share, nudge, stop sharing and the ended page", asyn
   await emitFrame(page, "on-task");
   await expect(page.getByText("Looks like you've drifted. Still on it?")).toHaveCount(0);
 
-  // Stopping the share runs the end flow; for now it ends and saves.
+  // Stopping the share runs the end flow: the judge, Buddy's praise, the
+  // save, then the guest reminder because this browser is a guest.
   await page.evaluate(() => window.__sessionFake?.emitShareStopped());
-  await expect(page.getByRole("heading", { name: "Session ended" })).toBeVisible();
-  await expect(page.getByText("This session is saved.")).toBeVisible();
+  await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
   expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(1);
-
-  await page.getByRole("button", { name: "Back to dashboard" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(
+    page.getByText("This session is saved in this browser only. Sign in to keep it."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Not now" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
 });
 
@@ -114,7 +117,9 @@ test("@session an offline session waits for Start and never watches", async ({ p
   await expect(page.getByRole("img", { name: /Buddy sees you/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "End" }).click();
-  await expect(page.getByText("This session is saved.")).toBeVisible();
+  await expect(page.getByText("Time's up. Did you finish?")).toBeVisible();
+  await page.getByRole("button", { name: "Yes" }).click();
+  await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   await bridge(page);
   expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(1);
 });
@@ -188,4 +193,180 @@ test("@session the offline chip comes and goes without moving the stage", async 
 
   await page.context().setOffline(false);
   await expect(page.getByText(/This session saves when you're back/)).toHaveCount(0);
+});
+
+/**
+ * The end flow (PRD 9.7) with the session fakes. `page.clock` is installed
+ * before navigation, so the 25-minute timer, the 5-minute reminder and the
+ * 1-minute interruption all run in milliseconds without a real wait.
+ */
+async function reachWatchingWithClock(
+  page: Page,
+  scenario: string,
+  goal = "Pay the electricity bill",
+) {
+  await page.clock.install();
+  await startSession(page, { scenario, goal });
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Share screen" }).click();
+  await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+  await bridge(page);
+}
+
+test("@session-end the done path praises, saves and then reminds the guest", async ({ page }) => {
+  await reachWatchingWithClock(page, "done");
+
+  await page.clock.fastForward("25:00");
+  await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Completed" })).toBeVisible();
+  expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(1);
+
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(
+    page.getByText("This session is saved in this browser only. Sign in to keep it."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard/);
+});
+
+test("@session-end an unclear verdict asks, and Yes completes the session", async ({ page }) => {
+  await reachWatchingWithClock(page, "unclear");
+
+  await page.clock.fastForward("25:00");
+  await expect(
+    page.getByText(/I couldn't confirm whether you finished\. Did you finish\?/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Yes" }).click();
+  await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
+  expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(1);
+});
+
+test("@session-end not done → what got in the way → Extend → done", async ({ page }) => {
+  await reachWatchingWithClock(page, "not-done-then-done");
+
+  // A few frames, so the "what Buddy saw" strip has a log to draw.
+  await emitFrame(page, "off-task");
+  await page.clock.fastForward("06:00");
+  await emitFrame(page, "on-task");
+  await page.clock.fastForward("04:00");
+
+  await page.clock.fastForward("15:00");
+  await expect(
+    page.getByText(
+      /I saw the bill page, then YouTube for most of the rest\. Did you actually finish/,
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("img", { name: /What Buddy saw/ })).toBeVisible();
+  await page.getByRole("button", { name: "No" }).click();
+  await expect(page.getByText("What got in the way?")).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "What got in the way" })
+    .fill("The login code never arrived.");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  await expect(
+    page.getByText(/A missing login code, that happens\. Want to keep going\?/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Extend", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+
+  // The extension runs the end flow again and the judge reads the whole log.
+  await page.clock.fastForward("10:00");
+  await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
+  expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(1);
+});
+
+test("@session-end ending early Continues and asks for the whole screen again", async ({
+  page,
+}) => {
+  await startSession(page, { scenario: "not-done" });
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Share screen" }).click();
+  await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+  await bridge(page);
+
+  await page.getByRole("button", { name: "End" }).click();
+  await expect(page.getByText(/I saw the bill page, then YouTube/)).toBeVisible();
+  await page.getByRole("button", { name: "No" }).click();
+  await page
+    .getByRole("textbox", { name: "What got in the way" })
+    .fill("The login code never arrived.");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText(/A missing login code, that happens/)).toBeVisible();
+  await expect(page.getByText(/You have \d+ minutes left\. Pick it back up\?/)).toBeVisible();
+  expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(0);
+
+  await page.getByRole("button", { name: /^Continue/ }).click();
+  await expect(page.getByRole("button", { name: "Share screen" })).toBeVisible();
+  await page.getByRole("button", { name: "Share screen" }).click();
+  await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+  expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(0);
+});
+
+test("@session-end an unanswered prompt reminds at 5 minutes, then interrupts at 6", async ({
+  page,
+}) => {
+  await reachWatchingWithClock(page, "unclear");
+
+  await page.clock.fastForward("25:00");
+  await expect(page.getByText(/Did you finish\?/)).toBeVisible();
+
+  await page.clock.fastForward("05:01");
+  await expect
+    .poll(async () => page.evaluate(() => window.__sessionFake?.notifications()))
+    .toContain("end-prompt-reminder");
+  expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(0);
+
+  await page.clock.fastForward("01:01");
+  await expect(
+    page.getByText(
+      "I didn't hear back, so I closed this session as interrupted. It doesn't count for or against you.",
+    ),
+  ).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => window.__sessionFake?.finishes())).toBe(1);
+});
+
+test("@session-end the awards moment bursts confetti once, then releases it", async ({ page }) => {
+  const confettiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("canvas-confetti")) confettiRequests.push(request.url());
+  });
+
+  await reachWatchingWithClock(page, "awards");
+  await page.clock.fastForward("25:00");
+  await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+
+  await expect(page.getByText("3 new awards")).toBeVisible();
+  await expect(page.getByText("First Anchor")).toBeVisible();
+  await expect(page.locator("canvas.award-confetti")).toHaveCount(1);
+  expect(confettiRequests).toHaveLength(1);
+
+  // The burst finishes and everything it used is let go.
+  await page.waitForTimeout(5000);
+  await expect(page.locator("canvas.award-confetti")).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    page.getByText("This session is saved in this browser only. Sign in to keep it."),
+  ).toBeVisible();
+});
+
+test("@session-end reduced motion shows the awards with no confetti", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const confettiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("canvas-confetti")) confettiRequests.push(request.url());
+  });
+
+  await reachWatchingWithClock(page, "awards");
+  await page.clock.fastForward("25:00");
+  await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+
+  await expect(page.getByText("3 new awards")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(page.locator("canvas.award-confetti")).toHaveCount(0);
+  expect(confettiRequests).toHaveLength(0);
 });
