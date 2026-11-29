@@ -1,0 +1,38 @@
+/**
+ * App styles (/app and its dev previews). Like landing.css, this entry
+ * carries only the HeroUI component styles the app uses, in HeroUI's
+ * required order, then the design-system overrides, then app layout.
+ */
+@import "tailwindcss" reference;
+@import "@heroui/styles/themes/default" reference;
+@import "@heroui/styles/utilities" reference;
+@import "@heroui/styles/variants" reference;
+@import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/description.css" layer(components);
+@import "@heroui/styles/components/error-message.css" layer(components);
+@import "@heroui/styles/components/field-error.css" layer(components);
+@import "@heroui/styles/components/label.css" layer(components);
+@import "@heroui/styles/components/link.css" layer(components);
+@import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/toggle-button.css" layer(components);
+@import "@heroui/styles/components/toggle-button-group.css" layer(components);
+@import "@heroui/styles/components/list-box-item.css" layer(components);
+@import "@heroui/styles/components/list-box-section.css" layer(components);
+@import "@heroui/styles/components/list-box.css" layer(components);
+@import "@heroui/styles/components/slider.css" layer(components);
+@import "@heroui/styles/components/chip.css" layer(components);
+@import "@heroui/styles/components/alert.css" layer(components);
+@import "@heroui/styles/components/progress-bar.css" layer(components);
+@import "@heroui/styles/components/spinner.css" layer(components);
+@import "@heroui/styles/components/separator.css" layer(components);
+@import "@heroui/styles/components/card.css" layer(components);
+@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/select.css" layer(components);
+
+@import "../design-system/components.css";
+
+@import "./styles/frame.css";
+@import "./styles/eri.css";
+@import "./styles/sign-in.css";
+@import "./styles/steps.css";
+@import "./styles/progress.css";
