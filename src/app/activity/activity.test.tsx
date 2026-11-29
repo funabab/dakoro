@@ -9,7 +9,6 @@ afterEach(cleanup);
 const base = {
   today: SAMPLE_TODAY,
   streak: 12,
-  doneToday: false,
   checkIns: [1, 2, 0],
   buddyAvatar: { kind: "eri" },
 } as const;

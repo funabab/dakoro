@@ -1,7 +1,6 @@
 /**
  * Activity: the log grouped by day, built from the dashboard's recent
- * activity rows, and a session's record (dialog, or side panel in the
- * split layout).
+ * activity rows, and a session's record in a small dialog.
  */
 @layer components {
   .act__streak.button {
@@ -11,13 +10,6 @@
 
   .act__streak.button:is(:hover, [data-hovered="true"], :focus-visible) {
     color: var(--foreground);
-  }
-
-  .act__cols {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-    align-items: start;
   }
 
   .act__list {
@@ -118,14 +110,6 @@
     box-shadow: 0 -1px 0 color-mix(in srgb, var(--border) 18%, transparent);
   }
 
-  .act-rows .act-row[aria-current] {
-    background: var(--accent-soft);
-  }
-
-  .act-rows .act-row[aria-current] .act-row__go {
-    color: var(--accent-soft-foreground);
-  }
-
   /* Earlier entries are added above this line; it never anchors the scroll. */
   .act__more {
     display: grid;
@@ -214,10 +198,6 @@
     background: var(--surface);
   }
 
-  .act-panel .act-verdict {
-    background: var(--default);
-  }
-
   .act-verdict__label {
     color: var(--muted);
     font-size: var(--text-small);
@@ -232,45 +212,6 @@
     margin-top: 2px;
     line-height: 1.5;
     text-wrap: balance;
-  }
-
-  /* ---------- Split layout: the graph and the open session beside the list ---------- */
-
-  @media (min-width: 1081px) {
-    .act[data-layout="split"] .act__cols {
-      grid-template-columns: minmax(0, 1fr) 23.5rem;
-    }
-
-    .act__side {
-      position: sticky;
-      top: 16px;
-      display: grid;
-      gap: 16px;
-      max-height: calc(100svh - 32px);
-      padding: 0 4px 4px 0;
-      overflow-y: auto;
-      scrollbar-width: none;
-    }
-  }
-
-  .act__side {
-    display: grid;
-    gap: 16px;
-    min-width: 0;
-  }
-
-  .act__side .card {
-    padding: 20px;
-  }
-
-  .act__side .card__title {
-    font-size: 1.25rem;
-  }
-
-  @media (max-width: 1080px) {
-    .act[data-layout="split"] .act__side {
-      order: -1;
-    }
   }
 
   @media (max-width: 860px) {

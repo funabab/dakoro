@@ -13,8 +13,7 @@ type Search = Record<string, string | undefined>;
 
 /**
  * The activity page in the preview: `page=activity` plus
- * `layout=split` (the alternative), `filter=sessions|routines|awards`,
- * `open=<entry id>` for a session's record (`h-cover`, `h-not`, `h-read`,
+ * `filter=sessions|routines|awards`, `open=<entry id>` for a session's record (`h-cover`, `h-not`, `h-read`,
  * `h-int`, `h-tech`) and `size=<entries per page>`.
  */
 export function ActivityPreview({
@@ -36,11 +35,9 @@ export function ActivityPreview({
     <ActivityPage
       buddyAvatar={data.buddyAvatar}
       checkIns={data.checkIns}
-      doneToday={data.doneToday}
       entries={empty ? [] : SAMPLE_LOG}
       initialFilter={search.filter as Filter | undefined}
       initialOpen={search.open}
-      layout={search.layout === "split" ? "split" : "log"}
       onOpenAward={onOpenAward}
       onSeeCheckIns={onSeeCheckIns}
       onStart={onStart}

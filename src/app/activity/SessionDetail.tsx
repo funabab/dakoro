@@ -38,7 +38,7 @@ function verdictLine(session: SessionRecord) {
  * on-screen session Buddy's verdict with its short summary. Nothing that
  * is never stored appears: no log, no plan, no "what got in the way".
  */
-export function SessionFacts({
+function SessionFacts({
   entry,
   today,
   buddyAvatar,
@@ -122,7 +122,7 @@ export function SessionFacts({
   );
 }
 
-/** The record in a small dialog (layout A, and phones in both layouts). */
+/** The record in a small dialog. */
 export function SessionDetail({
   entry,
   today,

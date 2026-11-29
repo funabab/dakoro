@@ -24,7 +24,7 @@ const GOOGLE_USER: ShellUser = { kind: "google", name: "Tola Adeyemi", email: "t
  * `notify=off`, `award=1`, `session=active`, `max=<minutes>`,
  * `buddy=<DiceBear style>` (Eri otherwise), `example=<0–7>` to fix the
  * placeholder, and `modal=open|typed|offline-task` for the setup modal.
- * Activity: `page=activity` plus `layout=split`, `filter=…`, `open=<id>`.
+ * Activity: `page=activity` plus `filter=…`, `open=<id>`.
  * Achievements: `page=achievements` plus `layout=list`, `award_open=<id>`,
  * `fresh=<id,id>`; `moment=one|many` shows the award card on the dashboard and
  * `moment=one-open|many-open` the celebration dialog its See opens.
