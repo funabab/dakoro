@@ -99,9 +99,12 @@ function speechRecognitionFrom(
  *
  * Chrome 158 reports `unavailable` for the dictation pack while `command` is
  * downloadable, so dictation alone would turn voice input off on real devices
- * (TECH-STACK 7.2). The first quality that is not `unavailable` wins, and its
- * state is returned with it. `missing` means a pack can be installed, whether
- * or not Chrome has started its download.
+ * (TECH-STACK 7.2). Every quality is probed: a pack that is already `available`
+ * wins, in preference order, because its voice input already works; only when
+ * none is available does the first `downloadable`/`downloading` pack become
+ * the step's job. A downloadable dictation pack therefore can't bring the step
+ * back for a user whose command pack is ready. `missing` means a pack can be
+ * installed, whether or not Chrome has started its download.
  *
  * Chrome hides whether a pack is already installed until this site has called
  * `install()` once, so a first visit can say `missing` even for an installed
@@ -120,19 +123,23 @@ export async function speechCheck(
   if (!speech) return { status: "unsupported" };
 
   try {
+    let downloadable: SpeechQuality | undefined;
     for (const quality of PROBE_QUALITIES) {
       switch (await speech.available(speechRecognitionOptions(quality))) {
         case "available":
           return { status: "ready", quality };
         case "downloadable":
         case "downloading":
-          return { status: "missing", quality };
+          // Keep this as the fallback and look for a pack that already works.
+          downloadable ??= quality;
+          break;
         default:
           // `unavailable`: this quality can't run on-device here, so try the
           // next one. Any other value is as good as unavailable.
           break;
       }
     }
+    if (downloadable) return { status: "missing", quality: downloadable };
   } catch {
     return { status: "unsupported" };
   }

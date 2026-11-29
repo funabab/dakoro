@@ -372,6 +372,17 @@ const speechScenarios: readonly ParityScenario<
     },
   },
   {
+    name: "keeps voice input on when a ready pack exists",
+    environment: {
+      SpeechRecognition: speechRecognition({ dictation: "downloadable", command: "available" }),
+    },
+    fake: { status: "ready", quality: "command" },
+    run: async (adapter) => ({
+      check: await adapter.check(),
+      quality: adapter.quality(),
+    }),
+  },
+  {
     name: "probes and installs when the click comes before any check",
     environment: {
       SpeechRecognition: speechRecognition({ dictation: "unavailable", command: "downloadable" }),

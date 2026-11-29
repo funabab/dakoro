@@ -52,13 +52,43 @@ describe("speechCheck", () => {
   });
 
   it.each(["downloadable", "downloading"] as const)(
-    "is missing at dictation quality when Chrome reports %s",
+    "is missing at dictation quality when only dictation is %s",
     async (availability) => {
-      await expect(
-        speechCheck({ SpeechRecognition: speechRecognition({ dictation: availability }) }),
-      ).resolves.toEqual({ status: "missing", quality: "dictation" });
+      const speech = speechRecognition({ dictation: availability, command: "unavailable" });
+
+      await expect(speechCheck({ SpeechRecognition: speech })).resolves.toEqual({
+        status: "missing",
+        quality: "dictation",
+      });
+      expect(speech.available).toHaveBeenNthCalledWith(1, DICTATION_OPTIONS);
+      expect(speech.available).toHaveBeenNthCalledWith(2, COMMAND_OPTIONS);
     },
   );
+
+  it("prefers a ready command pack over a downloadable dictation pack", async () => {
+    // Chrome can turn dictation downloadable after the user installed command.
+    // Voice input already works, so PRD 9.1 says the step must not come back.
+    const speech = speechRecognition({ dictation: "downloadable", command: "available" });
+
+    await expect(speechCheck({ SpeechRecognition: speech })).resolves.toEqual({
+      status: "ready",
+      quality: "command",
+    });
+    expect(speech.available).toHaveBeenNthCalledWith(1, DICTATION_OPTIONS);
+    expect(speech.available).toHaveBeenNthCalledWith(2, COMMAND_OPTIONS);
+  });
+
+  it("keeps dictation as the fallback when both packs need installing", async () => {
+    const speech = speechRecognition({
+      dictation: "downloadable",
+      command: "downloadable",
+    });
+
+    await expect(speechCheck({ SpeechRecognition: speech })).resolves.toEqual({
+      status: "missing",
+      quality: "dictation",
+    });
+  });
 
   it("falls back to command when Chrome has no on-device dictation", async () => {
     const speech = speechRecognition({ dictation: "unavailable", command: "downloadable" });
@@ -152,7 +182,7 @@ describe("createSpeechAdapter", () => {
   });
 
   it("installs at dictation quality when dictation is available", async () => {
-    const speech = speechRecognition({ dictation: "downloadable" });
+    const speech = speechRecognition({ dictation: "downloadable", command: "unavailable" });
     const adapter = createSpeechAdapter({ SpeechRecognition: speech });
 
     await adapter.check();
