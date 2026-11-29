@@ -43,12 +43,9 @@ function endsSentence(text: string): boolean {
   return /[.!?…]+["'”’)\]]*$/.test(text.trimEnd());
 }
 
+/** Collapses the model's whitespace. Quotes are handled at the reply's ends. */
 function cleanChunk(text: string): string {
-  return text
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^["'“”]+/, "")
-    .replace(/["'“”]+$/, "");
+  return text.replace(/\s+/g, " ").trim();
 }
 
 export function createBuddyReplies(options: {
@@ -82,13 +79,16 @@ export function createBuddyReplies(options: {
       return FALLBACK_REPLIES[input.kind];
     }
 
-    function take(chunk: string): boolean {
-      const text = cleanChunk(chunk);
+    function take(chunk: string, last = false): boolean {
+      let text = cleanChunk(chunk);
       if (text.length === 0) return false;
       if (characters >= MAX_CHARS || sentences >= MAX_SENTENCES) {
         full = true;
         return false;
       }
+      // A model may wrap its whole answer in quotes. Only the reply's first
+      // and last edges are trimmed: `She said "go."` keeps its quote.
+      if (pieces.length === 0) text = text.replace(/^["'“”]+/, "");
       const room = MAX_CHARS - characters - (pieces.length > 0 ? 1 : 0);
       let piece = text;
       if (piece.length > room) {
@@ -98,12 +98,14 @@ export function createBuddyReplies(options: {
         full = true;
       }
       if (piece.length === 0) return false;
-      pieces.push(piece);
-      characters += piece.length + (pieces.length > 1 ? 1 : 0);
       if (endsSentence(piece)) {
         sentences += 1;
         if (sentences >= MAX_SENTENCES) full = true;
       }
+      if (last || full) piece = piece.replace(/["'“”]+$/, "");
+      if (piece.length === 0) return false;
+      pieces.push(piece);
+      characters += piece.length + (pieces.length > 1 ? 1 : 0);
       captions?.generated(piece);
       // Chunks are a sequence: two identical sentences are said twice. Only
       // nudges and whole lines are deduped.
@@ -133,7 +135,7 @@ export function createBuddyReplies(options: {
     }
     if (controller.signal.aborted) throw abortReason(controller.signal);
     if (!full) {
-      for (const chunk of chunker.flush()) take(chunk);
+      for (const chunk of chunker.flush()) take(chunk, true);
     }
 
     const reply = pieces.join(" ").replace(/\s+/g, " ").trim();

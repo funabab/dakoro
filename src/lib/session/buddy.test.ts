@@ -36,6 +36,14 @@ describe("Buddy's replies", () => {
     expect(calls[0]?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it("keeps quotes inside the reply and trims only its ends", async () => {
+    const quoted = createBuddyReplies({ nano: streaming('She said "go." Then she left. ') });
+    await expect(quoted.reply(PLAN)).resolves.toBe('She said "go." Then she left.');
+
+    const wrapped = createBuddyReplies({ nano: streaming('"Nice plan."') });
+    await expect(wrapped.reply(PLAN)).resolves.toBe("Nice plan.");
+  });
+
   it("handles encouragement and the plan they gave", async () => {
     const replies = createBuddyReplies({
       nano: streaming("That sounds frustrating. ", "You came back, and that counts."),
