@@ -101,7 +101,6 @@ function renderEnd(overrides: Partial<SessionContext>, props: Partial<EndScreenP
     onGuestLater: vi.fn(),
     onBack: vi.fn(),
     onRetrySave: vi.fn(),
-    onMusicChange: vi.fn(),
     voice: {
       listening: false,
       start: vi.fn(),
@@ -115,7 +114,6 @@ function renderEnd(overrides: Partial<SessionContext>, props: Partial<EndScreenP
       awardsLoading={false}
       clock={CLOCK}
       context={context(overrides)}
-      music={{ on: false, volume: 40 }}
       online={overrides.online ?? true}
       phase="awaiting"
       setup={SETUP}

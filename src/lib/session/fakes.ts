@@ -408,6 +408,8 @@ export interface FakeSpeechSession extends SpeechSession {
   say(text: string): void;
   emitResult(text: string): void;
   emitLevel(level: number): void;
+  /** Reports a listening change with no result, as Chrome does at its limit. */
+  emitListening(listening: boolean): void;
 }
 
 export interface FakeSpeechSessionOptions {
@@ -482,6 +484,9 @@ export function createFakeSpeechSession(options: FakeSpeechSessionOptions = {}):
     },
     emitLevel(level) {
       handlers?.onLevel(level);
+    },
+    emitListening(next) {
+      emitListening(next);
     },
   };
 }

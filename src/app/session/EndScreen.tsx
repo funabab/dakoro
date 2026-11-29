@@ -13,7 +13,7 @@ import { ExtendActions } from "./parts/ExtendActions";
 import { GuestNote } from "./parts/Resting";
 import { SessionStage } from "./SessionStage";
 import { SESSION_TIPS } from "./tips";
-import type { BuddyLook, MusicState, SessionClock, SessionSetup, Turn } from "./types";
+import type { BuddyLook, SessionClock, SessionSetup, Turn } from "./types";
 
 /** Where the end flow is inside the machine, flattened for the view. */
 export type EndPhase =
@@ -40,8 +40,6 @@ export interface EndScreenProps {
   look?: BuddyLook;
   title?: string;
   clock: SessionClock;
-  music: MusicState;
-  onMusicChange: (music: MusicState) => void;
   online: boolean;
   voiceReady: boolean;
   voice: EndVoice;
@@ -77,8 +75,6 @@ export function EndScreen({
   look,
   title,
   clock,
-  music,
-  onMusicChange,
   online,
   voiceReady,
   voice,
@@ -112,14 +108,12 @@ export function EndScreen({
         actions={<NextAction label="Continue" onPress={onAwardsContinue} />}
         buddy={look}
         clock={clock}
-        music={music}
         moment={{
           art: <AwardsMoment awards={awards} />,
           title: `${awards.length} new ${awards.length === 1 ? "award" : "awards"}`,
           about: "awards",
           tip: SESSION_TIPS.awards,
         }}
-        onMusicChange={onMusicChange}
         resting={<BuddyPortrait look={look} mood="cheer" size={88} />}
         setup={setup}
         status="none"
@@ -135,8 +129,6 @@ export function EndScreen({
         actions={<GuestActions onLater={onGuestLater} onSignIn={onGuestSignIn} />}
         buddy={look}
         clock={clock}
-        music={music}
-        onMusicChange={onMusicChange}
         quiet
         resting={<GuestNote />}
         setup={setup}
@@ -201,9 +193,7 @@ export function EndScreen({
       actions={actions}
       buddy={look}
       clock={clock}
-      music={music}
       moment={moment}
-      onMusicChange={onMusicChange}
       setup={setup}
       status={status}
       thinking={thinking}

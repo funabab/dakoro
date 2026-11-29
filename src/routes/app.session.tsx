@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../app/auth/AuthProvider";
 import { buddyAvatarFromProfile } from "../app/buddy/avatar";
 import { useAppGate } from "../app/gate/AppGate";
 import { fakeSessionScenarioFromSearch } from "../app/session/fake-session";
 import { SessionScreen } from "../app/session/SessionScreen";
-import { readSessionHandoff } from "../app/session-setup/handoff";
+import { consumeSessionHandoff, readSessionHandoff } from "../app/session-setup/handoff";
 
 export const Route = createFileRoute("/app/session")({
   component: SessionRoute,
@@ -24,6 +24,9 @@ function SessionRoute() {
   const [scenario] = useState(() =>
     import.meta.env.DEV ? fakeSessionScenarioFromSearch(window.location.search) : null,
   );
+  // The screen has taken the setup. Back after a finished session, or a
+  // reload, must not start the previous goal again.
+  useEffect(consumeSessionHandoff, []);
   if (gate.step?.kind !== "dashboard") return null;
   return (
     <SessionScreen

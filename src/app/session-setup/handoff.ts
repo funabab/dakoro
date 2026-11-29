@@ -17,6 +17,9 @@ let version = 0;
 export function rememberSessionSetup(setup: SessionSetup): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(setup));
+    // A composer start is the newer intent; an old routine join must not
+    // take it over when the session screen arrives.
+    window.sessionStorage.removeItem(ROUTINE_KEY);
   } catch {
     // Storage blocked: the session screen then says it has no setup to show.
   }
@@ -82,6 +85,8 @@ export interface RoutineSessionHandoff {
 export function rememberRoutineSession(handoff: RoutineSessionHandoff): void {
   try {
     window.sessionStorage.setItem(ROUTINE_KEY, JSON.stringify(handoff));
+    // The routine join replaces any composer setup left in this tab.
+    window.sessionStorage.removeItem(KEY);
   } catch {
     // Storage blocked: the session screen will say there is no setup.
   }
@@ -115,10 +120,24 @@ export type SessionHandoff =
   | { kind: "setup"; setup: SessionSetup }
   | ({ kind: "routine" } & RoutineSessionHandoff);
 
-/** A routine join wins over a leftover composer setup. */
+/**
+ * A routine join wins over a leftover composer setup. The hand-off is read
+ * once: a revisit or a reload must show that there is no session here, not
+ * start the previous goal again.
+ */
 export function readSessionHandoff(): SessionHandoff | null {
   const routine = readRoutineSession();
   if (routine) return { kind: "routine", ...routine };
   const setup = readSessionSetup();
   return setup ? { kind: "setup", setup } : null;
+}
+
+/** Drops both stored hand-offs once the session screen has taken one. */
+export function consumeSessionHandoff(): void {
+  try {
+    window.sessionStorage.removeItem(KEY);
+    window.sessionStorage.removeItem(ROUTINE_KEY);
+  } catch {
+    // Storage blocked: there was nothing to read either.
+  }
 }

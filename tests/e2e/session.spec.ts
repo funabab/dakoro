@@ -102,6 +102,24 @@ test("@session start, skip, share, nudge, stop sharing and the end flow", async 
   await expect(page).toHaveURL(/\/app\/dashboard/);
 });
 
+test("@session asks before leaving a running session", async ({ page }) => {
+  await startSession(page, { goal: "Pay the bill" });
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Share screen" }).click();
+  await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+
+  await page.evaluate(() => window.history.back());
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "End this session?" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep going" }).click();
+  await expect(page).toHaveURL(/\/app\/session/);
+  await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+
+  await page.evaluate(() => window.history.back());
+  await page.getByRole("button", { name: "End session" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard/);
+});
+
 test("@session an offline session waits for Start and never watches", async ({ page }) => {
   await startSession(page, { where: "offline", goal: "Cook dinner from the new recipe" });
 

@@ -90,7 +90,7 @@ export function SessionStage({
             </time>
           )}
         </p>
-        <div aria-live="polite" className="stage__say" data-part="say">
+        <div aria-live="polite" className="stage__say" data-part="say" tabIndex={-1}>
           {thinking ? (
             <p className="ses-bubble deco-bubble deco-dither-shadow" key="thinking">
               <span className="sr-only">Buddy is thinking</span>
