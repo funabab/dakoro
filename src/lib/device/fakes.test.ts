@@ -82,6 +82,13 @@ describe("createFakePromptApi", () => {
     const fake = createFakePromptApi({ download: failure });
     await expect(fake.download(vi.fn())).rejects.toBe(failure);
   });
+
+  it("rejects the download without the Prompt API, like the real adapter", async () => {
+    const fake = createFakePromptApi({ status: { kind: "unsupported" } });
+
+    await expect(fake.download(vi.fn())).rejects.toThrow(/Prompt API is not available/);
+    expect(fake.downloads).toBe(0);
+  });
 });
 
 describe("createFakeVoiceModel", () => {
@@ -90,6 +97,13 @@ describe("createFakeVoiceModel", () => {
     await expect(fake.isReady()).resolves.toBe(false);
     await fake.download(vi.fn());
     expect(fake.downloads).toBe(1);
+  });
+
+  it("fails fast when the browser keeps no site data", async () => {
+    const fake = createFakeVoiceModel({ canSave: false });
+
+    await expect(fake.download(vi.fn())).rejects.toThrow(/keeping site data/);
+    expect(fake.downloads).toBe(0);
   });
 });
 
@@ -104,11 +118,29 @@ describe("createFakeSpeech", () => {
   it("can settle on dictation quality", async () => {
     const fake = createFakeSpeech({ quality: "dictation" });
     await expect(fake.check()).resolves.toEqual({ status: "ready", quality: "dictation" });
+    expect(fake.quality()).toBe("dictation");
   });
 
   it("has no quality when the browser is unsupported", async () => {
     const fake = createFakeSpeech({ status: "unsupported" });
     await expect(fake.check()).resolves.toEqual({ status: "unsupported" });
+    expect(fake.quality()).toBeUndefined();
+  });
+
+  it("probes and installs when the click comes before any check", async () => {
+    const fake = createFakeSpeech({ status: "missing", quality: "dictation" });
+
+    await expect(fake.install()).resolves.toBe(true);
+
+    expect(fake.quality()).toBe("dictation");
+    expect(fake.installs).toBe(1);
+  });
+
+  it("refuses to install without a pack", async () => {
+    const fake = createFakeSpeech({ status: "unsupported" });
+
+    await expect(fake.install()).rejects.toThrow(/no on-device speech pack/);
+    expect(fake.installs).toBe(0);
   });
 
   it("can fail the install", async () => {

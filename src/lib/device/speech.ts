@@ -13,7 +13,8 @@
  * requiring dictation would turn voice input off there. The check therefore
  * probes `dictation` first and falls back to `command`, returns the quality it
  * settled on, and `install()` and the recognition session must use that same
- * quality.
+ * quality. The adapter exposes that quality so a screen can install straight
+ * from its click without having to keep the `check()` result around.
  */
 export type SpeechQuality = "command" | "dictation" | "conversation";
 
@@ -56,14 +57,29 @@ export interface SpeechEnvironment {
   SpeechRecognition?: SpeechRecognitionStatic;
 }
 
+/** Nothing was checked, or the device has no pack: there is nothing to install. */
+export const SPEECH_NOT_INSTALLABLE_MESSAGE =
+  "This device has no on-device speech pack to install.";
+
 export interface SpeechAdapter {
   /**
-   * Probe the on-device pack and remember the quality for `install()`. Returns
-   * `unsupported` when neither quality is available, so onboarding skips the
-   * step and voice input stays off (PRD 9.1, 9.8).
+   * Probe the on-device pack and remember the quality for `install()` and the
+   * recognition session. Returns `unsupported` when neither quality is
+   * available, so onboarding skips the step and voice input stays off (PRD
+   * 9.1, 9.8).
    */
   check(): Promise<SpeechCheck>;
-  /** Install the pack with the quality the last `check()` settled on. */
+  /**
+   * The quality the last `check()` settled on, or undefined before a check or
+   * when the device has no pack. The recognition session builds its options
+   * from it with `speechRecognitionOptions()`.
+   */
+  quality(): SpeechQuality | undefined;
+  /**
+   * Install the pack at the settled quality. Without a check it probes first
+   * and installs that quality, so a screen can install straight from its
+   * click; with no pack it rejects with `SPEECH_NOT_INSTALLABLE_MESSAGE`.
+   */
   install(): Promise<boolean>;
 }
 
@@ -147,18 +163,21 @@ export function createSpeechAdapter(
 ): SpeechAdapter {
   let quality: SpeechQuality | undefined;
 
+  async function check(): Promise<SpeechCheck> {
+    const result = await speechCheck(environment);
+    quality = result.quality;
+    return result;
+  }
+
   return {
-    async check() {
-      const check = await speechCheck(environment);
-      quality = check.quality;
-      return check;
-    },
-    install() {
-      // The step only appears after check(), so install() can rely on the
-      // quality it settled on; without one there is no pack to install.
-      if (!quality) {
-        return Promise.reject(new Error("Check the on-device speech pack before installing it."));
-      }
+    check,
+    quality: () => quality,
+    async install() {
+      // A screen may install straight from its click, so probe when nothing
+      // has settled a quality yet. Chrome's activation window covers one
+      // `available()` await; with no pack there is nothing to install.
+      if (!quality) await check();
+      if (!quality) throw new Error(SPEECH_NOT_INSTALLABLE_MESSAGE);
       return installSpeechPack(quality, environment);
     },
   };

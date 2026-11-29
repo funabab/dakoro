@@ -54,6 +54,10 @@ export interface PromptApiEnvironment {
   LanguageModel?: NanoLanguageModel;
 }
 
+/** No Prompt API: the model can neither download nor run here. */
+export const PROMPT_API_MISSING_MESSAGE =
+  "Chrome's Prompt API is not available, so Gemini Nano can't download.";
+
 /** Both answers from one `availability()` read, so they can't disagree. */
 export interface PromptApiCheck {
   readonly status: PromptApiStatus;
@@ -154,7 +158,7 @@ export async function downloadNano(
 
   const languageModel = languageModelFrom(environment);
   if (!languageModel) {
-    throw new Error("Chrome's Prompt API is not available, so Gemini Nano can't download.");
+    throw new Error(PROMPT_API_MISSING_MESSAGE);
   }
   if (typeof languageModel.create !== "function") {
     throw new Error("Chrome's Prompt API can't create a session, so Gemini Nano can't download.");

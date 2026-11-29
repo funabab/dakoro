@@ -125,6 +125,7 @@ describe("createDeviceChecks", () => {
       check: async () => {
         throw new Error("speech broke");
       },
+      quality: () => undefined,
       install: vi.fn(),
     };
     const device = createDeviceChecks({

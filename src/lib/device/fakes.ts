@@ -2,9 +2,15 @@ import type { OnboardingChecks, PromptApiStatus } from "~/app/onboarding/steps";
 import { abortReason } from "./abort";
 import { createDeviceChecks } from "./device-checks";
 import { createProgressReporter } from "./progress";
-import type { PromptApiAdapter } from "./prompt-api";
-import type { SpeechAdapter, SpeechQuality, SpeechStatus } from "./speech";
-import type { VoiceModelAdapter } from "./voice";
+import { PROMPT_API_MISSING_MESSAGE, type PromptApiAdapter } from "./prompt-api";
+import {
+  SPEECH_NOT_INSTALLABLE_MESSAGE,
+  type SpeechAdapter,
+  type SpeechCheck,
+  type SpeechQuality,
+  type SpeechStatus,
+} from "./speech";
+import { VOICE_NOT_CACHED_MESSAGE, type VoiceModelAdapter } from "./voice";
 
 /**
  * Deterministic stand-ins for the device adapters. They are exported from the
@@ -83,6 +89,11 @@ export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePro
       };
     },
     async download(onProgress, signal) {
+      // Without the Prompt API the real adapter rejects at once; the fake must
+      // not let screens take a path a real browser cannot.
+      if ((options.status ?? { kind: "ok" }).kind === "unsupported") {
+        throw new Error(PROMPT_API_MISSING_MESSAGE);
+      }
       downloads += 1;
       if (options.download instanceof Error) throw options.download;
       await fakeDownload(options.download, onProgress, signal);
@@ -95,6 +106,12 @@ export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePro
 
 export interface FakeVoiceModelOptions {
   readonly ready?: boolean;
+  /**
+   * Whether the browser keeps site data. Default true. False makes the
+   * download fail fast with the real adapter's "isn't keeping site data"
+   * message, and needs no cache fixture.
+   */
+  readonly canSave?: boolean;
   readonly download?: FakeDownloadScript | Error;
 }
 
@@ -108,6 +125,7 @@ export function createFakeVoiceModel(options: FakeVoiceModelOptions = {}): FakeV
   return {
     isReady: async () => options.ready ?? true,
     async download(onProgress, signal) {
+      if (options.canSave === false) throw new Error(VOICE_NOT_CACHED_MESSAGE);
       downloads += 1;
       if (options.download instanceof Error) throw options.download;
       await fakeDownload(options.download, onProgress, signal);
@@ -132,14 +150,23 @@ export interface FakeSpeech extends SpeechAdapter {
 
 export function createFakeSpeech(options: FakeSpeechOptions = {}): FakeSpeech {
   let installs = 0;
-  const quality = options.quality ?? "command";
+  let quality: SpeechQuality | undefined;
+  const status = options.status ?? "ready";
+  const probedQuality = options.quality ?? "command";
+
+  function check(): Promise<SpeechCheck> {
+    quality = status === "unsupported" ? undefined : probedQuality;
+    return Promise.resolve(quality ? { status, quality } : { status });
+  }
 
   return {
-    async check() {
-      const status = options.status ?? "ready";
-      return status === "unsupported" ? { status } : { status, quality };
-    },
+    check,
+    quality: () => quality,
     async install() {
+      // Match the real adapter: a click may install before any check, and a
+      // device without a pack has nothing to install.
+      if (!quality) await check();
+      if (!quality) throw new Error(SPEECH_NOT_INSTALLABLE_MESSAGE);
       installs += 1;
       if (options.installError) throw options.installError;
       return options.installResult ?? true;

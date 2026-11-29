@@ -140,11 +140,13 @@ describe("installSpeechPack", () => {
 });
 
 describe("createSpeechAdapter", () => {
-  it("remembers the probed quality for install()", async () => {
+  it("remembers the probed quality for install() and the recognition session", async () => {
     const speech = speechRecognition({ dictation: "unavailable", command: "downloadable" });
     const adapter = createSpeechAdapter({ SpeechRecognition: speech });
 
+    expect(adapter.quality()).toBeUndefined();
     await expect(adapter.check()).resolves.toEqual({ status: "missing", quality: "command" });
+    expect(adapter.quality()).toBe("command");
     await expect(adapter.install()).resolves.toBe(true);
     expect(speech.install).toHaveBeenCalledWith(COMMAND_OPTIONS);
   });
@@ -156,12 +158,33 @@ describe("createSpeechAdapter", () => {
     await adapter.check();
     await adapter.install();
 
+    expect(adapter.quality()).toBe("dictation");
     expect(speech.install).toHaveBeenCalledWith(DICTATION_OPTIONS);
   });
 
-  it("refuses to install before a check settled on a quality", async () => {
-    const adapter = createSpeechAdapter({ SpeechRecognition: speechRecognition({}) });
+  it("probes and installs when the click comes before any check", async () => {
+    const speech = speechRecognition({ dictation: "unavailable", command: "downloadable" });
+    const adapter = createSpeechAdapter({ SpeechRecognition: speech });
 
-    await expect(adapter.install()).rejects.toThrow(/before installing/);
+    await expect(adapter.install()).resolves.toBe(true);
+
+    expect(adapter.quality()).toBe("command");
+    expect(speech.install).toHaveBeenCalledWith(COMMAND_OPTIONS);
+  });
+
+  it("rejects clearly when the device has no pack to install", async () => {
+    const speech = speechRecognition({ dictation: "unavailable", command: "unavailable" });
+    const adapter = createSpeechAdapter({ SpeechRecognition: speech });
+
+    await expect(adapter.install()).rejects.toThrow(/no on-device speech pack/);
+    expect(adapter.quality()).toBeUndefined();
+    expect(speech.install).not.toHaveBeenCalled();
+  });
+
+  it("rejects clearly without on-device speech recognition", async () => {
+    const adapter = createSpeechAdapter({});
+
+    await expect(adapter.install()).rejects.toThrow(/no on-device speech pack/);
+    expect(adapter.quality()).toBeUndefined();
   });
 });
