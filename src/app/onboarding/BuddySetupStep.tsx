@@ -5,6 +5,8 @@ import { useState } from "react";
 import { type BuddyAvatarChoice, DEFAULT_BUDDY_AVATAR, DEFAULT_BUDDY_NAME } from "../buddy/avatar";
 import { BuddyAvatar } from "../buddy/BuddyAvatar";
 import { BuddyAvatarPicker } from "../buddy/BuddyAvatarPicker";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import { type FrameStepId, OnboardingFrame } from "./OnboardingFrame";
 
 /** What the step hands back: the name Buddy uses and Buddy's avatar. */
@@ -47,12 +49,18 @@ export function BuddySetupStep({
           onContinue?.({ name: name.trim() || DEFAULT_BUDDY_NAME, avatar });
         }}
       >
-        <BuddyAvatar avatar={avatar} className="buddy-step__face" size={104} />
+        <span className="buddy-step__look">
+          <BuddyAvatar avatar={avatar} className="buddy-step__face" size={104} />
+          <InfoTip about="Buddy's look">{TIPS.buddyLook}</InfoTip>
+        </span>
         <h1 className="app-title" id="buddy-title">
           Meet Buddy
         </h1>
         <TextField className="buddy-step__name" name="name">
-          <Label>Buddy calls you</Label>
+          <span className="buddy-step__label">
+            <Label>Buddy calls you</Label>
+            <InfoTip about="Buddy calls you">{TIPS.buddyCallsYou}</InfoTip>
+          </span>
           <Input
             autoComplete="given-name"
             maxLength={NAME_MAX}

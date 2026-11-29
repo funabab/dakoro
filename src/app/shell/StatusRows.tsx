@@ -2,7 +2,9 @@ import { Spinner, Tooltip } from "@heroui/react";
 import { WifiDisconnected01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode } from "react";
+import { InfoTip } from "./InfoTip";
 import type { ModelStatus } from "./nav";
+import { TIPS } from "./tips";
 
 /**
  * A status row in the sidebar's foot. On the collapsed rail only its icon
@@ -14,12 +16,15 @@ function StatusRow({
   title,
   detail,
   tone,
+  tip,
 }: {
   collapsed: boolean;
   icon: ReactNode;
   title: string;
   detail: string;
   tone: "quiet" | "ready" | "warning";
+  /** Words for an (i) after the title, in the open sidebar. */
+  tip?: string;
 }) {
   const row = (
     <span className="side__status-icon" aria-hidden="true">
@@ -50,7 +55,10 @@ function StatusRow({
     <div className="side__status" data-tone={tone} role="status">
       {row}
       <span className="side__status-text">
-        <strong>{title}</strong>
+        <strong>
+          {title}
+          {tip ? <InfoTip about={title}>{tip}</InfoTip> : null}
+        </strong>
         <small>{detail}</small>
       </span>
     </div>
@@ -64,6 +72,7 @@ export function ModelIndicator({ status, collapsed }: { status: ModelStatus; col
       collapsed={collapsed}
       detail="Loading on this computer"
       icon={<Spinner color="current" size="sm" />}
+      tip={TIPS.modelStatus}
       title="Getting Buddy ready…"
       tone="quiet"
     />
@@ -72,6 +81,7 @@ export function ModelIndicator({ status, collapsed }: { status: ModelStatus; col
       collapsed={collapsed}
       detail="Models loaded on this computer"
       icon={<span className="side__dot" />}
+      tip={TIPS.modelStatus}
       title="Buddy is ready"
       tone="ready"
     />

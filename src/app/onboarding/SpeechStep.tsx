@@ -7,6 +7,8 @@ import {
   RefreshIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import { useWideStage } from "./DownloadStep";
 import type { DownloadPhase } from "./download-progress/shared";
 import { TrailProgress } from "./download-progress/TrailProgress";
@@ -60,6 +62,7 @@ export function SpeechStep({
       <section aria-labelledby="speech-title" className="dlc" data-size={size}>
         <h1 className="dlc__title" data-part="title" id="speech-title">
           Your voice
+          <InfoTip about="Your voice">{TIPS.yourVoice}</InfoTip>
         </h1>
         <p className="dlc__hint" data-part="hint">
           <span key={hint}>{hint}</span>

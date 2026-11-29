@@ -1,6 +1,7 @@
 /**
- * Every info tip's words for Routines and Settings, in one place so the
- * owner can review them. Session setup's four are the owner's own copy.
+ * Every info tip's words, in one place so the owner can review them.
+ * Most of the session setup, dashboard, shell and onboarding ones are the
+ * owner's own copy (info-tips brief, round 10).
  */
 
 /** A tip is a sentence or two, or a lead line with a short list of named lines. */
@@ -28,6 +29,29 @@ export const TIPS = {
   },
   watching:
     "Words Buddy looks for on your screen to tell if you're on task, made from your goal. Edit or remove them; clear them all and Buddy makes new ones.",
+  setup: {
+    lead: "How this session runs.",
+    items: [
+      ["Where", "this device, where Buddy watches your screen, or offline"],
+      ["How long", "a check-in point, not a deadline"],
+      ["Mode", "how soon Buddy nudges you when you drift"],
+    ],
+  },
+  buddyCallsYou:
+    'The name Buddy uses when it talks to you during sessions, like "Ready when you are, Tola". You can change it later in Settings.',
+  buddyLook:
+    "How Buddy looks in sessions and in its small window. Eri, Dakoro's mascot, is the default. Change it any time in Settings.",
+  upcoming:
+    "Your routines' next sessions. Join opens from the start time until 10 minutes after; skip before it starts.",
+  checkIns:
+    "One square per day. Darker squares mean more completed sessions. Only completed sessions count toward your streak.",
+  modelStatus:
+    "Buddy's AI runs on this computer. This shows whether it's loaded and ready for a session.",
+  guest:
+    "As a guest, your sessions and streaks live only in this browser. Signing in with Google keeps them safe and on every device.",
+  private: "Gemini Nano runs on this computer. Nothing about you is sent to download it.",
+  yourVoice:
+    "Chrome's speech pack lets you talk to Buddy instead of typing. It runs on this computer; your voice isn't sent anywhere.",
   routines:
     "A routine is a session on a schedule. Join opens from the start time until 10 minutes after. You can skip one before it starts.",
   routineName:

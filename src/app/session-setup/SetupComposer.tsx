@@ -3,6 +3,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import type { Ref } from "react";
 import { Composer } from "../dashboard/Composer";
 import type { SessionSetup } from "../dashboard/types";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import { ChoiceChip, DurationChip } from "./SetupControls";
 import { MODES, PLACES, type SetupDraft, toSessionSetup, useGoalExample } from "./setup";
 import { useKeyNames } from "./useKeyNames";
@@ -94,6 +96,7 @@ export function SetupComposer({
               value={draft.mode}
             />
           ) : null}
+          <InfoTip about="session setup">{TIPS.setup}</InfoTip>
         </>
       }
       value={draft.goal}

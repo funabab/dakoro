@@ -8,6 +8,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
 import { Eri } from "../Eri";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import type { Occurrence } from "./types";
 
 const DAY_MS = 86_400_000;
@@ -74,6 +76,7 @@ export function Upcoming({
           <HugeiconsIcon aria-hidden="true" icon={Calendar03Icon} size={22} strokeWidth={1.9} />
           <span className="sr-only">Upcoming sessions, </span>
           {TITLE.format(selected)}
+          <InfoTip about="upcoming sessions">{TIPS.upcoming}</InfoTip>
         </h2>
         {upcoming.length > 0 ? (
           <div className="up__week">

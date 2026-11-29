@@ -1,5 +1,7 @@
 import { Card } from "@heroui/react";
 import { Emoji } from "../../design-system/Emoji";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import { EriEmpty } from "./EriEmpty";
 
 const WEEKS = 20;
@@ -57,7 +59,10 @@ export function StreakCard({
   return (
     <Card className="dash-streak" id="check-ins" tabIndex={-1}>
       <Card.Header className="dash-card__head">
-        <Card.Title>Check-ins</Card.Title>
+        <Card.Title>
+          Check-ins
+          <InfoTip about="Check-ins">{TIPS.checkIns}</InfoTip>
+        </Card.Title>
         {empty ? null : (
           <p className="dash-streak__count">
             <Emoji name="fire" size={24} />

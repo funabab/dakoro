@@ -3,6 +3,8 @@ import { ArrowRight02Icon, HourglassIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
 import type { SessionSetup } from "../dashboard/types";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import { ChoiceRow, DurationPicker } from "./SetupControls";
 import { MODES, PLACES, type SetupDraft, toSessionSetup, useGoalExample } from "./setup";
 import { useKeyNames } from "./useKeyNames";
@@ -101,7 +103,10 @@ function SetupForm({
       </TextField>
       <div className="setup-tray">
         <div className="setup-row">
-          <span className="setup-row__label">Where</span>
+          <span className="setup-row__label">
+            Where
+            <InfoTip about="Where">{TIPS.where}</InfoTip>
+          </span>
           <ChoiceRow
             label="Where"
             onChange={(where) => set({ where })}
@@ -110,7 +115,10 @@ function SetupForm({
           />
         </div>
         <div className="setup-row">
-          <span className="setup-row__label">How long</span>
+          <span className="setup-row__label">
+            How long
+            <InfoTip about="How long">{TIPS.howLong}</InfoTip>
+          </span>
           <DurationPicker
             maxMinutes={maxMinutes}
             minutes={draft.minutes}
@@ -119,7 +127,10 @@ function SetupForm({
         </div>
         {onDevice ? (
           <div className="setup-row">
-            <span className="setup-row__label">Mode</span>
+            <span className="setup-row__label">
+              Mode
+              <InfoTip about="Mode">{TIPS.mode}</InfoTip>
+            </span>
             <ChoiceRow
               label="Mode"
               onChange={(mode) => set({ mode })}

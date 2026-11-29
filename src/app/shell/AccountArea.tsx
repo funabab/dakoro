@@ -6,7 +6,9 @@ import {
   UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { InfoTip } from "./InfoTip";
 import type { ShellUser } from "./nav";
+import { TIPS } from "./tips";
 
 function initials(name: string) {
   return name
@@ -59,7 +61,10 @@ export function AccountArea({
     }
     return (
       <section aria-label="Account" className="side__guest">
-        <p className="side__guest-title">Sign in to keep your records</p>
+        <p className="side__guest-title">
+          Sign in to keep your records
+          <InfoTip about="guest records">{TIPS.guest}</InfoTip>
+        </p>
         <p className="side__guest-text">As a guest, they live in this browser only.</p>
         <Button fullWidth onPress={onSignIn} size="sm" variant="secondary">
           <HugeiconsIcon icon={Login01Icon} size={16} strokeWidth={2} />

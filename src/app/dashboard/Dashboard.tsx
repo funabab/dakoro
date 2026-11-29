@@ -13,6 +13,8 @@ import { Emoji } from "../../design-system/Emoji";
 import { BuddyAvatar } from "../buddy/BuddyAvatar";
 import { SetupComposer } from "../session-setup/SetupComposer";
 import type { SetupDraft } from "../session-setup/setup";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import { ActivityCard } from "./ActivityCard";
 import { AgainList } from "./AgainList";
 import { StreakCard } from "./StreakCard";
@@ -133,7 +135,10 @@ export function Dashboard({
         <Alert className="dash__notice" status="accent">
           <Alert.Indicator />
           <Alert.Content>
-            <Alert.Title>Buddy can't reach you outside this tab</Alert.Title>
+            <Alert.Title>
+              Buddy can't reach you outside this tab
+              <InfoTip about="notifications">{TIPS.notifications}</InfoTip>
+            </Alert.Title>
           </Alert.Content>
           <Button size="sm" variant="secondary">
             Turn on notifications

@@ -66,6 +66,36 @@
     color: var(--foreground);
   }
 
+  /* The (i) beside Buddy's big avatar and the name field in Buddy setup. */
+  .buddy-step__look {
+    position: relative;
+    display: inline-flex;
+    justify-self: center;
+  }
+
+  .buddy-step__look .info-tip {
+    position: absolute;
+    top: 0;
+    left: 100%;
+  }
+
+  .buddy-step__label {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* The screen-sized layer tips open in (see InfoTip). */
+  .info-tip-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    pointer-events: none;
+  }
+
+  .info-tip-layer > * {
+    pointer-events: auto;
+  }
+
   /* Wrap between words only: HeroUI's tooltip breaks anywhere by default. */
   .info-tip__text,
   .info-tip__text * {

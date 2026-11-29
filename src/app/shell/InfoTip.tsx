@@ -2,6 +2,7 @@ import { Button, Popover, Tooltip } from "@heroui/react";
 import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSyncExternalStore } from "react";
+import { UNSAFE_PortalProvider as PortalProvider } from "react-aria";
 import type { Tip } from "./tips";
 
 const TOUCH = "(hover: none)";
@@ -16,6 +17,23 @@ function subscribe(onChange: () => void) {
   const query = window.matchMedia(TOUCH);
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);
+}
+
+/**
+ * Tips open in their own layer: a fixed box the size of the screen. The
+ * paper grain makes `body` a positioned box as tall as the page, and
+ * React Aria measures a tip placed above its button against the screen's
+ * height, so on a page taller than the screen the tip landed that much
+ * too low. Inside a screen-sized layer the two always agree.
+ */
+function tipLayer() {
+  const existing = document.getElementById("info-tip-layer");
+  if (existing) return existing;
+  const layer = document.createElement("div");
+  layer.id = "info-tip-layer";
+  layer.className = "info-tip-layer";
+  document.body.append(layer);
+  return layer;
 }
 
 /**
@@ -58,20 +76,24 @@ export function InfoTip({
   );
   if (touch) {
     return (
-      <Popover>
-        {button}
-        <Popover.Content className="info-tip__text" placement="top">
-          <Popover.Dialog aria-label={`About ${about}`}>{text}</Popover.Dialog>
-        </Popover.Content>
-      </Popover>
+      <PortalProvider getContainer={tipLayer}>
+        <Popover>
+          {button}
+          <Popover.Content className="info-tip__text" placement="top">
+            <Popover.Dialog aria-label={`About ${about}`}>{text}</Popover.Dialog>
+          </Popover.Content>
+        </Popover>
+      </PortalProvider>
     );
   }
   return (
-    <Tooltip closeDelay={0} delay={150}>
-      {button}
-      <Tooltip.Content className="info-tip__text" placement="top">
-        {text}
-      </Tooltip.Content>
-    </Tooltip>
+    <PortalProvider getContainer={tipLayer}>
+      <Tooltip closeDelay={0} delay={150}>
+        {button}
+        <Tooltip.Content className="info-tip__text" placement="top">
+          {text}
+        </Tooltip.Content>
+      </Tooltip>
+    </PortalProvider>
   );
 }
