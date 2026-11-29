@@ -35,7 +35,7 @@
 
   .up__days {
     display: flex;
-    gap: 2px;
+    gap: 4px;
   }
 
   .up .up__day {

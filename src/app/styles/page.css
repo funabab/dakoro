@@ -172,6 +172,73 @@
     padding: 10px 14px;
   }
 
+  /* ---------- Single choices: one segmented control, or chips with a gap ---------- */
+
+  /*
+   * Owner, 2026-11-29: buttons of a single-choice group never touch while
+   * each keeps its own corners. A group is either the segmented control
+   * below or separate chips with a gap (`.setup-row__choices` and the
+   * like); `tests/e2e/single-choice-groups.spec.ts` measures every group.
+   */
+  .seg {
+    --seg-pad: 3px;
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+    padding: var(--seg-pad);
+    border-radius: var(--radius-control-lg);
+    background: color-mix(in srgb, var(--foreground) 9%, transparent);
+  }
+
+  /* The chosen segment: an inset pill that slides between options. */
+  .seg__pill {
+    position: absolute;
+    top: var(--seg-pad);
+    bottom: var(--seg-pad);
+    left: 0;
+    width: var(--seg-w, 0);
+    border-radius: calc(var(--radius-control-lg) - var(--seg-pad));
+    background: var(--background);
+    box-shadow: inset 0 0 0 2px var(--print-ink);
+    opacity: 0;
+    pointer-events: none;
+    translate: var(--seg-x, 0) 0;
+  }
+
+  .seg__pill[data-on] {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .seg[data-settled] .seg__pill {
+      transition:
+        translate 220ms var(--app-ease-out),
+        width 220ms var(--app-ease-out);
+    }
+  }
+
+  .seg .toggle-button-group {
+    position: relative;
+    gap: 0;
+  }
+
+  .seg .toggle-button-group .toggle-button:is(*, :first-child, :last-child) {
+    height: 32px;
+    min-width: 0;
+    padding-inline: 14px;
+    border: 0;
+    border-radius: calc(var(--radius-control-lg) - var(--seg-pad));
+    background: transparent;
+    box-shadow: none;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .seg .toggle-button-group .toggle-button:is(:hover, [data-hovered="true"]),
+  .seg .toggle-button-group .toggle-button[data-selected="true"] {
+    color: var(--foreground);
+  }
+
   /* ---------- The app's one confirmation ---------- */
 
   .confirm p {
