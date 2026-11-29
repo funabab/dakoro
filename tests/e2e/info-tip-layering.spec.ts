@@ -17,6 +17,8 @@ const OVERLAYS: readonly { name: string; query: string; atLeast: number; open?: 
   { name: "voice picker", query: "page=settings&section=buddy&picker=voice", atLeast: 0 },
   { name: "time zone picker", query: "page=settings&section=time-zone&picker=zone", atLeast: 0 },
   { name: "delete account", query: "page=settings&section=account&confirm=delete", atLeast: 0 },
+  { name: "session record", query: "page=activity&open=h-cover", atLeast: 1 },
+  { name: "award detail", query: "page=achievements&award_open=anchored", atLeast: 1 },
   { name: "phone drawer", query: "", atLeast: 1, open: "Menu" },
 ];
 

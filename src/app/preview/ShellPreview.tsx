@@ -7,9 +7,11 @@ import { SetupModal } from "../session-setup/SetupModal";
 import { GOAL_EXAMPLES, type SetupDraft } from "../session-setup/setup";
 import { AppShell } from "../shell/AppShell";
 import { APP_NAV, type AppPage, type ShellUser } from "../shell/nav";
+import { AchievementsPreview, ActivityPreview, MomentPreview } from "./HistoryPreview";
 import { RoutinesPreview } from "./RoutinesPreview";
 import { SettingsPreview } from "./SettingsPreview";
 import { EMPTY_DASHBOARD, FULL_DASHBOARD } from "./sample-dashboard";
+import { recentActivity } from "./sample-history";
 
 type Search = Record<string, string | undefined>;
 
@@ -22,6 +24,10 @@ const GOOGLE_USER: ShellUser = { kind: "google", name: "Tola Adeyemi", email: "t
  * `notify=off`, `award=1`, `session=active`, `max=<minutes>`,
  * `buddy=<DiceBear style>` (Eri otherwise), `example=<0–7>` to fix the
  * placeholder, and `modal=open|typed|offline-task` for the setup modal.
+ * Activity: `page=activity` plus `layout=split`, `filter=…`, `open=<id>`.
+ * Achievements: `page=achievements` plus `layout=list`, `award_open=<id>`,
+ * `fresh=<id,id>`; `moment=one|many` shows the award card on the dashboard and
+ * `moment=one-open|many-open` the celebration dialog its See opens.
  * The first visit defaults to a guest whose models are still loading.
  */
 const DEFAULTS: Omit<SetupDraft, "goal"> = { where: "device", minutes: 25, mode: "relaxed" };
@@ -33,7 +39,11 @@ export function ShellPreview({ search }: { search: Search }) {
   const loading = search.model ? search.model === "loading" : empty;
   const start = APP_NAV.find((item) => item.id === search.page)?.id ?? "dashboard";
   const [page, setPage] = useState<AppPage>(start);
-  const data = empty ? EMPTY_DASHBOARD : FULL_DASHBOARD;
+  // The dashboard's recent activity is the top of the same sample log.
+  const data = empty ? EMPTY_DASHBOARD : { ...FULL_DASHBOARD, activity: recentActivity(6) };
+  const [fresh, setFresh] = useState<readonly string[]>(search.fresh?.split(",") ?? []);
+  const [award, setAward] = useState(search.award_open);
+  const [moment, setMoment] = useState(search.moment);
   const [busy, setBusy] = useState(false);
   const [session, setSession] = useState<SessionSetup | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -97,6 +107,20 @@ export function ShellPreview({ search }: { search: Search }) {
           running={running}
           onSeeActivity={() => setPage("activity")}
         />
+      ) : page === "activity" ? (
+        <ActivityPreview
+          data={data}
+          empty={empty}
+          onOpenAward={(id) => {
+            setAward(id);
+            setPage("achievements");
+          }}
+          onSeeCheckIns={() => setPage("dashboard")}
+          onStart={() => setModal(true)}
+          search={search}
+        />
+      ) : page === "achievements" ? (
+        <AchievementsPreview empty={empty} fresh={fresh} initial={award} search={search} />
       ) : page === "routines" ? (
         <RoutinesPreview empty={empty} search={search} />
       ) : page === "settings" ? (
@@ -108,6 +132,21 @@ export function ShellPreview({ search }: { search: Search }) {
           <p>This page isn't part of this design slice. The shell around it is.</p>
         </section>
       )}
+      {moment && page === "dashboard" && !session ? (
+        <MomentPreview
+          onDismiss={() => {
+            setMoment(undefined);
+            composerRef.current?.focus();
+          }}
+          onDone={(ids) => {
+            setMoment(undefined);
+            setFresh(ids);
+            setAward(undefined);
+            setPage("achievements");
+          }}
+          state={moment}
+        />
+      ) : null}
       <SetupModal
         busy={busy}
         defaults={DEFAULTS}

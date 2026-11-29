@@ -16,6 +16,10 @@ const SCREENS: Record<string, string> = {
   "settings: session defaults": "screen=shell&state=full&page=settings&section=sessions",
   "settings: notifications": "screen=shell&state=full&page=settings&section=notifications",
   "settings: models": "screen=shell&state=full&page=settings&section=models",
+  activity: "screen=shell&state=full&page=activity",
+  "session record": "screen=shell&state=full&page=activity&open=h-cover",
+  achievements: "screen=shell&state=full&page=achievements",
+  "award detail": "screen=shell&state=full&page=achievements&award_open=anchored",
 };
 
 /**

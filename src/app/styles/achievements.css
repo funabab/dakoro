@@ -1,0 +1,536 @@
+/**
+ * Achievements: the sets of badges (a shelf of tiles, or rows), the
+ * locked look, tier dots, the count towards the next tier, and an
+ * award's detail.
+ */
+@layer components {
+  .ach {
+    gap: 28px;
+  }
+
+  .ach__count {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .ach__count strong {
+    color: var(--foreground);
+    font: 800 1.75rem / 1 var(--font-display);
+  }
+
+  .ach-set {
+    display: grid;
+    gap: 12px;
+  }
+
+  .ach-set__title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font: 800 1.25rem / 1.2 var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  .ach-set__title small {
+    color: var(--muted);
+    font: 400 var(--text-small) / 1 var(--font-sans);
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ach-set__items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+    gap: 12px;
+  }
+
+  .ach-set__items > li {
+    display: grid;
+  }
+
+  /* ---------- The badge: set colour, and locked ---------- */
+
+  .ach-figure {
+    display: inline-grid;
+    flex: none;
+  }
+
+  .ach-figure[data-set="start"] .award-badge__centre {
+    background: #e2f2ee;
+  }
+
+  .ach-figure[data-set="sessions"] .award-badge__centre {
+    background: #e6edfa;
+  }
+
+  .ach-figure[data-set="streaks"] .award-badge__centre {
+    background: #fdecd8;
+  }
+
+  .ach-figure[data-set="routines"] .award-badge__centre {
+    background: #eee6f9;
+  }
+
+  .ach-figure[data-set="focus"] .award-badge__centre {
+    background: #e8f2df;
+  }
+
+  .ach-figure[data-set="time"] .award-badge__centre {
+    background: #fbe7ea;
+  }
+
+  /* Locked: the same badge in flat grey at low contrast (PRD B.10). */
+  .ach-figure[data-locked] .award-badge {
+    filter: grayscale(1);
+    opacity: 0.42;
+  }
+
+  .ach-figure[data-locked] .award-badge__rim {
+    box-shadow: none;
+  }
+
+  /* ---------- Layout A: a tile ---------- */
+
+  .ach .ach-tile {
+    position: relative;
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 100%;
+    padding: 22px 14px 16px;
+    border-radius: 20px;
+    background: var(--surface);
+    color: inherit;
+    font-weight: 400;
+    text-align: center;
+    white-space: normal;
+  }
+
+  /* Room under the badge for a one-off award's ribbon. */
+  .ach-tile .ach-figure {
+    margin-bottom: 12px;
+  }
+
+  .ach-tile__title {
+    font: 700 1.0625rem / 1.2 var(--font-display);
+    text-wrap: balance;
+  }
+
+  .ach-tile__line {
+    max-width: 13rem;
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+
+  .ach .ach-new {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+  }
+
+  /* ---------- Tier dots and the count ---------- */
+
+  .ach-pips {
+    display: inline-flex;
+    gap: 5px;
+  }
+
+  .ach-pips span {
+    width: 9px;
+    height: 9px;
+    border-radius: var(--radius-control-pill);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--foreground) 34%, transparent);
+  }
+
+  .ach-pips span[data-on] {
+    box-shadow: inset 0 0 0 1.5px var(--print-ink);
+  }
+
+  .ach-pips span[data-on][data-tier="bronze"] {
+    background: #c9824a;
+  }
+
+  .ach-pips span[data-on][data-tier="silver"] {
+    background: #b4bcc8;
+  }
+
+  .ach-pips span[data-on][data-tier="gold"] {
+    background: #ecbd3f;
+  }
+
+  .ach-pips span[data-on][data-tier="diamond"] {
+    background: #bfe6f5;
+  }
+
+  .progress-bar.ach-meter {
+    grid-template-areas:
+      "track"
+      "output";
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    width: 100%;
+    max-width: 11rem;
+  }
+
+  .ach-meter .progress-bar__track {
+    height: 6px;
+  }
+
+  .ach-meter .ach-meter__count {
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 400;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  /* ---------- Layout B: a row ---------- */
+
+  .ach[data-layout="list"] .ach-set__items {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .ach .ach-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 11rem;
+    gap: 16px;
+    align-items: center;
+    justify-items: start;
+    height: auto;
+    min-height: 88px;
+    padding: 12px 20px 16px 16px;
+    border-radius: 20px;
+    background: var(--surface);
+    color: inherit;
+    font-weight: 400;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .ach-row__main {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .ach-row__main strong {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 700 1.125rem / 1.2 var(--font-display);
+  }
+
+  .ach-row__main .ach-new {
+    position: static;
+  }
+
+  .ach-row__main small {
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+
+  .ach-row__state {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    width: 100%;
+  }
+
+  /* ---------- An award's detail ---------- */
+
+  .modal__dialog.ach-detail {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    max-width: 24rem;
+    padding: 28px 24px 24px;
+    text-align: center;
+  }
+
+  .ach-detail > .ach-figure {
+    margin-bottom: 18px;
+  }
+
+  .ach-detail .setup-modal__title {
+    padding-right: 0;
+    text-wrap: balance;
+  }
+
+  .ach-detail__set,
+  .ach-detail__how,
+  .ach-detail__label {
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .ach-detail__set,
+  .ach-detail__label {
+    font-weight: 700;
+  }
+
+  .ach-detail__label {
+    justify-self: start;
+    margin-top: 12px;
+  }
+
+  .ach-detail__earned {
+    margin-top: 10px;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .ach-detail__earned[data-on] {
+    color: var(--foreground);
+  }
+
+  .ach-ladder {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    text-align: left;
+  }
+
+  .ach-ladder li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    min-height: 56px;
+    padding: 6px 12px 6px 8px;
+    border-radius: var(--radius-control-lg);
+  }
+
+  .ach-ladder li[data-next] {
+    background: var(--surface);
+  }
+
+  .ach-ladder__main {
+    display: grid;
+    line-height: 1.3;
+  }
+
+  .ach-ladder__main small,
+  .ach-ladder__when {
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ach-ladder li:not([data-on]) strong {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .ach-detail .ach-meter {
+    margin-top: 8px;
+    max-width: none;
+  }
+
+  .ach-detail__done {
+    margin-top: 14px;
+  }
+
+  /* ---------- The celebration: one dialog, one award at a time ---------- */
+
+  /* The burst's canvas: over the page, under the dialog, in nobody's way. */
+  .award-confetti {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .modal__dialog.ach-carousel {
+    max-width: 24rem;
+    padding: 24px;
+  }
+
+  .ach-carousel__body {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    text-align: center;
+    touch-action: pan-y;
+  }
+
+  /* Every award shares one cell: the dialog is as tall as the tallest. */
+  .ach-carousel__slides {
+    display: grid;
+    width: 100%;
+  }
+
+  .ach-carousel__slide {
+    display: grid;
+    grid-area: 1 / 1;
+    align-content: start;
+    justify-items: center;
+    gap: 4px;
+    padding-top: 8px;
+  }
+
+  .ach-carousel__slide:not([data-on]) {
+    visibility: hidden;
+  }
+
+  .ach-carousel__slide .ach-figure {
+    margin-bottom: 22px;
+  }
+
+  .ach-carousel__title {
+    font: 800 var(--text-h3) / 1.1 var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  /* One line each, there or not, so a one-off award is no shorter. */
+  .ach-carousel__tier {
+    min-height: 1.5em;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+
+  .ach-carousel__fact {
+    min-height: 1.5em;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .ach-carousel__count {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ach-carousel__dots {
+    display: flex;
+    gap: 6px;
+  }
+
+  .ach-carousel__dots span {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-control-pill);
+    background: color-mix(in srgb, var(--foreground) 22%, transparent);
+  }
+
+  .ach-carousel__dots span[data-on] {
+    background: var(--accent);
+  }
+
+  .ach-carousel__nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    margin-top: 12px;
+  }
+
+  .ach-carousel__nav .button {
+    width: 100%;
+  }
+
+  .ach-carousel__done {
+    margin-top: 16px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ach-carousel__slide[data-on] {
+      animation: ach-slide 260ms var(--app-ease-out) both;
+    }
+
+    .ach-carousel__slides[data-back] .ach-carousel__slide[data-on] {
+      animation-name: ach-slide-back;
+    }
+
+    .ach-carousel__slide[data-on] .award-badge {
+      animation: ach-pop 520ms var(--app-spring) 80ms both;
+    }
+  }
+
+  @keyframes ach-slide {
+    from {
+      opacity: 0;
+      translate: 28px 0;
+    }
+  }
+
+  @keyframes ach-slide-back {
+    from {
+      opacity: 0;
+      translate: -28px 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ach [data-fresh] .award-badge {
+      animation: ach-pop 520ms var(--app-spring) 200ms both;
+    }
+  }
+
+  @keyframes ach-pop {
+    from {
+      opacity: 0;
+      scale: 0.4;
+    }
+  }
+
+  @media (max-width: 860px) {
+    .ach {
+      gap: 22px;
+    }
+
+    /* The count drops under the title, clear of the menu button. */
+    .ach .page__head {
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+
+    .ach__count {
+      width: 100%;
+    }
+
+    .ach__count strong {
+      font-size: 1.25rem;
+    }
+
+    .ach-set__items {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .ach .ach-tile {
+      padding: 18px 8px 14px;
+    }
+
+    .ach .ach-row {
+      grid-template-columns: auto minmax(0, 1fr);
+      padding: 12px 14px 14px 12px;
+    }
+
+    .ach-row__state {
+      grid-column: 2;
+      justify-items: start;
+    }
+
+    .ach-row__state .ach-meter__count {
+      text-align: left;
+    }
+
+    .modal__dialog.ach-detail {
+      padding: 24px 16px 16px;
+    }
+  }
+}

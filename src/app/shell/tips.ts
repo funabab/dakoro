@@ -81,4 +81,12 @@ export const TIPS = {
     "Buddy's AI runs on this computer and has to load before a session. Loading when the app opens makes sessions start faster; waiting saves memory until then.",
   unloadModels:
     "Frees memory by unloading Buddy's AI after it has sat unused. It loads again when needed, which takes a moment.",
+  activity:
+    "Everything you do in Dakoro, newest first. It can't be cleared, which keeps streaks and awards honest. Deleting your account removes it.",
+  verdict:
+    "After an on-screen session, Buddy decides from what was on your screen whether the goal was done. When it can't tell, it asks you.",
+  achievements:
+    "Awards for milestones. Only completed sessions of 10 minutes or more count, and an award is never taken away.",
+  tiers:
+    "Bronze, Silver, Gold, then Diamond. Each new tier upgrades the badge, and you keep it for good.",
 } as const satisfies Record<string, Tip>;
