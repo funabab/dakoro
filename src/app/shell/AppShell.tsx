@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
@@ -42,10 +43,10 @@ export function AppShell({ variant, modelStatus, offlineNotice, children }: AppS
       </a>
       <header className="app-bar">
         <div className="app-bar__inner">
-          <a aria-label="Dakoro home" className="app-brand" href="/app">
+          <Link aria-label="Dakoro home" className="app-brand" to="/app">
             <img alt="" className="app-brand__light" height={30} src={lockupLight} width={117} />
             <img alt="" className="app-brand__dark" height={30} src={lockupDark} width={117} />
-          </a>
+          </Link>
           <div className="app-bar__tools">
             {modelStatus ? <div className="app-model-status">{modelStatus}</div> : null}
             <UserMenu />

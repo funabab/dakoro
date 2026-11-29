@@ -1,7 +1,23 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
+
+/** AppShell's brand link needs a router; a root route is enough for the href. */
+function renderInRouter(node: ReactNode) {
+  const router = createRouter({
+    routeTree: createRootRoute({ component: () => null }),
+    history: createMemoryHistory({ initialEntries: ["/app"] }),
+  });
+  return render(<RouterContextProvider router={router}>{node}</RouterContextProvider>);
+}
 
 const auth = vi.hoisted(() => ({
   current: {} as {
@@ -25,7 +41,7 @@ afterEach(cleanup);
 
 describe("AppShell", () => {
   it("renders the full-screen variant without app chrome", () => {
-    render(
+    renderInRouter(
       <AppShell variant="fullscreen">
         <p>Onboarding content</p>
       </AppShell>,
@@ -37,7 +53,7 @@ describe("AppShell", () => {
   });
 
   it("renders the bar, the content container and both slots in the main variant", () => {
-    render(
+    renderInRouter(
       <AppShell
         modelStatus={<span>Models ready</span>}
         offlineNotice={<span>You&apos;re offline</span>}
@@ -54,7 +70,7 @@ describe("AppShell", () => {
   });
 
   it("gives a guest no sign-out and no account menu", () => {
-    render(
+    renderInRouter(
       <AppShell variant="main">
         <p>Dashboard content</p>
       </AppShell>,
@@ -73,7 +89,7 @@ describe("AppShell", () => {
       signOutAccount: vi.fn(() => Promise.resolve()),
     };
 
-    render(
+    renderInRouter(
       <AppShell variant="main">
         <p>Dashboard content</p>
       </AppShell>,
