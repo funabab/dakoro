@@ -20,6 +20,8 @@ export interface KeyNamesAdapter {
   prepare(goal: string): void;
   /** The same work as a promise, for tests and a join-routine setup. */
   prepareNow(goal: string): Promise<string[]>;
+  /** Cancels a pending preparation when the session screen closes. */
+  dispose(): void;
 }
 
 export interface KeyNamesOptions {
@@ -90,6 +92,11 @@ export function createKeyNamesAdapter(options: KeyNamesOptions): KeyNamesAdapter
       cancelTimer();
       generation += 1;
       return run(goal, generation);
+    },
+
+    dispose() {
+      cancelTimer();
+      generation += 1;
     },
   };
 }

@@ -123,9 +123,10 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
       setKeyNames(names) {
         state.keyNames = [...names];
       },
-      get: () => ({ goal: state.goal, keyNames: state.keyNames }),
+      get: () => ({ goal: state.goal, keyNames: [...state.keyNames] }),
     },
     dispose() {
+      keyNames.dispose();
       capture.dispose();
     },
   };
