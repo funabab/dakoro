@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthProvider, useAuth } from "./AuthProvider";
+import { AuthProvider, USER_RECORD_RETRY_MS, useAuth } from "./AuthProvider";
 
 type Listener = (user: unknown) => void;
 
@@ -41,7 +41,10 @@ function signInAs(user: unknown) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
+  mocks.ensureUserRecord.mockReset();
+  mocks.ensureUserRecord.mockImplementation(() => Promise.resolve());
 });
 
 describe("AuthProvider", () => {
@@ -126,5 +129,60 @@ describe("AuthProvider", () => {
     expect(screen.getByText("guest:guest-1")).toBeInTheDocument();
     expect(error).toHaveBeenCalled();
     error.mockRestore();
+  });
+
+  it("retries a failed user-record write once later in the session", async () => {
+    vi.useFakeTimers();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.ensureUserRecord.mockRejectedValueOnce(new Error("offline"));
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    signInAs({ uid: "guest-1", isAnonymous: true, displayName: null, email: null, photoURL: null });
+    expect(mocks.ensureUserRecord).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(USER_RECORD_RETRY_MS);
+    });
+
+    expect(mocks.ensureUserRecord).toHaveBeenCalledTimes(2);
+    expect(mocks.ensureUserRecord).toHaveBeenLastCalledWith("guest-1");
+    error.mockRestore();
+  });
+
+  it("marks the uid done only after the write succeeds", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.ensureUserRecord.mockRejectedValue(new Error("offline"));
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    const guest = {
+      uid: "guest-1",
+      isAnonymous: true,
+      displayName: null,
+      email: null,
+      photoURL: null,
+    };
+    signInAs(guest);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(USER_RECORD_RETRY_MS);
+    });
+    expect(mocks.ensureUserRecord).toHaveBeenCalledTimes(2);
+
+    // The one retry failed too: no more attempts, and a fresh auth event for
+    // the same uid doesn't start a third.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(USER_RECORD_RETRY_MS * 10);
+    });
+    signInAs(guest);
+    expect(mocks.ensureUserRecord).toHaveBeenCalledTimes(2);
   });
 });
