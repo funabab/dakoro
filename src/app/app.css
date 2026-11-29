@@ -39,6 +39,7 @@
 @import "../design-system/components.css";
 
 @import "./styles/frame.css";
+@import "./styles/info-tip.css";
 @import "./styles/eri.css";
 @import "./styles/sign-in-form.css";
 @import "./styles/sign-in-glimpse.css";

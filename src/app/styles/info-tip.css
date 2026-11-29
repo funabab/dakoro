@@ -1,0 +1,33 @@
+/**
+ * The label plus its info tip (owner request, 2026-11-29). The icon sits on
+ * the label's baseline, so adding a tip never changes the row's height.
+ */
+@layer components {
+  .info-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .info-tip {
+    flex: none;
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: var(--radius-control-pill);
+    color: var(--muted);
+  }
+
+  .info-tip:is(:hover, [data-hovered="true"], :focus-visible) {
+    color: var(--foreground);
+  }
+
+  .info-tip__text {
+    max-width: 18rem;
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+    text-wrap: pretty;
+  }
+}
