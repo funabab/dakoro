@@ -67,6 +67,30 @@ describe("the progress API", () => {
     expect(firstAnchor).toMatchObject({ progress: 1, earned: true, unseen: true });
   });
 
+  it("reads every session with its goal for the activity record", async () => {
+    const { store, api } = setup();
+    store.seedSession(sessionAt("2026-01-01", 25, { goal: "Draft the letter" }));
+    const sessions = await api.readSessions();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ goal: "Draft the letter", outcome: "completed" });
+  });
+
+  it("reads the day each award and tier was earned, in the recorded zone", async () => {
+    const { store, api } = setup({ timeZone: "America/New_York" });
+    // 2 January 03:30 UTC is still 1 January in New York.
+    store.setNow(at(2026, 1, 2, 3, 30));
+    store.seedSession(sessionAt("2026-01-01", 25));
+    await api.evaluateAwards({ kind: "app-open" });
+    const history = await api.readAwardHistory();
+    expect(history.timeZone).toBe("America/New_York");
+    expect(history.items.find((item) => item.awardId === "first-anchor")).toEqual({
+      awardId: "first-anchor",
+      tier: null,
+      day: "2026-01-01",
+    });
+    expect(history.items.every((item) => item.day === "2026-01-01")).toBe(true);
+  });
+
   it("evaluates after a session, writes the awards and their entries once", async () => {
     const { store, api } = setup();
     store.setNow(at(2026, 1, 1, 9, 30));
