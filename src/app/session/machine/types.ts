@@ -187,6 +187,8 @@ export interface SessionContext {
   anotherSessionActive: boolean;
   setupProblem: SetupProblem | null;
   shareProblem: "wrong-surface" | "cancelled" | null;
+  /** True after Chrome's "Stop sharing" during the end flow. */
+  shareLost: boolean;
 
   // Intro (PRD 9.4)
   plan: string | null;

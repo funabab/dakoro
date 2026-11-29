@@ -134,6 +134,7 @@ function initialContext(input: SessionInput): SessionContext {
     anotherSessionActive: input.anotherSessionActive ?? false,
     setupProblem: null,
     shareProblem: null,
+    shareLost: false,
     plan: null,
     planGiven: false,
     buddyReply: null,
@@ -213,6 +214,7 @@ export function createSessionMachine(deps: SessionDeps) {
         );
       },
       onScreen: ({ context }) => context.place === "on-screen",
+      onScreenWithLostShare: ({ context }) => context.place === "on-screen" && context.shareLost,
       offlinePlace: ({ context }) => context.place === "offline",
       wholeScreenShared: ({ event }) => (event as EventOf<"SHARE_STARTED">).surface === "monitor",
       frameChanged: ({ event }) => (event as EventOf<"FRAME_READ">).changed,
@@ -349,6 +351,7 @@ export function createSessionMachine(deps: SessionDeps) {
           routineOccurrenceId: occurrenceId,
           setupProblem: null,
           shareProblem: null,
+          shareLost: false,
           plan: null,
           planGiven: false,
           buddyReply: null,
@@ -381,6 +384,7 @@ export function createSessionMachine(deps: SessionDeps) {
           activeSince: null,
           log: [{ kind: "start", at: startedAt }],
           watch: createWatchProgress(mode),
+          shareLost: false,
           extensionsMinutes: [],
           endReason: null,
           technicalIssue: null,
@@ -414,6 +418,7 @@ export function createSessionMachine(deps: SessionDeps) {
           endReason: null,
           question: null,
           endPromptReminded: false,
+          shareLost: false,
           watch: resetStreak(context.watch, mode),
         };
       }),
@@ -482,6 +487,7 @@ export function createSessionMachine(deps: SessionDeps) {
       stopShare: () => {
         deps.screen.stopShare();
       },
+      markShareLost: assign({ shareLost: true }),
       updateAttention: assign(({ context, event }) => {
         const changed = event as EventOf<"ATTENTION_CHANGED">;
         return {
@@ -1066,6 +1072,14 @@ export function createSessionMachine(deps: SessionDeps) {
                 id: "ending",
                 initial: "settle",
                 entry: "notifyTimeUpIfUnattended",
+                on: {
+                  // The share can be stopped while the user answers. Remember
+                  // it so Extend/Continue asks for a new whole-screen share
+                  // instead of resuming a share that is gone.
+                  SHARE_STOPPED: {
+                    actions: ["markShareLost", "stopShare"],
+                  },
+                },
                 states: {
                   settle: {
                     // PRD 9.7: a screen read already running finishes first;
@@ -1284,6 +1298,7 @@ export function createSessionMachine(deps: SessionDeps) {
                   },
                   resume: {
                     always: [
+                      { guard: "onScreenWithLostShare", target: "#sharingContinue" },
                       { guard: "onScreen", target: "#watching" },
                       { target: "#offlineSession" },
                     ],

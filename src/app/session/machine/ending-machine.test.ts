@@ -433,6 +433,31 @@ describe("9.7 end of session", () => {
     expect(second?.log).toContainEqual(expect.objectContaining({ kind: "extension", minutes: 2 }));
   });
 
+  it("asks for the screen again after the share is stopped during the end prompt", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Not yet." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    await reachEndPromptAfterWhatGotInTheWay(session);
+    expect(session.actor.getSnapshot().context.question).toBe("extend-or-end");
+
+    session.actor.send({ type: "SHARE_STOPPED" });
+    expect(session.actor.getSnapshot().context.shareLost).toBe(true);
+    expect(session.spies.stopShare).toHaveBeenCalled();
+
+    session.actor.send({ type: "EXTEND", minutes: 10 });
+    expect(inLifecycleChild(session.actor, "sharingContinue", "prompt")).toBe(true);
+    expect(inLifecycleChild(session.actor, "watching", "active")).toBe(false);
+    expect(session.spies.stopShare).toHaveBeenCalledTimes(2);
+    expect(session.actor.getSnapshot().context.remainingMs).toBe(10 * MINUTE);
+
+    session.actor.send({ type: "SHARE_STARTED", surface: "monitor" });
+    await settle();
+    expect(inLifecycleChild(session.actor, "watching", "active")).toBe(true);
+    expect(session.actor.getSnapshot().context.shareLost).toBe(false);
+  });
+
   it("limits Extend to the session cap and offers only End at the cap", async () => {
     const session = createTestSession({
       config: { sessionCapMinutes: 32 },
