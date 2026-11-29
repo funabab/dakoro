@@ -270,6 +270,8 @@ export type SessionEvent =
   // Timers and infrastructure
   | { type: "HEARTBEAT_STARTED" }
   | { type: "HEARTBEAT_TIMEOUT" }
+  | { type: "WATCH_START" }
+  | { type: "WATCH_STOP" }
   | { type: "RETRY_SAVE" };
 
 /** Events the injected screen watcher sends to the machine. */

@@ -1,4 +1,4 @@
-import { assign, enqueueActions, fromPromise, raise, setup } from "xstate";
+import { assign, enqueueActions, fromCallback, fromPromise, raise, setup } from "xstate";
 import {
   canOfferExtension,
   clampDuration,
@@ -256,6 +256,16 @@ export function createSessionMachine(deps: SessionDeps) {
       saveFailed: ({ context }) => context.saveError !== null,
     },
     actors: {
+      /**
+       * The screen watcher as a callback actor: it lives while the `screen`
+       * region is active, so stopping the machine (a tab unmount) runs the
+       * cleanup and calls unwatch. The lifecycle raises WATCH_START/WATCH_STOP
+       * instead of calling the screen directly.
+       */
+      watchScreen: fromCallback<SessionEvent>(({ sendBack }) => {
+        deps.screen.watch((event) => sendBack(event));
+        return () => deps.screen.unwatch();
+      }),
       judge: fromPromise<JudgeResult, JudgeInput>(async ({ input }) => {
         const result = await deps.judge(input);
         return judgeResultSchema.parse(result);
@@ -284,17 +294,16 @@ export function createSessionMachine(deps: SessionDeps) {
       },
       setGoal: assign(({ event }) => {
         const { goal } = event as EventOf<"SET_GOAL">;
-        if (goal.trim().length > 0) deps.keyNames.prepare(goal);
         return { goal, keyNames: [], setupProblem: null };
       }),
+      prepareKeyNamesForGoal: ({ context }) => {
+        if (context.goal.trim().length > 0) deps.keyNames.prepare(context.goal);
+      },
       setKeyNames: assign(({ event }) => ({
         keyNames: [...(event as EventOf<"KEY_NAMES_PREPARED">).keyNames],
         setupProblem: null,
       })),
-      clearKeyNames: assign(({ context }) => {
-        if (context.goal.trim().length > 0) deps.keyNames.prepare(context.goal);
-        return { keyNames: [], setupProblem: null };
-      }),
+      clearKeyNames: assign({ keyNames: [], setupProblem: null }),
       setPlace: assign(({ context, event }) => {
         const { place } = event as EventOf<"SET_PLACE">;
         return {
@@ -375,11 +384,11 @@ export function createSessionMachine(deps: SessionDeps) {
       prepareNudgeAudio: () => {
         void Promise.resolve(deps.voice.prepareNudgeLines(ALL_NUDGE_LINES)).catch(() => undefined);
       },
-      createSessionIdentity: assign(({ context }) => {
+      createSessionIdentity: enqueueActions(({ context, enqueue }) => {
         const startedAt = deps.now();
         const plannedMs = minutesToMs(context.durationMinutes);
         const mode = context.place === "on-screen" ? context.mode : null;
-        return {
+        enqueue.assign({
           sessionId: deps.newSessionId(),
           startedAt,
           plannedMs,
@@ -404,7 +413,7 @@ export function createSessionMachine(deps: SessionDeps) {
           endPromptReminded: false,
           outcome: null,
           saveError: null,
-        };
+        });
       }),
       clearSessionIdentity: assign({
         sessionId: null,
@@ -414,24 +423,25 @@ export function createSessionMachine(deps: SessionDeps) {
         activeSince: null,
         log: [],
       }),
-      beginActivePhase: assign(({ context }) => {
+      beginActivePhase: enqueueActions(({ context, enqueue }) => {
         const mode = context.place === "on-screen" ? context.mode : null;
-        return {
+        enqueue.assign({
           activeSince: deps.now(),
           endReason: null,
           question: null,
           endPromptReminded: false,
           shareLost: false,
           watch: resetStreak(context.watch, mode),
-        };
+        });
       }),
-      logContinue: assign(({ context }) => ({
-        log: [...context.log, { kind: "continue", at: deps.now() }],
-      })),
-      extendSession: assign(({ context, event }) => {
+      logContinue: enqueueActions(({ context, enqueue }) => {
+        const at = deps.now();
+        enqueue.assign({ log: [...context.log, { kind: "continue", at }] });
+      }),
+      extendSession: enqueueActions(({ context, event, enqueue }) => {
         const { minutes } = event as EventOf<"EXTEND">;
         const added = minutesToMs(minutes);
-        return {
+        enqueue.assign({
           plannedMs: context.plannedMs + added,
           remainingMs: context.remainingMs + added,
           activeSince: null,
@@ -439,46 +449,51 @@ export function createSessionMachine(deps: SessionDeps) {
           log: [...context.log, { kind: "extension", at: deps.now(), minutes }],
           question: null,
           endPromptReminded: false,
-        };
+        });
       }),
-      timeUp: assign(({ context }) => ({
-        endReason: "time-up" as const,
-        remainingMs: 0,
-        activeSince: null,
-        log: [...context.log, { kind: "end", at: deps.now(), reason: "time-up" as const }],
-      })),
-      endEarly: assign(({ context }) => {
+      timeUp: enqueueActions(({ context, enqueue }) => {
+        enqueue.assign({
+          endReason: "time-up" as const,
+          remainingMs: 0,
+          activeSince: null,
+          log: [...context.log, { kind: "end", at: deps.now(), reason: "time-up" as const }],
+        });
+      }),
+      endEarly: enqueueActions(({ context, enqueue }) => {
         const endedAt = deps.now();
         const elapsed = context.activeSince === null ? 0 : endedAt - context.activeSince;
-        return {
+        enqueue.assign({
           endReason: "ended-early" as const,
           remainingMs: Math.max(0, context.remainingMs - elapsed),
           activeSince: null,
           log: [...context.log, { kind: "end", at: endedAt, reason: "ended-early" as const }],
-        };
+        });
       }),
-      shareStopped: assign(({ context }) => {
+      shareStopped: enqueueActions(({ context, enqueue }) => {
         const endedAt = deps.now();
         const elapsed = context.activeSince === null ? 0 : endedAt - context.activeSince;
-        return {
+        enqueue.assign({
           endReason: "stopped-sharing" as const,
           remainingMs: Math.max(0, context.remainingMs - elapsed),
           activeSince: null,
           log: [...context.log, { kind: "end", at: endedAt, reason: "stopped-sharing" as const }],
-        };
+        });
       }),
-      startWatching: ({ self }) => {
-        deps.screen.watch((event) => self.send(event));
-      },
-      stopWatching: () => {
-        deps.screen.unwatch();
-      },
-      pauseReading: assign(({ context }) => {
+      // The watcher is an invoked callback actor (see the `screen` region), so
+      // leaving the machine stops it and its cleanup calls unwatch. The
+      // lifecycle only asks it to start or stop delivering.
+      startWatching: raise({ type: "WATCH_START" }),
+      stopWatching: raise({ type: "WATCH_STOP" }),
+      pauseScreen: () => {
         deps.screen.pause();
-        return { watch: { ...context.watch, offTaskSince: null, nudge: null } };
-      }),
-      resumeReading: assign(({ context }) => {
+      },
+      resumeScreen: () => {
         deps.screen.resume();
+      },
+      pauseReading: assign(({ context }) => ({
+        watch: { ...context.watch, offTaskSince: null, nudge: null },
+      })),
+      resumeReading: assign(({ context }) => {
         const mode = context.place === "on-screen" ? context.mode : null;
         return { watch: resetStreak(context.watch, mode) };
       }),
@@ -504,7 +519,11 @@ export function createSessionMachine(deps: SessionDeps) {
         void deps.pip
           .open()
           .then((opened) => {
-            if (opened) self.send({ type: "ATTENTION_CHANGED", pipOpen: true });
+            // The tab can unmount while the window is opening; never send to
+            // a stopped actor.
+            if (opened && self.getSnapshot().status === "active") {
+              self.send({ type: "ATTENTION_CHANGED", pipOpen: true });
+            }
           })
           .catch(() => undefined);
       },
@@ -513,11 +532,13 @@ export function createSessionMachine(deps: SessionDeps) {
         void deps.pip
           .open()
           .then((opened) => {
-            if (opened) self.send({ type: "ATTENTION_CHANGED", pipOpen: true });
+            if (opened && self.getSnapshot().status === "active") {
+              self.send({ type: "ATTENTION_CHANGED", pipOpen: true });
+            }
           })
           .catch(() => undefined);
       },
-      recordFinalFrame: assign(({ context, event: rawEvent }) => {
+      recordFinalFrame: enqueueActions(({ context, event: rawEvent, enqueue }) => {
         const event = rawEvent as EventOf<"FRAME_READ">;
         const update = applyFrame({
           watch: context.watch,
@@ -528,9 +549,9 @@ export function createSessionMachine(deps: SessionDeps) {
           mode: context.mode,
           config: context.config,
         });
-        return { watch: update.watch, log: update.log };
+        enqueue.assign({ watch: update.watch, log: update.log });
       }),
-      handleFrame: assign(({ context, event: rawEvent }) => {
+      handleFrame: enqueueActions(({ context, event: rawEvent, enqueue }) => {
         const event = rawEvent as EventOf<"FRAME_READ">;
         const update = applyFrame({
           watch: context.watch,
@@ -542,9 +563,9 @@ export function createSessionMachine(deps: SessionDeps) {
           config: context.config,
         });
         playNudgeEffects(context, update.effects);
-        return { watch: update.watch, log: update.log };
+        enqueue.assign({ watch: update.watch, log: update.log });
       }),
-      beginIdle: assign(({ context }) => {
+      beginIdle: enqueueActions(({ context, enqueue }) => {
         const update = beginIdle({
           watch: context.watch,
           log: context.log,
@@ -552,9 +573,9 @@ export function createSessionMachine(deps: SessionDeps) {
           mode: context.mode,
         });
         playNudgeEffects(context, update.effects);
-        return { watch: update.watch, log: update.log };
+        enqueue.assign({ watch: update.watch, log: update.log });
       }),
-      repeatIdle: assign(({ context }) => {
+      repeatIdle: enqueueActions(({ context, enqueue }) => {
         const update = repeatIdle({
           watch: context.watch,
           log: context.log,
@@ -562,9 +583,9 @@ export function createSessionMachine(deps: SessionDeps) {
           mode: context.mode,
         });
         playNudgeEffects(context, update.effects);
-        return { watch: update.watch, log: update.log };
+        enqueue.assign({ watch: update.watch, log: update.log });
       }),
-      leaveIdleAndHandleFrame: assign(({ context, event: rawEvent }) => {
+      leaveIdleAndHandleFrame: enqueueActions(({ context, event: rawEvent, enqueue }) => {
         const event = rawEvent as EventOf<"FRAME_READ">;
         const ended = endIdle({
           watch: context.watch,
@@ -582,7 +603,7 @@ export function createSessionMachine(deps: SessionDeps) {
           config: context.config,
         });
         playNudgeEffects(context, update.effects);
-        return { watch: update.watch, log: update.log };
+        enqueue.assign({ watch: update.watch, log: update.log });
       }),
       notifyTimeUpIfUnattended: ({ context }) => {
         if (
@@ -608,41 +629,44 @@ export function createSessionMachine(deps: SessionDeps) {
           activeSince: null,
         };
       }),
-      askDidFinish: assign(({ context }) => {
+      askDidFinish: enqueueActions(({ context, enqueue }) => {
         const question: SessionQuestion = "did-finish";
+        enqueue.assign(questionUpdate(question, context));
         if (context.settings.speaksAloud) deps.voice.speak(questionLine(question, context));
-        return questionUpdate(question, context);
       }),
-      askDidGetItWrong: assign(({ context }) => {
+      askDidGetItWrong: enqueueActions(({ context, enqueue }) => {
         const question: SessionQuestion = "did-i-get-it-wrong";
+        enqueue.assign(questionUpdate(question, context));
         if (context.settings.speaksAloud) deps.voice.speak(questionLine(question, context));
-        return questionUpdate(question, context);
       }),
-      askWhatGotInTheWay: assign(({ context }) => {
+      askWhatGotInTheWay: enqueueActions(({ context, enqueue }) => {
         const question: SessionQuestion = "what-got-in-the-way";
+        enqueue.assign(questionUpdate(question, context));
         if (context.settings.speaksAloud) deps.voice.speak(questionLine(question, context));
-        return questionUpdate(question, context);
       }),
-      askNextStep: assign(({ context }) => {
+      askNextStep: enqueueActions(({ context, enqueue }) => {
         const question: SessionQuestion =
           context.endReason === "time-up" ? "extend-or-end" : "continue-or-end";
+        enqueue.assign(questionUpdate(question, context));
         if (context.settings.speaksAloud) deps.voice.speak(questionLine(question, context));
-        return questionUpdate(question, context);
       }),
-      remindEndPrompt: assign(({ context }) => {
+      remindEndPrompt: enqueueActions(({ context, enqueue }) => {
         if (context.question !== null) {
           deps.notifications.send({ kind: "end-prompt-reminder", question: context.question });
         }
-        return { endPromptReminded: true };
+        enqueue.assign({ endPromptReminded: true });
       }),
       setWhatGotInTheWay: assign(({ event }) => ({
         whatGotInTheWay: (event as EventOf<"WHAT_GOT_IN_THE_WAY">).answer.trim(),
       })),
-      speakEncouragement: assign(({ context, event }) => {
-        const text = outputOf<string>(event);
-        if (context.settings.speaksAloud) deps.voice.speak(text);
-        return { encouragement: text };
-      }),
+      recordEncouragement: assign(({ event }) => ({
+        encouragement: outputOf<string>(event),
+      })),
+      speakEncouragement: ({ context }) => {
+        if (context.settings.speaksAloud && context.encouragement !== null) {
+          deps.voice.speak(context.encouragement);
+        }
+      },
       speakCongratulation: ({ context, event }) => {
         if (context.settings.speaksAloud) deps.voice.speak(outputOf<string>(event));
       },
@@ -733,12 +757,14 @@ export function createSessionMachine(deps: SessionDeps) {
                   form: {
                     initial: "goal",
                     on: {
-                      SET_GOAL: { actions: "setGoal" },
+                      SET_GOAL: { actions: ["setGoal", "prepareKeyNamesForGoal"] },
                       KEY_NAMES_PREPARED: [
                         { guard: "keyNamesForCurrentGoal", actions: "setKeyNames" },
                       ],
                       SET_KEY_NAMES: { actions: "setKeyNames" },
-                      CLEAR_KEY_NAMES: { actions: "clearKeyNames" },
+                      CLEAR_KEY_NAMES: {
+                        actions: ["clearKeyNames", "prepareKeyNamesForGoal"],
+                      },
                       SET_PLACE: { actions: "setPlace" },
                       SET_DURATION: [
                         { guard: "eventDurationAllowed", actions: "setDuration" },
@@ -1030,7 +1056,7 @@ export function createSessionMachine(deps: SessionDeps) {
                     // PRD 9.6: if the reload fails the session ends here with
                     // a technical issue; it does not run the end flow. A hung
                     // reload counts as a failed one, and End still works.
-                    entry: "pauseReading",
+                    entry: ["pauseScreen", "pauseReading"],
                     after: {
                       callTimeout: {
                         target: "#session.saving",
@@ -1043,7 +1069,7 @@ export function createSessionMachine(deps: SessionDeps) {
                         {
                           guard: "modelReloaded",
                           target: "active",
-                          actions: "resumeReading",
+                          actions: ["resumeScreen", "resumeReading"],
                         },
                         {
                           target: "#session.saving",
@@ -1253,7 +1279,7 @@ export function createSessionMachine(deps: SessionDeps) {
                       }),
                       onDone: {
                         target: "awaiting",
-                        actions: ["speakEncouragement", "askNextStep"],
+                        actions: ["recordEncouragement", "speakEncouragement", "askNextStep"],
                       },
                       onError: {
                         target: "awaiting",
@@ -1327,6 +1353,20 @@ export function createSessionMachine(deps: SessionDeps) {
                     actions: "heartbeat",
                   },
                 },
+              },
+            },
+          },
+          screen: {
+            // The watcher is an invoked callback so its cleanup unwatches.
+            // It is idle for offline sessions.
+            initial: "idle",
+            states: {
+              idle: {
+                on: { WATCH_START: "active" },
+              },
+              active: {
+                invoke: { src: "watchScreen" },
+                on: { WATCH_STOP: "idle" },
               },
             },
           },

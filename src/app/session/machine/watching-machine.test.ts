@@ -364,6 +364,17 @@ describe("9.6 on-screen sessions", () => {
     expect(session.spies.screenWatch).not.toHaveBeenCalled();
   });
 
+  it("unwatches when the machine is stopped", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    await beginSession(session, { mode: "relaxed" });
+    expect(session.spies.screenWatch).toHaveBeenCalledOnce();
+    expect(session.spies.screenUnwatch).not.toHaveBeenCalled();
+
+    session.actor.stop();
+
+    expect(session.spies.screenUnwatch).toHaveBeenCalledOnce();
+  });
+
   it("accepts frame readings and model loss from the injected screen watcher", async () => {
     const session = createTestSession({ settings: { autoOpenPip: false } });
     await beginSession(session, { mode: "relaxed" });

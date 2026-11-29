@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FALLBACK_REPLIES } from "./messages";
 import {
   beginSession,
@@ -565,6 +565,27 @@ describe("9.5 offline sessions", () => {
     inPip.clock.increment(25 * MINUTE);
     await settle();
     expect(inPip.spies.notify).not.toHaveBeenCalledWith({ kind: "time-up" });
+  });
+
+  it("does not send to a stopped actor when the Buddy window opens late", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    let resolveOpen: ((opened: boolean) => void) | undefined;
+    session.spies.pipOpen.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+    await beginSession(session, { place: "offline" });
+    const send = vi.spyOn(session.actor, "send");
+
+    session.actor.send({ type: "OPEN_BUDDY_WINDOW" });
+    session.actor.stop();
+    send.mockClear();
+    resolveOpen?.(true);
+    await settle();
+
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("always offers Open Buddy window even when automatic opening fails", async () => {
