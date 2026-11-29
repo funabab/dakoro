@@ -23,6 +23,15 @@ const phononFetch = require("../../../node_modules/phonon-tts/fetch.js") as {
   fetchBytes(url: string, options?: { cache?: boolean }): Promise<Uint8Array>;
   storeBytes(url: string, bytes: ArrayBuffer | Uint8Array): Promise<boolean>;
 };
+const phononHub = require("../../../node_modules/phonon-tts/hub.js") as {
+  resolveHubModel(source: string): Promise<{
+    readonly weights: { readonly q8?: string; readonly f32?: string };
+    readonly tokenizer: string;
+    readonly config: string;
+    readonly voices: Readonly<Record<string, string>>;
+    readonly defaultVoice?: string;
+  }>;
+};
 
 // Pinned by phonon-tts 0.7.1; the readiness check reads this commit's URLs.
 const SHA = "92741c5b07d085ff840e26fea8ce43110b87852f";
@@ -82,6 +91,44 @@ function fakeStorage(
     keys: options.keys ?? (async () => [name]),
     open: async (opened) => (opened === name ? cache : emptyCache()),
   };
+}
+
+/** A Cache API good enough for phonon-tts's store and for the readiness check. */
+class MemoryCache {
+  readonly entries = new Map<string, Response>();
+
+  async match(request: string): Promise<Response | undefined> {
+    return this.entries.get(request)?.clone();
+  }
+
+  async put(request: string, response: Response): Promise<void> {
+    this.entries.set(request, response.clone());
+  }
+
+  async keys(): Promise<{ url: string }[]> {
+    return [...this.entries.keys()].map((url) => ({ url }));
+  }
+}
+
+class MemoryCacheStorage {
+  readonly stores = new Map<string, MemoryCache>();
+
+  async keys(): Promise<string[]> {
+    return [...this.stores.keys()];
+  }
+
+  async open(name: string): Promise<MemoryCache> {
+    let cache = this.stores.get(name);
+    if (!cache) {
+      cache = new MemoryCache();
+      this.stores.set(name, cache);
+    }
+    return cache;
+  }
+
+  async delete(name: string): Promise<boolean> {
+    return this.stores.delete(name);
+  }
 }
 
 describe("isVoiceModelReady", () => {
@@ -173,6 +220,50 @@ describe("isVoiceModelReady", () => {
       },
     });
     await expect(isVoiceModelReady({ caches: storage })).resolves.toBe(false);
+  });
+});
+
+describe("isVoiceModelReady with phonon-tts's own cache", () => {
+  it("reads the files the package stores, and misses them once deleted", async () => {
+    const storage = new MemoryCacheStorage();
+    const files = new Map<string, ArrayBuffer>([
+      [fileUrl("config.json"), new Uint8Array([1]).buffer],
+      [fileUrl("tokenizer.json"), new Uint8Array([2]).buffer],
+      [fileUrl("model.q8.gguf"), new Uint8Array([3]).buffer],
+      [fileUrl("default-voice.safetensors"), new Uint8Array([4]).buffer],
+    ]);
+
+    vi.stubGlobal("caches", storage);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url === HUB_API) return new Response(JSON.stringify(hubInfo));
+        const bytes = files.get(url);
+        if (!bytes) return new Response("not found", { status: 404 });
+        return new Response(bytes, {
+          headers: { "content-length": String(bytes.byteLength) },
+        });
+      }),
+    );
+
+    try {
+      const spec = await phononHub.resolveHubModel(DEFAULT_MODEL);
+      const voiceName = spec.defaultVoice ?? "";
+      const voice = spec.voices[voiceName];
+
+      await phononFetch.fetchBytes(spec.config);
+      await phononFetch.fetchBytes(spec.tokenizer);
+      await phononFetch.fetchBytes(spec.weights.q8 ?? "");
+      await phononFetch.storeBytes(voice ?? "", new Uint8Array([5]));
+
+      await expect(isVoiceModelReady({ caches: storage })).resolves.toBe(true);
+
+      storage.stores.get(phononFetch.CACHE_NAME)?.entries.delete(spec.weights.q8 ?? "");
+      await expect(isVoiceModelReady({ caches: storage })).resolves.toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
