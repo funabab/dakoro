@@ -3,8 +3,8 @@ import { useState } from "react";
 import {
   continueAsGuest as defaultContinueAsGuest,
   signInWithGoogle as defaultSignInWithGoogle,
-  describeSignInError,
 } from "./actions";
+import { describeSignInError } from "./errors";
 
 type Pending = "google" | "guest" | null;
 

@@ -3,6 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SignInScreen } from "./SignInScreen";
 
+// The screen's defaults are the real actions; never load Firebase (or the
+// environment parser) in this component test.
+vi.mock("./actions", () => ({
+  signInWithGoogle: vi.fn(),
+  continueAsGuest: vi.fn(),
+}));
+
 afterEach(cleanup);
 
 describe("SignInScreen", () => {
