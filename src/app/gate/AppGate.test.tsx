@@ -24,6 +24,9 @@ const auth = vi.hoisted(() => ({
 }));
 
 vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth.current }));
+// The real reader pulls in Firebase and parses the environment at module
+// load, which the unit CI job doesn't have. Every render injects a loader.
+vi.mock("../auth/user-record", () => ({ readUserRecord: vi.fn() }));
 
 const BUDDY = { name: "Buddy", avatar: { style: "bottts", seed: "dot" } };
 
