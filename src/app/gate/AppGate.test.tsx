@@ -13,17 +13,35 @@ import type { UserRecord } from "../auth/user-record";
 import type { OnboardingChecks, OnboardingStepId } from "../onboarding/steps";
 import { AppGate, AppGateProvider, useAppGate } from "./AppGate";
 
-const auth = vi.hoisted(() => ({
-  current: {
-    state: "signed-out" as string,
-    user: null as { uid: string } | null,
-    signInWithGoogle: vi.fn(),
-    continueAsGuest: vi.fn(),
-    signOutAccount: vi.fn(),
-  },
-}));
+const auth = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  return {
+    current: {
+      state: "signed-out" as string,
+      user: null as { uid: string } | null,
+      signInWithGoogle: vi.fn(),
+      continueAsGuest: vi.fn(),
+      signOutAccount: vi.fn(),
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    emit() {
+      for (const listener of listeners) listener();
+    },
+  };
+});
 
-vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth.current }));
+// `useSyncExternalStore` makes a sign-in re-render the tree the way the real
+// provider does, so a test can move auth from loading to a signed-in account
+// after the device checks have already settled.
+vi.mock("../auth/AuthProvider", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return { useAuth: () => useSyncExternalStore(auth.subscribe, () => auth.current) };
+});
 // The real reader pulls in Firebase and parses the environment at module
 // load, which the unit CI job doesn't have. Every render injects a loader.
 vi.mock("../auth/user-record", () => ({ readUserRecord: vi.fn() }));
@@ -35,7 +53,10 @@ function account({ withBuddy = true }: { withBuddy?: boolean } = {}): UserRecord
 }
 
 function signInAs(uid: string, state: "guest" | "google" = "google") {
-  auth.current = { ...auth.current, state, user: { uid } };
+  act(() => {
+    auth.current = { ...auth.current, state, user: { uid } };
+    auth.emit();
+  });
 }
 
 function Probe() {
@@ -137,7 +158,15 @@ function renderGateRouter({
     scrollRestoration: false,
   });
 
-  return render(<RouterProvider router={router} />);
+  // Every path the gate actually lands on, in order: a redirect to Buddy
+  // setup that is immediately corrected still shows up here.
+  const paths: string[] = [];
+  router.subscribe("onResolved", ({ toLocation }) => {
+    paths.push(`${toLocation.pathname}${toLocation.searchStr}`);
+  });
+
+  const result = render(<RouterProvider router={router} />);
+  return { ...result, router, paths };
 }
 
 beforeEach(() => {
@@ -238,6 +267,28 @@ describe("AppGateProvider", () => {
     await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
   });
 
+  it("keeps loading when auth resolves after the checks settled for no account", async () => {
+    let finishRead: ((value: UserRecord | null) => void) | undefined;
+    const readAccount = vi.fn(
+      () =>
+        new Promise<UserRecord | null>((resolve) => {
+          finishRead = resolve;
+        }),
+    );
+
+    renderGate({ readAccount });
+    await expectStep('{"kind":"sign-in"}');
+
+    signInAs("alice");
+    await waitFor(() => expect(readAccount).toHaveBeenCalledWith("alice"));
+    // The signed-out answers must never be paired with the new uid: Buddy
+    // setup is only missing once this account's own read says so.
+    expect(screen.getByTestId("step")).toHaveTextContent("none");
+
+    act(() => finishRead?.(account({ withBuddy: true })));
+    await expectStep('{"kind":"dashboard"}');
+  });
+
   it("drops a failed account read into the retryable error state", async () => {
     signInAs("alice");
     const readAccount = vi
@@ -282,5 +333,72 @@ describe("AppGate", () => {
 
     const dashboard = await screen.findByRole("heading", { name: "Dashboard screen" });
     await waitFor(() => expect(dashboard).toHaveFocus());
+  });
+
+  it("takes a returning account from sign-in straight to the dashboard", async () => {
+    let finishRead: ((value: UserRecord | null) => void) | undefined;
+    const readAccount = vi.fn(
+      () =>
+        new Promise<UserRecord | null>((resolve) => {
+          finishRead = resolve;
+        }),
+    );
+    const { paths } = renderGateRouter({ initialPath: "/app/sign-in", readAccount });
+
+    await screen.findByRole("heading", { name: "Sign in screen" });
+    paths.length = 0;
+
+    signInAs("alice");
+    await waitFor(() => expect(readAccount).toHaveBeenCalledWith("alice"));
+    // The stale signed-out answers may not send this account to Buddy setup.
+    expect(paths).toEqual([]);
+
+    act(() => finishRead?.(account({ withBuddy: true })));
+
+    await screen.findByRole("heading", { name: "Dashboard screen" });
+    expect(paths).toEqual(["/app/dashboard"]);
+  });
+
+  it("keeps a returning account's dashboard URL while auth and the read resolve", async () => {
+    auth.current = { ...auth.current, state: "loading", user: null };
+    let checksSettled: (() => void) | undefined;
+    const checksDone = new Promise<void>((resolve) => {
+      checksSettled = resolve;
+    });
+    let finishRead: ((value: UserRecord | null) => void) | undefined;
+    const readAccount = vi.fn(
+      () =>
+        new Promise<UserRecord | null>((resolve) => {
+          finishRead = resolve;
+        }),
+    );
+
+    const { paths } = renderGateRouter({
+      initialPath: "/app/dashboard",
+      readAccount,
+      stepChecks: checks({
+        missingSteps: async () => {
+          checksSettled?.();
+          return [];
+        },
+      }),
+    });
+
+    // The device checks finish for no account while auth is still loading.
+    await act(async () => {
+      await checksDone;
+      await Promise.resolve();
+    });
+    signInAs("alice");
+    await waitFor(() => expect(readAccount).toHaveBeenCalledWith("alice"));
+
+    // Nothing may move the URL until the account's own read is done.
+    expect(paths).toEqual(["/app/dashboard"]);
+    expect(screen.getByText("Getting Dakoro ready…")).toBeInTheDocument();
+
+    act(() => finishRead?.(account({ withBuddy: true })));
+
+    await screen.findByRole("heading", { name: "Dashboard screen" });
+    expect(paths).toEqual(["/app/dashboard"]);
   });
 });

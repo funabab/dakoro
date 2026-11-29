@@ -48,3 +48,40 @@ export async function readUserRecord(uid: string): Promise<EmulatorUserRecord | 
   }
   return (await response.json()) as EmulatorUserRecord;
 }
+
+/**
+ * Sets the Buddy profile on `users/{uid}` the way the approved setup screen
+ * will, so a spec can act as a returning account. Uses the owner token: the
+ * security rules are not part of this shortcut.
+ */
+export async function writeBuddyProfile(uid: string, userName = "Ada"): Promise<void> {
+  const response = await fetch(
+    `http://${emulatorHost("FIRESTORE_EMULATOR_HOST")}/v1/projects/${project}/databases/(default)/documents/users/${encodeURIComponent(uid)}?updateMask.fieldPaths=buddy`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer owner" },
+      body: JSON.stringify({
+        fields: {
+          buddy: {
+            mapValue: {
+              fields: {
+                userName: { stringValue: userName },
+                avatar: {
+                  mapValue: {
+                    fields: {
+                      style: { stringValue: "bottts" },
+                      seed: { stringValue: "dot" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Firestore emulator Buddy write failed (HTTP ${response.status}).`);
+  }
+}

@@ -27,7 +27,17 @@ import { Splash } from "../shell/Splash";
 
 type ChecksState =
   | { status: "loading" }
-  | { status: "ready"; promptApi: PromptApiStatus; missing: OnboardingStepId[] }
+  | {
+      status: "ready";
+      /**
+       * The account these answers belong to. Auth can resolve after the checks
+       * for `null` finish, so a ready state is only usable for the same uid;
+       * otherwise a returning account would be sent to Buddy setup first.
+       */
+      uid: string | null;
+      promptApi: PromptApiStatus;
+      missing: OnboardingStepId[];
+    }
   | { status: "error" };
 
 export interface AppGateValue {
@@ -93,6 +103,7 @@ export function AppGateProvider({
         if (cancelled) return;
         setState({
           status: "ready",
+          uid,
           promptApi,
           missing: missingOnboardingSteps({
             deviceMissing,
@@ -125,12 +136,14 @@ export function AppGateProvider({
     setAttempt((count) => count + 1);
   }, []);
 
-  const missing =
-    state.status === "ready" ? state.missing.filter((step) => !sessionSteps.has(step)) : [];
-  const step =
-    state.status === "ready"
-      ? resolveAppStep({ auth: auth.state, promptApi: state.promptApi, missing })
-      : null;
+  // A ready state from another uid is loading: the effect below re-runs for the
+  // new account, and its answers (Buddy setup in particular) are the only ones
+  // that may move the URL.
+  const ready = state.status === "ready" && state.uid === uid ? state : null;
+  const missing = ready ? ready.missing.filter((step) => !sessionSteps.has(step)) : [];
+  const step = ready
+    ? resolveAppStep({ auth: auth.state, promptApi: ready.promptApi, missing })
+    : null;
 
   return (
     <AppGateContext.Provider
@@ -138,7 +151,7 @@ export function AppGateProvider({
         auth,
         checks: state,
         step,
-        promptApi: state.status === "ready" ? state.promptApi : null,
+        promptApi: ready ? ready.promptApi : null,
         completeStep,
         retryChecks,
       }}

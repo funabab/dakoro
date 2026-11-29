@@ -1,5 +1,32 @@
-import { expect, test } from "@playwright/test";
-import { listAuthUids, readUserRecord } from "./emulators";
+import { expect, type Page, test } from "@playwright/test";
+import { listAuthUids, readUserRecord, writeBuddyProfile } from "./emulators";
+
+/**
+ * The paths the app has put in the URL, including history API replacements.
+ * A gate redirect uses `replaceState`, which fires no navigation event.
+ */
+async function recordAppPaths(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const paths: string[] = [];
+    (window as unknown as { __appPaths?: string[] }).__appPaths = paths;
+    const record = () => paths.push(`${window.location.pathname}${window.location.search}`);
+    const push = history.pushState.bind(history);
+    const replace = history.replaceState.bind(history);
+    history.pushState = (data, unused, url) => {
+      push(data, unused, url);
+      record();
+    };
+    history.replaceState = (data, unused, url) => {
+      replace(data, unused, url);
+      record();
+    };
+    record();
+  });
+}
+
+async function appPaths(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __appPaths?: string[] }).__appPaths ?? []);
+}
 
 /**
  * The auth shell against the local Auth and Firestore emulators.
@@ -50,6 +77,33 @@ test.describe("@auth", () => {
     const record = await readUserRecord(uid);
     expect(record?.fields?.timeZone?.stringValue).toBeTruthy();
     expect(record?.fields?.createdAt?.timestampValue).toBeTruthy();
+  });
+
+  test("a returning account reloads on the dashboard without a detour", async ({ page }) => {
+    await recordAppPaths(page);
+    await page.goto("/app?fakeChecks=all-ok");
+    const accountsBefore = await listAuthUids();
+
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+
+    const created = (await listAuthUids()).filter((uid) => !accountsBefore.includes(uid));
+    const uid = created[0];
+    if (!uid) throw new Error("The guest click did not create an account.");
+    await expect.poll(async () => (await readUserRecord(uid)) !== null).toBe(true);
+    await writeBuddyProfile(uid);
+
+    // The account now has a Buddy profile, so this tab is a returning account.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+
+    // The checks finish before auth restores, but the gate must not act on
+    // them until this uid's own read is done: no Buddy setup detour.
+    const paths = await appPaths(page);
+    expect(paths.filter((path) => path.startsWith("/app/onboarding"))).toEqual([]);
   });
 
   test("a missing onboarding step comes before the dashboard", async ({ page }) => {
