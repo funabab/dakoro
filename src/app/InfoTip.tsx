@@ -5,6 +5,26 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const TOUCH = "(hover: none)";
 
+/**
+ * Where a tip with no overlay of its own is portalled. React Aria places a
+ * tooltip or popover with an absolute offset against the viewport, so the
+ * container must be exactly the viewport: on a page taller than the screen,
+ * a plain `body` host puts the tip near the bottom of the document, off
+ * screen. The host never takes pointer events itself; the tip does.
+ */
+const VIEWPORT_PORTAL = "info-tip-portal";
+
+function viewportPortal(): HTMLElement {
+  let host = document.getElementById(VIEWPORT_PORTAL);
+  if (!host) {
+    host = document.createElement("div");
+    host.id = VIEWPORT_PORTAL;
+    host.className = "info-tip-portal";
+    document.body.append(host);
+  }
+  return host;
+}
+
 /** One line of a structured tip: the label in bold, its explanation after it. */
 export interface InfoTipItem {
   label: string;
@@ -90,7 +110,7 @@ export function InfoTip({
   useLayoutEffect(() => {
     setPortal(
       trigger.current?.closest<HTMLElement>('.popover, [class*="__popover"], [role="dialog"]') ??
-        null,
+        viewportPortal(),
     );
   }, []);
   const button = (

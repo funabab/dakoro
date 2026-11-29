@@ -3,11 +3,12 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import type { Ref } from "react";
 import { Composer } from "../dashboard/Composer";
 import type { SessionSetup } from "../dashboard/types";
+import { InfoTip } from "../InfoTip";
 import { ChoiceChip, DurationChip } from "./SetupControls";
 import {
+  COMPOSER_TIP,
   MODES,
   PLACES,
-  SETUP_TIPS,
   type SetupDraft,
   toSessionSetup,
   useGoalExample,
@@ -86,7 +87,6 @@ export function SetupComposer({
             label="Where"
             onChange={(where) => set({ where })}
             options={PLACES}
-            tip={SETUP_TIPS.where}
             value={draft.where}
           />
           <DurationChip
@@ -99,10 +99,12 @@ export function SetupComposer({
               label="Mode"
               onChange={(mode) => set({ mode })}
               options={MODES}
-              tip={SETUP_TIPS.mode}
               value={draft.mode}
             />
           ) : null}
+          {/* One tip after the chips, as the approved preview shows: the three
+              settings shape the session together (owner, 2026-11-29). */}
+          <InfoTip content={COMPOSER_TIP} label="Session settings" />
         </>
       }
       value={draft.goal}

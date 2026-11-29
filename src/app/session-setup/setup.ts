@@ -108,6 +108,20 @@ export const SETUP_TIPS: Record<"where" | "minutes" | "mode" | "watching", InfoT
   },
 };
 
+/**
+ * The composer's one tip (owner, 2026-11-29): the three chips shape the
+ * session together, so the (i) after them explains all three at once
+ * instead of hiding a separate tip inside each chip's menu.
+ */
+export const COMPOSER_TIP: InfoTipContent = {
+  lead: "How this session runs.",
+  items: [
+    { label: "Where", text: "this device, where Buddy watches your screen, or offline." },
+    { label: "How long", text: "a check-in point, not a deadline." },
+    { label: "Mode", text: "how soon Buddy nudges you when you drift." },
+  ],
+};
+
 export const MODES: Record<SessionMode, { label: string; hint: string; icon: IconSvgElement }> = {
   relaxed: { label: "Relaxed", hint: "Watches quietly, no nudges", icon: Leaf01Icon },
   focused: { label: "Focused", hint: "Nudges after 2 minutes off task", icon: Target02Icon },

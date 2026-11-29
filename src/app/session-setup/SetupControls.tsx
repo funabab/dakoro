@@ -12,8 +12,7 @@ import {
 import { ArrowDown01Icon, Timer02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useLayoutEffect, useRef } from "react";
-import { InfoTip, type InfoTipContent } from "../InfoTip";
-import { MIN_MINUTES, SETUP_TIPS, sliderSteps } from "./setup";
+import { MIN_MINUTES, sliderSteps } from "./setup";
 
 type Options<Key extends string> = Record<
   Key,
@@ -25,15 +24,12 @@ export function ChoiceChip<Key extends string>({
   label,
   options,
   value,
-  tip,
   onChange,
 }: {
   /** What is being chosen, e.g. "Where". */
   label: string;
   options: Options<Key>;
   value: Key;
-  /** A short explanation inside the menu, beside its heading. */
-  tip?: InfoTipContent;
   onChange: (value: Key) => void;
 }) {
   const current = options[value];
@@ -50,12 +46,6 @@ export function ChoiceChip<Key extends string>({
         <HugeiconsIcon className="setup-chip__more" icon={ArrowDown01Icon} size={14} />
       </Button>
       <Dropdown.Popover placement="bottom start">
-        {tip ? (
-          <p className="setup-head info-line">
-            <span>{label}</span>
-            <InfoTip content={tip} label={label} />
-          </p>
-        ) : null}
         <Dropdown.Menu
           aria-label={label}
           disallowEmptySelection
@@ -141,9 +131,10 @@ export function DurationPicker({
     0,
   );
   // The slider runs over step indices so its stops are evenly spaced, and
-  // React Aria would announce the index. Say the minutes instead.
+  // React Aria would announce the index. Say the real minutes instead: a
+  // typed 40 is not the 45 the thumb rounds to, and 120 is above the slider.
   const thumb = useRef<HTMLInputElement>(null);
-  const spoken = `${steps[nearest] ?? minutes} minutes`;
+  const spoken = `${minutes} minutes`;
   useLayoutEffect(() => {
     thumb.current?.setAttribute("aria-valuetext", spoken);
   });
@@ -215,10 +206,6 @@ export function DurationChip(props: {
       </Button>
       <Popover.Content className="setup-pop" placement="bottom start">
         <Popover.Dialog aria-label="How long">
-          <p className="setup-head info-line">
-            <span>How long</span>
-            <InfoTip content={SETUP_TIPS.minutes} label="How long" />
-          </p>
           <DurationPicker {...props} />
         </Popover.Dialog>
       </Popover.Content>

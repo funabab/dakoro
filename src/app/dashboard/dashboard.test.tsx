@@ -79,6 +79,22 @@ describe("Dashboard (first visit)", () => {
     expect(screen.queryByRole("button", { name: /microphone|speak/i })).not.toBeInTheDocument();
   });
 
+  it("explains the three chips with one tip after them", () => {
+    render(<Dashboard data={EMPTY} example="Clear my inbox" hour={19} />);
+    const tools = document.querySelector(".composer__tools");
+    if (!tools) throw new Error("missing composer tools");
+    // The approved preview (owner, 2026-11-29): one (i) after the chips.
+    expect(
+      [...tools.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")),
+    ).toEqual([
+      "Where: This device",
+      "How long: 25 minutes",
+      "Mode: Relaxed",
+      "About Session settings",
+    ]);
+    expect(tools.querySelector(".setup-head")).toBeNull();
+  });
+
   it("starts with the typed goal and the chosen setup", async () => {
     const user = userEvent.setup();
     const onStart = vi.fn();
@@ -125,6 +141,18 @@ describe("Dashboard (first visit)", () => {
     expect(screen.getByText("Buddy can't reach you outside this tab")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Turn on notifications" }));
     expect(onEnableNotifications).toHaveBeenCalled();
+  });
+
+  it("says how to allow notifications once they are blocked", () => {
+    render(<Dashboard data={{ ...EMPTY, notifications: "denied" }} hour={19} />);
+    expect(screen.getByText(/Blocked in Chrome's site settings/)).toBeInTheDocument();
+    // The browser never prompts again, so a button here would do nothing.
+    expect(screen.queryByRole("button", { name: "Turn on notifications" })).not.toBeInTheDocument();
+  });
+
+  it("says nothing about notifications once they are on", () => {
+    render(<Dashboard data={{ ...EMPTY, notifications: "granted" }} hour={19} />);
+    expect(screen.queryByText("Buddy can't reach you outside this tab")).not.toBeInTheDocument();
   });
 
   it("keeps every info tip on this screen", () => {
