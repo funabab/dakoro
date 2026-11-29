@@ -24,6 +24,18 @@ export interface FakeDownloadScript {
   readonly errorAfter?: number;
   /** Wait this many milliseconds before each step. Default 0. */
   readonly stepMs?: number;
+  /**
+   * Hold the download in its first phase until `window.__fakeDownload.release()`
+   * is called. A browser test uses it to measure that phase without racing it.
+   */
+  readonly holdAtStart?: boolean;
+}
+
+declare global {
+  interface Window {
+    /** Set while a `holdAtStart` fake download waits to be released. */
+    __fakeDownload?: { release: () => void };
+  }
 }
 
 const DEFAULT_STEPS = [0.25, 0.5, 0.75, 1] as const;
@@ -35,6 +47,19 @@ function sleep(milliseconds: number): Promise<void> {
   });
 }
 
+/** Holds a scripted download until the page releases it, or the caller aborts. */
+function holdUntilReleased(signal?: AbortSignal): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => {
+      delete window.__fakeDownload;
+      resolve();
+    };
+    window.__fakeDownload = { release: finish };
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+}
+
 /** Play a download script against a progress callback, respecting an abort signal. */
 export async function runFakeDownload(
   script: FakeDownloadScript = {},
@@ -42,6 +67,10 @@ export async function runFakeDownload(
   signal?: AbortSignal,
 ): Promise<void> {
   if (signal?.aborted) throw abortReason(signal);
+  if (script.holdAtStart) {
+    await holdUntilReleased(signal);
+    if (signal?.aborted) throw abortReason(signal);
+  }
 
   const steps = script.steps ?? DEFAULT_STEPS;
   for (let index = 0; index < steps.length; index++) {
@@ -84,7 +113,7 @@ export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePro
 
   return {
     async check() {
-      const status = options.status ?? { kind: "ok" };
+      const status = options.status ?? { kind: "ok", downloading: false };
       return {
         // `availability()` can only be `downloadable`/`downloading` when the
         // model can run, and a successful download makes the weights
@@ -98,7 +127,7 @@ export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePro
       // Match the real adapter's order: an aborted caller gets its reason
       // before any other failure, then a missing API rejects at once.
       if (signal?.aborted) throw abortReason(signal);
-      if ((options.status ?? { kind: "ok" }).kind === "unsupported") {
+      if ((options.status ?? { kind: "ok", downloading: false }).kind === "unsupported") {
         throw new Error(PROMPT_API_MISSING_MESSAGE);
       }
       downloads += 1;

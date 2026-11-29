@@ -1,43 +1,61 @@
 import {
   createMemoryHistory,
   createRootRoute,
+  createRoute,
   createRouter,
+  Outlet,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
+import { SIDEBAR_VISIBLE_QUERY } from "./useSidebarState";
 
-/** AppShell's brand link needs a router; a root route is enough for the href. */
+/** A memory router with the shell's real destinations, for its links. */
 function renderInRouter(node: ReactNode) {
+  const root = createRootRoute({ component: () => <Outlet /> });
+  const app = createRoute({ getParentRoute: () => root, path: "/app" });
+  const pages = ["dashboard", "routines", "activity", "achievements", "settings"].map((path) =>
+    createRoute({ getParentRoute: () => app, path, component: () => null }),
+  );
   const router = createRouter({
-    routeTree: createRootRoute({ component: () => null }),
-    history: createMemoryHistory({ initialEntries: ["/app"] }),
+    routeTree: root.addChildren([app.addChildren(pages)]),
+    history: createMemoryHistory({ initialEntries: ["/app/dashboard"] }),
+    scrollRestoration: false,
   });
-  return render(<RouterContextProvider router={router}>{node}</RouterContextProvider>);
+  const preloadRoute = vi.spyOn(router, "preloadRoute");
+  return {
+    router,
+    preloadRoute,
+    ...render(<RouterContextProvider router={router}>{node}</RouterContextProvider>),
+  };
 }
 
-const auth = vi.hoisted(() => ({
-  current: {} as {
-    state: string;
-    user: { displayName: string | null; email: string | null } | null;
-    signOutAccount: ReturnType<typeof vi.fn>;
-  },
-}));
-
-vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth.current }));
+const guest = { kind: "guest" } as const;
+const googleUser = { kind: "google", name: "Ada Lovelace", email: "ada@example.com" } as const;
 
 beforeEach(() => {
-  auth.current = {
-    state: "guest",
-    user: { displayName: null, email: null },
-    signOutAccount: vi.fn(() => Promise.resolve()),
-  };
+  window.localStorage.clear();
+  // These tests run at desktop width, where the rail and its shortcut show.
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    matches: query === SIDEBAR_VISIBLE_QUERY,
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }));
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
 
 describe("AppShell", () => {
   it("renders the full-screen variant without app chrome", () => {
@@ -48,63 +66,185 @@ describe("AppShell", () => {
     );
 
     expect(screen.getByText("Onboarding content")).toBeInTheDocument();
-    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /account menu/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Collapse sidebar" })).not.toBeInTheDocument();
   });
 
-  it("renders the bar, the content container and both slots in the main variant", () => {
+  it("renders the sidebar and the content sheet in the main variant", () => {
     renderInRouter(
-      <AppShell
-        modelStatus={<span>Models ready</span>}
-        offlineNotice={<span>You&apos;re offline</span>}
-        variant="main"
-      >
+      <AppShell user={guest} variant="main">
         <p>Dashboard content</p>
       </AppShell>,
     );
 
-    expect(screen.getByRole("link", { name: "Dakoro home" })).toHaveAttribute(
-      "href",
-      "/app/dashboard",
-    );
-    expect(screen.getByText("Models ready")).toBeInTheDocument();
-    expect(screen.getByText("You're offline")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveTextContent("Dashboard content");
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
+    expect(screen.getByText("Buddy is ready")).toBeInTheDocument();
   });
 
-  it("gives a guest no sign-out and no account menu", () => {
+  it("makes every destination a real link with its href", () => {
     renderInRouter(
-      <AppShell variant="main">
+      <AppShell user={guest} variant="main">
         <p>Dashboard content</p>
       </AppShell>,
     );
 
-    const label = screen.getByText("Guest");
-    expect(label).toBeInTheDocument();
-    // The guest avatar is a neutral person glyph, never a "D" monogram.
-    expect(label.parentElement?.querySelector("svg")).toBeInTheDocument();
-    expect(screen.queryByText("D")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /account menu/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Sign out" })).not.toBeInTheDocument();
+    const dashboard = screen.getByRole("link", { name: "Dashboard" });
+    expect(dashboard.tagName).toBe("A");
+    expect(dashboard).toHaveAttribute("href", "/app/dashboard");
+    for (const [name, href] of [
+      ["Routines", "/app/routines"],
+      ["Activity", "/app/activity"],
+      ["Achievements", "/app/achievements"],
+      ["Settings", "/app/settings"],
+    ] as const) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    }
+    expect(dashboard).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Routines" })).not.toHaveAttribute("aria-current");
   });
 
-  it("offers Sign out to a Google user and calls it", async () => {
+  it("preloads every destination as the sidebar renders, not on hover", () => {
+    const { preloadRoute } = renderInRouter(
+      <AppShell user={guest} variant="main">
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+
+    const targets = preloadRoute.mock.calls.map(
+      ([options]) => (options as { to?: string } | undefined)?.to,
+    );
+    for (const to of [
+      "/app/dashboard",
+      "/app/routines",
+      "/app/activity",
+      "/app/achievements",
+      "/app/settings",
+    ]) {
+      expect(targets).toContain(to);
+    }
+  });
+
+  it("gives a guest the sign-in nudge, no sign-out and a disabled sign-in", async () => {
+    renderInRouter(
+      <AppShell user={guest} variant="main">
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+
+    expect(screen.getByText("Sign in to keep your records")).toBeInTheDocument();
+    const signIn = screen.getByRole("button", { name: "Sign in with Google" });
+    expect(signIn).toBeDisabled();
+    // The explanation lives on a focusable group, because a disabled button
+    // takes no focus (the e2e run checks the tooltip itself).
+    expect(screen.getByRole("group", { name: "Sign in with Google" })).toBeInTheDocument();
+    expect(screen.queryByText(/sign out/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /account/i })).not.toBeInTheDocument();
+  });
+
+  it("offers Settings and Sign out to a Google user, and signs out", async () => {
     const user = userEvent.setup();
-    auth.current = {
-      state: "google",
-      user: { displayName: "Ada", email: "ada@example.com" },
-      signOutAccount: vi.fn(() => Promise.resolve()),
-    };
-
+    const onSignOut = vi.fn();
     renderInRouter(
-      <AppShell variant="main">
+      <AppShell onSignOut={onSignOut} user={googleUser} variant="main">
         <p>Dashboard content</p>
       </AppShell>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Account menu for Ada" }));
+    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+    expect(screen.getByText("ada@example.com")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Account: Ada Lovelace" }));
+    expect(await screen.findByRole("menuitem", { name: "Settings" })).toBeInTheDocument();
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
-    expect(auth.current.signOutAccount).toHaveBeenCalledTimes(1);
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.queryByRole("menuitem", { name: "Sign out" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("collapses to the rail, remembers it, and toggles with Cmd/Ctrl+B", async () => {
+    const first = renderInRouter(
+      <AppShell user={guest} variant="main">
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+    const shell = () => first.container.querySelector(".shell");
+    expect(shell()).not.toHaveAttribute("data-collapsed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(shell()).toHaveAttribute("data-collapsed");
+    expect(window.localStorage.getItem("dakoro-sidebar")).toBe("collapsed");
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
+
+    act(() => {
+      fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    });
+    expect(shell()).not.toHaveAttribute("data-collapsed");
+    expect(window.localStorage.getItem("dakoro-sidebar")).toBe("expanded");
+
+    act(() => {
+      fireEvent.keyDown(window, { key: "b", metaKey: true });
+    });
+    expect(shell()).toHaveAttribute("data-collapsed");
+
+    // A reload in the same browser (a fresh mount) keeps the choice.
+    first.unmount();
+    const second = renderInRouter(
+      <AppShell user={guest} variant="main">
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+    expect(second.container.querySelector(".shell")).toHaveAttribute("data-collapsed");
+  });
+
+  it("shows the offline notice from the browser's events", () => {
+    renderInRouter(
+      <AppShell user={guest} variant="main">
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+
+    expect(screen.queryByText("You're offline")).not.toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(screen.getByText("You're offline")).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(screen.queryByText("You're offline")).not.toBeInTheDocument();
+  });
+
+  it("opens the phone drawer with the whole sidebar", async () => {
+    const user = userEvent.setup();
+    renderInRouter(
+      <AppShell user={guest} variant="main">
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    const drawer = await screen.findByRole("dialog", { name: "Menu" });
+    const routines = within(drawer).getByRole("link", { name: "Routines" });
+    expect(routines).toHaveAttribute("href", "/app/routines");
+    expect(within(drawer).getByText("Sign in to keep your records")).toBeInTheDocument();
+    await user.click(routines);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("pauses Start session and says why it is not available", () => {
+    renderInRouter(
+      <AppShell user={guest} variant="main">
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+
+    const start = screen.getByRole("button", { name: "Start session" });
+    expect(start).toBeDisabled();
+    expect(screen.getByRole("group", { name: "Start session" })).toBeInTheDocument();
   });
 });

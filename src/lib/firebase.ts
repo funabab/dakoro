@@ -27,6 +27,12 @@ declare global {
 
 let services: FirebaseServices | undefined;
 let dbPromise: Promise<Firestore> | undefined;
+/**
+ * Set while a sign-out clears the previous account's cache. `getFirestoreDb()`
+ * waits on it, so a sign-in that lands in the same tick never opens a second
+ * client against the IndexedDB that is being cleared.
+ */
+let dbReset: Promise<void> | undefined;
 let appCheckPromise: Promise<AppCheck> | undefined;
 let aiPromise: Promise<AI> | undefined;
 
@@ -66,6 +72,9 @@ export function getFirebase(): FirebaseServices {
 export function getFirestoreDb(): Promise<Firestore> {
   const { app } = getFirebase();
   dbPromise ??= (async () => {
+    // A sign-out clears the previous account's cache; a sign-in that arrives
+    // before the clear finishes must start its client after it.
+    await dbReset;
     const {
       connectFirestoreEmulator,
       initializeFirestore,
@@ -82,6 +91,40 @@ export function getFirestoreDb(): Promise<Firestore> {
     throw error;
   });
   return dbPromise;
+}
+
+/**
+ * Removes the account's persisted Firestore cache on sign-out (TECH-STACK 6).
+ * On a shared computer the next person must not find the previous account's
+ * sessions, routines or verdicts in IndexedDB. `clearIndexedDbPersistence()`
+ * only runs once the client is terminated, so both happen here; `terminate()`
+ * also removes the instance from the app, and the next sign-in's
+ * `getFirestoreDb()` therefore initialises a fresh client with the same
+ * persistent cache. Best effort: the caller decides how to report a failure,
+ * and sign-out itself has already happened.
+ */
+export function clearFirestoreAccountCache(): Promise<void> {
+  const pending = dbPromise;
+  dbPromise = undefined;
+  if (!pending) return Promise.resolve();
+
+  const clearing = (async () => {
+    let db: Firestore;
+    try {
+      db = await pending;
+    } catch {
+      // Firestore never started, so it never cached anything.
+      return;
+    }
+    const { clearIndexedDbPersistence, terminate } = await import("firebase/firestore");
+    await terminate(db);
+    await clearIndexedDbPersistence(db);
+  })().finally(() => {
+    dbReset = undefined;
+  });
+
+  dbReset = clearing;
+  return clearing;
 }
 
 async function initAppCheck(app: FirebaseApp): Promise<AppCheck> {

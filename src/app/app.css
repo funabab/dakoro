@@ -8,21 +8,47 @@
 @import "@heroui/styles/utilities" reference;
 @import "@heroui/styles/variants" reference;
 @import "@heroui/styles/components/description.css" layer(components);
+@import "@heroui/styles/components/error-message.css" layer(components);
+@import "@heroui/styles/components/field-error.css" layer(components);
 @import "@heroui/styles/components/label.css" layer(components);
-@import "@heroui/styles/components/alert.css" layer(components);
-@import "@heroui/styles/components/avatar.css" layer(components);
+@import "@heroui/styles/components/link.css" layer(components);
 @import "@heroui/styles/components/button.css" layer(components);
 @import "@heroui/styles/components/dropdown.css" layer(components);
-@import "@heroui/styles/components/link.css" layer(components);
-@import "@heroui/styles/components/menu.css" layer(components);
+@import "@heroui/styles/components/list-box-item.css" layer(components);
+@import "@heroui/styles/components/list-box-section.css" layer(components);
+@import "@heroui/styles/components/list-box.css" layer(components);
 @import "@heroui/styles/components/menu-item.css" layer(components);
-@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/menu.css" layer(components);
+@import "@heroui/styles/components/chip.css" layer(components);
+@import "@heroui/styles/components/alert.css" layer(components);
+@import "@heroui/styles/components/empty-state.css" layer(components);
 @import "@heroui/styles/components/progress-bar.css" layer(components);
 @import "@heroui/styles/components/spinner.css" layer(components);
+@import "@heroui/styles/components/input.css" layer(components);
+@import "@heroui/styles/components/textfield.css" layer(components);
+@import "@heroui/styles/components/card.css" layer(components);
+@import "@heroui/styles/components/avatar.css" layer(components);
+@import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/drawer.css" layer(components);
+@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/tooltip.css" layer(components);
+@import "@heroui/styles/components/kbd.css" layer(components);
 
 /* Our design-system overrides ride with the HeroUI set (same layer, right
    after it), exactly as landing.css does. */
 @import "../design-system/components.css";
+
+@import "./styles/frame.css";
+@import "./styles/eri.css";
+@import "./styles/sign-in-form.css";
+@import "./styles/sign-in-glimpse.css";
+@import "./styles/steps.css";
+@import "./styles/download.css";
+@import "./styles/shell.css";
+@import "./styles/sidebar.css";
+@import "./styles/phone-menu.css";
+@import "./styles/dashboard.css";
+@import "./styles/dashboard-lists.css";
 
 @layer components {
   :root {
@@ -30,9 +56,20 @@
        a narrower measure, a shorter bar and smaller block rhythm. */
     --a-gutter: clamp(16px, 3vw, 32px);
     --a-max: 1120px;
-    --a-bar-h: 60px;
     --a-screen-max: 34rem;
     --a-block: clamp(16px, 2.5vw, 24px);
+  }
+
+  /* The mark is one asset per theme; never show both. */
+  .app-mark-dark,
+  .dark .app-mark-light,
+  [data-theme="dark"] .app-mark-light {
+    display: none;
+  }
+
+  .dark .app-mark-dark,
+  [data-theme="dark"] .app-mark-dark {
+    display: block;
   }
 
   .app-shell {
@@ -43,68 +80,6 @@
 
   .app-shell--fullscreen {
     background: var(--background);
-  }
-
-  .app-bar {
-    border-bottom: var(--border-width) solid var(--border);
-    background: var(--background);
-  }
-
-  .app-bar__inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    width: 100%;
-    max-width: calc(var(--a-max) + 2 * var(--a-gutter));
-    min-height: var(--a-bar-h);
-    margin-inline: auto;
-    padding: 6px var(--a-gutter);
-  }
-
-  .app-brand {
-    display: inline-flex;
-    align-items: center;
-    border-radius: var(--radius-control-sm);
-  }
-
-  .app-brand img {
-    width: auto;
-    height: 30px;
-  }
-
-  .app-brand__dark,
-  .dark .app-brand__light {
-    display: none;
-  }
-
-  .dark .app-brand__dark {
-    display: block;
-  }
-
-  .app-bar__tools {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-left: auto;
-  }
-
-  .app-model-status {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .app-main {
-    flex: 1;
-    padding-block: clamp(24px, 4vw, 48px) clamp(32px, 6vw, 64px);
-  }
-
-  .app-container {
-    width: 100%;
-    max-width: calc(var(--a-max) + 2 * var(--a-gutter));
-    margin-inline: auto;
-    padding-inline: var(--a-gutter);
   }
 
   .app-fullscreen {
@@ -152,36 +127,23 @@
     text-align: center;
   }
 
-  .app-offline {
-    border-bottom: var(--border-width) solid var(--warning);
-    background: var(--warning-soft);
-    color: var(--warning-soft-foreground);
-  }
-
-  .app-offline__inner {
-    width: 100%;
-    max-width: calc(var(--a-max) + 2 * var(--a-gutter));
-    margin-inline: auto;
-    padding: 8px var(--a-gutter);
-  }
-
-  /* The user menu trigger: an Avatar with a quiet, compact hit area. */
-  .app-user {
-    display: inline-flex;
-    align-items: center;
+  /* A destination with no design yet: Eri, one name, one line. */
+  .app-later {
+    display: grid;
+    place-content: center;
+    justify-items: center;
     gap: 8px;
-    border-radius: var(--radius-control-pill);
-    outline: none;
+    min-height: min(70svh, 560px);
+    padding: 24px;
+    text-align: center;
   }
 
-  .app-user:focus-visible {
-    outline: var(--border-width) solid var(--focus);
-    outline-offset: var(--ring-offset-width);
+  .app-later h1 {
+    font: 800 var(--text-h2) / 1 var(--font-display);
   }
 
-  .app-user__label {
-    font-size: var(--text-small);
-    line-height: var(--text-small--line-height);
+  .app-later p {
+    max-width: 26rem;
     color: var(--muted);
   }
 }
