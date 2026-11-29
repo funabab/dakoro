@@ -61,6 +61,38 @@ describe("9.7 end of session", () => {
     expect(session.actor.getSnapshot().matches("finished")).toBe(true);
   });
 
+  it("falls back to encouragement and starts the next step timers when the reply hangs", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.buddyReply.mockImplementation(() => new Promise(() => undefined));
+    await beginSession(session, { place: "offline" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    session.actor.send({ type: "DID_FINISH", finished: false });
+    session.actor.send({ type: "WHAT_GOT_IN_THE_WAY", answer: "A phone call" });
+    await settle();
+    expect(inEnding(session.actor, "encouraging")).toBe(true);
+
+    session.clock.increment(session.config.callTimeoutSeconds * 1000);
+    await settle();
+
+    expect(inAwaiting(session.actor, "active")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      question: "extend-or-end",
+      encouragement: FALLBACK_REPLIES.encouragement,
+    });
+    expect(session.spies.speak).toHaveBeenCalledWith(FALLBACK_REPLIES.encouragement);
+
+    session.clock.increment(5 * MINUTE);
+    expect(session.spies.notify).toHaveBeenCalledWith({
+      kind: "end-prompt-reminder",
+      question: "extend-or-end",
+    });
+    session.clock.increment(1 * MINUTE);
+    await settle();
+    expect(session.actor.getSnapshot().context.outcome).toBe("interrupted");
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+  });
+
   it("saves a completed session with a fallback line when the congratulation hangs", async () => {
     const session = createTestSession({ settings: { autoOpenPip: false } });
     session.spies.buddyReply.mockImplementation(() => new Promise(() => undefined));
@@ -116,6 +148,41 @@ describe("9.7 end of session", () => {
     expect(session.spies.judge.mock.calls[0]?.[0].log).toContainEqual(
       expect.objectContaining({ kind: "off-task", note: "The last frame showed a video" }),
     );
+  });
+
+  it("stops waiting for a stuck screen read after the call timeout", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.screenSettle.mockImplementation(() => new Promise(() => undefined));
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    expect(inEnding(session.actor, "settle")).toBe(true);
+
+    session.clock.increment(session.config.callTimeoutSeconds * 1000);
+    await settle();
+
+    expect(session.spies.judge).toHaveBeenCalledOnce();
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+  });
+
+  it("offers a retry when the save hangs", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.persistenceFinish.mockImplementationOnce(() => new Promise(() => undefined));
+    await beginSession(session, { place: "offline" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+    expect(session.actor.getSnapshot().matches("saving")).toBe(true);
+
+    session.clock.increment(session.config.callTimeoutSeconds * 1000);
+
+    expect(session.actor.getSnapshot().matches("saving")).toBe(true);
+    expect(session.actor.getSnapshot().context.saveError).toBe("Saving the session took too long");
+
+    session.actor.send({ type: "RETRY_SAVE" });
+    await settle();
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.spies.persistenceFinish).toHaveBeenCalledTimes(2);
   });
 
   it("gives the judge the goal, key names, mode, plan and the whole log as data", async () => {
@@ -525,6 +592,22 @@ describe("9.7 end of session", () => {
       completionSource: null,
       verdict: "not-done",
     });
+  });
+
+  it("accepts End before answering Did you finish and records Not completed", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "unclear", summary: "Unsure." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    expect(session.actor.getSnapshot().context.question).toBe("did-finish");
+
+    session.actor.send({ type: "END" });
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("not-completed");
+    expect(finishRecord(session).outcome).toBe("not-completed");
   });
 
   it("reminds at 5 minutes and records Interrupted at 6", async () => {

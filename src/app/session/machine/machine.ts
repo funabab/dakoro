@@ -247,8 +247,6 @@ export function createSessionMachine(deps: SessionDeps) {
         context.question === "continue-or-end" && context.place === "on-screen",
       continueOfferedOffline: ({ context }) =>
         context.question === "continue-or-end" && context.place === "offline",
-      endOffered: ({ context }) =>
-        context.question === "extend-or-end" || context.question === "continue-or-end",
       sessionStarted: ({ context }) => context.sessionId !== null,
       saveFailed: ({ context }) => context.saveError !== null,
     },
@@ -644,6 +642,16 @@ export function createSessionMachine(deps: SessionDeps) {
         enqueue.assign({ buddyReply: line });
         if (context.settings.speaksAloud) deps.voice.speak(line);
       }),
+      fallbackPlanReply: enqueueActions(({ context, enqueue }) => {
+        const line = FALLBACK_REPLIES.plan;
+        enqueue.assign({ buddyReply: line });
+        if (context.settings.speaksAloud) deps.voice.speak(line);
+      }),
+      fallbackEncouragement: enqueueActions(({ context, enqueue }) => {
+        const line = FALLBACK_REPLIES.encouragement;
+        enqueue.assign({ encouragement: line });
+        if (context.settings.speaksAloud) deps.voice.speak(line);
+      }),
       completeByUser: assign({
         outcome: "completed" as const,
         completionSource: "user" as const,
@@ -679,6 +687,7 @@ export function createSessionMachine(deps: SessionDeps) {
           saveError: error instanceof Error ? error.message : "Could not save the session",
         };
       }),
+      saveTimedOut: assign({ saveError: "Saving the session took too long" }),
       clearSaveError: assign({ saveError: null }),
     },
   }).createMachine({
@@ -825,9 +834,22 @@ export function createSessionMachine(deps: SessionDeps) {
                         actions: "recordPlan",
                       },
                       SKIP_PLAN: { target: "done", actions: "skipPlan" },
+                      // PRD 9.4: the user can back out before the session
+                      // starts; like End at the first Share screen, no record.
+                      END: { target: "#session.finished", actions: "cancelSession" },
                     },
                   },
                   reply: {
+                    // PRD 9.4: Buddy's reply may not be ready, but Skip and
+                    // End stay accepted, and a slow or failed reply falls back
+                    // to a fixed line so the session can start.
+                    after: {
+                      callTimeout: { target: "done", actions: "fallbackPlanReply" },
+                    },
+                    on: {
+                      SKIP_PLAN: { target: "done" },
+                      END: { target: "#session.finished", actions: "cancelSession" },
+                    },
                     invoke: {
                       src: "buddyReply",
                       input: ({ context }) => ({
@@ -839,7 +861,7 @@ export function createSessionMachine(deps: SessionDeps) {
                         target: "done",
                         actions: ["recordBuddyReply", "speakBuddyReply"],
                       },
-                      onError: { target: "done" },
+                      onError: { target: "done", actions: "fallbackPlanReply" },
                     },
                   },
                   done: {
@@ -994,8 +1016,15 @@ export function createSessionMachine(deps: SessionDeps) {
                   },
                   issue: {
                     // PRD 9.6: if the reload fails the session ends here with
-                    // a technical issue; it does not run the end flow.
+                    // a technical issue; it does not run the end flow. A hung
+                    // reload counts as a failed one, and End still works.
                     entry: "pauseReading",
+                    after: {
+                      callTimeout: {
+                        target: "#session.saving",
+                        actions: ["technicalIssue", "stopWatching"],
+                      },
+                    },
                     invoke: {
                       src: "reloadModel",
                       onDone: [
@@ -1004,9 +1033,21 @@ export function createSessionMachine(deps: SessionDeps) {
                           target: "active",
                           actions: "resumeReading",
                         },
-                        { target: "#session.saving", actions: "technicalIssue" },
+                        {
+                          target: "#session.saving",
+                          actions: ["technicalIssue", "stopWatching"],
+                        },
                       ],
-                      onError: { target: "#session.saving", actions: "technicalIssue" },
+                      onError: {
+                        target: "#session.saving",
+                        actions: ["technicalIssue", "stopWatching"],
+                      },
+                    },
+                    on: {
+                      END: {
+                        target: "#ending",
+                        actions: ["endEarly", "stopWatching"],
+                      },
                     },
                   },
                 },
@@ -1028,7 +1069,11 @@ export function createSessionMachine(deps: SessionDeps) {
                 states: {
                   settle: {
                     // PRD 9.7: a screen read already running finishes first;
-                    // its last frame joins the log before the judge runs.
+                    // its last frame joins the log before the judge runs. The
+                    // timeout keeps a stuck read from holding the end flow.
+                    after: {
+                      callTimeout: { target: "route", actions: "stopWatching" },
+                    },
                     invoke: {
                       src: "settleScreen",
                       onDone: "route",
@@ -1036,6 +1081,10 @@ export function createSessionMachine(deps: SessionDeps) {
                     },
                     on: {
                       FRAME_READ: { actions: "recordFinalFrame" },
+                      END: {
+                        target: "#session.saving",
+                        actions: ["setNotCompleted", "stopWatching"],
+                      },
                     },
                   },
                   route: {
@@ -1076,6 +1125,12 @@ export function createSessionMachine(deps: SessionDeps) {
                       onError: {
                         target: "awaiting",
                         actions: ["judgeFailed", "askDidFinish"],
+                      },
+                    },
+                    on: {
+                      END: {
+                        target: "#session.saving",
+                        actions: ["setNotCompleted", "stopWatching"],
                       },
                     },
                   },
@@ -1151,16 +1206,24 @@ export function createSessionMachine(deps: SessionDeps) {
                           actions: "logContinue",
                         },
                       ],
-                      END: [
-                        {
-                          guard: "endOffered",
-                          target: "#session.saving",
-                          actions: "setNotCompleted",
-                        },
-                      ],
+                      // End is always available, even before the user has
+                      // answered "Did you finish?" (PRD 9.7's ways out).
+                      END: {
+                        target: "#session.saving",
+                        actions: "setNotCompleted",
+                      },
                     },
                   },
                   encouraging: {
+                    // PRD 9.7: encouragement leads to the next step, whose
+                    // reminder/Interrupted timers must start even if the
+                    // on-device reply fails or hangs.
+                    after: {
+                      callTimeout: {
+                        target: "awaiting",
+                        actions: ["fallbackEncouragement", "askNextStep"],
+                      },
+                    },
                     invoke: {
                       src: "buddyReply",
                       input: ({ context }) => ({
@@ -1172,7 +1235,16 @@ export function createSessionMachine(deps: SessionDeps) {
                         target: "awaiting",
                         actions: ["speakEncouragement", "askNextStep"],
                       },
-                      onError: { target: "awaiting", actions: "askNextStep" },
+                      onError: {
+                        target: "awaiting",
+                        actions: ["fallbackEncouragement", "askNextStep"],
+                      },
+                    },
+                    on: {
+                      END: {
+                        target: "#session.saving",
+                        actions: "setNotCompleted",
+                      },
                     },
                   },
                   congratulating: {
@@ -1203,6 +1275,11 @@ export function createSessionMachine(deps: SessionDeps) {
                         target: "#session.saving",
                         actions: "fallbackCongratulation",
                       },
+                    },
+                    on: {
+                      // The outcome is already completed here; End only
+                      // stops waiting for the reply.
+                      END: { target: "#session.saving" },
                     },
                   },
                   resume: {
@@ -1236,6 +1313,11 @@ export function createSessionMachine(deps: SessionDeps) {
       },
       saving: {
         entry: "stopShare",
+        // The save may be slow or offline; surface a retry after the call
+        // timeout instead of waiting forever.
+        after: {
+          callTimeout: { actions: "saveTimedOut" },
+        },
         invoke: {
           src: "saveSession",
           input: ({ context }) => toSessionRecord(context),

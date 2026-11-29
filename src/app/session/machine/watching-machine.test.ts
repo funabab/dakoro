@@ -252,7 +252,7 @@ describe("9.6 on-screen sessions", () => {
     expect(session.spies.screenPause).toHaveBeenCalledOnce();
     expect(session.spies.reloadModel).toHaveBeenCalledOnce();
 
-    frame(session, "off-task", 30_000);
+    frame(session, "off-task", 10_000);
     expect(session.actor.getSnapshot().context.watch.offTaskFrames).toBe(0);
     expect(session.spies.speak).not.toHaveBeenCalled();
 
@@ -260,6 +260,23 @@ describe("9.6 on-screen sessions", () => {
     expect(inLifecycleChild(session.actor, "watching", "active")).toBe(true);
     expect(session.spies.screenResume).toHaveBeenCalledOnce();
     expect(session.spies.persistenceFinish).not.toHaveBeenCalled();
+  });
+
+  it("records a technical issue when the model reload hangs", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.reloadModel.mockImplementation(() => new Promise(() => undefined));
+    await beginSession(session, { mode: "focused" });
+
+    session.actor.send({ type: "MODEL_LOST", reason: "Nano unavailable" });
+    expect(inLifecycleChild(session.actor, "watching", "issue")).toBe(true);
+    session.clock.increment(session.config.callTimeoutSeconds * 1000);
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      outcome: "technical-issue",
+      technicalIssue: "Nano unavailable, reload failed",
+    });
   });
 
   it("records a technical issue when the model reload fails", async () => {
