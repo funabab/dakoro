@@ -50,7 +50,16 @@ export default defineConfig(({ mode }) => {
       tanstackStart({
         spa: { enabled: true, maskPath: "/app" },
         pages: [{ path: "/" }, { path: "/privacy" }, { path: "/terms" }],
-        prerender: { autoStaticPathsDiscovery: false, crawlLinks: false },
+        // The prerender fetches its own temporary server; on a busy runner
+        // that first request can lose the race with the listener and fail
+        // the whole build. Three attempts per page make it reliable without
+        // a workflow-level rebuild.
+        prerender: {
+          autoStaticPathsDiscovery: false,
+          crawlLinks: false,
+          retryCount: 2,
+          retryDelay: 500,
+        },
       }),
       viteReact(),
       tailwindcss(),
