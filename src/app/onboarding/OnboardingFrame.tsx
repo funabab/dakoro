@@ -1,10 +1,8 @@
-import { Button } from "@heroui/react";
-import { Moon02Icon, Sun03Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode } from "react";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
-import { useThemeState } from "../../design-system/theme";
 import { Eri, type EriPose } from "../Eri";
 
 /** The onboarding steps shown in the step frame, in order. */
@@ -19,8 +17,9 @@ export type FrameStepId = (typeof ONBOARDING_FRAME_STEPS)[number]["id"];
 
 /**
  * Full-screen frame for sign-in, device checks and onboarding steps: the
- * Dakoro mark, an optional step tracker and the theme switch, over a
- * centred content area. No app chrome.
+ * Dakoro mark and an optional step tracker over a centred content area.
+ * No app chrome and no theme button: the app follows the system theme,
+ * and changing it is a Settings option only (owner, round 4; PRD 9.15).
  */
 export function OnboardingFrame({
   current,
@@ -40,8 +39,7 @@ export function OnboardingFrame({
           <img alt="Dakoro" className="app-mark-light" height={40} src={lockupLight} width={156} />
           <img alt="Dakoro" className="app-mark-dark" height={40} src={lockupDark} width={156} />
         </span>
-        {current ? <StepTracker current={current} done={done} /> : <span />}
-        <ThemeButton />
+        {current ? <StepTracker current={current} done={done} /> : null}
       </header>
       <main className="app-frame__main" id="main">
         {children}
@@ -86,25 +84,6 @@ function StepTracker({ current, done }: { current: FrameStepId; done: readonly F
         })}
       </ol>
     </nav>
-  );
-}
-
-/** Light/dark switch as a ghost icon button. */
-export function ThemeButton() {
-  const state = useThemeState();
-  const dark = state?.resolvedTheme === "dark";
-  return (
-    <Button
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="app-frame__theme"
-      isDisabled={!state}
-      isIconOnly
-      onPress={() => state?.setTheme(dark ? "light" : "dark")}
-      size="md"
-      variant="ghost"
-    >
-      <HugeiconsIcon icon={dark ? Sun03Icon : Moon02Icon} size={20} strokeWidth={1.8} />
-    </Button>
   );
 }
 
