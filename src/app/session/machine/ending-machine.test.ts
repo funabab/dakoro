@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isHeartbeatStale } from "./heartbeat";
+import { FALLBACK_REPLIES } from "./messages";
 import {
   beginSession,
   createTestSession,
@@ -58,6 +59,29 @@ describe("9.7 end of session", () => {
     session.actor.send({ type: "EXTEND", minutes: 10 });
     expect(session.actor.getSnapshot().context.extensionsMinutes).toEqual(before);
     expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+  });
+
+  it("saves a completed session with a fallback line when the congratulation hangs", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.buddyReply.mockImplementation(() => new Promise(() => undefined));
+    await beginSession(session, { place: "offline" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+    expect(inEnding(session.actor, "congratulating")).toBe(true);
+    expect(session.spies.persistenceFinish).not.toHaveBeenCalled();
+
+    session.clock.increment(session.config.callTimeoutSeconds * 1000);
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      outcome: "completed",
+      buddyReply: FALLBACK_REPLIES.congratulation,
+    });
+    expect(session.spies.speak).toHaveBeenCalledWith(FALLBACK_REPLIES.congratulation);
+    expect(finishRecord(session).outcome).toBe("completed");
   });
 
   it("finishes an in-flight screen read before judging and includes it in the log", async () => {

@@ -1,4 +1,4 @@
-import { assign, fromPromise, raise, setup } from "xstate";
+import { assign, enqueueActions, fromPromise, raise, setup } from "xstate";
 import {
   canOfferExtension,
   clampDuration,
@@ -9,7 +9,7 @@ import {
   minutesToMs,
   modeNudges,
 } from "./config";
-import { COULD_NOT_CONFIRM_LINE, NUDGE_LINES, QUESTION_LINES } from "./messages";
+import { COULD_NOT_CONFIRM_LINE, FALLBACK_REPLIES, NUDGE_LINES, QUESTION_LINES } from "./messages";
 import { toSessionRecord, toSessionStartRecord } from "./record";
 import { judgeResultSchema } from "./schemas";
 import type {
@@ -639,6 +639,11 @@ export function createSessionMachine(deps: SessionDeps) {
       speakCongratulation: ({ context, event }) => {
         if (context.settings.speaksAloud) deps.voice.speak(outputOf<string>(event));
       },
+      fallbackCongratulation: enqueueActions(({ context, enqueue }) => {
+        const line = FALLBACK_REPLIES.congratulation;
+        enqueue.assign({ buddyReply: line });
+        if (context.settings.speaksAloud) deps.voice.speak(line);
+      }),
       completeByUser: assign({
         outcome: "completed" as const,
         completionSource: "user" as const,
@@ -1171,7 +1176,16 @@ export function createSessionMachine(deps: SessionDeps) {
                     },
                   },
                   congratulating: {
+                    // PRD 9.7: the outcome is already known, so a failed,
+                    // slow or hung reply must not stop the session from being
+                    // saved. It falls back to a fixed line and saves anyway.
                     entry: "stopShare",
+                    after: {
+                      callTimeout: {
+                        target: "#session.saving",
+                        actions: "fallbackCongratulation",
+                      },
+                    },
                     invoke: {
                       src: "buddyReply",
                       input: ({ context }) => ({
@@ -1185,7 +1199,10 @@ export function createSessionMachine(deps: SessionDeps) {
                         target: "#session.saving",
                         actions: "speakCongratulation",
                       },
-                      onError: { target: "#session.saving" },
+                      onError: {
+                        target: "#session.saving",
+                        actions: "fallbackCongratulation",
+                      },
                     },
                   },
                   resume: {

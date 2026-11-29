@@ -1,4 +1,4 @@
-import type { NudgeKind, SessionQuestion } from "./types";
+import type { BuddyReplyInput, NudgeKind, SessionQuestion } from "./types";
 
 /**
  * The fixed lines from PRD 9.6 and 9.7. Buddy's replies and the judge summary
@@ -19,3 +19,13 @@ export const QUESTION_LINES: Record<SessionQuestion, string> = {
 
 /** The unclear verdict's opening line, before the question. */
 export const COULD_NOT_CONFIRM_LINE = "I couldn't confirm whether you finished.";
+
+/**
+ * What Buddy says when its on-device reply fails or takes too long. The
+ * session must never wait on a model call to end (PRD 9.7).
+ */
+export const FALLBACK_REPLIES: Record<BuddyReplyInput["kind"], string> = {
+  plan: "Thanks for the plan. Let's get started.",
+  encouragement: "That's okay. What matters is that you came back. Want to keep going?",
+  congratulation: "Well done. You finished your session.",
+};
