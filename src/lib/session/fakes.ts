@@ -212,11 +212,14 @@ export type FakePersistence = SessionPersistence & {
   readonly finishes: SessionRecord[];
   readonly heartbeats: number;
   readonly staleSettlements: number;
+  /** Delivers a slot update as the real watcher would. */
+  emitSlotChanged(anotherSessionActive: boolean): void;
 };
 
 export function createFakePersistence(): FakePersistence {
   const starts: SessionStartRecord[] = [];
   const finishes: SessionRecord[] = [];
+  const slotListeners = new Set<(anotherSessionActive: boolean) => void>();
   let heartbeats = 0;
   let staleSettlements = 0;
   let currentId: string | null = null;
@@ -245,6 +248,15 @@ export function createFakePersistence(): FakePersistence {
       return [];
     },
     activeId: () => currentId,
+    watchSlot(listener) {
+      slotListeners.add(listener);
+      return () => {
+        slotListeners.delete(listener);
+      };
+    },
+    emitSlotChanged(anotherSessionActive) {
+      for (const listener of slotListeners) listener(anotherSessionActive);
+    },
   };
 }
 
@@ -464,6 +476,7 @@ export interface FakeSessionEnvironment extends SessionEnvironment {
   emitFrame(verdict: FrameVerdict, changed?: boolean, note?: string): void;
   emitModelLost(reason?: string): void;
   emitShareStopped(): void;
+  emitSlotChanged(anotherSessionActive: boolean): void;
   readonly pipOpens: number;
 }
 
@@ -567,6 +580,9 @@ export function createFakeSessionEnvironment(
     },
     emitShareStopped() {
       sink?.({ type: "SHARE_STOPPED" });
+    },
+    emitSlotChanged(anotherSessionActive) {
+      persistence.emitSlotChanged(anotherSessionActive);
     },
     get pipOpens() {
       return pip.opens;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SessionRecord, SessionStartRecord } from "~/app/session/machine/types";
 import { sessionFinishData, sessionStartData } from "./firestore-sessions";
 import {
@@ -8,6 +8,7 @@ import {
   type SessionRecordStore,
   SessionSlotTakenError,
   type SessionStartOptions,
+  type SlotSnapshot,
 } from "./persistence";
 
 const START: SessionStartRecord = {
@@ -42,6 +43,7 @@ class FakeStore implements SessionRecordStore {
   settleOptions: SessionStartOptions | null = null;
   stale: string[] = ["stale-1"];
   failStart: Error | null = null;
+  private slotListener: ((slot: SlotSnapshot | null) => void) | null = null;
 
   async start(_record: SessionStartRecord, options: SessionStartOptions) {
     this.startOptions = options;
@@ -56,6 +58,15 @@ class FakeStore implements SessionRecordStore {
   async settleStale(options: SessionStartOptions) {
     this.settleOptions = options;
     return this.stale;
+  }
+  watchSlot(listener: (slot: SlotSnapshot | null) => void) {
+    this.slotListener = listener;
+    return () => {
+      this.slotListener = null;
+    };
+  }
+  emitSlot(slot: SlotSnapshot | null) {
+    this.slotListener?.(slot);
   }
 }
 
@@ -103,6 +114,66 @@ describe("the session persistence wrapper", () => {
     const persistence = createSessionPersistence({ store, heartbeatTimeoutMs: TIMEOUT });
     await expect(persistence.start(START)).rejects.toMatchObject({ code: "slot-taken" });
     expect(persistence.activeId()).toBeNull();
+  });
+
+  it("reports another session's slot, then this tab's own claim", async () => {
+    const store = new FakeStore();
+    const persistence = createSessionPersistence({
+      store,
+      now: () => 1_000_000,
+      heartbeatTimeoutMs: TIMEOUT,
+    });
+    const seen: boolean[] = [];
+    persistence.watchSlot((active) => seen.push(active));
+
+    store.emitSlot({ sessionId: "other", heartbeatAt: { toMillis: () => 1_000_000 } });
+    expect(seen.at(-1)).toBe(true);
+
+    await persistence.start(START);
+    store.emitSlot({ sessionId: "session-1", heartbeatAt: { toMillis: () => 1_000_000 } });
+    expect(seen.at(-1)).toBe(false);
+
+    store.emitSlot(null);
+    expect(seen.at(-1)).toBe(false);
+  });
+
+  it("does not count a stale slot as another active session", async () => {
+    const store = new FakeStore();
+    const persistence = createSessionPersistence({
+      store,
+      now: () => 1_000_000,
+      heartbeatTimeoutMs: TIMEOUT,
+    });
+    const seen: boolean[] = [];
+    persistence.watchSlot((active) => seen.push(active));
+
+    store.emitSlot({ sessionId: "other", heartbeatAt: { toMillis: () => 1_000_000 - TIMEOUT } });
+    expect(seen.at(-1)).toBe(false);
+  });
+
+  it("flips a watched slot to free when its heartbeat goes stale", () => {
+    vi.useFakeTimers();
+    try {
+      let nowMs = 1_000_000;
+      const store = new FakeStore();
+      const persistence = createSessionPersistence({
+        store,
+        now: () => nowMs,
+        heartbeatTimeoutMs: TIMEOUT,
+      });
+      const seen: boolean[] = [];
+      persistence.watchSlot((active) => seen.push(active));
+
+      const heartbeat = nowMs;
+      store.emitSlot({ sessionId: "other", heartbeatAt: { toMillis: () => heartbeat } });
+      expect(seen).toEqual([true]);
+
+      nowMs += TIMEOUT;
+      vi.advanceTimersByTime(TIMEOUT);
+      expect(seen).toEqual([true, false]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

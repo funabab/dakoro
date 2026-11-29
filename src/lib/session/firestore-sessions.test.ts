@@ -136,4 +136,22 @@ describe("the Firestore session store", () => {
 
     await expect(store.finish(FINISHED)).rejects.toBeInstanceOf(SessionOutcomeConflictError);
   });
+
+  it("watches the slot as it is claimed and released", async () => {
+    const { store } = setup();
+    const seen: Array<{ sessionId?: unknown } | null> = [];
+    const stop = store.watchSlot((slot) => seen.push(slot));
+    for (let index = 0; index < 4; index += 1) await Promise.resolve();
+
+    await store.start(START, OPTIONS);
+    expect(seen.at(-1)).toMatchObject({ sessionId: "session-1" });
+
+    await store.finish(FINISHED);
+    expect(seen.at(-1)).toBeNull();
+
+    stop();
+    const count = seen.length;
+    await store.start(START, OPTIONS);
+    expect(seen).toHaveLength(count);
+  });
 });

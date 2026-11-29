@@ -105,6 +105,20 @@ describe("createSessionDeps", () => {
     expect(events).toContainEqual({ type: "HEARTBEAT_TIMEOUT" });
   });
 
+  it("forwards slot changes so the in-progress screen can leave", () => {
+    const environment = createFakeSessionEnvironment();
+    const events: SessionEvent[] = [];
+    environment.connect((event) => events.push(event));
+
+    environment.emitSlotChanged(true);
+    environment.emitSlotChanged(false);
+
+    expect(events).toEqual([
+      { type: "SESSION_SLOT_CHANGED", anotherSessionActive: true },
+      { type: "SESSION_SLOT_CHANGED", anotherSessionActive: false },
+    ]);
+  });
+
   it("releases the voice, speech, window and notifications on dispose", () => {
     const environment = createFakeSessionEnvironment();
     environment.voice.speak("Hello");

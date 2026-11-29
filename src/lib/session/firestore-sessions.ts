@@ -232,5 +232,35 @@ export function createFirestoreSessionStore(
       }
       return settled;
     },
+
+    watchSlot(listener) {
+      let unsubscribe: (() => void) | null = null;
+      let cancelled = false;
+      void (async () => {
+        try {
+          const ctx = await context();
+          if (cancelled) return;
+          const { sdk } = ctx;
+          const { slot } = paths(ctx, "");
+          unsubscribe = sdk.onSnapshot(
+            slot,
+            (snapshot) => {
+              if (!cancelled) listener(slotOf(snapshot));
+            },
+            () => {
+              // A permission error keeps the last value; starting will report
+              // the real problem through its own transaction.
+            },
+          );
+        } catch {
+          // Not signed in yet. The next start or a fresh watcher repairs it.
+        }
+      })();
+      return () => {
+        cancelled = true;
+        unsubscribe?.();
+        unsubscribe = null;
+      };
+    },
   };
 }

@@ -110,6 +110,7 @@ function reportSlotLoss(
     finish: (record) => persistence.finish(record),
     settleStale: () => persistence.settleStale(),
     activeId: () => persistence.activeId(),
+    watchSlot: (listener) => persistence.watchSlot(listener),
   };
 }
 
@@ -145,6 +146,11 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
   // comes from the window itself.
   const stopWatchingPip = pip.onClose(() => {
     sendEvent({ type: "ATTENTION_CHANGED", pipOpen: false });
+  });
+  // The "in progress" screen has no other way out: when the slot frees (the
+  // other session finished, or its heartbeat went stale), tell the machine.
+  const stopWatchingSlot = persistence.watchSlot((anotherSessionActive) => {
+    sendEvent({ type: "SESSION_SLOT_CHANGED", anotherSessionActive });
   });
 
   const keyNames = createKeyNamesAdapter({
@@ -209,6 +215,7 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
     },
     dispose() {
       stopWatchingPip();
+      stopWatchingSlot();
       keyNames.dispose();
       capture.dispose();
       voice.unload();

@@ -25,6 +25,8 @@ export interface SessionRecordStore {
   finish(record: SessionRecord): Promise<void>;
   /** Marks stale active records Interrupted and returns the ids it settled. */
   settleStale(options: SessionStartOptions): Promise<string[]>;
+  /** Watches `sessionState/current`; the listener gets null once it is gone. */
+  watchSlot(listener: (slot: SlotSnapshot | null) => void): () => void;
 }
 
 export interface SessionPersistence {
@@ -34,6 +36,12 @@ export interface SessionPersistence {
   settleStale(): Promise<string[]>;
   /** The session this tab is writing, if any. */
   activeId(): string | null;
+  /**
+   * Fires when another session's hold on the slot starts or ends, so setup and
+   * the "in progress" screen can leave or enter (PRD 9.7). A slot this tab owns
+   * and a stale slot both count as no other session.
+   */
+  watchSlot(listener: (anotherSessionActive: boolean) => void): () => void;
 }
 
 /** A slot or heartbeat read, before its timestamp is interpreted. */
@@ -124,6 +132,54 @@ export interface SessionPersistenceOptions {
 export function createSessionPersistence(options: SessionPersistenceOptions): SessionPersistence {
   const now = options.now ?? (() => Date.now());
   let currentId: string | null = null;
+  const slotListeners = new Set<(anotherSessionActive: boolean) => void>();
+  let latestSlot: SlotSnapshot | null = null;
+  let hasSlotSnapshot = false;
+  let staleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function stopStaleTimer(): void {
+    if (staleTimer === null) return;
+    clearTimeout(staleTimer);
+    staleTimer = null;
+  }
+
+  function slotState(): { active: boolean; staleIn: number | null } {
+    const slot = latestSlot;
+    if (!slot || typeof slot.sessionId !== "string" || slot.sessionId === currentId) {
+      return { active: false, staleIn: null };
+    }
+    const nowMs = now();
+    if (isSlotFree(slot, nowMs, options.heartbeatTimeoutMs)) {
+      return { active: false, staleIn: null };
+    }
+    const heartbeat = timestampMillis(slot.heartbeatAt);
+    return {
+      active: true,
+      staleIn:
+        heartbeat === null ? null : Math.max(0, heartbeat + options.heartbeatTimeoutMs - nowMs),
+    };
+  }
+
+  function notifySlot(): void {
+    stopStaleTimer();
+    if (!hasSlotSnapshot) return;
+    const { active, staleIn } = slotState();
+    for (const listener of slotListeners) listener(active);
+    // A stale slot frees the next start. No further snapshot may arrive, so
+    // the watcher flips to false when that heartbeat crosses the timeout.
+    if (active && staleIn !== null) {
+      staleTimer = setTimeout(() => {
+        staleTimer = null;
+        notifySlot();
+      }, staleIn);
+    }
+  }
+
+  options.store.watchSlot((slot) => {
+    latestSlot = slot;
+    hasSlotSnapshot = true;
+    notifySlot();
+  });
 
   return {
     async start(record) {
@@ -132,6 +188,7 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
         heartbeatTimeoutMs: options.heartbeatTimeoutMs,
       });
       currentId = record.id;
+      notifySlot();
     },
     heartbeat() {
       const id = currentId;
@@ -141,6 +198,7 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
     async finish(record) {
       await options.store.finish(record);
       currentId = null;
+      notifySlot();
     },
     settleStale() {
       return options.store.settleStale({
@@ -149,5 +207,15 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
       });
     },
     activeId: () => currentId,
+    watchSlot(listener) {
+      slotListeners.add(listener);
+      if (hasSlotSnapshot) {
+        const { active } = slotState();
+        listener(active);
+      }
+      return () => {
+        slotListeners.delete(listener);
+      };
+    },
   };
 }
