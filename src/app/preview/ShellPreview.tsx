@@ -11,7 +11,7 @@ const GOOGLE_USER: ShellUser = { kind: "google", name: "Tola Adeyemi", email: "t
 
 /**
  * The app shell with a static dashboard:
- * `?screen=shell&sidebar=a|b&state=full|empty` plus `user=guest|google`,
+ * `?screen=shell&state=full|empty` plus `user=guest|google`,
  * `model=loading|ready`, `net=offline`, `collapsed=1|0`, `page=…`.
  * The first visit defaults to a guest whose models are still loading.
  */
@@ -33,7 +33,6 @@ export function ShellPreview({ search }: { search: Search }) {
       onNavigate={setPage}
       page={page}
       user={guest ? { kind: "guest" } : GOOGLE_USER}
-      variant={search.sidebar === "b" ? "b" : "a"}
     >
       {page === "dashboard" ? (
         <Dashboard
