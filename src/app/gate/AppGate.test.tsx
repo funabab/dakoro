@@ -13,7 +13,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import type { UserRecord } from "../auth/user-record";
-import type { OnboardingChecks, OnboardingStepId } from "../onboarding/steps";
+import type { OnboardingChecks, OnboardingStepId, PromptApiStatus } from "../onboarding/steps";
 import { AppGate, AppGateProvider, useAppGate } from "./AppGate";
 
 const auth = vi.hoisted(() => {
@@ -73,6 +73,7 @@ function Probe() {
   return (
     <div>
       <p data-testid="checks">{gate.checks.status}</p>
+      <p data-testid="checking">{String(gate.checking)}</p>
       <p data-testid="step">{gate.step ? JSON.stringify(gate.step) : "none"}</p>
       <button onClick={() => gate.completeStep("nano-download")} type="button">
         Complete nano
@@ -234,6 +235,36 @@ describe("AppGateProvider", () => {
     act(() => screen.getByRole("button", { name: "Complete nano" }).click());
 
     await expectStep('{"kind":"dashboard"}');
+  });
+
+  it("keeps the current screen up while Check again runs", async () => {
+    signInAs("alice");
+    let finishRetry: ((status: PromptApiStatus) => void) | undefined;
+    const promptApi = vi
+      .fn<OnboardingChecks["promptApi"]>()
+      .mockResolvedValueOnce({ kind: "cannot-run", reasons: [] })
+      .mockImplementationOnce(
+        () =>
+          new Promise<PromptApiStatus>((resolve) => {
+            finishRetry = resolve;
+          }),
+      );
+
+    renderGate({ stepChecks: checks({ promptApi }) });
+
+    await expectStep('{"kind":"onboarding","step":"prompt-api"}');
+
+    act(() => screen.getByRole("button", { name: "Retry" }).click());
+
+    // No splash: the explaining screen stays up and can show a pending button.
+    await waitFor(() => expect(screen.getByTestId("checking")).toHaveTextContent("true"));
+    expect(screen.getByTestId("step")).toHaveTextContent("prompt-api");
+
+    act(() => finishRetry?.({ kind: "ok", downloading: false }));
+
+    await expectStep('{"kind":"dashboard"}');
+    expect(screen.getByTestId("checking")).toHaveTextContent("false");
+    expect(promptApi).toHaveBeenCalledTimes(2);
   });
 
   it("shows a check failure and retries on demand", async () => {

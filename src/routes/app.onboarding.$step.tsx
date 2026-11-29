@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useAppGate } from "../app/gate/AppGate";
 import { BuddySetupStep } from "../app/onboarding/BuddySetupStep";
+import { CannotRunNanoStep } from "../app/onboarding/CannotRunNanoStep";
 import { ModelDownloadStep } from "../app/onboarding/ModelDownloadStep";
 import { frameDoneSteps } from "../app/onboarding/OnboardingFrame";
-import { PromptApiStep } from "../app/onboarding/PromptApiStep";
+import { PromptApiMissingStep } from "../app/onboarding/PromptApiMissingStep";
 import { SpeechStep } from "../app/onboarding/SpeechStep";
 import { isOnboardingStepId } from "../app/onboarding/steps";
 
@@ -25,9 +26,16 @@ function OnboardingRoute() {
 
   switch (step) {
     case "prompt-api":
-      return gate.promptApi && gate.promptApi.kind !== "ok" ? (
-        <PromptApiStep onRetry={gate.retryChecks} status={gate.promptApi} />
-      ) : null;
+      if (!gate.promptApi || gate.promptApi.kind === "ok") return null;
+      return gate.promptApi.kind === "unsupported" ? (
+        <PromptApiMissingStep checking={gate.checking} onCheckAgain={gate.retryChecks} />
+      ) : (
+        <CannotRunNanoStep
+          checking={gate.checking}
+          onCheckAgain={gate.retryChecks}
+          reasons={gate.promptApi.reasons}
+        />
+      );
     case "nano-download":
       return (
         <ModelDownloadStep

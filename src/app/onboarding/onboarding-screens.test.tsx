@@ -6,8 +6,9 @@ import { VOICE_NOT_CACHED_MESSAGE, VOICE_SAVE_FAILED_MESSAGE } from "~/lib/devic
 import { isVoiceInputOff, setVoiceInputOff } from "~/lib/device/voice-input";
 import { type BuddyProfile, DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import { BuddySetupStep } from "./BuddySetupStep";
+import { CannotRunNanoStep, classifyCannotRunReasons } from "./CannotRunNanoStep";
 import { ModelDownloadStep } from "./ModelDownloadStep";
-import { PromptApiStep } from "./PromptApiStep";
+import { PromptApiMissingStep } from "./PromptApiMissingStep";
 import { SpeechStep } from "./SpeechStep";
 import type { DeviceDownload } from "./steps";
 
@@ -32,37 +33,90 @@ afterEach(() => {
   setVoiceInputOff(false);
 });
 
-describe("PromptApiStep", () => {
-  it("re-runs the check from Check again", async () => {
+describe("PromptApiMissingStep", () => {
+  it("lists the Chrome switches and checks again on demand", async () => {
     const user = userEvent.setup();
-    const onRetry = vi.fn();
+    const onCheckAgain = vi.fn();
 
-    render(
-      <PromptApiStep
-        onRetry={onRetry}
-        status={{ kind: "cannot-run", reasons: ["Not enough disk space"] }}
-      />,
-    );
+    render(<PromptApiMissingStep onCheckAgain={onCheckAgain} />);
 
+    expect(screen.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
+    expect(screen.getByText("chrome://flags/#prompt-api-for-gemini-nano")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "This device can't run Gemini Nano" }),
-    ).toBeVisible();
-    expect(screen.getByText("Not enough disk space")).toBeInTheDocument();
+      screen.getByText("chrome://flags/#optimization-guide-on-device-model"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Relaunch Chrome")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Check again" }));
-    expect(onRetry).toHaveBeenCalledOnce();
+    expect(onCheckAgain).toHaveBeenCalledOnce();
   });
 
-  it("sends an unsupported browser to Google's guide", () => {
-    render(<PromptApiStep onRetry={vi.fn()} status={{ kind: "unsupported" }} />);
+  it("sends the browser to Google's guide", () => {
+    render(<PromptApiMissingStep />);
 
-    expect(
-      screen.getByRole("heading", { name: "This browser can't run Dakoro yet" }),
-    ).toBeVisible();
-    expect(screen.getByRole("link", { name: "Google's guide to the Prompt API" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Google's guide/ })).toHaveAttribute(
       "target",
       "_blank",
     );
+  });
+
+  it("shows the pending state while Chrome is checked again", () => {
+    render(<PromptApiMissingStep checking />);
+
+    expect(screen.getByRole("button", { name: "Checking…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+});
+
+describe("CannotRunNanoStep", () => {
+  it("marks the requirements Chrome names and checks again", async () => {
+    const user = userEvent.setup();
+    const onCheckAgain = vi.fn();
+
+    render(
+      <CannotRunNanoStep
+        onCheckAgain={onCheckAgain}
+        reasons={["Not enough disk space", "Not enough available memory"]}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeVisible();
+    expect(screen.getByText("Dakoro needs a computer that meets these.")).toBeVisible();
+    // Storage and hardware are both named: one chip on each of those rows.
+    expect(screen.getAllByText("Missing")).toHaveLength(2);
+    expect(screen.getByText("22 GB free storage")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    expect(onCheckAgain).toHaveBeenCalledOnce();
+  });
+
+  it("asks the user to free up space when storage is the only reason", () => {
+    render(<CannotRunNanoStep reasons={["Not enough disk space"]} />);
+
+    expect(screen.getByText("Free up space, then check again.")).toBeVisible();
+    expect(screen.getAllByText("Missing")).toHaveLength(1);
+  });
+
+  it("says Chrome didn't name a reason when it didn't", () => {
+    render(<CannotRunNanoStep reasons={[]} />);
+
+    expect(screen.getByText("Chrome didn't say why. It needs all three.")).toBeVisible();
+    expect(screen.queryByText("Missing")).toBeNull();
+  });
+
+  it("shows Chrome's own words when they name no requirement", () => {
+    render(<CannotRunNanoStep reasons={["NotAllowedError: blocked by policy"]} />);
+
+    expect(screen.getByText("NotAllowedError: blocked by policy")).toBeVisible();
+  });
+
+  it("maps Chrome's wording onto the requirements", () => {
+    expect(classifyCannotRunReasons([])).toEqual([]);
+    expect(classifyCannotRunReasons(["not enough storage"])).toEqual(["storage"]);
+    expect(classifyCannotRunReasons(["GPU has 2 GB"])).toEqual(["hardware"]);
+    expect(classifyCannotRunReasons(["NotAllowedError"])).toEqual([]);
   });
 });
 
