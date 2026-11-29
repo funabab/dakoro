@@ -53,6 +53,28 @@
     background-position: center;
   }
 
+  /* The prerendered window art: first painting cropped into the slot so
+     the hero image paints before hydration (and counts for LCP). It hands
+     over to the measured media layer at the same box. */
+  .hero-slot-art {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: clip;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .hero-slot-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .hero[data-measured="true"] .hero-slot-art {
+    visibility: hidden;
+  }
+
   /* Keyboard focus ring drawn around the window (the clipped button can't show its own). */
   .hero:has(.hero-media:focus-visible) .hero-window-slot {
     outline: 3px solid var(--focus);

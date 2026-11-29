@@ -68,6 +68,28 @@ function HeroFrame({ id, active, eager }: { id: HeroArtId; active: boolean; eage
   );
 }
 
+/** The prerendered window: the first painting, cropped into the slot so the
+ *  art is painted (and counts for LCP) before hydration. Hidden once the
+ *  measured media layer takes over at the same box. */
+function SlotArt() {
+  const entry = HERO_ART["hero-1-desk-night"];
+  return (
+    <picture className="hero-slot-art">
+      <source sizes="100vw" srcSet={entry.avifSrcset} type="image/avif" />
+      <source sizes="100vw" srcSet={entry.webpSrcset} type="image/webp" />
+      <img
+        alt=""
+        decoding="async"
+        fetchPriority="high"
+        height={entry.height}
+        loading="eager"
+        src={entry.src}
+        width={entry.width}
+      />
+    </picture>
+  );
+}
+
 function Word({
   children,
   x,
@@ -342,7 +364,9 @@ export function Hero() {
                 <Word opacity={textOpacity} x={leftX}>
                   Your
                 </Word>
-                <span className="hero-window-slot" ref={desktopSlotRef} style={slotPlaceholder} />
+                <span className="hero-window-slot" ref={desktopSlotRef} style={slotPlaceholder}>
+                  <SlotArt />
+                </span>
                 <Word opacity={textOpacity} x={rightX}>
                   quiet
                 </Word>
@@ -362,7 +386,9 @@ export function Hero() {
                 className="hero-window-slot hero-window-slot--phone"
                 ref={phoneSlotRef}
                 style={slotPlaceholder}
-              />
+              >
+                <SlotArt />
+              </span>
               <Word opacity={textOpacity} y={downY}>
                 work buddy.
               </Word>
