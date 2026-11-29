@@ -3,14 +3,17 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
+  type RouteComponent,
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import type { UserRecord } from "../auth/user-record";
-import type { OnboardingChecks, OnboardingStepId } from "../onboarding/steps";
+import type { OnboardingChecks, OnboardingStepId, PromptApiStatus } from "../onboarding/steps";
 import { AppGate, AppGateProvider, useAppGate } from "./AppGate";
 
 const auth = vi.hoisted(() => {
@@ -44,9 +47,15 @@ vi.mock("../auth/AuthProvider", async () => {
 });
 // The real reader pulls in Firebase and parses the environment at module
 // load, which the unit CI job doesn't have. Every render injects a loader.
-vi.mock("../auth/user-record", () => ({ readUserRecord: vi.fn() }));
+vi.mock("../auth/user-record", () => ({
+  readUserRecord: vi.fn(),
+  saveBuddyProfile: vi.fn(),
+}));
 
-const BUDDY = { userName: "Ada", avatar: { style: "bottts", seed: "dot" } };
+const BUDDY = {
+  userName: "Ada",
+  avatar: { kind: "dicebear", style: "bottts", seed: "dot" },
+} as const;
 
 function account({ withBuddy = true }: { withBuddy?: boolean } = {}): UserRecord {
   return { timeZone: "Africa/Lagos", createdAt: null, ...(withBuddy ? { buddy: BUDDY } : {}) };
@@ -64,12 +73,20 @@ function Probe() {
   return (
     <div>
       <p data-testid="checks">{gate.checks.status}</p>
+      <p data-testid="checking">{String(gate.checking)}</p>
       <p data-testid="step">{gate.step ? JSON.stringify(gate.step) : "none"}</p>
+      <p data-testid="buddy">{gate.buddy?.userName ?? "none"}</p>
       <button onClick={() => gate.completeStep("nano-download")} type="button">
         Complete nano
       </button>
       <button onClick={() => gate.completeStep("buddy-setup")} type="button">
         Complete buddy
+      </button>
+      <button
+        onClick={() => void gate.saveBuddy(DEFAULT_BUDDY_PROFILE).catch(() => undefined)}
+        type="button"
+      >
+        Save Buddy
       </button>
       <button onClick={gate.retryChecks} type="button">
         Retry
@@ -80,21 +97,26 @@ function Probe() {
 
 function checks(overrides: Partial<OnboardingChecks> = {}): OnboardingChecks {
   return {
-    promptApi: async () => ({ kind: "ok" }),
+    promptApi: async () => ({ kind: "ok", downloading: false }),
     missingSteps: async () => [],
+    downloadNano: async () => undefined,
+    downloadVoiceModel: async () => undefined,
+    installSpeechPack: async () => true,
     ...overrides,
   };
 }
 
 function renderGate({
   readAccount = async () => account(),
+  writeAccount = async () => undefined,
   stepChecks = checks(),
 }: {
   readAccount?: (uid: string) => Promise<UserRecord | null>;
+  writeAccount?: (uid: string, profile: typeof DEFAULT_BUDDY_PROFILE) => Promise<void>;
   stepChecks?: OnboardingChecks;
 } = {}) {
   return render(
-    <AppGateProvider checks={stepChecks} readAccount={readAccount}>
+    <AppGateProvider checks={stepChecks} readAccount={readAccount} writeAccount={writeAccount}>
       <Probe />
     </AppGateProvider>,
   );
@@ -109,10 +131,12 @@ function renderGateRouter({
   initialPath = "/app",
   stepChecks = checks(),
   readAccount = async () => account(),
+  dashboardComponent,
 }: {
   initialPath?: string;
   stepChecks?: OnboardingChecks;
   readAccount?: (uid: string) => Promise<UserRecord | null>;
+  dashboardComponent?: RouteComponent;
 } = {}) {
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const appRoute = createRoute({
@@ -127,32 +151,43 @@ function renderGateRouter({
   const signInRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "sign-in",
-    component: () => <h1 tabIndex={-1}>Sign in screen</h1>,
+    // The real screen brings its own full-page layout and <main id="main">.
+    component: () => (
+      <main id="main" tabIndex={-1}>
+        <h1 tabIndex={-1}>Sign in screen</h1>
+      </main>
+    ),
   });
   const dashboardRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "dashboard",
-    component: () => <h1 tabIndex={-1}>Dashboard screen</h1>,
+    component: dashboardComponent ?? (() => <h1 tabIndex={-1}>Dashboard screen</h1>),
   });
   const onboardingRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "onboarding/$step",
     component: function OnboardingStub() {
       const gate = useAppGate();
+      // The real steps bring their own frame, including <main id="main">.
       return (
-        <>
+        <main id="main" tabIndex={-1}>
           <h1 tabIndex={-1}>Onboarding screen</h1>
           <button onClick={() => gate.completeStep("nano-download")} type="button">
             Complete nano
           </button>
-        </>
+        </main>
       );
     },
+  });
+  const routinesRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "routines",
+    component: () => <h1 tabIndex={-1}>Routines screen</h1>,
   });
 
   const router = createRouter({
     routeTree: rootRoute.addChildren([
-      appRoute.addChildren([signInRoute, dashboardRoute, onboardingRoute]),
+      appRoute.addChildren([signInRoute, dashboardRoute, onboardingRoute, routinesRoute]),
     ]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
     scrollRestoration: false,
@@ -203,11 +238,41 @@ describe("AppGateProvider", () => {
     await expectStep('{"kind":"dashboard"}');
   });
 
+  it("keeps the current screen up while Check again runs", async () => {
+    signInAs("alice");
+    let finishRetry: ((status: PromptApiStatus) => void) | undefined;
+    const promptApi = vi
+      .fn<OnboardingChecks["promptApi"]>()
+      .mockResolvedValueOnce({ kind: "cannot-run", reasons: [] })
+      .mockImplementationOnce(
+        () =>
+          new Promise<PromptApiStatus>((resolve) => {
+            finishRetry = resolve;
+          }),
+      );
+
+    renderGate({ stepChecks: checks({ promptApi }) });
+
+    await expectStep('{"kind":"onboarding","step":"prompt-api"}');
+
+    act(() => screen.getByRole("button", { name: "Retry" }).click());
+
+    // No splash: the explaining screen stays up and can show a pending button.
+    await waitFor(() => expect(screen.getByTestId("checking")).toHaveTextContent("true"));
+    expect(screen.getByTestId("step")).toHaveTextContent("prompt-api");
+
+    act(() => finishRetry?.({ kind: "ok", downloading: false }));
+
+    await expectStep('{"kind":"dashboard"}');
+    expect(screen.getByTestId("checking")).toHaveTextContent("false");
+    expect(promptApi).toHaveBeenCalledTimes(2);
+  });
+
   it("shows a check failure and retries on demand", async () => {
     const promptApi = vi
       .fn<OnboardingChecks["promptApi"]>()
       .mockRejectedValueOnce(new Error("boom"))
-      .mockResolvedValue({ kind: "ok" });
+      .mockResolvedValue({ kind: "ok", downloading: false });
 
     renderGate({ stepChecks: checks({ promptApi }) });
 
@@ -232,6 +297,64 @@ describe("AppGateProvider", () => {
   it("shows Buddy setup when the account has no Buddy fields, even if the device reports nothing", async () => {
     signInAs("alice");
     renderGate({ readAccount: async () => account({ withBuddy: false }) });
+
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+  });
+
+  it("writes Buddy's profile to the account before completing the step", async () => {
+    const writeAccount = vi.fn(async () => undefined);
+    signInAs("alice");
+    renderGate({
+      readAccount: async () => account({ withBuddy: false }),
+      writeAccount,
+    });
+
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Save Buddy" }).click();
+      await Promise.resolve();
+    });
+
+    expect(writeAccount).toHaveBeenCalledWith("alice", DEFAULT_BUDDY_PROFILE);
+    await expectStep('{"kind":"dashboard"}');
+  });
+
+  it("gives the dashboard the saved Buddy name without a reload", async () => {
+    signInAs("alice");
+    renderGate({
+      readAccount: async () => account({ withBuddy: false }),
+      writeAccount: async () => undefined,
+    });
+
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+    expect(screen.getByTestId("buddy")).toHaveTextContent("none");
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Save Buddy" }).click();
+      await Promise.resolve();
+    });
+
+    await expectStep('{"kind":"dashboard"}');
+    // The dashboard reads the gate's buddy, not the record it would reload.
+    expect(screen.getByTestId("buddy")).toHaveTextContent(DEFAULT_BUDDY_PROFILE.userName);
+  });
+
+  it("keeps the step open when the Buddy write fails", async () => {
+    signInAs("alice");
+    renderGate({
+      readAccount: async () => account({ withBuddy: false }),
+      writeAccount: async () => {
+        throw new Error("offline");
+      },
+    });
+
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Save Buddy" }).click();
+      await Promise.resolve();
+    });
 
     await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
   });
@@ -340,6 +463,52 @@ describe("AppGate", () => {
 
     const dashboard = await screen.findByRole("heading", { name: "Dashboard screen" });
     await waitFor(() => expect(dashboard).toHaveFocus());
+  });
+
+  it("keeps the splash until the target route's chunk has loaded, then focuses its heading", async () => {
+    signInAs("alice");
+    let release: (() => void) | undefined;
+    const loaded = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const DelayedDashboard = lazyRouteComponent(async () => {
+      await loaded;
+      return { default: () => <h1 tabIndex={-1}>Dashboard screen</h1> };
+    });
+
+    const { router } = renderGateRouter({
+      initialPath: "/app/sign-in",
+      stepChecks: checks({ missingSteps: async () => ["nano-download"] }),
+      dashboardComponent: DelayedDashboard,
+    });
+
+    const onboarding = await screen.findByRole("heading", { name: "Onboarding screen" });
+    await waitFor(() => expect(onboarding).toHaveFocus());
+
+    act(() => screen.getByRole("button", { name: "Complete nano" }).click());
+
+    // The URL changes at once, but the dashboard chunk is still loading.
+    await waitFor(() => expect(router.state.location.pathname).toBe("/app/dashboard"));
+    expect(router.state.resolvedLocation?.pathname).toBe("/app/onboarding/nano-download");
+    expect(screen.getByText("Getting Dakoro ready…")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dashboard screen" })).toBeNull();
+    expect(document.activeElement).not.toBe(document.getElementById("main"));
+
+    await act(async () => {
+      release?.();
+      await loaded;
+    });
+
+    const dashboard = await screen.findByRole("heading", { name: "Dashboard screen" });
+    await waitFor(() => expect(dashboard).toHaveFocus());
+  });
+
+  it("keeps a shell destination instead of bouncing it to the dashboard", async () => {
+    signInAs("alice");
+    const { router } = renderGateRouter({ initialPath: "/app/routines" });
+
+    expect(await screen.findByRole("heading", { name: "Routines screen" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/app/routines");
   });
 
   it("takes a returning account from sign-in straight to the dashboard", async () => {

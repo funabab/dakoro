@@ -4,7 +4,10 @@ import {
   detectTimeZone,
   ensureUserRecord,
   readUserRecord,
+  saveBuddyProfile,
 } from "./user-record";
+
+const avatar = { kind: "dicebear", style: "bottts", seed: "dot" } as const;
 
 const firestore = vi.hoisted(() => {
   const userRef = { path: "users/u1" };
@@ -16,6 +19,7 @@ const firestore = vi.hoisted(() => {
     serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
     get: vi.fn(),
     set: vi.fn(),
+    updateDoc: vi.fn(),
     getDoc: vi.fn(),
     getDocFromCache: vi.fn(),
   };
@@ -27,6 +31,7 @@ vi.mock("firebase/firestore", () => ({
   getDocFromCache: firestore.getDocFromCache,
   runTransaction: firestore.runTransaction,
   serverTimestamp: firestore.serverTimestamp,
+  updateDoc: firestore.updateDoc,
 }));
 vi.mock("~/lib/firebase", () => ({ getFirestoreDb: () => Promise.resolve(firestore.db) }));
 
@@ -66,8 +71,6 @@ describe("detectTimeZone", () => {
 });
 
 describe("buddyProfileSchema", () => {
-  const avatar = { style: "bottts", seed: "dot" };
-
   it("agrees with the rules on trimmed, non-empty, capped text", () => {
     const parse = (userName: string) => buddyProfileSchema.safeParse({ userName, avatar });
 
@@ -80,15 +83,56 @@ describe("buddyProfileSchema", () => {
     expect(
       buddyProfileSchema.safeParse({
         userName: "Ada",
-        avatar: { style: "s".repeat(64), seed: "d".repeat(64) },
+        avatar: { kind: "dicebear", style: "s".repeat(64), seed: "d".repeat(64) },
       }).success,
     ).toBe(true);
     expect(
       buddyProfileSchema.safeParse({
         userName: "Ada",
-        avatar: { style: "s".repeat(65), seed: "dot" },
+        avatar: { kind: "dicebear", style: "s".repeat(65), seed: "dot" },
       }).success,
     ).toBe(false);
+  });
+
+  it("counts the same unit as the rules, so emoji hit the cap together", () => {
+    // Built from a code point: src must not contain raw emoji (Emoji.test).
+    // Firestore's size() counts UTF-16 code units (JS string length), while
+    // Zod 4's .max() counts code points, so the schema measures value.length:
+    // 20 emoji are 40 units and fit; 21 are 42 and don't.
+    const emoji = String.fromCodePoint(0x1f600);
+    const parse = (userName: string) => buddyProfileSchema.safeParse({ userName, avatar });
+
+    expect(parse(emoji.repeat(20)).success).toBe(true);
+    expect(parse(emoji.repeat(21)).success).toBe(false);
+    expect(
+      buddyProfileSchema.safeParse({
+        userName: "Ada",
+        avatar: { kind: "dicebear", style: emoji.repeat(32), seed: emoji.repeat(32) },
+      }).success,
+    ).toBe(true);
+    expect(
+      buddyProfileSchema.safeParse({
+        userName: "Ada",
+        avatar: { kind: "dicebear", style: emoji.repeat(33), seed: "dot" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts Eri or a DiceBear character, and nothing in between", () => {
+    const parse = (candidate: unknown) =>
+      buddyProfileSchema.safeParse({ userName: "Ada", avatar: candidate });
+
+    expect(parse({ kind: "eri" }).success).toBe(true);
+    expect(parse(avatar).success).toBe(true);
+    expect(parse({ kind: "dicebear", style: "bottts" }).success).toBe(false);
+    expect(parse({ kind: "dicebear", seed: "dot" }).success).toBe(false);
+    expect(parse({ kind: "eri", style: "bottts", seed: "dot" }).success).toBe(false);
+    expect(parse({ kind: "eri", extra: true }).success).toBe(false);
+    expect(parse({ kind: "other" }).success).toBe(false);
+    expect(parse({ style: "bottts", seed: "dot" }).success).toBe(false);
+    expect(parse({ kind: "dicebear", style: "bottts", seed: "dot", extra: true }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -96,7 +140,7 @@ describe("readUserRecord", () => {
   const record = {
     timeZone: "Africa/Lagos",
     createdAt: { seconds: 1 },
-    buddy: { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
+    buddy: { userName: "Ada", avatar },
   };
 
   it("returns the account record with its Buddy fields", async () => {
@@ -119,7 +163,7 @@ describe("readUserRecord", () => {
       data: () => ({
         timeZone: "Africa/Lagos",
         createdAt: { seconds: 1 },
-        buddy: { userName: "   ", avatar: { style: "bottts", seed: "dot" } },
+        buddy: { userName: "   ", avatar },
       }),
     });
 
@@ -143,7 +187,7 @@ describe("readUserRecord", () => {
   });
 
   it("falls back to the persistent cache when the network read fails", async () => {
-    const offline = new Error("offline");
+    const offline = Object.assign(new Error("offline"), { code: "unavailable" });
     firestore.getDoc.mockRejectedValue(offline);
     firestore.getDocFromCache.mockResolvedValue({
       exists: () => true,
@@ -154,13 +198,61 @@ describe("readUserRecord", () => {
     await expect(readUserRecord("u1")).resolves.toEqual(record);
   });
 
+  it("falls back on a timeout as well", async () => {
+    const timeout = Object.assign(new Error("timed out"), { code: "deadline-exceeded" });
+    firestore.getDoc.mockRejectedValue(timeout);
+    firestore.getDocFromCache.mockResolvedValue({
+      exists: () => true,
+      data: () => record,
+    });
+
+    await expect(readUserRecord("u1")).resolves.toEqual(record);
+  });
+
+  it("keeps a permission error instead of falling back to stale data", async () => {
+    const denied = Object.assign(new Error("denied"), { code: "permission-denied" });
+    firestore.getDoc.mockRejectedValue(denied);
+
+    await expect(readUserRecord("u1")).rejects.toBe(denied);
+    expect(firestore.getDocFromCache).not.toHaveBeenCalled();
+  });
+
   it("keeps the error when neither the network nor the cache has the record", async () => {
-    const offline = new Error("offline");
+    const offline = Object.assign(new Error("offline"), { code: "unavailable" });
     firestore.getDoc.mockRejectedValue(offline);
     firestore.getDocFromCache.mockRejectedValue(new Error("no cached document"));
 
     // A first-time user has no cached copy: the gate still offers a retry.
     await expect(readUserRecord("u1")).rejects.toBe(offline);
+  });
+});
+
+describe("saveBuddyProfile", () => {
+  it("writes the trimmed profile to the account record", async () => {
+    await saveBuddyProfile("u1", {
+      userName: "  Ada  ",
+      avatar: { kind: "dicebear", style: "bottts-neutral", seed: "friend" },
+    });
+
+    expect(firestore.doc).toHaveBeenCalledWith(firestore.db, "users", "u1");
+    expect(firestore.updateDoc).toHaveBeenCalledWith(firestore.userRef, {
+      buddy: {
+        userName: "Ada",
+        avatar: { kind: "dicebear", style: "bottts-neutral", seed: "friend" },
+      },
+    });
+  });
+
+  it("never writes a profile the rules would reject", async () => {
+    await expect(saveBuddyProfile("u1", { userName: "   ", avatar })).rejects.toThrow();
+    expect(firestore.updateDoc).not.toHaveBeenCalled();
+  });
+
+  it("passes a failed write through to the screen", async () => {
+    const failure = new Error("offline");
+    firestore.updateDoc.mockRejectedValueOnce(failure);
+
+    await expect(saveBuddyProfile("u1", { userName: "Ada", avatar })).rejects.toBe(failure);
   });
 });
 

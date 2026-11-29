@@ -1,0 +1,102 @@
+/** The sign-in choices and Buddy's card as a picture. */
+@layer components {
+  .si-form {
+    display: grid;
+    gap: 12px;
+  }
+
+  .si-form__alert {
+    margin-bottom: 4px;
+  }
+
+  /* White plate for Google's G on our plum button. */
+  .si-g-plate {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin-left: -6px;
+    border-radius: var(--radius-control-pill);
+    background: #fff;
+  }
+
+  /* Reserves no space until Google is pending. */
+  .si-form__pending {
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+  }
+
+  .si-form__pending:empty {
+    display: none;
+  }
+
+  .si-form__guest {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+    text-wrap: pretty;
+  }
+
+  .si-form__guest svg {
+    margin-top: 1px;
+  }
+
+  .si-form__legal {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: var(--text-caption);
+    line-height: 1.5;
+  }
+
+  .si-form__legal .link {
+    color: inherit;
+    font-size: inherit;
+  }
+
+  /* ---------- Buddy's picture-in-picture card, as a picture ---------- */
+
+  .glimpse__card {
+    width: 13.5rem;
+    padding: 14px;
+    color: var(--foreground);
+  }
+
+  .glimpse__body {
+    display: grid;
+    gap: 12px;
+  }
+
+  .glimpse__who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+  }
+
+  .glimpse__name {
+    margin-right: auto;
+  }
+
+  .glimpse__goal {
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 1.35;
+  }
+
+  .glimpse__time {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+  }
+
+  .glimpse__clock {
+    font: 800 2rem / 1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+}

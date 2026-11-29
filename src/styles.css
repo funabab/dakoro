@@ -30,3 +30,20 @@
     background: var(--accent);
   }
 }
+
+@layer components {
+  /* Buddy's avatar box is the same whether it holds Eri or a DiceBear
+     character, so a change of look never shifts the layout around it. */
+  .buddy-avatar {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+  }
+
+  .buddy-avatar > :is(.app-eri, .avatar) {
+    width: 100%;
+    height: 100%;
+  }
+}

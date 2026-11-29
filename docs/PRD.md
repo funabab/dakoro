@@ -231,9 +231,9 @@ The Prompt API check (step 1) runs first, silently, and shows a screen only if i
    - **This device can't run Gemini Nano** is a separate case: the browser has the Prompt API, but Chrome reports that the model can't run on this device (for example, not enough disk space, memory or graphics capability). Show a message saying so, naming what's missing where Chrome reports it. The user can't go further without it.
 2. **On-device model download.** If Gemini Nano isn't downloaded yet, show its size before starting (it is several gigabytes), then download it with a progress bar.
 3. **Voice model download.** Buddy's voice is Phonon 31M, an English model of about 66 MB (Apache 2.0), run through Gradium's `phonon-tts` web SDK. The single-thread build is used so the app needs no special browser security headers. This SDK offers 37 English voices.
-4. **On-device speech recognition.** Voice input uses Chrome's Web Speech API in on-device mode, so Dakoro downloads no speech model of its own. Check whether Chrome's English speech pack is installed and, if not, ask Chrome to install it when the user clicks a button (Chrome may show its own download prompt). If the browser can't recognise speech on the device, skip the step and turn voice input off.
+4. **On-device speech recognition.** Voice input uses Chrome's Web Speech API in on-device mode, so Dakoro downloads no speech model of its own. Check whether Chrome's English speech pack is installed and, if not, ask Chrome to install it when the user clicks a button (Chrome may show its own download prompt). If the browser can't recognise speech on the device, skip the step and turn voice input off. If the install fails, the step offers Try again or Skip; Skip turns voice input off.
 5. **Buddy setup (optional).** The AI partner is always called Buddy. The user picks Buddy's avatar and the name Buddy calls them by.
-   - Avatars come from DiceBear: a few chosen styles, each with an endless scroll of random characters.
+   - Buddy's default avatar is Eri, Dakoro's mascot. The user can keep Eri or pick a character from DiceBear: a few chosen styles, each with an endless scroll of random characters. They can switch back to Eri at any time.
    - Everything has a default, so the step has a Skip button. The default name is "Friend" ("Hello, Friend").
    - Skipped when the account has already been through it, for example a returning user signing in on a new device.
 
@@ -268,10 +268,11 @@ Acceptance:
 - The home screen after onboarding. From here the user can start a session, create a routine, see upcoming routine occurrences, see their activity, and open settings and achievements.
 - Notifications are essential. When the user is not looking at the Dakoro tab and the picture-in-picture window is closed, a notification is the only way Buddy can reach them.
   - When the user opens the dashboard for the first time, Dakoro checks the notification permission and, if it isn't granted, asks for it.
-  - If the user declines or dismisses the request, Dakoro shows a message explaining why notifications matter and how to turn them on.
+  - If the user declines or dismisses the request, Dakoro shows a short notice that Buddy can't reach them outside the tab, with a way to turn notifications on. Everything else keeps working: notifications are recommended, never required.
   - The check runs on every visit to the dashboard, so the message returns while notifications are off.
   - Notifications are sent by the open Dakoro tab, so no server is involved.
 - A small indicator shows whether the on-device models are loading or ready (see 9.10).
+- Buddy's avatar appears with the greeting at the top of the dashboard. Empty states and other brand moments show Eri, the mascot, whatever avatar the user picked.
 - When the app opens, Dakoro records any occurrences missed since the last visit (see 9.11), then checks for awards. Awards earned outside a session are celebrated here, on the dashboard.
 - The streak shows on the dashboard. If there's no completed session yet today, it still shows the count so far, with a hint to keep it going today.
 
@@ -282,6 +283,8 @@ Every session starts with three questions:
 - **What are you trying to get done?** (the goal)
 - **Where is the task?** On this device (Buddy watches the screen) or offline (away from the computer).
 - **How long?** A check-in point, not a deadline: when it ends, Buddy asks how it went and offers more time.
+
+Setup comes in two forms that ask the same questions: a chat-style box on the dashboard, where the goal can run to several lines and the place, length and mode sit in the box as editable defaults; and a setup window opened from Start session anywhere in the app. The goal is typed: there is no voice input during setup (see 9.8).
 
 **Duration picker.**
 - A slider with steps of 5, 10, 15, 25, 30, 45 and 60 minutes, plus a manual input in minutes.
@@ -302,7 +305,7 @@ On-screen sessions add:
 
 **Buddy's intro.** After setup, the session opens in a chat or video-call style view with Buddy:
 
-- Buddy introduces itself and explains how it will behave. For on-screen sessions this covers the privacy model (the screen is read on this device) and how the chosen mode behaves. For offline sessions, Buddy says it isn't watching anything.
+- Buddy introduces itself and explains how it will behave. For on-screen sessions this covers the privacy model (the screen is read on this device) and how the chosen mode behaves. For offline sessions, Buddy says it isn't watching anything. If notifications are off, Buddy also says that it can't reach the user outside this tab when its picture-in-picture window is closed.
 - The user can describe their plan by typing or speaking, or go straight to the task with **Skip**. Sessions joined from a routine get the plan turn too, since today's plan can differ even when the goal is fixed.
 - The intro is at most three turns: Buddy's intro, the user's plan, Buddy's reply.
 - Buddy's reply fits what the user said. If the user says something nonsensical or off-topic, Buddy says it didn't follow, wishes them luck and moves on.
@@ -441,7 +444,7 @@ Acceptance:
 
 ### 9.8 Voice input (P1)
 
-- The user can tap the mic instead of typing in any conversation with Buddy. Words appear as they speak, and Chrome detects when they stop.
+- The user can tap the mic instead of typing in any conversation with Buddy (the intro and the end-of-session questions), and nowhere else. While they speak, Dakoro shows that it is listening but not the words, and Chrome detects when they stop. The transcript is never shown, so recognition mistakes don't worry the user; Buddy's reply shows what it understood.
 - When they stop, the transcript goes straight to Buddy with no review step. Small recognition mistakes are fine: the on-device model reads the whole transcript and works out what the user meant.
 - Recognition always runs on the device. Dakoro never falls back to Chrome's server-based recognition, which sends audio to Google.
 - It is a progressive enhancement: with no on-device recognition there is no mic, and Buddy's instructions change to match (see 9.4).
@@ -537,7 +540,7 @@ All settings are saved to the user's account and follow them across devices, inc
 
 **You and Buddy**
 - Your name (default "Friend").
-- Buddy's avatar, with the same DiceBear picker as onboarding.
+- Buddy's avatar, with the same picker as onboarding (Eri or a DiceBear character).
 - Buddy's voice: the 37 English Phonon voices, each with a preview.
 - Buddy speaks aloud: on by default.
 - Voice speed: Slower, Normal (default) or Faster.
@@ -598,7 +601,7 @@ Acceptance:
   - **Time during a session** is measured with a clock that doesn't follow the computer's clock, so changing the clock mid-session can't stretch or shrink a session.
   - **When server code becomes possible,** move time fully server-side and remove this workaround.
 - **Session log in memory:** the activity log for an on-screen session is kept in memory only, sent to the judge at the end and then discarded. It has to stay small enough for sessions lasting hours (S6).
-- **Browser:** desktop Chrome with the Prompt API and Gemini Nano. **The minimum tested version is Chrome 158.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
+- **Browser:** desktop Chrome with the Prompt API and Gemini Nano. **The minimum supported version is Chrome 148, the first desktop release with the Prompt API for web pages.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
 - **Voice model:** single-thread build of `phonon-tts`, so no cross-origin isolation headers are needed; about 66 MB, downloaded once from Hugging Face.
 - **Developer settings** live in the build configuration (environment variables), not the UI: nudge timings, idle time, frame interval, change-check interval and change threshold, maximum duration, session cap, end-prompt reminder and timeout, heartbeat and its timeout, routine join window, speaking limit, the award minimum and the cloud judge model. Defaults are in Appendix A.
 - **Missed occurrences without a server:** they are worked out when the app opens, from each routine's schedule and the last visit (see 9.11).
@@ -759,7 +762,7 @@ For generating badge images so the set stays consistent:
 
 ## Appendix C. Glossary
 
-- **Buddy:** the AI partner. Always called Buddy; the user picks its avatar and voice.
+- **Buddy:** the AI partner. Always called Buddy; its avatar is Eri, the mascot, unless the user picks a DiceBear character, and the user picks its voice.
 - **Body doubling:** using the presence of another person, or something standing in for one, to start, stay focused on or finish a task.
 - **Session:** one sitting in which the user works on a single goal with Buddy, from setup to an outcome. At most one is active per account.
 - **Goal:** what the user says they are trying to get done. Stored.

@@ -47,6 +47,34 @@ describe("runFakeDownload", () => {
     expect(seen).toEqual([0.2, 0.4]);
   });
 
+  it("holds the first phase until the page releases it", async () => {
+    const seen: number[] = [];
+
+    const run = runFakeDownload({ holdAtStart: true, steps: [0.5, 1] }, (fraction) =>
+      seen.push(fraction),
+    );
+
+    expect(seen).toEqual([]);
+    expect(window.__fakeDownload).toBeDefined();
+
+    window.__fakeDownload?.release();
+    await run;
+
+    expect(seen).toEqual([0.5, 1]);
+    expect(window.__fakeDownload).toBeUndefined();
+  });
+
+  it("leaves a held download when the caller aborts", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+
+    const run = runFakeDownload({ holdAtStart: true }, () => undefined, controller.signal);
+    controller.abort(reason);
+
+    await expect(run).rejects.toBe(reason);
+    expect(window.__fakeDownload).toBeUndefined();
+  });
+
   it("does not start when already aborted", async () => {
     const controller = new AbortController();
     const reason = new Error("stopped");
@@ -67,7 +95,7 @@ describe("createFakePromptApi", () => {
     const seen: number[] = [];
 
     await expect(fake.check()).resolves.toEqual({
-      status: { kind: "ok" },
+      status: { kind: "ok", downloading: false },
       needsDownload: true,
     });
     await fake.download((fraction) => seen.push(fraction));
@@ -94,7 +122,7 @@ describe("createFakePromptApi", () => {
     await fake.download(vi.fn());
 
     await expect(fake.check()).resolves.toEqual({
-      status: { kind: "ok" },
+      status: { kind: "ok", downloading: false },
       needsDownload: false,
     });
   });
