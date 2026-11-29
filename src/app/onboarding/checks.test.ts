@@ -13,10 +13,10 @@ describe("fake onboarding checks", () => {
     await expect(checks.missingSteps()).resolves.toEqual([]);
   });
 
-  it("reports an unsupported browser", async () => {
+  it("reports an unsupported browser as the blocking step", async () => {
     const checks = createFakeChecks("no-prompt-api");
     await expect(checks.promptApi()).resolves.toEqual({ kind: "unsupported" });
-    await expect(checks.missingSteps()).resolves.toEqual([]);
+    await expect(checks.missingSteps()).resolves.toEqual(["prompt-api"]);
   });
 
   it("reports a device that can't run Nano with Chrome's reasons", async () => {
@@ -24,6 +24,7 @@ describe("fake onboarding checks", () => {
     const status = await checks.promptApi();
     expect(status.kind).toBe("cannot-run");
     if (status.kind === "cannot-run") expect(status.reasons.length).toBeGreaterThan(0);
+    await expect(checks.missingSteps()).resolves.toEqual(["prompt-api"]);
   });
 
   it("reports the Nano download as missing", async () => {
@@ -59,9 +60,10 @@ describe("getOnboardingChecks", () => {
     await expect(checks.promptApi()).resolves.toEqual({ kind: "unsupported" });
   });
 
-  it("falls back to the default checks without a fake", async () => {
+  it("uses the real device checks without a fake", async () => {
     const checks = getOnboardingChecks("");
-    await expect(checks.promptApi()).resolves.toEqual({ kind: "ok" });
-    await expect(checks.missingSteps()).resolves.toEqual([]);
+    // jsdom has no LanguageModel, so the real check reports the blocking step.
+    await expect(checks.promptApi()).resolves.toEqual({ kind: "unsupported" });
+    await expect(checks.missingSteps()).resolves.toEqual(["prompt-api"]);
   });
 });

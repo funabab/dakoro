@@ -1,8 +1,11 @@
+import { createDeviceChecks } from "~/lib/device/device-checks";
+import { createFakeDeviceChecks, type FakeDeviceChecksOptions } from "~/lib/device/fakes";
 import type { OnboardingChecks } from "./steps";
 
 /**
  * Development and test scenarios, selected with `?fakeChecks=` on /app.
- * They match the states the real device checks will report.
+ * They match the states the real device checks report, through the same fakes
+ * the screens and Playwright use.
  */
 export const FAKE_CHECK_SCENARIOS = [
   "all-ok",
@@ -17,27 +20,23 @@ export function isFakeCheckScenario(value: string): value is FakeCheckScenario {
   return (FAKE_CHECK_SCENARIOS as readonly string[]).includes(value);
 }
 
+const FAKE_CHECK_OPTIONS: Record<FakeCheckScenario, FakeDeviceChecksOptions> = {
+  "all-ok": {},
+  "no-prompt-api": { promptApi: { status: { kind: "unsupported" } } },
+  "cannot-run": {
+    promptApi: {
+      status: {
+        kind: "cannot-run",
+        reasons: ["Not enough disk space", "Not enough available memory"],
+      },
+    },
+  },
+  "needs-nano": { promptApi: { needsDownload: true } },
+};
+
 /** A checks implementation whose answers never depend on the device. */
 export function createFakeChecks(scenario: FakeCheckScenario): OnboardingChecks {
-  const promptApi = (): ReturnType<OnboardingChecks["promptApi"]> => {
-    switch (scenario) {
-      case "no-prompt-api":
-        return Promise.resolve({ kind: "unsupported" });
-      case "cannot-run":
-        return Promise.resolve({
-          kind: "cannot-run",
-          reasons: ["Not enough disk space", "Not enough available memory"],
-        });
-      case "all-ok":
-      case "needs-nano":
-        return Promise.resolve({ kind: "ok" });
-    }
-  };
-
-  const missingSteps = (): ReturnType<OnboardingChecks["missingSteps"]> =>
-    Promise.resolve(scenario === "needs-nano" ? ["nano-download"] : []);
-
-  return { promptApi, missingSteps };
+  return createFakeDeviceChecks(FAKE_CHECK_OPTIONS[scenario]);
 }
 
 /** Reads `?fakeChecks=` from a query string (`?…` or `…`); null if absent or unknown. */
@@ -47,25 +46,17 @@ export function fakeCheckScenarioFromSearch(search: string): FakeCheckScenario |
 }
 
 /**
- * TEMPORARY while the real device checks are built in `src/lib/device/`:
- * until that module lands, the app reports "nothing missing" so the gate can
- * be exercised end to end. The parallel work replaces this placeholder with
- * an implementation of `OnboardingChecks`.
- */
-const placeholderChecks: OnboardingChecks = {
-  promptApi: async () => ({ kind: "ok" }),
-  missingSteps: async () => [],
-};
-
-/**
- * The checks the app runs. In development only, `?fakeChecks=` swaps in a
- * deterministic scenario (`all-ok`, `no-prompt-api`, `cannot-run`,
- * `needs-nano`); production always uses the device checks.
+ * The checks the app runs: the real device checks in production. In
+ * development only, `?fakeChecks=` swaps in a deterministic scenario
+ * (`all-ok`, `no-prompt-api`, `cannot-run`, `needs-nano`); `import.meta.env.DEV`
+ * is false in a production build, so that path and its fakes are not reachable
+ * there (and are dropped by the bundler). Playwright runs the dev server, so
+ * the end-to-end specs use the same fakes.
  */
 export function getOnboardingChecks(search = window.location.search): OnboardingChecks {
   if (import.meta.env.DEV) {
     const scenario = fakeCheckScenarioFromSearch(search);
     if (scenario) return createFakeChecks(scenario);
   }
-  return placeholderChecks;
+  return createDeviceChecks();
 }
