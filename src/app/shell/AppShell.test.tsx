@@ -76,7 +76,11 @@ describe("AppShell", () => {
       </AppShell>,
     );
 
-    expect(screen.getByText("Guest")).toBeInTheDocument();
+    const label = screen.getByText("Guest");
+    expect(label).toBeInTheDocument();
+    // The guest avatar is a neutral person glyph, never a "D" monogram.
+    expect(label.parentElement?.querySelector("svg")).toBeInTheDocument();
+    expect(screen.queryByText("D")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /account menu/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Sign out" })).not.toBeInTheDocument();
   });

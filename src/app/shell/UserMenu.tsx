@@ -1,6 +1,13 @@
 import { Avatar, Dropdown } from "@heroui/react";
-import { useState } from "react";
+import UserIcon from "@hugeicons/core-free-icons/UserIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { type ReactNode, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
+
+/** A neutral person glyph: a guest has no name, and "D" reads as a monogram. */
+function PersonIcon() {
+  return <HugeiconsIcon aria-hidden="true" icon={UserIcon} size={18} strokeWidth={1.8} />;
+}
 
 /**
  * The account control in the app bar (PRD 9.2). A Google user gets a menu with
@@ -13,17 +20,17 @@ export function UserMenu() {
 
   if (state !== "google" && state !== "guest") return null;
 
-  const initial = (user?.displayName ?? user?.email ?? "D").trim().charAt(0).toUpperCase() || "D";
-  const avatar = (
+  const initial = (user?.displayName ?? user?.email ?? "").trim().charAt(0).toUpperCase();
+  const renderAvatar = (fallback: ReactNode) => (
     <Avatar aria-hidden="true" color="accent" size="sm">
-      <Avatar.Fallback>{initial}</Avatar.Fallback>
+      <Avatar.Fallback>{fallback}</Avatar.Fallback>
     </Avatar>
   );
 
   if (state === "guest") {
     return (
       <div className="app-user">
-        {avatar}
+        {renderAvatar(<PersonIcon />)}
         <span className="app-user__label">Guest</span>
       </div>
     );
@@ -35,7 +42,7 @@ export function UserMenu() {
         aria-label={user?.displayName ? `Account menu for ${user.displayName}` : "Account menu"}
         className="app-user"
       >
-        {avatar}
+        {renderAvatar(initial || <PersonIcon />)}
       </Dropdown.Trigger>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu
