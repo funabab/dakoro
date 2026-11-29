@@ -88,7 +88,8 @@ function StepTracker({ current, done }: { current: FrameStepId; done: readonly F
   );
 }
 
-function ThemeButton() {
+/** Light/dark switch as a ghost icon button. */
+export function ThemeButton() {
   const state = useThemeState();
   const dark = state?.resolvedTheme === "dark";
   return (

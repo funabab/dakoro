@@ -1,0 +1,353 @@
+/**
+ * Sign-in direction A, "In the world": the dusk path fills the screen and
+ * the sign-in card stands in it. Light theme is golden hour sliding to
+ * dusk; dark theme is the same place at night.
+ */
+@layer components {
+  .siw {
+    --siw-on-art: #f8eedf;
+    --siw-night: 0;
+    position: relative;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-height: 100svh;
+    overflow: clip;
+    background: #1d1729;
+    color: var(--siw-on-art);
+    isolation: isolate;
+  }
+
+  :is(.dark, [data-theme="dark"]) .siw {
+    --siw-night: 1;
+  }
+
+  /* ---------- The living painting ---------- */
+
+  .siw__scene {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: clip;
+  }
+
+  .siw__paint {
+    position: absolute;
+    inset: -3%;
+  }
+
+  .siw__paint picture,
+  .siw__paint img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .siw__paint img {
+    object-fit: cover;
+    /* Keeps the two walkers left of the card on wide screens. */
+    object-position: 100% 60%;
+  }
+
+  /* Dusk falling: a plum wash multiplied over the paint. */
+  .siw__light {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, #2a1a55 0%, #5a2f8f 48%, #2b1c46 100%);
+    mix-blend-mode: multiply;
+    opacity: calc(0.12 + var(--siw-night) * 0.7);
+  }
+
+  .siw__stars {
+    position: absolute;
+    inset: 0 0 46%;
+    background:
+      radial-gradient(1.5px 1.5px at 8% 22%, #fff 99%, transparent),
+      radial-gradient(1px 1px at 17% 61%, #fff 99%, transparent),
+      radial-gradient(2px 2px at 29% 12%, #ffe9c4 99%, transparent),
+      radial-gradient(1px 1px at 38% 44%, #fff 99%, transparent),
+      radial-gradient(1.5px 1.5px at 49% 18%, #fff 99%, transparent),
+      radial-gradient(1px 1px at 57% 55%, #fff 99%, transparent),
+      radial-gradient(2px 2px at 66% 9%, #ffe9c4 99%, transparent),
+      radial-gradient(1px 1px at 74% 38%, #fff 99%, transparent),
+      radial-gradient(1.5px 1.5px at 83% 20%, #fff 99%, transparent),
+      radial-gradient(1px 1px at 91% 49%, #fff 99%, transparent),
+      radial-gradient(1px 1px at 96% 11%, #fff 99%, transparent);
+    mask-image: linear-gradient(to bottom, #000 40%, transparent);
+    opacity: var(--siw-night);
+  }
+
+  /* Keeps the cream headline readable on the bright part of the sky. */
+  .siw__scrim {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(90% 80% at 12% 22%, rgb(29 23 41 / 58%), transparent 70%),
+      linear-gradient(to top, rgb(29 23 41 / 42%), transparent 30%);
+  }
+
+  .siw__flies {
+    position: absolute;
+    inset: 0;
+  }
+
+  .siw__flies span {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #ffeeb0;
+    box-shadow:
+      0 0 6px 2px rgb(255 226 138 / 75%),
+      0 0 18px 6px rgb(255 200 90 / 30%);
+    opacity: calc(0.35 + var(--siw-night) * 0.5);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .siw__paint picture {
+      animation: siw-drift 60s ease-in-out infinite alternate;
+      transform-origin: 70% 70%;
+    }
+
+    .siw__light {
+      animation: siw-dusk 48s ease-in-out infinite alternate;
+    }
+
+    .siw__stars {
+      animation: siw-stars 48s ease-in-out infinite alternate;
+    }
+
+    .siw__flies span {
+      animation:
+        siw-fly linear infinite alternate,
+        siw-blink ease-in-out infinite;
+    }
+  }
+
+  @keyframes siw-drift {
+    to {
+      scale: 1.06;
+      translate: -1.2% -0.6%;
+    }
+  }
+
+  @keyframes siw-dusk {
+    to {
+      opacity: calc(0.52 + var(--siw-night) * 0.36);
+    }
+  }
+
+  @keyframes siw-stars {
+    from {
+      opacity: calc(var(--siw-night) * 0.7);
+    }
+    to {
+      opacity: calc(0.75 + var(--siw-night) * 0.25);
+    }
+  }
+
+  @keyframes siw-fly {
+    25% {
+      translate: 18px -22px;
+    }
+    50% {
+      translate: -10px -40px;
+    }
+    75% {
+      translate: 26px -14px;
+    }
+    100% {
+      translate: -16px -30px;
+    }
+  }
+
+  @keyframes siw-blink {
+    0%,
+    100% {
+      opacity: 0.15;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}
+
+@layer components {
+  /* ---------- Layout ---------- */
+
+  .siw__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: calc(1320px + 2 * var(--app-margin));
+    min-height: var(--app-bar-h);
+    margin-inline: auto;
+    padding: 12px var(--app-margin);
+  }
+
+  .siw__mark {
+    width: auto;
+    height: 36px;
+  }
+
+  .siw__bar .button {
+    color: var(--siw-on-art);
+  }
+
+  .siw__main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 26.5rem);
+    grid-template-rows: 1fr auto;
+    column-gap: 48px;
+    width: 100%;
+    max-width: calc(1320px + 2 * var(--app-margin));
+    margin-inline: auto;
+    padding: 0 var(--app-margin) 40px;
+  }
+
+  .siw__copy {
+    grid-area: 1 / 1;
+    align-self: start;
+    padding-top: clamp(0px, 3svh, 40px);
+  }
+
+  .siw__aside {
+    margin-bottom: 2px;
+    color: #ffc7a6;
+    font: 700 clamp(1.5rem, 1.2rem + 1vw, 2.25rem) / 1 var(--font-hand);
+    rotate: -2deg;
+    transform-origin: 0 100%;
+  }
+
+  .siw__title {
+    font-family: var(--font-display);
+    font-size: clamp(3.75rem, 1rem + 9vw, 9.25rem);
+    font-weight: 800;
+    line-height: 0.88;
+    letter-spacing: -0.04em;
+    text-shadow: 0 2px 24px rgb(29 23 41 / 45%);
+  }
+
+  .siw__lead {
+    max-width: 26rem;
+    margin-top: 20px;
+    font-size: var(--text-body-l);
+    font-weight: 600;
+    line-height: 1.5;
+    text-shadow: 0 1px 12px rgb(29 23 41 / 70%);
+    text-wrap: pretty;
+  }
+
+  /* The card and Eri, who sits on its top edge. */
+  .siw__seat {
+    position: relative;
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+    padding-top: 104px;
+  }
+
+  .siw__eri {
+    position: absolute;
+    top: 0;
+    right: 12px;
+    left: 0;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .siw__eri .app-bubble {
+    margin-bottom: 44px;
+  }
+
+  .siw__card {
+    position: relative;
+    padding: 24px;
+    background: var(--background);
+    box-shadow: 6px 6px 0 var(--print-ink);
+    color: var(--foreground);
+  }
+
+  .siw__card .card__header {
+    margin-bottom: 16px;
+  }
+
+  .siw__card .card__description {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .siw__glimpse {
+    display: grid;
+    grid-area: 2 / 1;
+    align-self: end;
+    justify-items: start;
+    justify-self: start;
+    gap: 6px;
+  }
+
+  .siw__glimpse .glimpse {
+    rotate: -3deg;
+  }
+
+  .siw__glimpse-note {
+    margin-left: 18px;
+    color: #ffe2c4;
+    font: 700 1.5rem / 1 var(--font-hand);
+    rotate: -3deg;
+    text-shadow: 0 1px 10px rgb(29 23 41 / 70%);
+  }
+
+  @media (max-width: 960px) {
+    .siw__main {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto;
+      padding-bottom: 24px;
+    }
+
+    .siw__seat {
+      grid-area: 2 / 1;
+      width: 100%;
+      max-width: 28rem;
+      margin-top: 8px;
+      margin-inline: auto;
+      padding-top: 84px;
+    }
+
+    .siw__eri .app-eri {
+      --eri-resize: 104px;
+    }
+
+    .siw__eri .app-bubble {
+      margin-bottom: 30px;
+      font-size: 0.9375rem;
+    }
+
+    .siw__card {
+      padding: 20px;
+      box-shadow: 4px 4px 0 var(--print-ink);
+    }
+
+    .siw__glimpse {
+      display: none;
+    }
+
+    .siw__paint img {
+      object-position: 62% 50%;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .siw__main > [data-enter] {
+      animation: app-rise 420ms var(--app-ease-out) both;
+    }
+
+    .siw__main > [data-enter]:nth-child(2) {
+      animation-delay: 90ms;
+    }
+
+    .siw__main > [data-enter]:nth-child(3) {
+      animation-delay: 220ms;
+    }
+  }
+}
