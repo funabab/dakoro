@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { DownloadStep } from "./DownloadStep";
 import type { FrameStepId } from "./OnboardingFrame";
 import type { DeviceDownload } from "./steps";
@@ -30,14 +31,22 @@ export function ModelDownloadStep({
   done,
 }: ModelDownloadStepProps) {
   const state = useModelDownload(download);
+  // The trail never moves backwards within an attempt; a retry is a new one,
+  // so its key remounts the trail at 0 instead of holding the failed fraction.
+  const [attempt, setAttempt] = useState(0);
+
   return (
     <DownloadStep
+      attempt={attempt}
       done={done}
       error={state.error}
       fraction={state.progress}
       model={model}
       onContinue={onComplete}
-      onDownload={state.start}
+      onDownload={() => {
+        setAttempt((count) => count + 1);
+        state.start();
+      }}
       phase={state.phase === "idle" ? "before" : state.phase}
       resume={downloading}
     />

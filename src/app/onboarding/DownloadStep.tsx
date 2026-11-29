@@ -85,6 +85,7 @@ export function DownloadStep({
   fraction,
   error = null,
   resume = false,
+  attempt = 0,
   done = [],
   onDownload,
   onContinue,
@@ -96,6 +97,8 @@ export function DownloadStep({
   error?: string | null;
   /** Chrome already has this download running (a reload mid-download). */
   resume?: boolean;
+  /** Changes on every attempt, so a retry starts the trail from 0 again. */
+  attempt?: number;
   done?: readonly FrameStepId[];
   onDownload?: () => void;
   onContinue?: () => void;
@@ -143,6 +146,7 @@ export function DownloadStep({
         <TrailProgress
           action={action}
           error={failed ? (error ?? "The download stopped.") : null}
+          key={attempt}
           fraction={isBefore ? 0 : fraction}
           idleNote={
             <ul className="dlc__facts">
