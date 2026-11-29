@@ -8,15 +8,14 @@
     background: var(--surface);
   }
 
-  /* Eri is a sticker with no backdrop: a pale peel paper, and Eri filling the round. */
+  /* Eri's head has no backdrop: a pale peel paper behind it. The art is
+     framed for a round crop, so it fills the circle with no nudging. */
   .avatar.buddy-avatar[data-kind="eri"] {
     background: color-mix(in srgb, var(--peel-fill) 34%, var(--surface));
   }
 
   .buddy-avatar[data-kind="eri"] .avatar__image {
-    object-fit: contain;
-    scale: 1.18;
-    translate: 0 4%;
+    object-fit: cover;
   }
 }
 
@@ -156,9 +155,7 @@
   }
 
   .buddy-pick__item[data-kind="eri"] > .buddy-pick__art {
-    object-fit: contain;
-    scale: 1.18;
-    translate: 0 4%;
+    object-fit: cover;
   }
 
   .buddy-pick__grid > .buddy-pick__item[data-selected="true"] {

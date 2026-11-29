@@ -1,9 +1,10 @@
 import { Avatar } from "@heroui/react";
 import type { CSSProperties } from "react";
-import { STICKER_ART } from "../../landing/sticker-art";
+import { ERI_ART } from "../eri-art";
 import { type BuddyAvatarChoice, drawAvatar, useBuddyStyle } from "./avatar";
 
-const ERI = STICKER_ART["eri-wave"];
+/** Head and shoulders, framed for a round avatar (owner, round 7). */
+const ERI = ERI_ART["eri-head-calm"];
 
 /**
  * Buddy's avatar: Eri by default, or the DiceBear character the user
@@ -43,7 +44,9 @@ export function BuddyAvatar({
           alt={label}
           draggable={false}
           src={src}
-          srcSet={avatar.kind === "eri" ? ERI.webpSrcset : undefined}
+          sizes={avatar.kind === "eri" ? `${size}px` : undefined}
+          // The app is Chrome-only, so AVIF needs no <picture> fallback here.
+          srcSet={avatar.kind === "eri" ? ERI.avifSrcset : undefined}
         />
       ) : null}
     </Avatar>

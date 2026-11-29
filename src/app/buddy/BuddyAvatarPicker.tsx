@@ -1,6 +1,6 @@
 import { ListBox, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { type UIEvent, useEffect, useRef, useState } from "react";
-import { STICKER_ART } from "../../landing/sticker-art";
+import { ERI_ART } from "../eri-art";
 import {
   BUDDY_STYLES,
   type BuddyAvatarChoice,
@@ -13,7 +13,7 @@ import {
 
 /** Characters added each time the scroll nears its end. */
 const PAGE = 36;
-const ERI = STICKER_ART["eri-wave"];
+const ERI = ERI_ART["eri-head-calm"];
 
 /**
  * The picker for Buddy's avatar (PRD 9.1 step 5, and later Settings):
@@ -105,8 +105,9 @@ export function BuddyAvatarPicker({
             alt=""
             className="buddy-pick__art"
             draggable={false}
+            sizes="72px"
             src={ERI.src}
-            srcSet={ERI.webpSrcset}
+            srcSet={ERI.avifSrcset}
           />
         </ListBox.Item>
         {seeds.map((seed, index) => (
