@@ -361,7 +361,6 @@ describe("9.6 on-screen sessions", () => {
   it("keeps the session running when an injected side effect fails", async () => {
     const session = createTestSession();
     session.spies.prepareNudgeLines.mockRejectedValueOnce(new Error("voice model"));
-    session.spies.persistenceStart.mockRejectedValueOnce(new Error("firestore"));
     session.spies.persistenceHeartbeat.mockRejectedValueOnce(new Error("firestore"));
     session.spies.pipOpen.mockRejectedValueOnce(new Error("picture-in-picture"));
 

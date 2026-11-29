@@ -131,6 +131,50 @@ describe("9.4 session setup and intro", () => {
     expect(inLifecycleChild(actor, "intro", "greeting")).toBe(true);
   });
 
+  it("shows A session is in progress when the start claim is lost or rejected", async () => {
+    for (const error of [new Error("slot-taken"), new Error("permission-denied")]) {
+      const session = createTestSession();
+      const { actor } = session;
+      session.spies.persistenceStart.mockRejectedValueOnce(error);
+
+      actor.send({ type: "SET_GOAL", goal: "Finish lesson 4" });
+      actor.send({ type: "SET_PLACE", place: "offline" });
+      actor.send({ type: "START" });
+      await settle();
+      actor.send({ type: "SKIP_PLAN" });
+      await settle();
+
+      expect(inSetupBlocked(actor, "inProgress")).toBe(true);
+      expect(actor.getSnapshot().context.setupProblem).toBe("in-progress");
+      expect(actor.getSnapshot().context.sessionId).toBeNull();
+      expect(session.spies.persistenceStart).toHaveBeenCalledOnce();
+      expect(session.spies.persistenceHeartbeat).not.toHaveBeenCalled();
+      expect(session.spies.persistenceFinish).not.toHaveBeenCalled();
+
+      actor.send({ type: "SESSION_SLOT_CHANGED", anotherSessionActive: false });
+      expect(inSetupStep(actor, "goal")).toBe(true);
+    }
+  });
+
+  it("checks the slot again at the real start, not only when Start is pressed", async () => {
+    const session = createTestSession();
+    const { actor } = session;
+
+    actor.send({ type: "SET_GOAL", goal: "Finish lesson 4" });
+    actor.send({ type: "SET_PLACE", place: "offline" });
+    actor.send({ type: "START" });
+    await settle();
+    expect(inLifecycleChild(actor, "intro", "greeting")).toBe(true);
+
+    actor.send({ type: "SESSION_SLOT_CHANGED", anotherSessionActive: true });
+    actor.send({ type: "SKIP_PLAN" });
+    await settle();
+
+    expect(inSetupBlocked(actor, "inProgress")).toBe(true);
+    expect(actor.getSnapshot().context.anotherSessionActive).toBe(true);
+    expect(session.spies.persistenceStart).not.toHaveBeenCalled();
+  });
+
   it("pauses starting while offline and resumes when the connection returns", async () => {
     const session = createTestSession({ online: false });
     const { actor } = session;

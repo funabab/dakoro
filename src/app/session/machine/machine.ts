@@ -22,6 +22,7 @@ import type {
   SessionInput,
   SessionQuestion,
   SessionRecord,
+  SessionStartRecord,
   SessionVerdict,
   WatchProgress,
 } from "./types";
@@ -259,6 +260,9 @@ export function createSessionMachine(deps: SessionDeps) {
       buddyReply: fromPromise<string, BuddyReplyInput>(({ input }) => deps.buddy.reply(input)),
       reloadModel: fromPromise<boolean, void>(() => deps.models.reload()),
       settleScreen: fromPromise<void, void>(() => deps.screen.settle()),
+      startSession: fromPromise<void, SessionStartRecord>(({ input }) =>
+        Promise.resolve(deps.persistence.start(input)),
+      ),
       saveSession: fromPromise<void, SessionRecord>(({ input }) => deps.persistence.finish(input)),
     },
     delays: {
@@ -269,6 +273,7 @@ export function createSessionMachine(deps: SessionDeps) {
       endPromptReminder: ({ context }) => context.config.endPromptReminderSeconds * 1000,
       endPromptInterrupt: ({ context }) => context.config.endPromptInterruptSeconds * 1000,
       judgeTimeout: ({ context }) => context.config.judgeTimeoutSeconds * 1000,
+      callTimeout: ({ context }) => context.config.callTimeoutSeconds * 1000,
     },
     actions: {
       ensureModelsLoaded: () => {
@@ -396,11 +401,14 @@ export function createSessionMachine(deps: SessionDeps) {
           saveError: null,
         };
       }),
-      persistStart: ({ context }) => {
-        void Promise.resolve(deps.persistence.start(toSessionStartRecord(context))).catch(
-          () => undefined,
-        );
-      },
+      clearSessionIdentity: assign({
+        sessionId: null,
+        startedAt: null,
+        plannedMs: 0,
+        remainingMs: 0,
+        activeSince: null,
+        log: [],
+      }),
       beginActivePhase: assign(({ context }) => {
         const mode = context.place === "on-screen" ? context.mode : null;
         return {
@@ -677,6 +685,9 @@ export function createSessionMachine(deps: SessionDeps) {
         type: "parallel",
         on: {
           ATTENTION_CHANGED: { actions: "updateAttention" },
+          // The slot can change during the intro too, so the real start
+          // rechecks the latest value instead of the one read at START.
+          SESSION_SLOT_CHANGED: { actions: "setSessionSlot" },
           OPEN_BUDDY_WINDOW: { actions: "openBuddyWindow" },
           HEARTBEAT_TIMEOUT: {
             guard: "sessionStarted",
@@ -780,6 +791,7 @@ export function createSessionMachine(deps: SessionDeps) {
                     },
                   },
                   inProgress: {
+                    id: "inProgress",
                     entry: "showInProgress",
                     on: {
                       SESSION_SLOT_CHANGED: [
@@ -872,14 +884,42 @@ export function createSessionMachine(deps: SessionDeps) {
               starting: {
                 id: "starting",
                 // PRD 9.4/9.7: the timed session (record, clock and heartbeat)
-                // starts here, not in setup or the intro.
-                entry: [
-                  "createSessionIdentity",
-                  "persistStart",
-                  raise({ type: "HEARTBEAT_STARTED" }),
-                  "maybeOpenBuddyWindow",
-                ],
-                always: [{ guard: "onScreen", target: "#watching" }, { target: "#offlineSession" }],
+                // starts here, not in setup or the intro. Decision 9: the slot
+                // is checked again here, and the claim is awaited, so a lost
+                // race never runs a session against a record it did not create.
+                initial: "checking",
+                states: {
+                  checking: {
+                    always: [
+                      { guard: "startBlockedBySession", target: "#inProgress" },
+                      { target: "claiming" },
+                    ],
+                  },
+                  claiming: {
+                    entry: "createSessionIdentity",
+                    after: {
+                      callTimeout: {
+                        target: "#inProgress",
+                        actions: "clearSessionIdentity",
+                      },
+                    },
+                    invoke: {
+                      src: "startSession",
+                      input: ({ context }) => toSessionStartRecord(context),
+                      onDone: "claimed",
+                      onError: { target: "#inProgress", actions: "clearSessionIdentity" },
+                    },
+                  },
+                  claimed: {
+                    // PRD 9.4/9.7: the heartbeat and the record only start
+                    // after the slot transaction has won.
+                    entry: [raise({ type: "HEARTBEAT_STARTED" }), "maybeOpenBuddyWindow"],
+                    always: [
+                      { guard: "onScreen", target: "#watching" },
+                      { target: "#offlineSession" },
+                    ],
+                  },
+                },
               },
               watching: {
                 id: "watching",
