@@ -184,7 +184,7 @@ export function WorkScene({ t }: { t: number }) {
           <BrowserTab active={!drifted} title="Your electricity bill" />
           <BrowserTab active={drifted} title="Just one more video" />
         </div>
-        <div className="relative aspect-[16/10] bg-[var(--background)]">
+        <div className="relative aspect-[16/10] bg-[var(--background)]" data-testid="video-frame">
           <div
             className="absolute inset-0 grid content-start gap-4 p-6 transition-opacity duration-300"
             style={{ opacity: drifted ? 0 : 1 }}
@@ -202,12 +202,19 @@ export function WorkScene({ t }: { t: number }) {
             className="absolute inset-0 grid place-items-center bg-[var(--surface-tertiary)] transition-opacity duration-300"
             style={{ opacity: drifted ? 1 : 0 }}
           >
-            {/* The triangle's ink sits right of its viewBox centre, so it nudges
-                a hair left to read optically centred in the circle. */}
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--foreground)] text-[var(--background)]">
+            {/* The triangle's ink spans x 8–20.1 in a 24-wide viewBox
+                (ink centre 14.03, measured via path.getBBox), so the glyph
+                shifts left by (14.03 − 12) / 24 ≈ 8.5% of its own width to
+                read optically centred in the circle. Percent, not px, so it
+                holds at any render size. */}
+            <span
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--foreground)] text-[var(--background)]"
+              data-testid="play-button"
+            >
               <svg
                 aria-hidden="true"
-                className="h-7 w-7 -translate-x-px"
+                className="h-7 w-7 -translate-x-[8.5%]"
+                data-testid="play-glyph"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
