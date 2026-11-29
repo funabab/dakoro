@@ -6,7 +6,7 @@ import { VOICE_NOT_CACHED_MESSAGE, VOICE_SAVE_FAILED_MESSAGE } from "~/lib/devic
 import { isVoiceInputOff, setVoiceInputOff } from "~/lib/device/voice-input";
 import { type BuddyProfile, DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import { BuddySetupStep } from "./BuddySetupStep";
-import { CannotRunNanoStep, classifyCannotRunReasons } from "./CannotRunNanoStep";
+import { CannotRunNanoStep, isClearlyUnsupportedPlatform } from "./CannotRunNanoStep";
 import { ModelDownloadStep } from "./ModelDownloadStep";
 import { PromptApiMissingStep } from "./PromptApiMissingStep";
 import { SpeechStep } from "./SpeechStep";
@@ -46,6 +46,9 @@ describe("PromptApiMissingStep", () => {
       screen.getByText("chrome://flags/#optimization-guide-on-device-model"),
     ).toBeInTheDocument();
     expect(screen.getByText("Relaunch Chrome")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Get the latest Chrome (opens in a new tab)" }),
+    ).toHaveAttribute("href", "https://www.google.com/chrome/");
 
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(onCheckAgain).toHaveBeenCalledOnce();
@@ -71,7 +74,7 @@ describe("PromptApiMissingStep", () => {
 });
 
 describe("CannotRunNanoStep", () => {
-  it("marks the requirements Chrome names and checks again", async () => {
+  it("lists every requirement and checks again", async () => {
     const user = userEvent.setup();
     const onCheckAgain = vi.fn();
 
@@ -83,40 +86,54 @@ describe("CannotRunNanoStep", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeVisible();
-    expect(screen.getByText("Dakoro needs a computer that meets these.")).toBeVisible();
-    // Storage and hardware are both named: one chip on each of those rows.
-    expect(screen.getAllByText("Missing")).toHaveLength(2);
+    expect(screen.getByText("Chrome didn't say why. It needs all three.")).toBeVisible();
     expect(screen.getByText("22 GB free storage")).toBeInTheDocument();
+    expect(screen.getByText("chrome://on-device-internals")).toBeInTheDocument();
+    // Browsers expose no free disk space, RAM above 8 GB or GPU memory, so no
+    // reason may be presented as the cause, even if one is passed in.
+    expect(screen.queryByText("Missing")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(onCheckAgain).toHaveBeenCalledOnce();
   });
 
-  it("asks the user to free up space when storage is the only reason", () => {
-    render(<CannotRunNanoStep reasons={["Not enough disk space"]} />);
+  it("shows the pending state while Chrome is checked again", () => {
+    render(<CannotRunNanoStep checking />);
 
-    expect(screen.getByText("Free up space, then check again.")).toBeVisible();
-    expect(screen.getAllByText("Missing")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Checking…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
-  it("says Chrome didn't name a reason when it didn't", () => {
-    render(<CannotRunNanoStep reasons={[]} />);
+  it("marks only the platform row on a clearly unsupported OS", () => {
+    const ua = vi.spyOn(window.navigator, "userAgent", "get");
+    ua.mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36");
 
-    expect(screen.getByText("Chrome didn't say why. It needs all three.")).toBeVisible();
-    expect(screen.queryByText("Missing")).toBeNull();
+    try {
+      render(<CannotRunNanoStep />);
+      expect(screen.getAllByText("Missing")).toHaveLength(1);
+      expect(screen.getByText("Windows, macOS 13+, Linux or Chromebook Plus")).toBeVisible();
+    } finally {
+      ua.mockRestore();
+    }
   });
 
-  it("shows Chrome's own words when they name no requirement", () => {
-    render(<CannotRunNanoStep reasons={["NotAllowedError: blocked by policy"]} />);
-
-    expect(screen.getByText("NotAllowedError: blocked by policy")).toBeVisible();
-  });
-
-  it("maps Chrome's wording onto the requirements", () => {
-    expect(classifyCannotRunReasons([])).toEqual([]);
-    expect(classifyCannotRunReasons(["not enough storage"])).toEqual(["storage"]);
-    expect(classifyCannotRunReasons(["GPU has 2 GB"])).toEqual(["hardware"]);
-    expect(classifyCannotRunReasons(["NotAllowedError"])).toEqual([]);
+  it("tells unsupported platforms apart from supported ones", () => {
+    expect(isClearlyUnsupportedPlatform("Mozilla/5.0 (Linux; Android 14)", "Android")).toBe(true);
+    expect(isClearlyUnsupportedPlatform("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1)", "")).toBe(true);
+    expect(isClearlyUnsupportedPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X)", "", 5)).toBe(
+      true,
+    );
+    expect(
+      isClearlyUnsupportedPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X)", "macOS", 0),
+    ).toBe(false);
+    expect(isClearlyUnsupportedPlatform("Mozilla/5.0 (X11; CrOS x86_64 16000)", "Chrome OS")).toBe(
+      false,
+    );
+    expect(
+      isClearlyUnsupportedPlatform("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Windows"),
+    ).toBe(false);
   });
 });
 

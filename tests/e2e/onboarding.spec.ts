@@ -88,15 +88,21 @@ test("a browser without the Prompt API gets the switches", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
   await expect(page.getByText("chrome://flags/#prompt-api-for-gemini-nano")).toBeVisible();
   await expect(page.getByText("chrome://flags/#optimization-guide-on-device-model")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Get the latest Chrome (opens in a new tab)" }),
+  ).toHaveAttribute("href", "https://www.google.com/chrome/");
 
   await page.getByRole("button", { name: "Check again" }).click();
   await expect(page.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
 });
 
-test("a device that can't run Nano sees Chrome's reasons", async ({ page }) => {
+test("a device that can't run Nano gets the requirements, not a guess", async ({ page }) => {
   await page.goto("/app?fakeChecks=cannot-run");
 
   await expect(page.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeVisible();
-  await expect(page.getByText("Dakoro needs a computer that meets these.")).toBeVisible();
-  await expect(page.getByText("Missing")).toHaveCount(2);
+  await expect(page.getByText("Chrome didn't say why. It needs all three.")).toBeVisible();
+  await expect(page.getByText("22 GB free storage")).toBeVisible();
+  await expect(page.getByText("chrome://on-device-internals")).toBeVisible();
+  // A supported desktop platform cannot be marked from free disk, RAM or GPU.
+  await expect(page.getByText("Missing")).toHaveCount(0);
 });

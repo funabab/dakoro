@@ -25,12 +25,8 @@ const FAKE_CHECK_OPTIONS: Record<FakeCheckScenario, FakeDeviceChecksOptions> = {
   "all-ok": {},
   "no-prompt-api": { promptApi: { status: { kind: "unsupported" } } },
   "cannot-run": {
-    promptApi: {
-      status: {
-        kind: "cannot-run",
-        reasons: ["Not enough disk space", "Not enough available memory"],
-      },
-    },
+    // `availability()` gives no reason, so neither does the fake.
+    promptApi: { status: { kind: "cannot-run", reasons: [] } },
   },
   "needs-nano": { promptApi: { needsDownload: true } },
   // Playwright measures the download composition while it moves: four reports

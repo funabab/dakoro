@@ -82,4 +82,17 @@
       white-space: nowrap;
     }
   }
+
+  /* Chrome's own reason: web pages cannot link to chrome://, so it is copied. */
+  .cannot-run__internals {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
 }

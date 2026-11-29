@@ -19,11 +19,10 @@ describe("fake onboarding checks", () => {
     await expect(checks.missingSteps()).resolves.toEqual(["prompt-api"]);
   });
 
-  it("reports a device that can't run Nano with Chrome's reasons", async () => {
+  it("reports a device that can't run Nano, with no reason Chrome doesn't give", async () => {
     const checks = createFakeChecks("cannot-run");
     const status = await checks.promptApi();
-    expect(status.kind).toBe("cannot-run");
-    if (status.kind === "cannot-run") expect(status.reasons.length).toBeGreaterThan(0);
+    expect(status).toEqual({ kind: "cannot-run", reasons: [] });
     await expect(checks.missingSteps()).resolves.toEqual(["prompt-api"]);
   });
 
