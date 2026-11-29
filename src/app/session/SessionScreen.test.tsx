@@ -628,7 +628,7 @@ describe("the end flow", () => {
     expect(
       await screen.findByText("This session is saved in this browser only. Sign in to keep it."),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
   });
 
   it("ends with a technical issue when the model cannot be reloaded", async () => {

@@ -33,7 +33,6 @@ function SessionRoute() {
       buddy={gate.buddy ? buddyAvatarFromProfile(gate.buddy.avatar) : undefined}
       guest={auth.state === "guest"}
       handoff={handoff}
-      onSignIn={() => void auth.signInWithGoogle()}
       scenario={scenario}
     />
   );

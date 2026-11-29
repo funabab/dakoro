@@ -9,6 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode } from "react";
 import { GoogleG } from "../../auth/GoogleG";
 import { InfoTip, type InfoTipContent } from "../../InfoTip";
+import { SoonTooltip } from "../../SoonTooltip";
 import { continueTip, SESSION_TIPS } from "../tips";
 import type { SessionSetup } from "../types";
 
@@ -174,22 +175,23 @@ export function NextAction({ label, onPress }: { label: string; onPress?: () => 
   );
 }
 
-/** The guest reminder after a session (PRD 9.2, 9.7). */
-export function GuestActions({
-  onSignIn,
-  onLater,
-}: {
-  onSignIn?: () => void;
-  onLater?: () => void;
-}) {
+/**
+ * The guest reminder after a session (PRD 9.2, 9.7). Signing a guest in
+ * would link their data to Google, and that flow is not built yet, so the
+ * action is disabled with the same "Coming soon" tooltip as the sidebar's
+ * guest button. Not now still goes back to the dashboard.
+ */
+export function GuestActions({ onLater }: { onLater?: () => void }) {
   return (
     <ActionRow>
-      <Button onPress={onSignIn} size="lg" variant="primary">
-        <span className="si-g-plate">
-          <GoogleG />
-        </span>
-        Sign in with Google
-      </Button>
+      <SoonTooltip label="Sign in with Google" placement="top">
+        <Button isDisabled size="lg" variant="primary">
+          <span className="si-g-plate">
+            <GoogleG />
+          </span>
+          Sign in with Google
+        </Button>
+      </SoonTooltip>
       <Button onPress={onLater} size="lg" variant="ghost">
         Not now
       </Button>

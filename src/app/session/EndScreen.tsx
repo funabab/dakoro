@@ -54,7 +54,6 @@ export interface EndScreenProps {
   onEnd(): void;
   onDone(): void;
   onAwardsContinue(): void;
-  onGuestSignIn(): void;
   onGuestLater(): void;
   onBack(): void;
   onRetrySave(): void;
@@ -89,7 +88,6 @@ export function EndScreen({
   onEnd,
   onDone,
   onAwardsContinue,
-  onGuestSignIn,
   onGuestLater,
   onBack,
   onRetrySave,
@@ -126,7 +124,7 @@ export function EndScreen({
   if (step === "guest") {
     return (
       <SessionStage
-        actions={<GuestActions onLater={onGuestLater} onSignIn={onGuestSignIn} />}
+        actions={<GuestActions onLater={onGuestLater} />}
         buddy={look}
         clock={clock}
         quiet

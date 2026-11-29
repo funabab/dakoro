@@ -335,8 +335,6 @@ export interface SessionScreenProps {
   voiceAvailable?: boolean;
   /** The account is a guest: after the end message, remind them to sign in. */
   guest?: boolean;
-  /** Signing in from the reminder (PRD 9.2). */
-  onSignIn?: () => void;
   /** Test seam: the awards engine; #16 replaces its default. */
   awards?: AwardEngine;
 }
@@ -445,7 +443,6 @@ function SessionRunner({
   notifyOff,
   voiceAvailable,
   guest = false,
-  onSignIn,
   awards: awardsProp,
 }: SessionScreenProps & { handoff: SessionHandoff }) {
   const navigate = useNavigate();
@@ -465,7 +462,6 @@ function SessionRunner({
         notifyOff,
         voiceAvailable,
         guest,
-        onSignIn,
         awards: awardsProp,
       },
       handoff,
@@ -922,7 +918,6 @@ function SessionRunner({
           onExtend={(minutes) => send({ type: "EXTEND", minutes })}
           onFinishedAnyway={(finishedAnyway) => send({ type: "FINISHED_ANYWAY", finishedAnyway })}
           onGuestLater={back}
-          onGuestSignIn={() => onSignIn?.()}
           onRetrySave={() => send({ type: "RETRY_SAVE" })}
           onWhatGotInTheWay={(answer) => send({ type: "WHAT_GOT_IN_THE_WAY", answer })}
           online={online}

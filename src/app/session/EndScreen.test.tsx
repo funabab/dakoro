@@ -110,7 +110,6 @@ function renderEnd(overrides: Partial<SessionContext>, props: Partial<EndScreenP
     onEnd: vi.fn(),
     onDone: vi.fn(),
     onAwardsContinue: vi.fn(),
-    onGuestSignIn: vi.fn(),
     onGuestLater: vi.fn(),
     onBack: vi.fn(),
     onRetrySave: vi.fn(),
@@ -256,12 +255,19 @@ describe("the end flow", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeVisible();
   });
 
-  it("reminds a guest to sign in after the awards", async () => {
+  it("reminds a guest to sign in, with signing in disabled until linking exists", async () => {
     const user = userEvent.setup();
     const handlers = renderEnd({ outcome: "completed" }, { phase: "finished", step: "guest" });
     expect(
       screen.getByText("This session is saved in this browser only. Sign in to keep it."),
     ).toBeVisible();
+    // Signing a guest in would orphan their data until guest → Google
+    // linking is built (PRD 9.2), so the action is disabled and explained
+    // exactly like the sidebar's guest button.
+    const signIn = screen.getByRole("button", { name: "Sign in with Google" });
+    expect(signIn).toBeDisabled();
+    await user.hover(screen.getByRole("group", { name: "Sign in with Google" }));
+    expect(await screen.findByText("Coming soon")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Not now" }));
     expect(handlers.onGuestLater).toHaveBeenCalled();
   });

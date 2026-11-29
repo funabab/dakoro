@@ -376,7 +376,11 @@ test("@session-end the done path praises, saves and then reminds the guest", asy
   await expect(
     page.getByText("This session is saved in this browser only. Sign in to keep it."),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  // Signing a guest in would orphan their records until linking is built,
+  // so the reminder is disabled and says why, like the sidebar's button.
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
+  await page.getByRole("group", { name: "Sign in with Google" }).focus();
+  await expect(page.getByText("Coming soon")).toBeVisible();
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
 });
