@@ -5,16 +5,23 @@ import { useEffect, useState } from "react";
  * The DiceBear styles Buddy can wear (PRD 9.1 step 5): characters, not
  * portraits of people, all free to use without attribution (CC0, and
  * Bottts' own free licence). Each style's data is a separate chunk that
- * loads when it is first shown, and is drawn in the browser.
+ * loads when it is first shown, and is drawn in the browser. `face` is the
+ * character that stands for the style in the picker.
  */
 export const BUDDY_STYLES = [
-  { id: "thumbs", label: "Blobs", load: () => import("@dicebear/styles/thumbs.json") },
-  { id: "critters", label: "Critters", load: () => import("@dicebear/styles/critters.json") },
-  { id: "moods", label: "Moods", load: () => import("@dicebear/styles/moods.json") },
-  { id: "sprouts", label: "Sprouts", load: () => import("@dicebear/styles/sprouts.json") },
+  { id: "thumbs", label: "Blobs", face: 10, load: () => import("@dicebear/styles/thumbs.json") },
+  {
+    id: "critters",
+    label: "Critters",
+    face: 0,
+    load: () => import("@dicebear/styles/critters.json"),
+  },
+  { id: "moods", label: "Moods", face: 1, load: () => import("@dicebear/styles/moods.json") },
+  { id: "sprouts", label: "Sprouts", face: 0, load: () => import("@dicebear/styles/sprouts.json") },
   {
     id: "bottts-neutral",
     label: "Robots",
+    face: 2,
     load: () => import("@dicebear/styles/bottts-neutral.json"),
   },
 ] as const;

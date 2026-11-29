@@ -1,12 +1,15 @@
 import "../app.css";
 import "./preview.css";
 import { Link, useSearch } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { SignInScreen } from "../auth/SignInScreen";
+import { seedAt } from "../buddy/avatar";
+import { BuddySetupStep } from "../onboarding/BuddySetupStep";
 import { CannotRunNanoStep } from "../onboarding/CannotRunNanoStep";
 import { DownloadStep } from "../onboarding/DownloadStep";
 import type { DownloadPhase } from "../onboarding/download-progress/shared";
 import { PromptApiMissingStep } from "../onboarding/PromptApiMissingStep";
+import { type SpeechPhase, SpeechStep } from "../onboarding/SpeechStep";
 import { ShellPreview } from "./ShellPreview";
 import { NANO_RUN, useDownloadSimulation, VOICE_RUN } from "./useDownloadSimulation";
 
@@ -19,6 +22,8 @@ export const PREVIEW_STATES: Record<string, readonly string[]> = {
   "cannot-run": ["storage", "hardware", "unknown"],
   nano: ["before", "starting", "42", "finishing", "done", "run"],
   voice: ["before", "starting", "42", "finishing", "done", "run"],
+  speech: ["before", "installing", "done", "failed", "run"],
+  buddy: ["default", "picked"],
   shell: ["full", "empty"],
 };
 
@@ -67,6 +72,23 @@ function Screen({ screen, state }: { screen: string; state?: string }) {
           reasons={state === "storage" ? ["storage"] : state === "hardware" ? ["graphics"] : []}
         />
       );
+    case "speech":
+      return <SpeechPreview key={state} state={state} />;
+    case "buddy":
+      return (
+        <BuddySetupStep
+          done={["nano-download", "voice-download", "speech"]}
+          initial={
+            state === "picked"
+              ? {
+                  name: "Tola",
+                  avatar: { kind: "dicebear", style: "critters", seed: seedAt("critters", 8) },
+                }
+              : undefined
+          }
+          key={state}
+        />
+      );
     case "nano":
     case "voice":
       return <DownloadPreview key={`${screen}-${state}`} model={screen} state={state} />;
@@ -94,10 +116,30 @@ function DownloadPreview({ model, state }: { model: "nano" | "voice"; state?: st
   }, [state, play, run]);
   return (
     <DownloadStep
+      done={model === "voice" ? ["nano-download"] : []}
       fraction={sim.fraction}
       model={model}
       onDownload={() => play(run)}
       phase={state === "before" && sim.runId === 0 ? "before" : sim.phase}
+    />
+  );
+}
+
+/** `run` plays install → done; pressing Install does the same from `before`. */
+function SpeechPreview({ state }: { state?: string }) {
+  const start: SpeechPhase =
+    state === "installing" || state === "done" || state === "failed" ? state : "before";
+  const [phase, setPhase] = useState<SpeechPhase>(state === "run" ? "installing" : start);
+  useEffect(() => {
+    if (phase !== "installing" || state === "installing") return;
+    const timer = setTimeout(() => setPhase("done"), 2600);
+    return () => clearTimeout(timer);
+  }, [phase, state]);
+  return (
+    <SpeechStep
+      done={["nano-download", "voice-download"]}
+      onInstall={() => setPhase("installing")}
+      phase={phase}
     />
   );
 }
