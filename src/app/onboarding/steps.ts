@@ -93,6 +93,29 @@ export function appStepPath(step: AppStep): AppStepPath | null {
   }
 }
 
+/**
+ * The same destination in the router's typed form. Onboarding needs the
+ * parameter form: a URL string with the step already filled in doesn't match
+ * the `/app/onboarding/$step` route type.
+ */
+export type AppStepTarget =
+  | { to: "/app/sign-in" }
+  | { to: "/app/dashboard" }
+  | { to: "/app/onboarding/$step"; params: { step: OnboardingStepId } };
+
+export function appStepTarget(step: AppStep): AppStepTarget | null {
+  switch (step.kind) {
+    case "splash":
+      return null;
+    case "sign-in":
+      return { to: "/app/sign-in" };
+    case "dashboard":
+      return { to: "/app/dashboard" };
+    case "onboarding":
+      return { to: "/app/onboarding/$step", params: { step: step.step } };
+  }
+}
+
 export function isOnboardingStepId(value: string): value is OnboardingStepId {
   return (
     value === "prompt-api" ||
