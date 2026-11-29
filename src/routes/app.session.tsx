@@ -2,9 +2,13 @@ import { Button } from "@heroui/react";
 import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Eri } from "../app/Eri";
-import { readSessionSetup } from "../app/session-setup/handoff";
+import {
+  readSessionSetup,
+  sessionSetupVersion,
+  subscribeSessionSetup,
+} from "../app/session-setup/handoff";
 import { MODES, PLACES } from "../app/session-setup/setup";
 
 export const Route = createFileRoute("/app/session")({
@@ -17,7 +21,11 @@ export const Route = createFileRoute("/app/session")({
  * where, how long and the mode), so nothing pretends to be a run.
  */
 export function SessionPlaceholder() {
-  const [setup] = useState(readSessionSetup);
+  // Starting again from the sidebar while this screen is already open does
+  // not remount the route, so subscribe to the hand-off: every new setup
+  // re-renders, and the summary below is read fresh.
+  useSyncExternalStore(subscribeSessionSetup, sessionSetupVersion, () => 0);
+  const setup = readSessionSetup();
   const navigate = useNavigate();
 
   useEffect(() => {

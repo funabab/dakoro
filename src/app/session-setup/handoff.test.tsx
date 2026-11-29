@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SessionPlaceholder } from "../../routes/app.session";
 import { readSessionSetup, rememberSessionSetup } from "./handoff";
@@ -42,6 +42,17 @@ describe("the session placeholder", () => {
     expect(screen.getByText("Focused")).toBeInTheDocument();
     expect(screen.getByText("lesson 4, course page")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Back to dashboard" })).toBeInTheDocument();
+  });
+
+  it("shows a newer setup when another session starts on this screen", () => {
+    rememberSessionSetup(SETUP);
+    render(<SessionPlaceholder />);
+    expect(screen.getByText("Finish lesson 4")).toBeInTheDocument();
+    // The route does not remount; the hand-off must still refresh the summary.
+    act(() => rememberSessionSetup({ ...SETUP, goal: "Tidy the desk", minutes: 40 }));
+    expect(screen.getByText("Tidy the desk")).toBeInTheDocument();
+    expect(screen.getByText("40 minutes")).toBeInTheDocument();
+    expect(screen.queryByText("Finish lesson 4")).not.toBeInTheDocument();
   });
 
   it("leaves the mode out of an offline session", () => {
