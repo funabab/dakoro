@@ -13,6 +13,7 @@ export const FAKE_CHECK_SCENARIOS = [
   "cannot-run",
   "needs-nano",
   "slowDownloads",
+  "slowDownloadsHeld",
   "errorMidDownload",
   "speech-only",
   "speech-install-fails",
@@ -32,11 +33,16 @@ const FAKE_CHECK_OPTIONS: Record<FakeCheckScenario, FakeDeviceChecksOptions> = {
     promptApi: { status: { kind: "cannot-run", reasons: [] } },
   },
   "needs-nano": { promptApi: { needsDownload: true } },
-  // Playwright measures the download composition while it moves: four reports
-  // a quarter apart, 600ms each, so every phase (and its fades) stays observable.
-  // The first phase is held until the spec releases it, so a busy run cannot
-  // race past `starting`.
+  // Four reports, 600ms apart, so every phase (and its fades) stays observable
+  // while someone clicks through by hand.
   slowDownloads: {
+    promptApi: { needsDownload: true, download: { stepMs: 600 } },
+    voiceModel: { ready: false, download: { stepMs: 600 } },
+    speech: { status: "missing" },
+  },
+  // The same, with the first phase held until the page releases it, so a busy
+  // Playwright run cannot race past `starting` between two polls.
+  slowDownloadsHeld: {
     promptApi: { needsDownload: true, download: { stepMs: 600, holdAtStart: true } },
     voiceModel: { ready: false, download: { stepMs: 600 } },
     speech: { status: "missing" },

@@ -56,7 +56,7 @@ export function PromptApiMissingStep({
           <Row icon={ComputerIcon}>
             On a computer
             <span className="icon-rows__detail">
-              Windows 10/11, macOS 13+, Linux or a Chromebook Plus. Android, iOS and other ChromeOS
+              Windows 10 or 11, macOS 13+, Linux or Chromebook Plus. Android, iOS and other ChromeOS
               aren&apos;t supported yet.
             </span>
           </Row>

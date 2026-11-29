@@ -44,9 +44,9 @@ function expectSameBoxes(before: Boxes, after: Boxes, phase: string) {
 
 async function openNanoStep(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
-  await page.goto("/app?fakeChecks=slowDownloads");
+  await page.goto("/app?fakeChecks=slowDownloadsHeld");
   await page.getByRole("button", { name: "Continue as guest" }).click();
-  await expect(page).toHaveURL(/\/app\/onboarding\/nano-download\?fakeChecks=slowDownloads$/);
+  await expect(page).toHaveURL(/\/app\/onboarding\/nano-download\?fakeChecks=slowDownloadsHeld$/);
   await expect(page.getByRole("heading", { name: "Gemini Nano" })).toBeVisible();
   // Let the display font settle, so the page-load swap cannot look like a jump.
   await page.evaluate(async () => {
@@ -106,13 +106,13 @@ test("a stopped download keeps its composition and offers Try again", async ({ p
 
 test("every onboarding step focuses the heading it lands on", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app?fakeChecks=slowDownloads");
+  await page.goto("/app?fakeChecks=slowDownloadsHeld");
   await page.getByRole("button", { name: "Continue as guest" }).click();
 
   // The gate redirect lands on a mounted screen, so the screen itself has to
   // make its heading focusable for the focus move to land. These are the real
   // screens and their real headings, not the gate test's stubs.
-  await expect(page).toHaveURL(/\/app\/onboarding\/nano-download\?fakeChecks=slowDownloads$/);
+  await expect(page).toHaveURL(/\/app\/onboarding\/nano-download\?fakeChecks=slowDownloadsHeld$/);
   await expect(page.locator("#nano-title")).toBeFocused();
 
   await page.getByRole("button", { name: "Download" }).click();
@@ -120,24 +120,24 @@ test("every onboarding step focuses the heading it lands on", async ({ page }) =
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await expect(page).toHaveURL(/\/app\/onboarding\/voice-download\?fakeChecks=slowDownloads$/);
+  await expect(page).toHaveURL(/\/app\/onboarding\/voice-download\?fakeChecks=slowDownloadsHeld$/);
   await expect(page.locator("#voice-title")).toBeFocused();
 
   await page.getByRole("button", { name: "Download" }).click();
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await expect(page).toHaveURL(/\/app\/onboarding\/speech\?fakeChecks=slowDownloads$/);
+  await expect(page).toHaveURL(/\/app\/onboarding\/speech\?fakeChecks=slowDownloadsHeld$/);
   await expect(page.locator("#speech-title")).toBeFocused();
 
   await page.getByRole("button", { name: "Install" }).click();
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=slowDownloads$/);
+  await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=slowDownloadsHeld$/);
   await expect(page.locator("#buddy-setup-title")).toBeFocused();
 
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=slowDownloads$/);
+  await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=slowDownloadsHeld$/);
   await expect(page.locator("#dash-title")).toBeFocused();
 });
 

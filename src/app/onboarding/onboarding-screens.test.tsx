@@ -58,6 +58,14 @@ describe("PromptApiMissingStep", () => {
     expect(onCheckAgain).toHaveBeenCalledOnce();
   });
 
+  it("names Windows exactly as the can't-run screen does", () => {
+    render(<PromptApiMissingStep />);
+    expect(
+      screen.getByText(/Windows 10 or 11, macOS 13\+, Linux or Chromebook Plus/),
+    ).toBeVisible();
+    expect(screen.queryByText(/Windows 10\/11/)).toBeNull();
+  });
+
   it("sends the browser to Google's guide", () => {
     render(<PromptApiMissingStep />);
 

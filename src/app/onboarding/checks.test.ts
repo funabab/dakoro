@@ -67,6 +67,7 @@ describe("fakeCheckScenarioFromSearch", () => {
       "cannot-run",
       "needs-nano",
       "slowDownloads",
+      "slowDownloadsHeld",
       "errorMidDownload",
       "speech-only",
       "speech-install-fails",
