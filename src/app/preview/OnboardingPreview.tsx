@@ -2,7 +2,7 @@ import "../app.css";
 import "./preview.css";
 import { Link, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { type SignInDirection, SignInScreen } from "../auth/SignInScreen";
+import { SignInScreen } from "../auth/SignInScreen";
 import { CannotRunNanoStep } from "../onboarding/CannotRunNanoStep";
 import { NanoDownloadStep, type ProgressConcept } from "../onboarding/NanoDownloadStep";
 import { PromptApiMissingStep } from "../onboarding/PromptApiMissingStep";
@@ -36,22 +36,15 @@ export default function OnboardingPreview() {
   const screen = search.screen && search.screen in PREVIEW_STATES ? search.screen : "sign-in";
   const state = search.state ?? PREVIEW_STATES[screen]?.[0];
   const concept = (["brush", "trail", "jar"] as const).find((c) => c === search.concept) ?? "trail";
-  const direction = (["a", "b", "c"] as const).find((d) => d === search.direction) ?? "a";
   return (
     <>
       {screen === "shell" ? (
         <ShellPreview key={JSON.stringify(search)} search={search} />
       ) : (
-        <Screen concept={concept} direction={direction} screen={screen} state={state} />
+        <Screen concept={concept} screen={screen} state={state} />
       )}
       {search.chrome === "0" ? null : (
-        <PreviewBar
-          concept={concept}
-          direction={direction}
-          screen={screen}
-          sidebar={search.sidebar === "b" ? "b" : "a"}
-          state={state}
-        />
+        <PreviewBar concept={concept} screen={screen} state={state} />
       )}
     </>
   );
@@ -61,12 +54,10 @@ function Screen({
   screen,
   state,
   concept,
-  direction,
 }: {
   screen: string;
   state?: string;
   concept: ProgressConcept;
-  direction: SignInDirection;
 }) {
   switch (screen) {
     case "prompt-api":
@@ -84,7 +75,6 @@ function Screen({
     default:
       return (
         <SignInScreen
-          direction={direction}
           status={
             state === "pending"
               ? { kind: "pending" }
@@ -121,14 +111,10 @@ function PreviewBar({
   screen,
   state,
   concept,
-  direction,
-  sidebar,
 }: {
   screen: string;
   state?: string;
   concept: ProgressConcept;
-  direction: SignInDirection;
-  sidebar: string;
 }) {
   return (
     <nav aria-label="Preview states" className="preview-bar">
@@ -152,44 +138,12 @@ function PreviewBar({
             screen,
             state: name,
             concept: screen === "nano" ? concept : undefined,
-            direction: screen === "sign-in" ? direction : undefined,
-            sidebar: screen === "shell" ? sidebar : undefined,
           }}
           to="/preview/onboarding"
         >
           {name}
         </Link>
       ))}
-      {screen === "shell" ? (
-        <>
-          <span className="preview-bar__tag">Sidebar</span>
-          {(["a", "b"] as const).map((name) => (
-            <Link
-              aria-current={name === sidebar ? "page" : undefined}
-              key={name}
-              search={{ screen, state, sidebar: name }}
-              to="/preview/onboarding"
-            >
-              {name.toUpperCase()}
-            </Link>
-          ))}
-        </>
-      ) : null}
-      {screen === "sign-in" ? (
-        <>
-          <span className="preview-bar__tag">Direction</span>
-          {(["a", "b", "c"] as const).map((name) => (
-            <Link
-              aria-current={name === direction ? "page" : undefined}
-              key={name}
-              search={{ screen, state, direction: name }}
-              to="/preview/onboarding"
-            >
-              {name.toUpperCase()}
-            </Link>
-          ))}
-        </>
-      ) : null}
       {screen === "nano" ? (
         <>
           <span className="preview-bar__tag">Concept</span>

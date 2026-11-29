@@ -1,9 +1,8 @@
 /**
- * Google's "G" in its standard colours, unaltered. On our printed plum
- * button it sits on a white plate so the colours keep their contrast; on
- * the guideline button the button itself is the plate.
+ * Google's "G" in its standard colours, unaltered, on a white plate so the
+ * colours keep their contrast on our printed plum button.
  */
-export function GoogleG({ plate = false }: { plate?: boolean }) {
+export function GoogleG() {
   const mark = (
     <svg aria-hidden="true" className="si-g" height="18" viewBox="0 0 48 48" width="18">
       <path
@@ -24,11 +23,9 @@ export function GoogleG({ plate = false }: { plate?: boolean }) {
       />
     </svg>
   );
-  return plate ? (
+  return (
     <span aria-hidden="true" className="si-g-plate">
       {mark}
     </span>
-  ) : (
-    mark
   );
 }

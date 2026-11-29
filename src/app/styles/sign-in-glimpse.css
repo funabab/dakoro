@@ -1,6 +1,6 @@
 /**
- * Sign-in direction C, "A look inside": a quiet sign-in column and a plum
- * stage showing a session in progress.
+ * Sign-in: a quiet sign-in column and a plum stage showing a session in
+ * progress.
  */
 @layer components {
   .sig {
@@ -30,16 +30,17 @@
     padding: 16px var(--app-margin) 72px;
   }
 
-  .sig__title {
-    font: 800 var(--text-h1) / 1 var(--font-display);
-    letter-spacing: -0.03em;
+  /* Eri, silent: the pose changes with the button in focus. */
+  .sig__eri {
+    display: inline-flex;
+    margin: 0 0 4px -6px;
+    transform-origin: 50% 100%;
   }
 
-  .sig__lead {
-    margin: 12px 0 28px;
-    color: var(--muted);
-    line-height: 1.55;
-    text-wrap: pretty;
+  .sig__title {
+    margin-bottom: 28px;
+    font: 800 var(--text-h1) / 1 var(--font-display);
+    letter-spacing: -0.03em;
   }
 
   /* ---------- The stage ---------- */
@@ -49,7 +50,6 @@
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto;
     margin: 12px 12px 12px 0;
     padding: clamp(24px, 3vw, 44px);
     overflow: clip;
@@ -61,16 +61,6 @@
 
   :is(.dark, [data-theme="dark"]) .sig__stage {
     background: #2c2244;
-  }
-
-  .sig__caption {
-    font: 800 clamp(2.25rem, 1rem + 3.2vw, 4rem) / 0.95 var(--font-display);
-    letter-spacing: -0.035em;
-  }
-
-  .sig__caption span {
-    display: block;
-    color: #ffc7a6;
   }
 
   .sig__desk {
@@ -222,19 +212,6 @@
     line-height: 1.2;
   }
 
-  .sig__eri {
-    flex-direction: row-reverse;
-    justify-content: flex-end;
-    align-items: center;
-    margin: 0 0 -8px -8px;
-  }
-
-  /* A pool of light so plum Eri reads on the plum stage. */
-  .sig__eri .eri-guide__pose {
-    border-radius: 50%;
-    background: radial-gradient(closest-side, rgb(255 226 196 / 38%), transparent);
-  }
-
   @media (prefers-reduced-motion: no-preference) {
     .sig__pip,
     .sig__streak,
@@ -252,9 +229,19 @@
       animation-delay: -1.5s;
     }
 
+    .sig__eri {
+      animation: sig-eri-pop 320ms var(--app-spring) both;
+    }
+
     .sig > [data-enter],
     .sig__side > [data-enter] {
       animation: app-rise 420ms var(--app-ease-out) both;
+    }
+  }
+
+  @keyframes sig-eri-pop {
+    from {
+      scale: 0.9 0.82;
     }
   }
 
@@ -294,12 +281,13 @@
       right: -16px;
     }
 
+    /* Two overlays fit a phone; three collide. */
     .sig__routine {
-      left: -12px;
+      display: none;
     }
 
-    .sig__eri .app-eri {
-      --eri-resize: 88px;
+    .sig__desk {
+      margin-bottom: 52px;
     }
   }
 }

@@ -1,18 +1,28 @@
 import { Button, Card, Chip } from "@heroui/react";
+import { useState } from "react";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import { Emoji } from "../../design-system/Emoji";
+import { Eri, type EriPose } from "../Eri";
 import { ThemeButton } from "../onboarding/OnboardingFrame";
 import { BuddyGlimpse } from "./BuddyGlimpse";
-import { EriGuide, useEriReaction } from "./EriGuide";
-import { SignInForm, type SignInStatus } from "./SignInForm";
+import { type SignInAttention, SignInForm, type SignInStatus } from "./SignInForm";
 
 const WEEK = [2, 1, 3, 1, 2, 2, 0] as const;
 
+/** Eri's silent reaction to the sign-in state and the button in focus. */
+const POSE: Record<string, EriPose> = {
+  idle: "wave",
+  google: "cheer",
+  guest: "point",
+  pending: "think",
+  error: "think",
+};
+
 /**
- * Direction C, "A look inside": a calm sign-in column beside a stage that
- * shows a session in progress, so it's clear what you're signing in to.
- * This direction carries the Google-guideline button.
+ * The sign-in screen: a calm sign-in column beside a stage that shows a
+ * session in progress, so it's clear what you're signing in to. Eri never
+ * speaks here (owner, round 2); it only changes pose.
  */
 export function SignInGlimpse({
   status,
@@ -23,7 +33,8 @@ export function SignInGlimpse({
   onGoogle?: () => void;
   onGuest?: () => void;
 }) {
-  const eri = useEriReaction(status);
+  const [attention, setAttention] = useState<SignInAttention>(null);
+  const reaction = status.kind === "idle" ? (attention ?? "idle") : status.kind;
   return (
     <div className="sig">
       <div className="sig__side">
@@ -41,17 +52,14 @@ export function SignInGlimpse({
           <ThemeButton />
         </header>
         <main aria-labelledby="sign-in-title" className="sig__main" data-enter id="main">
-          <p className="app-eyebrow">your desk is ready</p>
+          <span className="sig__eri" key={reaction}>
+            <Eri pose={POSE[reaction] ?? "wave"} size={76} />
+          </span>
           <h1 className="sig__title" id="sign-in-title">
-            Sign in to Dakoro
+            Your seat&rsquo;s ready.
           </h1>
-          <p className="sig__lead">
-            Keep your sessions, streaks and routines, on any computer you use. New here? The same
-            button sets up your account.
-          </p>
           <SignInForm
-            google="guideline"
-            onAttention={eri.setAttention}
+            onAttention={setAttention}
             onGoogle={onGoogle}
             onGuest={onGuest}
             status={status}
@@ -60,9 +68,6 @@ export function SignInGlimpse({
       </div>
 
       <aside aria-label="What a session looks like" className="sig__stage paper-grain" data-enter>
-        <p className="sig__caption">
-          Work. <span>Buddy stays quiet.</span>
-        </p>
         <div aria-hidden="true" className="sig__desk" inert>
           <div className="sig__screen">
             <div className="sig__tabs">
@@ -107,14 +112,6 @@ export function SignInGlimpse({
             </Card.Content>
           </Card>
         </div>
-        <EriGuide
-          className="sig__eri"
-          line={eri.line}
-          pose={eri.pose}
-          reactionKey={eri.key}
-          size={112}
-          tail="left"
-        />
       </aside>
     </div>
   );

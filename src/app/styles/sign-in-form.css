@@ -1,4 +1,4 @@
-/** The sign-in choices shared by every sign-in direction. */
+/** The sign-in choices and Buddy's card as a picture. */
 @layer components {
   .si-form {
     display: grid;
@@ -19,32 +19,6 @@
     margin-left: -6px;
     border-radius: var(--radius-control-pill);
     background: #fff;
-  }
-
-  /*
-   * Google's sign-in branding: their light and dark button fills, strokes
-   * and label colours, with the standard G straight on the button.
-   */
-  .button.si-google {
-    gap: 10px;
-    border: 1px solid #747775;
-    background: #fff;
-    color: #1f1f1f;
-    font-weight: 600;
-  }
-
-  .button.si-google:is(:hover, [data-hovered="true"]) {
-    background: #f2f2f2;
-  }
-
-  :is(.dark, [data-theme="dark"]) .button.si-google {
-    border-color: #8e918f;
-    background: #131314;
-    color: #e3e3e3;
-  }
-
-  :is(.dark, [data-theme="dark"]) .button.si-google:is(:hover, [data-hovered="true"]) {
-    background: #1f1f20;
   }
 
   /* Reserves no space until Google is pending. */

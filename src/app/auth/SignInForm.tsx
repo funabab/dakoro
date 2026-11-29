@@ -8,7 +8,7 @@ export type SignInStatus =
   | { kind: "pending" }
   | { kind: "error"; reason: "popup-blocked" | "network" };
 
-/** Which button the pointer or keyboard focus is on, for Eri's reactions. */
+/** Which button the pointer or keyboard focus is on, for Eri's silent reactions. */
 export type SignInAttention = "google" | "guest" | null;
 
 const ERRORS = {
@@ -24,20 +24,17 @@ const ERRORS = {
 } as const;
 
 /**
- * The sign-in choices every direction shares (PRD 9.2): Google, or an
- * explicit guest choice, with the guest consequence always in view.
- * `google="guideline"` swaps our printed primary for a button that follows
- * Google's sign-in branding guidelines.
+ * The sign-in choices (PRD 9.2): Google, or an explicit guest choice, with
+ * the guest consequence always in view. Google is our printed primary
+ * with Google's "G" on a white plate.
  */
 export function SignInForm({
   status,
-  google = "printed",
   onGoogle,
   onGuest,
   onAttention,
 }: {
   status: SignInStatus;
-  google?: "printed" | "guideline";
   onGoogle?: () => void;
   onGuest?: () => void;
   onAttention?: (target: SignInAttention) => void;
@@ -60,12 +57,11 @@ export function SignInForm({
         </Alert>
       ) : null}
       <Button
-        className={google === "guideline" ? "si-google" : undefined}
         fullWidth
         isPending={pending}
         onPress={onGoogle}
         size="lg"
-        variant={google === "guideline" ? "outline" : "primary"}
+        variant="primary"
         {...watch("google")}
       >
         {pending ? (
@@ -75,7 +71,7 @@ export function SignInForm({
           </>
         ) : (
           <>
-            <GoogleG plate={google === "printed"} />
+            <GoogleG />
             {error ? "Try again with Google" : "Continue with Google"}
           </>
         )}
@@ -97,8 +93,8 @@ export function SignInForm({
       <p className="si-form__guest">
         <HugeiconsIcon icon={InformationCircleIcon} size={18} strokeWidth={1.8} />
         <span>
-          As a guest, your records stay in this browser only. Clearing its data erases them, but you
-          can sign in later and keep them.
+          Guest records stay in this browser. Clearing its data erases them. Sign in any time to
+          keep them.
         </span>
       </p>
       <p className="si-form__legal">
