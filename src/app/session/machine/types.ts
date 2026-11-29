@@ -366,6 +366,12 @@ export interface SessionRecord extends SessionStartRecord {
  * `MODEL_LOST`. That keeps the privacy guard (PRD 9.6) outside this file,
  * where the browser API lives.
  */
+/** What the screen watcher reads every frame against (TECH-STACK 5.1). */
+export interface ScreenSetup {
+  readonly goal: string;
+  readonly keyNames: readonly string[];
+}
+
 export interface SessionDeps {
   /** A monotonic clock: performance.now() in the app (TECH-STACK 8.1). */
   now(): number;
@@ -374,6 +380,12 @@ export interface SessionDeps {
     start(record: SessionStartRecord): void | Promise<void>;
     heartbeat(): void | Promise<void>;
     finish(record: SessionRecord): Promise<void>;
+    /**
+     * The claim timed out before `start` settled. If its transaction still
+     * lands, the adapter must release the record and slot instead of leaving
+     * an orphan that blocks the next start (PRD 9.7).
+     */
+    abandon(sessionId: string): void;
   };
   judge(input: JudgeInput): Promise<JudgeResult>;
   buddy: {
@@ -390,8 +402,12 @@ export interface SessionDeps {
     send(notification: SessionNotification): void;
   };
   screen: {
-    /** Starts scheduling reads; `send` receives FRAME_READ or MODEL_LOST. */
-    watch(send: (event: SessionScreenEvent) => void): void;
+    /**
+     * Starts scheduling reads; `send` receives FRAME_READ or MODEL_LOST.
+     * `setup` is the machine's own goal and key names, captured when watching
+     * starts: the watcher never reads a mirror the UI has to keep in step.
+     */
+    watch(send: (event: SessionScreenEvent) => void, setup: ScreenSetup): void;
     /**
      * Stops delivery immediately, including a read that is still in flight.
      * The machine calls it only after `settle()` has resolved, so the last
