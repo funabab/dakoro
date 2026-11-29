@@ -22,15 +22,21 @@ export type OnboardingStepId =
 /** Buddy setup belongs to the account, not to the device checks (PRD 9.1 step 5). */
 export const BUDDY_SETUP_STEP = "buddy-setup" as const satisfies OnboardingStepId;
 
+/**
+ * Whether this device can run Gemini Nano. `ok` means it can run the model;
+ * it does not mean the model is downloaded. The download is a separate step,
+ * `nano-download`, which `missingSteps()` reports.
+ */
 export type PromptApiStatus =
   | { kind: "unsupported" }
   | { kind: "cannot-run"; reasons: string[] }
   | { kind: "ok" };
 
 /**
- * The device checks. The real implementation lives in `src/lib/device/` and is
- * built in parallel; the app only depends on this interface (see checks.ts
- * for the fake used in development and tests).
+ * The device checks. The interface stays small so the gate never needs to know
+ * which adapter answers. The real implementation is `createDeviceChecks()` in
+ * `src/lib/device`; the app still uses the placeholder in `checks.ts` until the
+ * onboarding build wires it in.
  */
 export interface OnboardingChecks {
   promptApi(): Promise<PromptApiStatus>;
