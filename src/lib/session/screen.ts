@@ -469,7 +469,7 @@ export interface CanvasLike {
   toBlob?(callback: (blob: Blob | null) => void, type?: string, quality?: number): void;
 }
 
-interface VideoLike {
+export interface VideoLike {
   srcObject: unknown;
   muted: boolean;
   playsInline: boolean;
