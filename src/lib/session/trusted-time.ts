@@ -90,7 +90,6 @@ export function createTrustedClock(options: TrustedClockOptions = {}): TrustedCl
     const header = response.headers.get("date");
     const serverTime = header === null ? Number.NaN : Date.parse(header);
     if (!Number.isFinite(serverTime)) throw new Error("The response has no usable Date header.");
-    syncedAt = receivedAt;
     return serverTime - (sentAt + receivedAt) / 2;
   }
 
@@ -101,6 +100,9 @@ export function createTrustedClock(options: TrustedClockOptions = {}): TrustedCl
         const offsets: number[] = [];
         for (let index = 0; index < probes; index += 1) offsets.push(await probe());
         offset = median(offsets);
+        // Only a complete, usable sync moves the "last synced" time; a probe
+        // that failed on a missing header is not a sync.
+        syncedAt = nowLocal();
         return offset;
       } catch {
         // Offline or an intermediate cache without a Date header. Keep the

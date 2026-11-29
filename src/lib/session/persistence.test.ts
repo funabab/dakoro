@@ -98,7 +98,11 @@ describe("the session persistence wrapper", () => {
 
   it("keeps the active session when a save fails, so Retry can finish it", async () => {
     const store = new FakeStore();
-    const persistence = createSessionPersistence({ store, heartbeatTimeoutMs: TIMEOUT });
+    const persistence = createSessionPersistence({
+      store,
+      now: () => 1_000_000,
+      heartbeatTimeoutMs: TIMEOUT,
+    });
     await persistence.start(START);
 
     store.finish = async () => {
@@ -111,7 +115,11 @@ describe("the session persistence wrapper", () => {
   it("reports a lost slot race as a taken slot", async () => {
     const store = new FakeStore();
     store.failStart = new SessionSlotTakenError();
-    const persistence = createSessionPersistence({ store, heartbeatTimeoutMs: TIMEOUT });
+    const persistence = createSessionPersistence({
+      store,
+      now: () => 1_000_000,
+      heartbeatTimeoutMs: TIMEOUT,
+    });
     await expect(persistence.start(START)).rejects.toMatchObject({ code: "slot-taken" });
     expect(persistence.activeId()).toBeNull();
   });
@@ -180,9 +188,8 @@ describe("the session persistence wrapper", () => {
 describe("slot freshness", () => {
   const heartbeat = (millis: number) => ({ toMillis: () => millis });
 
-  it("treats no slot and a released slot as free", () => {
+  it("treats no slot and a slot without a session id as free", () => {
     expect(isSlotFree(null, 0, TIMEOUT)).toBe(true);
-    expect(isSlotFree({ sessionId: "" }, 0, TIMEOUT)).toBe(true);
     expect(isSlotFree({ sessionId: 42 }, 0, TIMEOUT)).toBe(true);
   });
 

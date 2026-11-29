@@ -120,6 +120,42 @@ describe("Buddy's session voice", () => {
     expect(model.spoken).toHaveLength(1);
   });
 
+  it("queues lines instead of cutting off the one playing", async () => {
+    const { context, voice } = setup();
+    await voice.prepareNudgeLines(["First line.", "Second line."]);
+
+    voice.speak("First line.");
+    await settle();
+    voice.speak("Second line.");
+    await settle();
+
+    // The second sentence waits for the first; it does not stop it.
+    expect(context.sources).toHaveLength(1);
+    expect(context.sources[0]?.stops).toBe(0);
+
+    context.sources[0]?.finish();
+    await settle();
+    expect(context.sources).toHaveLength(2);
+    expect(context.sources[1]?.starts).toBe(1);
+    expect(context.sources[1]?.stops).toBe(0);
+  });
+
+  it("does not queue the same line twice", async () => {
+    const { context, voice } = setup();
+    await voice.prepareNudgeLines(["Still there?"]);
+
+    voice.speak("Still there?");
+    await settle();
+    voice.speak("Still there?");
+    voice.speak("Still there?");
+    await settle();
+
+    expect(context.sources).toHaveLength(1);
+    context.sources[0]?.finish();
+    await settle();
+    expect(context.sources).toHaveLength(1);
+  });
+
   it("synthesises a line that was not pre-rendered", async () => {
     const { model, context, voice } = setup();
     voice.speak("Well done. You finished your session.");

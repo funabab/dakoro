@@ -208,6 +208,7 @@ export function createFirestoreSessionStore(
       const ctx = await context();
       const { db, sdk } = ctx;
       const sessions = sdk.collection(db, "users", ctx.uid, "sessions");
+      const slot = slotPath(ctx);
       const snapshot = await sdk.getDocs(sdk.query(sessions, sdk.where("status", "==", "active")));
       const settled: string[] = [];
       for (const record of snapshot.docs) {
@@ -217,6 +218,7 @@ export function createFirestoreSessionStore(
         try {
           const won = await sdk.runTransaction(db, async (transaction) => {
             const fresh = await transaction.get(record.ref);
+            const slotSnapshot = await transaction.get(slot);
             if (!fresh.exists() || fresh.get("status") !== "active") return false;
             if (!isRecordStale(fresh.get("heartbeatAt"), options.now, options.heartbeatTimeoutMs)) {
               return false;
@@ -224,8 +226,14 @@ export function createFirestoreSessionStore(
             transaction.update(record.ref, {
               status: "finished",
               outcome: "interrupted",
-              endedAt: sdk.serverTimestamp(),
+              // The record stopped being fresh at this heartbeat; the notice
+              // may come days later, so that time is the honest end.
+              endedAt: fresh.get("heartbeatAt"),
             });
+            // PRD 9.7: a stale session no longer holds the one-session slot.
+            if (slotSnapshot.exists() && slotSnapshot.get("sessionId") === record.id) {
+              transaction.delete(slot);
+            }
             return true;
           });
           if (won) settled.push(record.id);

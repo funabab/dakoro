@@ -3,6 +3,7 @@ export {
   type CreateSessionDepsOptions,
   createSessionDeps,
   type SessionEnvironment,
+  type SessionPersistenceStore,
 } from "./create-session-deps";
 export {
   createFakeJudge,
@@ -21,12 +22,15 @@ export {
   type FakeNotifications,
   type FakePersistence,
   type FakePipManager,
+  type FakePipManagerOptions,
   type FakeScreenCapture,
   type FakeSessionEnvironment,
   type FakeSessionOptions,
   type FakeSessionVoice,
   type FakeSpeechSession,
+  type FakeSpeechSessionOptions,
   type FakeTrustedClock,
+  type FakeTrustedClockOptions,
 } from "./fakes";
 export {
   createFirestoreSessionStore,
@@ -52,6 +56,7 @@ export {
   type NotificationConstructorLike,
   type NotificationPermissionState,
   notificationCopy,
+  notificationTag,
   type SessionNotifications,
 } from "./notifications";
 export {

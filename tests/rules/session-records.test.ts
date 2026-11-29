@@ -160,6 +160,21 @@ describe("session records", () => {
     }
   });
 
+  it("checks keyNames values, not only the list and its keys", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertFails(
+      start(db, { id: "s-map", session: { keyNames: [{ log: "x".repeat(100_000) }] } }),
+    );
+    await assertFails(start(db, { id: "s-long", session: { keyNames: ["x".repeat(41)] } }));
+    await assertFails(
+      start(db, { id: "s-mixed", session: { keyNames: ["lesson 4", { plan: "secret" }] } }),
+    );
+    await assertFails(start(db, { id: "s-empty", session: { keyNames: [""] } }));
+    await assertFails(start(db, { id: "s-six", session: { keyNames: Array(6).fill("label") } }));
+
+    await assertSucceeds(start(db, { id: "s-ok", session: { keyNames: ["lesson 4"] } }));
+  });
+
   it("refreshes the heartbeat on the record and the slot with server time", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await start(db);
@@ -229,7 +244,19 @@ describe("session records", () => {
     await assertFails(finish(db, { status: "active" }));
   });
 
-  it("only marks a stale active record Interrupted", async () => {
+  it("checks extension values, not only the list", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db);
+
+    await assertFails(finish(db, { extensionsMinutes: [{ whatGotInTheWay: "a call" }] }));
+    await assertFails(finish(db, { extensionsMinutes: [0] }));
+    await assertFails(finish(db, { extensionsMinutes: [61] }));
+    await assertFails(finish(db, { extensionsMinutes: [1.5] }));
+    await assertFails(finish(db, { extensionsMinutes: Array(51).fill(1) }));
+    await assertSucceeds(finish(db, { extensionsMinutes: [5, 10] }));
+  });
+
+  it("only marks a stale active record Interrupted, at its last heartbeat", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await start(db);
 
@@ -242,11 +269,20 @@ describe("session records", () => {
     );
 
     await makeStale("users/alice/sessions/s1", "heartbeatAt");
-    await assertSucceeds(
+    // Noticing it late must not inflate the duration.
+    await assertFails(
       updateDoc(doc(db, "users/alice/sessions/s1"), {
         status: "finished",
         outcome: "interrupted",
         endedAt: serverTimestamp(),
+      }),
+    );
+    const record = await getDoc(doc(db, "users/alice/sessions/s1"));
+    await assertSucceeds(
+      updateDoc(doc(db, "users/alice/sessions/s1"), {
+        status: "finished",
+        outcome: "interrupted",
+        endedAt: record.data()?.heartbeatAt,
       }),
     );
   });

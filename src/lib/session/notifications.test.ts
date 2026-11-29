@@ -129,6 +129,20 @@ describe("session notifications", () => {
     expect(FakeNotification.instances.every((sent) => sent.closed)).toBe(true);
   });
 
+  it("closes the notification for one kind when its nudge clears", () => {
+    reset();
+    const notifications = createSessionNotifications({ Notification: ctor });
+    notifications.send({ kind: "nudge", nudge: "idle" });
+    notifications.send({ kind: "time-up" });
+
+    notifications.close("nudge");
+    expect(FakeNotification.instances[0]?.closed).toBe(true);
+    expect(FakeNotification.instances[1]?.closed).toBe(false);
+
+    notifications.close("time-up");
+    expect(FakeNotification.instances[1]?.closed).toBe(true);
+  });
+
   it("keeps every copy short and question-specific", () => {
     expect(notificationCopy({ kind: "nudge", nudge: "idle" }).title).toBe("Still there?");
     expect(notificationCopy({ kind: "end-prompt-reminder", question: "extend-or-end" }).body).toBe(

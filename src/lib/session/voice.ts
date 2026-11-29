@@ -88,6 +88,10 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
   let context: VoiceAudioContextLike | null = null;
   let source: VoiceSourceLike | null = null;
   let playing: string | null = null;
+  let finishCurrent: (() => void) | null = null;
+  let draining = false;
+  let generation = 0;
+  const queue: string[] = [];
   const prerendered = new Map<string, VoiceAudio>();
 
   function ensureModel(): Promise<VoiceModelLike> {
@@ -116,44 +120,92 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
   }
 
   function stopCurrent(): void {
-    if (!source) return;
-    try {
-      source.stop();
-    } catch {
-      // Already ended or never started.
+    if (source) {
+      try {
+        source.stop();
+      } catch {
+        // Already ended or never started.
+      }
+      source.onended = null;
+      source = null;
     }
-    source.onended = null;
-    source = null;
     playing = null;
+    const finish = finishCurrent;
+    finishCurrent = null;
+    finish?.();
   }
 
-  function play(audio: VoiceAudio, text: string): void {
+  /**
+   * Resolves when the line ends (or is stopped/unloaded), so the next queued
+   * line starts only after this one. PRD 9.9 streams replies sentence by
+   * sentence; cutting the current line would lose the previous sentence.
+   */
+  function play(audio: VoiceAudio, text: string): Promise<void> {
     const audioContext = ensureContext();
-    if (!audioContext || audio.samples.length === 0) return;
+    if (!audioContext || audio.samples.length === 0) return Promise.resolve();
     stopCurrent();
-    try {
-      const buffer = audioContext.createBuffer(1, audio.samples.length, audio.sampleRate);
-      buffer.copyToChannel(audio.samples, 0);
-      const next = audioContext.createBufferSource();
-      next.buffer = buffer;
-      next.connect(audioContext.destination);
-      const current = next;
-      next.onended = () => {
-        if (source !== current) return;
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (): void => {
+        if (settled) return;
+        settled = true;
+        if (finishCurrent === done) finishCurrent = null;
+        resolve();
+      };
+      try {
+        const buffer = audioContext.createBuffer(1, audio.samples.length, audio.sampleRate);
+        buffer.copyToChannel(audio.samples, 0);
+        const next = audioContext.createBufferSource();
+        next.buffer = buffer;
+        next.connect(audioContext.destination);
+        next.onended = () => {
+          if (source === next) {
+            source = null;
+            playing = null;
+          }
+          done();
+        };
+        source = next;
+        playing = text;
+        finishCurrent = done;
+        // The share click is the activation that lets audio start; a context
+        // created later can still be suspended, so resume before starting.
+        if (audioContext.state === "suspended") {
+          void audioContext.resume().catch(() => undefined);
+        }
+        next.start();
+      } catch {
         source = null;
         playing = null;
-      };
-      source = next;
-      playing = text;
-      // The share click is the activation that lets audio start; a context
-      // created later can still be suspended, so resume before starting.
-      if (audioContext.state === "suspended") {
-        void audioContext.resume().catch(() => undefined);
+        done();
       }
-      next.start();
-    } catch {
-      source = null;
-      playing = null;
+    });
+  }
+
+  async function drain(): Promise<void> {
+    if (draining) return;
+    draining = true;
+    const run = generation;
+    try {
+      while (queue.length > 0 && run === generation) {
+        const line = queue.shift();
+        if (!line) break;
+        let audio = prerendered.get(line);
+        if (!audio) {
+          try {
+            audio = await synthesize(line);
+          } catch {
+            continue;
+          }
+          if (run !== generation) return;
+        }
+        await play(audio, line);
+      }
+    } finally {
+      draining = false;
+      // A line queued during unload or while the last one was stopping still
+      // gets its turn; `generation` already discards the old model's work.
+      if (queue.length > 0) void drain();
     }
   }
 
@@ -174,14 +226,13 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
     },
     speak(text) {
       const line = normaliseLine(text);
-      if (line.length === 0 || playing === line) return;
-      void (async () => {
-        const audio = prerendered.get(line) ?? (await synthesize(line));
-        if (playing === line) return;
-        play(audio, line);
-      })().catch(() => undefined);
+      if (line.length === 0 || line === playing || queue.includes(line)) return;
+      queue.push(line);
+      void drain();
     },
     unload() {
+      generation += 1;
+      queue.length = 0;
       stopCurrent();
       const loaded = model;
       model = null;

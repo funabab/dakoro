@@ -6,7 +6,12 @@ import { createJudge, type JudgeAdapter } from "./judge";
 import { createKeyNamesAdapter } from "./key-names";
 import { createNanoClient, type NanoClient } from "./nano";
 import { createSessionNotifications, type SessionNotifications } from "./notifications";
-import { type SessionPersistence, SessionSlotLostError } from "./persistence";
+import {
+  createSessionPersistence,
+  type SessionPersistence,
+  type SessionRecordStore,
+  SessionSlotLostError,
+} from "./persistence";
 import { createPipManager, type PipManager } from "./pip";
 import { createScreenCapture, type ScreenCapture, type ShareStartResult } from "./screen";
 import { createScreenWatcher } from "./screen-watcher";
@@ -52,9 +57,20 @@ export interface SessionEnvironment extends SessionDeps {
   dispose(): void;
 }
 
+/** A store plus the timeout `createSessionPersistence` needs, without a clock. */
+export interface SessionPersistenceStore {
+  readonly store: SessionRecordStore;
+  /** Must match `VITE_HEARTBEAT_TIMEOUT_SECONDS` and `firestore.rules`. */
+  readonly heartbeatTimeoutMs: number;
+}
+
 export interface CreateSessionDepsOptions {
   config: WatchConfig;
-  persistence: SessionPersistence;
+  /**
+   * A ready persistence, or a store to wrap with this deps' trusted clock.
+   * The store form keeps `now` on Hosting's time instead of the device's.
+   */
+  persistence: SessionPersistence | SessionPersistenceStore;
   clock?: TrustedClock;
   nano?: NanoClient;
   judge?: JudgeAdapter;
@@ -137,7 +153,15 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
   const sendEvent = (event: SessionEvent): void => {
     options.onEvent?.(event);
   };
-  const persistence = reportSlotLoss(options.persistence, sendEvent);
+  const basePersistence =
+    "store" in options.persistence
+      ? createSessionPersistence({
+          store: options.persistence.store,
+          now: () => clock.now(),
+          heartbeatTimeoutMs: options.persistence.heartbeatTimeoutMs,
+        })
+      : options.persistence;
+  const persistence = reportSlotLoss(basePersistence, sendEvent);
 
   capture.onShareStopped(() => {
     sendEvent({ type: "SHARE_STOPPED" });

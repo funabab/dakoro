@@ -123,10 +123,14 @@ describe("the Firestore session store against the emulator", () => {
     const store = storeFor();
     await store.start(START, OPTIONS);
     await makeStale(RECORD, "heartbeatAt");
+    const heartbeat = (await getDoc(doc(db, RECORD))).data()?.heartbeatAt;
 
     await expect(store.settleStale(OPTIONS)).resolves.toEqual(["s1"]);
     const settled = await getDoc(doc(db, RECORD));
     expect(settled.data()).toMatchObject({ status: "finished", outcome: "interrupted" });
+    // PRD 9.7: the end is the last heartbeat, and the slot is freed.
+    expect(settled.data()?.endedAt.isEqual(heartbeat)).toBe(true);
+    expect((await getDoc(doc(db, SLOT))).exists()).toBe(false);
 
     await expect(store.finish(FINISHED)).rejects.toBeInstanceOf(SessionOutcomeConflictError);
     expect((await getDoc(doc(db, RECORD))).data()).toMatchObject({

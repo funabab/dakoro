@@ -13,8 +13,9 @@ import {
   createFakePersistence,
   createFakeScreenCapture,
   createFakeSessionEnvironment,
+  createFakeTrustedClock,
 } from "./fakes";
-import { SessionSlotLostError } from "./persistence";
+import { type SessionRecordStore, SessionSlotLostError } from "./persistence";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -77,7 +78,7 @@ describe("createSessionDeps", () => {
   });
 
   it("wires the Buddy window close back to the machine's attention", async () => {
-    const environment = createFakeSessionEnvironment();
+    const environment = createFakeSessionEnvironment({ pip: true });
     const events: SessionEvent[] = [];
     environment.connect((event) => events.push(event));
 
@@ -117,6 +118,46 @@ describe("createSessionDeps", () => {
       { type: "SESSION_SLOT_CHANGED", anotherSessionActive: true },
       { type: "SESSION_SLOT_CHANGED", anotherSessionActive: false },
     ]);
+  });
+
+  it("builds persistence on the trusted clock when given a store", async () => {
+    const starts: number[] = [];
+    const store: SessionRecordStore = {
+      async start(_record, options) {
+        starts.push(options.now);
+      },
+      async heartbeat() {},
+      async finish() {},
+      async settleStale() {
+        return [];
+      },
+      watchSlot() {
+        return () => undefined;
+      },
+    };
+    const clock = createFakeTrustedClock({ now: () => 1_000_000 });
+    clock.setOffset(5_000);
+    const environment = createSessionDeps({
+      config: {
+        ...CONFIG,
+      },
+      persistence: { store, heartbeatTimeoutMs: 180_000 },
+      clock,
+      nano: createFakeNano(),
+      screen: createFakeScreenCapture(),
+    });
+
+    await environment.persistence.start({
+      id: "session-1",
+      goal: "finish lesson 4",
+      keyNames: [],
+      place: "on-screen",
+      mode: "focused",
+      durationMinutes: 25,
+      routineOccurrenceId: null,
+      planGiven: false,
+    });
+    expect(starts).toEqual([1_005_000]);
   });
 
   it("releases the voice, speech, window and notifications on dispose", () => {

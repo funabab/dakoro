@@ -94,10 +94,10 @@ function timestampMillis(value: unknown): number | null {
 }
 
 /**
- * True when a new session may take the slot: no slot yet, a released slot
- * (`sessionId` empty), or a heartbeat older than the timeout. A slot whose
- * heartbeat is a pending local write has no timestamp yet, so it is treated as
- * taken; the rules make the same call with `request.time`.
+ * True when a new session may take the slot: no slot yet, a slot without a
+ * session id, or a heartbeat older than the timeout. A slot whose heartbeat is
+ * a pending local write has no timestamp yet, so it is treated as taken; the
+ * rules make the same call with `request.time`.
  */
 export function isSlotFree(
   slot: SlotSnapshot | null,
@@ -105,7 +105,7 @@ export function isSlotFree(
   heartbeatTimeoutMs: number,
 ): boolean {
   if (!slot) return true;
-  if (typeof slot.sessionId !== "string" || slot.sessionId.length === 0) return true;
+  if (typeof slot.sessionId !== "string") return true;
   const heartbeat = timestampMillis(slot.heartbeatAt);
   if (heartbeat === null) return false;
   return now - heartbeat >= heartbeatTimeoutMs;
@@ -123,14 +123,14 @@ export function isRecordStale(
 
 export interface SessionPersistenceOptions {
   store: SessionRecordStore;
-  /** `createTrustedClock().now`, or the device clock in tests. */
-  now?: () => number;
+  /** `createTrustedClock().now`. Required so the device clock is never used unknowingly. */
+  now: () => number;
   /** Must match `VITE_HEARTBEAT_TIMEOUT_SECONDS` and `firestore.rules`. */
   heartbeatTimeoutMs: number;
 }
 
 export function createSessionPersistence(options: SessionPersistenceOptions): SessionPersistence {
-  const now = options.now ?? (() => Date.now());
+  const now = options.now;
   let currentId: string | null = null;
   const slotListeners = new Set<(anotherSessionActive: boolean) => void>();
   let latestSlot: SlotSnapshot | null = null;

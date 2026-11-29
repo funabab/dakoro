@@ -47,6 +47,8 @@ export interface NotificationsEnvironment {
 
 export interface SessionNotifications {
   send(notification: SessionNotification): void;
+  /** Close the notification for this kind, when its nudge or reminder clears. */
+  close(kind: SessionNotification["kind"]): void;
   permission(): NotificationPermissionState;
   /**
    * Ask from a click, never automatically. A denied answer is sticky; the
@@ -63,25 +65,35 @@ interface NotificationCopy {
   tag: string;
 }
 
+const TAGS: Record<SessionNotification["kind"], string> = {
+  nudge: "dakoro-nudge",
+  "time-up": "dakoro-time-up",
+  "end-prompt-reminder": "dakoro-end-prompt",
+};
+
+export function notificationTag(kind: SessionNotification["kind"]): string {
+  return TAGS[kind];
+}
+
 export function notificationCopy(notification: SessionNotification): NotificationCopy {
   switch (notification.kind) {
     case "nudge":
       return {
         title: NUDGE_LINES[notification.nudge],
         body: "Buddy is still watching your session.",
-        tag: "dakoro-nudge",
+        tag: notificationTag(notification.kind),
       };
     case "time-up":
       return {
         title: "Time's up, how did it go?",
         body: "Tell Buddy how the session went.",
-        tag: "dakoro-time-up",
+        tag: notificationTag(notification.kind),
       };
     case "end-prompt-reminder":
       return {
         title: "Buddy is waiting for your answer.",
         body: QUESTION_LINES[notification.question],
-        tag: "dakoro-end-prompt",
+        tag: notificationTag(notification.kind),
       };
   }
 }
@@ -150,6 +162,9 @@ export function createSessionNotifications(
       }
     },
     permission,
+    close(kind) {
+      closeTag(notificationTag(kind));
+    },
     async requestPermission() {
       const current = permission();
       if (current !== "default" || !Notification?.requestPermission) return current;

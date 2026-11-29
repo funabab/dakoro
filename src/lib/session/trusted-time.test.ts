@@ -66,6 +66,27 @@ describe("the trusted clock", () => {
     const clock = createTrustedClock({ fetch: noDate.fetchTime, now: noDate.now });
     await expect(clock.sync()).resolves.toBeNull();
     expect(clock.isSynced()).toBe(false);
+    expect(clock.lastSyncedAt()).toBeNull();
+  });
+
+  it("keeps the last successful sync time when a later probe fails", async () => {
+    const valid = server();
+    let fail = false;
+    const clock = createTrustedClock({
+      fetch: async (...args) => {
+        if (fail) return { headers: { get: () => null } };
+        return valid.fetchTime(...args);
+      },
+      now: valid.now,
+    });
+
+    await clock.sync();
+    const syncedAt = clock.lastSyncedAt();
+    expect(syncedAt).toBe(valid.now());
+
+    fail = true;
+    await expect(clock.sync()).resolves.toBeNull();
+    expect(clock.lastSyncedAt()).toBe(syncedAt);
   });
 
   it("asks Hosting for an uncached HEAD with a changing query", async () => {

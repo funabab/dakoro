@@ -10,6 +10,7 @@ import type {
   SessionStartRecord,
 } from "~/app/session/machine/types";
 import type { NanoAvailability } from "~/lib/device/prompt-api";
+import type { SpeechQuality } from "~/lib/device/speech";
 import { createSessionDeps, type SessionEnvironment } from "./create-session-deps";
 import type { JudgeAdapter } from "./judge";
 import {
@@ -22,7 +23,7 @@ import type { NotificationPermissionState, SessionNotifications } from "./notifi
 import type { SessionPersistence } from "./persistence";
 import type { PipManager } from "./pip";
 import type { CapturedFrame, ScreenCapture, ShareStartResult } from "./screen";
-import type { SpeechSession, SpeechSessionHandlers } from "./speech";
+import type { SpeechSession, SpeechSessionError, SpeechSessionHandlers } from "./speech";
 import type { TrustedClock } from "./trusted-time";
 import type { SessionVoice } from "./voice";
 
@@ -262,6 +263,7 @@ export function createFakePersistence(): FakePersistence {
 
 export interface FakeNotifications extends SessionNotifications {
   readonly sent: SessionNotification[];
+  readonly closed: SessionNotification["kind"][];
   /** Turns a default permission into granted, like a click would. */
   grant(): void;
 }
@@ -270,9 +272,11 @@ export function createFakeNotifications(
   initial: NotificationPermissionState = "granted",
 ): FakeNotifications {
   const sent: SessionNotification[] = [];
+  const closed: SessionNotification["kind"][] = [];
   let permission = initial;
   return {
     sent,
+    closed,
     send(notification) {
       if (permission === "granted") sent.push(notification);
     },
@@ -284,8 +288,18 @@ export function createFakeNotifications(
     grant() {
       permission = "granted";
     },
-    closeAll() {},
+    close(kind) {
+      closed.push(kind);
+    },
+    closeAll() {
+      for (const notification of sent) closed.push(notification.kind);
+    },
   };
+}
+
+export interface FakePipManagerOptions {
+  /** One result, or a list consumed per open; the last one repeats. */
+  readonly open?: boolean | readonly boolean[];
 }
 
 export interface FakePipManager extends PipManager {
@@ -294,8 +308,10 @@ export interface FakePipManager extends PipManager {
   emitClose(): void;
 }
 
-export function createFakePipManager(): FakePipManager {
+export function createFakePipManager(options: FakePipManagerOptions = {}): FakePipManager {
   const listeners = new Set<() => void>();
+  const results = [...(typeof options.open === "boolean" ? [options.open] : (options.open ?? []))];
+  if (results.length === 0) results.push(false);
   let open = false;
   let opens = 0;
   let closeEvents = 0;
@@ -306,6 +322,10 @@ export function createFakePipManager(): FakePipManager {
   return {
     async open() {
       opens += 1;
+      if (open) return true;
+      // The real manager usually resolves false after the share picker
+      // because Chrome's activation has expired by then.
+      if (!takeValue(results, false)) return false;
       open = true;
       return true;
     },
@@ -374,15 +394,29 @@ export function createFakeSessionVoice(): FakeSessionVoice {
 export interface FakeSpeechSession extends SpeechSession {
   readonly starts: number;
   readonly cancels: number;
+  readonly errors: SpeechSessionError[];
+  readonly results: string[];
+  /** Queues the words Chrome would report final when the turn ends. */
+  say(text: string): void;
   emitResult(text: string): void;
   emitLevel(level: number): void;
 }
 
-export function createFakeSpeechSession(): FakeSpeechSession {
+export interface FakeSpeechSessionOptions {
+  /** The quality onboarding settled on; absent means voice input is off. */
+  readonly quality?: SpeechQuality | (() => SpeechQuality | undefined);
+}
+
+export function createFakeSpeechSession(options: FakeSpeechSessionOptions = {}): FakeSpeechSession {
   let handlers: SpeechSessionHandlers | null = null;
   let listening = false;
   let starts = 0;
   let cancels = 0;
+  let pending = "";
+  const errors: SpeechSessionError[] = [];
+  const results: string[] = [];
+  const quality = () =>
+    typeof options.quality === "function" ? options.quality() : options.quality;
   const emitListening = (next: boolean) => {
     listening = next;
     handlers?.onListening(next);
@@ -394,16 +428,35 @@ export function createFakeSpeechSession(): FakeSpeechSession {
     get cancels() {
       return cancels;
     },
+    errors,
+    results,
     start(next) {
+      if (!quality()) {
+        // The real session reports unavailable without a settled quality.
+        next.onListening(false);
+        errors.push("unavailable");
+        next.onError("unavailable");
+        return;
+      }
       starts += 1;
       handlers = next;
+      pending = "";
       emitListening(true);
     },
     stop() {
+      const send = handlers;
+      const text = pending;
+      pending = "";
       emitListening(false);
+      handlers = null;
+      if (send && text.length > 0) {
+        results.push(text);
+        send.onResult(text);
+      }
     },
     cancel() {
       cancels += 1;
+      pending = "";
       emitListening(false);
       handlers = null;
     },
@@ -411,8 +464,12 @@ export function createFakeSpeechSession(): FakeSpeechSession {
       this.cancel();
     },
     isListening: () => listening,
+    say(text) {
+      pending = text;
+    },
     emitResult(text) {
       emitListening(false);
+      results.push(text);
       handlers?.onResult(text);
     },
     emitLevel(level) {
@@ -426,9 +483,15 @@ export interface FakeTrustedClock extends TrustedClock {
   setOffset(milliseconds: number): void;
 }
 
-export function createFakeTrustedClock(base = Date.now()): FakeTrustedClock {
+export interface FakeTrustedClockOptions {
+  /** Defaults to `Date.now`, so the fake clock advances like the real one. */
+  readonly now?: () => number;
+}
+
+export function createFakeTrustedClock(options: FakeTrustedClockOptions = {}): FakeTrustedClock {
+  const nowLocal = options.now ?? (() => Date.now());
   let offset = 0;
-  let synced = true;
+  let lastSync: number | null = null;
   let syncs = 0;
   return {
     get syncs() {
@@ -436,13 +499,13 @@ export function createFakeTrustedClock(base = Date.now()): FakeTrustedClock {
     },
     async sync() {
       syncs += 1;
-      synced = true;
+      lastSync = nowLocal();
       return offset;
     },
-    now: () => base + offset,
+    now: () => nowLocal() + offset,
     offset: () => offset,
-    isSynced: () => synced,
-    lastSyncedAt: () => base,
+    isSynced: () => lastSync !== null,
+    lastSyncedAt: () => lastSync,
     setOffset(milliseconds) {
       offset = milliseconds;
     },
@@ -456,6 +519,10 @@ export interface FakeSessionOptions {
   now?: () => number;
   newSessionId?: () => string;
   notifications?: NotificationPermissionState;
+  /** One PiP open result, or a list; the last repeats. Default false. */
+  pip?: boolean | readonly boolean[];
+  /** The quality onboarding settled on; absent means voice input is off. */
+  speechQuality?: SpeechQuality | (() => SpeechQuality | undefined);
 }
 
 export interface FakeSessionEnvironment extends SessionEnvironment {
@@ -493,9 +560,9 @@ export function createFakeSessionEnvironment(
   const persistence = createFakePersistence();
   const notifications = createFakeNotifications(options.notifications);
   const voice = createFakeSessionVoice();
-  const pip = createFakePipManager();
-  const speech = createFakeSpeechSession();
-  const clock = createFakeTrustedClock();
+  const pip = createFakePipManager({ open: options.pip });
+  const speech = createFakeSpeechSession({ quality: options.speechQuality });
+  const clock = createFakeTrustedClock({ now: options.now });
   const buddyInputs: BuddyReplyInput[] = [];
   let sink: ((event: SessionEvent) => void) | null = null;
   let screenSend: ((event: SessionScreenEvent) => void) | null = null;

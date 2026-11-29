@@ -39,6 +39,82 @@ service cloud.firestore {
       return value == null || isText(value, maxLength);
     }
 
+    // A capped list whose elements are short, non-empty strings. The guards at
+    // each index keep a shorter list from reading past its end (which would
+    // fail the whole rule). Key names are shown as labels, never stored text.
+    function isShortTextList(list, maxLength, maxCount) {
+      return list is list
+        && list.size() <= maxCount
+        && (list.size() < 1 || isText(list[0], maxLength))
+        && (list.size() < 2 || isText(list[1], maxLength))
+        && (list.size() < 3 || isText(list[2], maxLength))
+        && (list.size() < 4 || isText(list[3], maxLength))
+        && (list.size() < 5 || isText(list[4], maxLength));
+    }
+
+    // Extensions are whole minutes the user chose, never arbitrary values.
+    // The list is capped at 50: the 240-minute session cap with the UI's
+    // 5-minute steps allows at most 47, so every element that can be stored
+    // is checked. Rules cannot iterate a list.
+    function isMinute(value, maxMinutes) {
+      return value is int && value >= 1 && value <= maxMinutes;
+    }
+
+    function isMinuteList(list, maxMinutes) {
+      return list is list
+        && list.size() <= 50
+        && (list.size() < 1 || isMinute(list[0], maxMinutes))
+        && (list.size() < 2 || isMinute(list[1], maxMinutes))
+        && (list.size() < 3 || isMinute(list[2], maxMinutes))
+        && (list.size() < 4 || isMinute(list[3], maxMinutes))
+        && (list.size() < 5 || isMinute(list[4], maxMinutes))
+        && (list.size() < 6 || isMinute(list[5], maxMinutes))
+        && (list.size() < 7 || isMinute(list[6], maxMinutes))
+        && (list.size() < 8 || isMinute(list[7], maxMinutes))
+        && (list.size() < 9 || isMinute(list[8], maxMinutes))
+        && (list.size() < 10 || isMinute(list[9], maxMinutes))
+        && (list.size() < 11 || isMinute(list[10], maxMinutes))
+        && (list.size() < 12 || isMinute(list[11], maxMinutes))
+        && (list.size() < 13 || isMinute(list[12], maxMinutes))
+        && (list.size() < 14 || isMinute(list[13], maxMinutes))
+        && (list.size() < 15 || isMinute(list[14], maxMinutes))
+        && (list.size() < 16 || isMinute(list[15], maxMinutes))
+        && (list.size() < 17 || isMinute(list[16], maxMinutes))
+        && (list.size() < 18 || isMinute(list[17], maxMinutes))
+        && (list.size() < 19 || isMinute(list[18], maxMinutes))
+        && (list.size() < 20 || isMinute(list[19], maxMinutes))
+        && (list.size() < 21 || isMinute(list[20], maxMinutes))
+        && (list.size() < 22 || isMinute(list[21], maxMinutes))
+        && (list.size() < 23 || isMinute(list[22], maxMinutes))
+        && (list.size() < 24 || isMinute(list[23], maxMinutes))
+        && (list.size() < 25 || isMinute(list[24], maxMinutes))
+        && (list.size() < 26 || isMinute(list[25], maxMinutes))
+        && (list.size() < 27 || isMinute(list[26], maxMinutes))
+        && (list.size() < 28 || isMinute(list[27], maxMinutes))
+        && (list.size() < 29 || isMinute(list[28], maxMinutes))
+        && (list.size() < 30 || isMinute(list[29], maxMinutes))
+        && (list.size() < 31 || isMinute(list[30], maxMinutes))
+        && (list.size() < 32 || isMinute(list[31], maxMinutes))
+        && (list.size() < 33 || isMinute(list[32], maxMinutes))
+        && (list.size() < 34 || isMinute(list[33], maxMinutes))
+        && (list.size() < 35 || isMinute(list[34], maxMinutes))
+        && (list.size() < 36 || isMinute(list[35], maxMinutes))
+        && (list.size() < 37 || isMinute(list[36], maxMinutes))
+        && (list.size() < 38 || isMinute(list[37], maxMinutes))
+        && (list.size() < 39 || isMinute(list[38], maxMinutes))
+        && (list.size() < 40 || isMinute(list[39], maxMinutes))
+        && (list.size() < 41 || isMinute(list[40], maxMinutes))
+        && (list.size() < 42 || isMinute(list[41], maxMinutes))
+        && (list.size() < 43 || isMinute(list[42], maxMinutes))
+        && (list.size() < 44 || isMinute(list[43], maxMinutes))
+        && (list.size() < 45 || isMinute(list[44], maxMinutes))
+        && (list.size() < 46 || isMinute(list[45], maxMinutes))
+        && (list.size() < 47 || isMinute(list[46], maxMinutes))
+        && (list.size() < 48 || isMinute(list[47], maxMinutes))
+        && (list.size() < 49 || isMinute(list[48], maxMinutes))
+        && (list.size() < 50 || isMinute(list[49], maxMinutes));
+    }
+
     function isSessionId(value) {
       return isText(value, 128);
     }
@@ -51,8 +127,7 @@ service cloud.firestore {
         ])
         && data.id is string
         && isText(data.goal, 2000)
-        && data.keyNames is list
-        && data.keyNames.size() <= 5
+        && isShortTextList(data.keyNames, 40, 5)
         && (data.place == 'on-screen' || data.place == 'offline')
         && (
           (data.place == 'on-screen'
@@ -98,8 +173,7 @@ service cloud.firestore {
         && isVerdict(request.resource.data.verdict)
         && isOptionalText(request.resource.data.summary, 2000)
         && isCompletionSource(request.resource.data.completionSource)
-        && request.resource.data.extensionsMinutes is list
-        && request.resource.data.extensionsMinutes.size() <= 200
+        && isMinuteList(request.resource.data.extensionsMinutes, 60)
         && request.resource.data.offTaskNudges is int
         && request.resource.data.offTaskNudges >= 0
         && request.resource.data.idleNudges is int
@@ -120,7 +194,9 @@ service cloud.firestore {
     }
 
     // The stale record rule (PRD 9.7) runs on the first device that notices.
-    // It may only settle a record whose own heartbeat is already stale.
+    // It may only settle a record whose own heartbeat is already stale, and
+    // `endedAt` is that last heartbeat: a device that notices days later must
+    // not inflate the session's duration.
     function isStaleInterrupt() {
       return resource.data.status == 'active'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -128,7 +204,7 @@ service cloud.firestore {
         ])
         && request.resource.data.status == 'finished'
         && request.resource.data.outcome == 'interrupted'
-        && request.resource.data.endedAt == request.time
+        && request.resource.data.endedAt == resource.data.heartbeatAt
         && isStale(resource.data.heartbeatAt);
     }
 
@@ -216,7 +292,6 @@ service cloud.firestore {
         && request.resource.data.heartbeatAt == request.time
         && (
           request.resource.data.sessionId == resource.data.sessionId
-          || (resource.data.sessionId is string && resource.data.sessionId == '')
           || isStale(resource.data.heartbeatAt)
         );
       // Finishing releases the slot. Only the owner can reach it at all.

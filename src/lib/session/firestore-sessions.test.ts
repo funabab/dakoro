@@ -158,13 +158,16 @@ describe("the Firestore session store", () => {
   it("interrupts stale active records and leaves fresh ones alone", async () => {
     const { fake, store } = setup();
     await store.start(START, OPTIONS);
-    fake.seed(RECORD, {
-      ...fake.read(RECORD),
-      heartbeatAt: heartbeatAt(OPTIONS.now - OPTIONS.heartbeatTimeoutMs),
-    });
+    const heartbeat = heartbeatAt(OPTIONS.now - OPTIONS.heartbeatTimeoutMs);
+    fake.seed(RECORD, { ...fake.read(RECORD), heartbeatAt: heartbeat });
 
     await expect(store.settleStale(OPTIONS)).resolves.toEqual(["session-1"]);
-    expect(fake.read(RECORD)).toMatchObject({ status: "finished", outcome: "interrupted" });
+    expect(fake.read(RECORD)).toMatchObject({
+      status: "finished",
+      outcome: "interrupted",
+      endedAt: heartbeat,
+    });
+    expect(fake.read(SLOT)).toBeUndefined();
 
     fake.seed("users/alice/sessions/session-2", {
       id: "session-2",
