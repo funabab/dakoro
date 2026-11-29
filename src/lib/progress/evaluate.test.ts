@@ -57,6 +57,7 @@ function routineEntry(
   return makeEntry({
     kind,
     at: at(2026, 11, 1, 7, 0) + index * 86_400_000,
+    minutes: kind === "session-completed" ? 25 : undefined,
     routineId,
     routineOccurrenceId: `occ-${index}`,
   });
@@ -402,7 +403,7 @@ describe("Routine awards (PRD B.5)", () => {
       routineEntry(4, "session-completed"),
       routineEntry(5, "session-completed"),
     ];
-    expect(longestRoutineRun(activity)).toBe(2);
+    expect(longestRoutineRun(activity, 10)).toBe(2);
   });
 
   it("Never Miss treats an interrupted or technical session as neutral", () => {
@@ -411,7 +412,7 @@ describe("Routine awards (PRD B.5)", () => {
       routineEntry(1, "session-interrupted"),
       routineEntry(2, "session-completed"),
     ];
-    expect(longestRoutineRun(activity)).toBe(2);
+    expect(longestRoutineRun(activity, 10)).toBe(2);
   });
 
   it("Never Miss groups runs by routine", () => {
@@ -421,7 +422,85 @@ describe("Routine awards (PRD B.5)", () => {
       routineEntry(2, "routine-missed", "r1"),
       routineEntry(3, "session-completed", "r1"),
     ];
-    expect(longestRoutineRun(activity)).toBe(1);
+    expect(longestRoutineRun(activity, 10)).toBe(1);
+  });
+
+  it("Never Miss breaks the run on a session that ended Not completed", () => {
+    const activity = [
+      routineEntry(0, "session-completed"),
+      makeEntry({
+        kind: "session-not-completed",
+        at: at(2026, 11, 2, 7, 0),
+        routineId: "routine-1",
+        routineOccurrenceId: "occ-1",
+      }),
+      routineEntry(2, "session-completed"),
+    ];
+    expect(longestRoutineRun(activity, 10)).toBe(1);
+  });
+
+  it("Never Miss counts only completed sessions at the 10-minute minimum", () => {
+    const short = (index: number) =>
+      makeEntry({
+        kind: "session-completed",
+        at: at(2026, 11, 1, 7, 0) + index * 86_400_000,
+        minutes: 1,
+        routineId: "routine-1",
+        routineOccurrenceId: `occ-${index}`,
+      });
+    expect(longestRoutineRun([short(0), short(1), short(2)], 10)).toBe(0);
+    // A short one between two full ones is neutral, not a miss.
+    const mixed = [
+      routineEntry(0, "session-completed"),
+      short(1),
+      routineEntry(2, "session-completed"),
+    ];
+    expect(longestRoutineRun(mixed, 10)).toBe(2);
+  });
+
+  it("Never Miss derives the routine from the occurrence id when routineId is missing", () => {
+    const routine = "routine-derive";
+    const activity = Array.from({ length: 5 }, (_, index) => {
+      const start = at(2026, 11, 1, 7, 0) + index * 86_400_000;
+      return makeEntry({
+        id: `session-${index}`,
+        kind: "session-completed",
+        at: start + 25 * 60_000,
+        minutes: 25,
+        routineId: null,
+        routineOccurrenceId: `${routine}_${start}`,
+      });
+    });
+    expect(evaluate({ activity })("never-miss").tier).toBe("bronze");
+  });
+
+  it("Never Miss orders joined sessions by the occurrence start, not the save time", () => {
+    const routine = "routine-1";
+    const day = (index: number) => at(2026, 11, index, 7, 0);
+    const completion = (index: number, savedAt: number) =>
+      makeEntry({
+        id: `session-${index}`,
+        kind: "session-completed",
+        at: savedAt,
+        minutes: 25,
+        routineId: routine,
+        routineOccurrenceId: `${routine}_${day(index)}`,
+      });
+    const activity = [
+      completion(4, day(1)),
+      completion(1, day(10)),
+      completion(2, day(11)),
+      makeEntry({
+        kind: "routine-missed",
+        at: day(12),
+        routineId: routine,
+        occurrenceId: `${routine}_${day(3)}`,
+        occurrenceAt: day(3),
+      }),
+    ];
+    // Read in occurrence order the run is completed, completed, missed,
+    // completed: 2. Read in save order it would look like 3.
+    expect(longestRoutineRun(activity, 10)).toBe(2);
   });
 
   it.each([

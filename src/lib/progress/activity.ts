@@ -41,9 +41,11 @@ const OUTCOME_KIND = {
 
 export interface SessionActivityExtra {
   /**
-   * The routine this session came from, when it was joined from an occurrence
-   * (PRD 9.11). Needed to group a routine's run for Never Miss; the session
-   * record only carries the occurrence id.
+   * The routine this session came from, when the caller knows it (PRD 9.11).
+   * Optional: the Never Miss engine also derives it from the session's
+   * `routineOccurrenceId`, which is `${routineId}_${start}`. The log is
+   * append-only and the first write wins, so the engine must not depend on a
+   * caller passing this.
    */
   routineId?: string | null;
 }

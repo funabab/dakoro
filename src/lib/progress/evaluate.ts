@@ -117,7 +117,7 @@ function computeSessions(input: AwardInput): Map<string, AwardComputation> {
     ["show-up", counted("show-up", totalCheckInDays(counts))],
     ["weekend-warrior", counted("weekend-warrior", completedWeekends(counts))],
     ["right-on-time", counted("right-on-time", completedRoutineSessions)],
-    ["never-miss", counted("never-miss", longestRoutineRun(input.activity))],
+    ["never-miss", counted("never-miss", longestRoutineRun(input.activity, minSessionMinutes))],
     ["routine-builder", counted("routine-builder", maxConcurrentRoutines(input.routines))],
     [
       "locked-in",
@@ -205,10 +205,18 @@ const STATUS_PRIORITY: Record<RoutineEventStatus, number> = {
   neutral: 0,
 };
 
-function sessionStatus(entry: StoredActivityEntry): RoutineEventStatus {
+function sessionStatus(entry: StoredActivityEntry, minMinutes: number): RoutineEventStatus {
   switch (entry.kind) {
     case "session-completed":
-      return "completed";
+      // B.1: a completed session counts only at the minimum length. A shorter
+      // one is neutral, like an interrupted session, so it neither adds to nor
+      // breaks a routine's run.
+      return (entry.minutes ?? 0) >= minMinutes ? "completed" : "neutral";
+    case "session-not-completed":
+      // Only interrupted and technical-issue sessions are neutral (B.1). A
+      // joined occurrence that ended without finishing breaks the run, the
+      // same as a missed one; #15 never logs a joined occurrence as missed.
+      return "missed";
     case "routine-missed":
       return "missed";
     case "routine-skipped":
@@ -218,17 +226,42 @@ function sessionStatus(entry: StoredActivityEntry): RoutineEventStatus {
   }
 }
 
+const OCCURRENCE_ID = /^(?<routineId>.+)_(?<start>\d+)$/;
+
+/**
+ * The routine and occurrence an entry belongs to. A joined session record
+ * carries only `routineOccurrenceId`, built as `${routineId}_${start}` by the
+ * routines module; deriving it here means a caller that omits `routineId`
+ * cannot permanently leave the session out of Never Miss (the log is
+ * append-only and the first write wins).
+ */
+function routineOf(
+  entry: StoredActivityEntry,
+): { routineId: string; occurrenceId: string; start: number | null } | null {
+  const occurrenceId = entry.occurrenceId ?? entry.routineOccurrenceId;
+  if (!occurrenceId) return null;
+  const parsed = OCCURRENCE_ID.exec(occurrenceId);
+  const routineId = entry.routineId ?? parsed?.groups?.routineId ?? null;
+  if (!routineId) return null;
+  const start = parsed?.groups?.start !== undefined ? Number(parsed.groups.start) : null;
+  return {
+    routineId,
+    occurrenceId,
+    start: start !== null && Number.isFinite(start) ? start : null,
+  };
+}
+
 /**
  * One event per routine occurrence, from the log: a joined session's own
  * entry, or a missed/skipped occurrence's entry. Duplicate writes of the same
  * occurrence collapse, and the strongest status wins.
  */
-export function routineEvents(activity: readonly StoredActivityEntry[]): RoutineEvent[] {
+export function routineEvents(
+  activity: readonly StoredActivityEntry[],
+  minMinutes: number,
+): RoutineEvent[] {
   const events = new Map<string, RoutineEvent>();
   for (const entry of activity) {
-    const routineId = entry.routineId;
-    const occurrenceId = entry.occurrenceId ?? entry.routineOccurrenceId;
-    if (!routineId || !occurrenceId) continue;
     if (
       entry.kind !== "session-completed" &&
       entry.kind !== "session-not-completed" &&
@@ -239,13 +272,17 @@ export function routineEvents(activity: readonly StoredActivityEntry[]): Routine
     ) {
       continue;
     }
+    const routine = routineOf(entry);
+    if (!routine) continue;
     const event: RoutineEvent = {
-      routineId,
-      occurrenceId,
-      at: entry.occurrenceAt ?? entry.at,
-      status: sessionStatus(entry),
+      routineId: routine.routineId,
+      occurrenceId: routine.occurrenceId,
+      // The occurrence's own start sorts a joined session with the missed and
+      // skipped entries even though the session entry is written at its save.
+      at: routine.start ?? entry.occurrenceAt ?? entry.at,
+      status: sessionStatus(entry, minMinutes),
     };
-    const key = `${routineId}\u0000${occurrenceId}`;
+    const key = `${routine.routineId}\u0000${routine.occurrenceId}`;
     const previous = events.get(key);
     if (!previous || STATUS_PRIORITY[event.status] > STATUS_PRIORITY[previous.status]) {
       events.set(key, event);
@@ -257,11 +294,15 @@ export function routineEvents(activity: readonly StoredActivityEntry[]): Routine
 /**
  * The longest run of a single routine's occurrences that were joined and
  * completed with no miss in between (PRD B.5). A skip neither adds nor
- * breaks; an interrupted or technical-issue session is neutral (B.1).
+ * breaks; an interrupted or technical-issue session is neutral (B.1), and so
+ * is a completed session under the 10-minute minimum.
  */
-export function longestRoutineRun(activity: readonly StoredActivityEntry[]): number {
+export function longestRoutineRun(
+  activity: readonly StoredActivityEntry[],
+  minMinutes: number,
+): number {
   const byRoutine = new Map<string, RoutineEvent[]>();
-  for (const event of routineEvents(activity)) {
+  for (const event of routineEvents(activity, minMinutes)) {
     const list = byRoutine.get(event.routineId) ?? [];
     list.push(event);
     byRoutine.set(event.routineId, list);

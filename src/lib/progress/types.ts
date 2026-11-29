@@ -233,7 +233,10 @@ export type AwardTrigger =
   | {
       kind: "session";
       sessionId: string;
-      /** The routine this session came from, for Never Miss. */
+      /**
+       * The routine this session came from. Optional: the engine derives it
+       * from the session's `routineOccurrenceId` (`${routineId}_${start}`).
+       */
       routineId?: string | null;
     }
   | { kind: "routine-created" }
