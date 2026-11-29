@@ -54,7 +54,10 @@ export interface SidebarProps {
  * then status and the account. Expanded it shows labels; collapsed it is
  * an icon rail with tooltips. The same component fills the phone drawer.
  * Every destination is a real router link, so it works with the keyboard,
- * the middle mouse button and "open in a new tab".
+ * the middle mouse button and "open in a new tab". The links preload their
+ * chunks on render, not on hover: a click straight after load (or a test's
+ * synthetic click) has no intent delay, and the gate would otherwise show
+ * its splash until a cold route chunk arrived.
  */
 export function Sidebar({
   user,
@@ -77,6 +80,7 @@ export function Sidebar({
           aria-label="Dakoro, go to the dashboard"
           className="side__mark"
           onClick={() => onNavigate?.("dashboard")}
+          preload="render"
           search
           to="/app/dashboard"
         >
@@ -140,6 +144,7 @@ export function Sidebar({
                         aria-label={collapsed ? item.label : undefined}
                         className="side__item"
                         onClick={() => onNavigate?.(item.id)}
+                        preload="render"
                         search
                         to={item.to}
                       >

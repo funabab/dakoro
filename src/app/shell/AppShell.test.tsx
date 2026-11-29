@@ -24,8 +24,10 @@ function renderInRouter(node: ReactNode) {
     history: createMemoryHistory({ initialEntries: ["/app/dashboard"] }),
     scrollRestoration: false,
   });
+  const preloadRoute = vi.spyOn(router, "preloadRoute");
   return {
     router,
+    preloadRoute,
     ...render(<RouterContextProvider router={router}>{node}</RouterContextProvider>),
   };
 }
@@ -88,6 +90,27 @@ describe("AppShell", () => {
     }
     expect(dashboard).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Routines" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("preloads every destination as the sidebar renders, not on hover", () => {
+    const { preloadRoute } = renderInRouter(
+      <AppShell user={guest} variant="main">
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+
+    const targets = preloadRoute.mock.calls.map(
+      ([options]) => (options as { to?: string } | undefined)?.to,
+    );
+    for (const to of [
+      "/app/dashboard",
+      "/app/routines",
+      "/app/activity",
+      "/app/achievements",
+      "/app/settings",
+    ]) {
+      expect(targets).toContain(to);
+    }
   });
 
   it("gives a guest the sign-in nudge, no sign-out and a disabled sign-in", async () => {
