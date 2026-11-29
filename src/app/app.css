@@ -13,23 +13,31 @@
 @import "@heroui/styles/components/label.css" layer(components);
 @import "@heroui/styles/components/link.css" layer(components);
 @import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/toggle-button.css" layer(components);
+@import "@heroui/styles/components/toggle-button-group.css" layer(components);
 @import "@heroui/styles/components/dropdown.css" layer(components);
 @import "@heroui/styles/components/list-box-item.css" layer(components);
 @import "@heroui/styles/components/list-box-section.css" layer(components);
 @import "@heroui/styles/components/list-box.css" layer(components);
 @import "@heroui/styles/components/menu-item.css" layer(components);
 @import "@heroui/styles/components/menu.css" layer(components);
+@import "@heroui/styles/components/tag-group.css" layer(components);
+@import "@heroui/styles/components/tag.css" layer(components);
+@import "@heroui/styles/components/slider.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/alert.css" layer(components);
 @import "@heroui/styles/components/empty-state.css" layer(components);
 @import "@heroui/styles/components/progress-bar.css" layer(components);
 @import "@heroui/styles/components/spinner.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
+@import "@heroui/styles/components/number-field.css" layer(components);
+@import "@heroui/styles/components/textarea.css" layer(components);
 @import "@heroui/styles/components/textfield.css" layer(components);
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/avatar.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
 @import "@heroui/styles/components/drawer.css" layer(components);
+@import "@heroui/styles/components/modal.css" layer(components);
 @import "@heroui/styles/components/popover.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);
 @import "@heroui/styles/components/kbd.css" layer(components);
@@ -39,6 +47,7 @@
 @import "../design-system/components.css";
 
 @import "./styles/frame.css";
+@import "./styles/info-tip.css";
 @import "./styles/eri.css";
 @import "./styles/sign-in-form.css";
 @import "./styles/sign-in-glimpse.css";
@@ -48,7 +57,12 @@
 @import "./styles/sidebar.css";
 @import "./styles/phone-menu.css";
 @import "./styles/dashboard.css";
+@import "./styles/composer.css";
+@import "./styles/upcoming.css";
+@import "./styles/setup.css";
 @import "./styles/dashboard-lists.css";
+@import "./styles/buddy.css";
+@import "./styles/page.css";
 
 @layer components {
   :root {

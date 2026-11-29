@@ -236,15 +236,18 @@ describe("AppShell", () => {
     );
   });
 
-  it("pauses Start session and says why it is not available", () => {
+  it("opens session setup from Start session", async () => {
+    const user = userEvent.setup();
     renderInRouter(
       <AppShell user={guest} variant="main">
         <p>Dashboard content</p>
       </AppShell>,
     );
 
-    const start = screen.getByRole("button", { name: "Start session" });
-    expect(start).toBeDisabled();
-    expect(screen.getByRole("group", { name: "Start session" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start a session" });
+    expect(
+      within(dialog).getByRole("heading", { name: "What are we getting done?" }),
+    ).toBeInTheDocument();
   });
 });

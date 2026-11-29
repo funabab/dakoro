@@ -2,6 +2,7 @@ import { Spinner, Tooltip } from "@heroui/react";
 import { WifiDisconnected01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode } from "react";
+import { InfoTip } from "../InfoTip";
 import type { ModelStatus } from "../model-status";
 
 /**
@@ -14,12 +15,15 @@ function StatusRow({
   title,
   detail,
   tone,
+  tip,
 }: {
   collapsed: boolean;
   icon: ReactNode;
   title: string;
   detail: string;
   tone: "quiet" | "ready" | "warning";
+  /** A short explanation beside the title (owner's info tips). */
+  tip?: string;
 }) {
   const row = (
     <span className="side__status-icon" aria-hidden="true">
@@ -50,7 +54,10 @@ function StatusRow({
     <div className="side__status" data-tone={tone} role="status">
       {row}
       <span className="side__status-text">
-        <strong>{title}</strong>
+        <span className="info-line">
+          <strong>{title}</strong>
+          {tip ? <InfoTip content={{ text: tip }} label={title} /> : null}
+        </span>
         <small>{detail}</small>
       </span>
     </div>
@@ -72,6 +79,7 @@ export function ModelIndicator({ status, collapsed }: { status: ModelStatus; col
       collapsed={collapsed}
       detail="Models loaded on this computer"
       icon={<span className="side__dot" />}
+      tip="Buddy's AI runs on this computer. This shows whether it's loaded and ready for a session."
       title="Buddy is ready"
       tone="ready"
     />

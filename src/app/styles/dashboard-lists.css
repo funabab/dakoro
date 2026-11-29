@@ -1,35 +1,14 @@
 /** Dashboard lists (upcoming, activity), Eri's empty states, phone layout. */
 @layer components {
-  /* Same column lines as the row above: 7 under Start, 5 under Check-ins. */
   .dash-list {
     display: flex;
     flex-direction: column;
-    grid-column: span 5;
-  }
-
-  .dash-list--upcoming {
-    grid-column: span 7;
   }
 
   .dash-list > .card__content {
     display: flex;
     flex: 1;
     flex-direction: column;
-  }
-
-  /* Takes whatever height the list leaves, so the card never ends in air. */
-  .dash-list .rows__add {
-    flex: 1;
-    width: 100%;
-    min-height: 48px;
-    margin-top: 8px;
-    border: 2px dashed color-mix(in srgb, var(--border) 55%, transparent);
-    color: var(--muted);
-  }
-
-  .dash-list .rows__add:is(:hover, [data-hovered="true"]) {
-    border-color: var(--print-ink);
-    color: var(--foreground);
   }
 
   .rows {
@@ -48,31 +27,6 @@
 
   .rows__item + .rows__item:not([data-due]) {
     box-shadow: 0 -1px 0 color-mix(in srgb, var(--border) 28%, transparent);
-  }
-
-  /* In its join window: the one row that asks for attention. */
-  .rows__item[data-due] {
-    margin-bottom: 6px;
-    padding: 10px 12px;
-    border: 2px solid var(--print-ink);
-    background: var(--accent-soft);
-  }
-
-  .rows__item[data-due] + .rows__item {
-    box-shadow: none;
-  }
-
-  .rows__when {
-    width: 6.75rem;
-    font-size: var(--text-small);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .rows__item[data-due] .rows__when {
-    width: auto;
-    color: var(--accent-soft-foreground);
-    font: 800 1.125rem / 1 var(--font-display);
   }
 
   .rows__main {
@@ -97,12 +51,6 @@
 
   .rows__time {
     white-space: nowrap;
-  }
-
-  .rows__actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
   }
 
   .rows__icon {
@@ -163,13 +111,40 @@
     margin-top: 8px;
   }
 
+  /* A page of the app this slice doesn't design. */
+  .dash-later {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 8px;
+    min-height: min(70svh, 560px);
+    padding: 24px;
+    text-align: center;
+  }
+
+  .dash-later h1 {
+    font: 800 var(--text-h2) / 1 var(--font-display);
+  }
+
+  .dash-later__code {
+    margin-top: 12px;
+    padding: 14px 18px;
+    border-radius: var(--radius-control-lg);
+    background: var(--surface);
+    font-size: var(--text-small);
+    text-align: left;
+  }
+
+  .dash-later p {
+    max-width: 26rem;
+    color: var(--muted);
+  }
+
   /* ---------- Narrower ---------- */
 
-  @media (max-width: 1180px) {
-    .dash-start,
-    .dash-streak,
-    .dash-list {
-      grid-column: 1 / -1;
+  @media (max-width: 1080px) {
+    .dash__pair {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
@@ -178,8 +153,18 @@
       padding: 14px 14px 20px;
     }
 
+    /* The menu button floats top right: the mark and jumps keep left. */
+    .dash__top {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      padding-right: 52px;
+    }
+
     .dash__mark {
       display: inline-flex;
+      width: 100%;
+      min-height: 44px;
+      align-items: center;
     }
 
     .dash__mark img {
@@ -187,66 +172,27 @@
       height: 32px;
     }
 
-    .dash-start {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas:
-        "buddy"
-        "copy"
-        "form";
-      gap: 14px;
+    .dash__jumps {
+      margin-left: -10px;
     }
 
-    .dash .card,
-    .dash .dash-start {
-      padding: 16px;
-    }
-
-    .dash-start__buddy {
+    .dash__notice {
+      display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      align-items: center;
-      justify-items: start;
+      align-items: start;
     }
 
-    .dash-start__buddy .avatar {
-      order: -1;
-      width: 52px;
-      height: 52px;
+    .dash__notice .button {
+      grid-column: 2;
+      justify-self: start;
     }
 
-    .dash-start__buddy .buddy-avatar {
-      order: -1;
-      width: 52px;
-      height: 52px;
-    }
-
-    .dash-start__line {
-      max-width: none;
-    }
-
-    .dash-start__line::before {
-      top: calc(50% - 7px);
-      right: auto;
-      bottom: auto;
-      left: -9px;
-      border-right: 0;
-      border-left: 2px solid var(--print-ink);
-    }
-
-    .rows__when {
-      width: 4.75rem;
+    .dash .card {
+      padding: 16px;
     }
 
     .rows__time {
       display: none;
-    }
-
-    .rows__item[data-due] {
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    .rows__item[data-due] .rows__actions {
-      grid-column: 1 / -1;
-      justify-content: space-between;
     }
   }
 }

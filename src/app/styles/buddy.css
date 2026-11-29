@@ -1,0 +1,248 @@
+/** Buddy's avatar (Eri or a DiceBear character) and the picker for it. */
+@layer components {
+  .avatar.buddy-avatar {
+    --avatar-size: var(--buddy-size, 40px);
+    width: var(--buddy-size, 40px);
+    height: var(--buddy-size, 40px);
+    border: 2px solid var(--print-ink);
+    background: var(--surface);
+  }
+
+  /* Eri's head has no backdrop: a pale peel paper behind it. The art is
+     framed for a round crop, so it fills the circle with no nudging. */
+  .avatar.buddy-avatar[data-kind="eri"] {
+    background: color-mix(in srgb, var(--peel-fill) 34%, var(--surface));
+  }
+
+  .buddy-avatar[data-kind="eri"] .avatar__image {
+    object-fit: cover;
+  }
+}
+
+/* ---------- The picker: styles by face, then an endless grid ---------- */
+@property --buddy-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --buddy-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@layer components {
+  .buddy-pick {
+    --buddy-cell: 60px;
+    --buddy-gap: 10px;
+    --buddy-cols: 6;
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  /*
+   * The styles sit in one row that scrolls sideways. An edge fades only
+   * while there is more beyond it: the fade widths follow the scroll
+   * position, and stay at zero when every style fits.
+   */
+  .buddy-pick__rail {
+    max-width: 100%;
+    padding: 4px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 48px;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--buddy-fade-start),
+      #000 calc(100% - var(--buddy-fade-end)),
+      transparent
+    );
+    animation: buddy-rail-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+
+  @keyframes buddy-rail-fade {
+    0% {
+      --buddy-fade-start: 0px;
+      --buddy-fade-end: 36px;
+    }
+
+    8%,
+    92% {
+      --buddy-fade-start: 36px;
+      --buddy-fade-end: 36px;
+    }
+
+    100% {
+      --buddy-fade-start: 36px;
+      --buddy-fade-end: 0px;
+    }
+  }
+
+  .buddy-pick__styles {
+    display: flex;
+    gap: 6px;
+    width: max-content;
+  }
+
+  .buddy-pick__styles .toggle-button {
+    flex: none;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: var(--radius-control-pill);
+    background: transparent;
+  }
+
+  .buddy-pick__face {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-control-pill);
+  }
+
+  .buddy-pick__styles .toggle-button:is(:hover, [data-hovered="true"]) {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  }
+
+  .buddy-pick__styles .toggle-button[data-selected="true"] {
+    border-color: var(--print-ink);
+    background: var(--surface);
+  }
+
+  /* Three rows and a slice of the fourth, so it reads as a scroll. */
+  .list-box.buddy-pick__grid {
+    display: grid;
+    grid-template-columns: repeat(var(--buddy-cols), var(--buddy-cell));
+    gap: var(--buddy-gap);
+    align-content: start;
+    justify-content: center;
+    width: 100%;
+    height: calc(3.5 * var(--buddy-cell) + 3 * var(--buddy-gap) + 12px);
+    padding: 6px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+  }
+
+  .buddy-pick__grid > .buddy-pick__item {
+    width: var(--buddy-cell);
+    min-height: 0;
+    height: var(--buddy-cell);
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 2px solid transparent;
+    border-radius: var(--radius-control-pill);
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+    outline-offset: 2px;
+  }
+
+  .buddy-pick__art {
+    width: 100%;
+    height: 100%;
+  }
+
+  .buddy-pick__item[data-kind="eri"] {
+    background: color-mix(in srgb, var(--peel-fill) 34%, var(--surface));
+  }
+
+  .buddy-pick__item[data-kind="eri"] > .buddy-pick__art {
+    object-fit: cover;
+  }
+
+  .buddy-pick__grid > .buddy-pick__item[data-selected="true"] {
+    border-color: var(--print-ink);
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .buddy-pick__grid > .buddy-pick__item {
+      transition: scale 160ms var(--app-ease-out);
+    }
+
+    .buddy-pick__grid > .buddy-pick__item:is(:hover, [data-hovered="true"]) {
+      scale: 1.08;
+    }
+  }
+
+  /* ---------- Onboarding: Buddy setup ---------- */
+
+  .buddy-step {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    width: min(100%, 28rem);
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .buddy-step__face {
+    margin-bottom: 10px;
+    box-shadow: 4px 4px 0 var(--print-ink);
+  }
+
+  /* The picker's one visible label, with the owner's info tip on it. */
+  .buddy-step__look {
+    justify-content: center;
+    min-height: 24px;
+    margin-block: -2px -6px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+
+  .buddy-step__problem {
+    width: 100%;
+    margin-top: 14px;
+    text-align: left;
+  }
+
+  .buddy-step__name {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-block: 18px 22px;
+  }
+
+  .buddy-step__name .label {
+    color: var(--muted);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .buddy-step__name .input {
+    width: 11rem;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .buddy-step__actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 20px;
+  }
+
+  @media (max-width: 520px) {
+    .buddy-pick {
+      --buddy-cell: 56px;
+      --buddy-gap: 8px;
+      --buddy-cols: 5;
+    }
+
+    .buddy-step__face {
+      --buddy-size: 84px;
+    }
+  }
+}

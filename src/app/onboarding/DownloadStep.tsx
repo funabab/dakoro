@@ -10,6 +10,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useSyncExternalStore } from "react";
+import { InfoTip } from "../InfoTip";
 import { type DownloadPhase, percentOf } from "./download-progress/shared";
 import { TrailProgress } from "./download-progress/TrailProgress";
 import { type FrameStepId, OnboardingFrame } from "./OnboardingFrame";
@@ -29,7 +30,7 @@ export function useWideStage() {
   );
 }
 
-type Fact = { icon: IconSvgElement; label: string };
+type Fact = { icon: IconSvgElement; label: string; tip?: string };
 
 /** The voice model is small and the app fetches it, so Nano's "big one" lines don't fit. */
 function voiceNote(phase: DownloadPhase, fraction: number) {
@@ -58,7 +59,11 @@ const MODELS: Record<
     facts: [
       { icon: HardDriveIcon, label: "Several GB" },
       { icon: Wifi01Icon, label: "Best on Wi-Fi" },
-      { icon: Shield01Icon, label: "Private" },
+      {
+        icon: Shield01Icon,
+        label: "Private",
+        tip: "Gemini Nano runs on this computer. Nothing about you is sent to download it.",
+      },
     ],
   },
   voice: {
@@ -153,7 +158,14 @@ export function DownloadStep({
               {copy.facts.map((fact) => (
                 <li key={fact.label}>
                   <HugeiconsIcon aria-hidden="true" icon={fact.icon} size={18} strokeWidth={1.8} />
-                  {fact.label}
+                  {fact.tip ? (
+                    <span className="info-line">
+                      <span>{fact.label}</span>
+                      <InfoTip content={{ text: fact.tip }} label={fact.label} />
+                    </span>
+                  ) : (
+                    fact.label
+                  )}
                 </li>
               ))}
             </ul>

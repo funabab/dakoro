@@ -58,6 +58,14 @@ describe("PromptApiMissingStep", () => {
     expect(onCheckAgain).toHaveBeenCalledOnce();
   });
 
+  it("names Windows exactly as the can't-run screen does", () => {
+    render(<PromptApiMissingStep />);
+    expect(
+      screen.getByText(/Windows 10 or 11, macOS 13\+, Linux or Chromebook Plus/),
+    ).toBeVisible();
+    expect(screen.queryByText(/Windows 10\/11/)).toBeNull();
+  });
+
   it("sends the browser to Google's guide", () => {
     render(<PromptApiMissingStep />);
 
@@ -303,9 +311,10 @@ describe("SpeechStep", () => {
     skipVoiceInput();
 
     render(<SpeechStep install={fake.install} onComplete={onComplete} />);
-    await user.click(screen.getByRole("button", { name: "Install the speech pack" }));
+    expect(screen.getByRole("button", { name: "About Your voice" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Install" }));
 
-    expect(await screen.findByText(/speech pack is installed/)).toBeInTheDocument();
+    expect(await screen.findByText("All set. Voice input is on.")).toBeInTheDocument();
     expect(fake.installs).toBe(1);
     expect(isVoiceInputOff()).toBe(false);
     expect(isVoiceInputSkipped()).toBe(false);
@@ -314,21 +323,20 @@ describe("SpeechStep", () => {
     expect(onComplete).toHaveBeenCalledOnce();
   });
 
-  it("skips the step and turns voice input off", async () => {
+  it("skips after a failed install and turns voice input off", async () => {
     const user = userEvent.setup();
-    const fake = createFakeSpeech({ status: "missing" });
     const onComplete = vi.fn();
 
-    render(<SpeechStep install={fake.install} onComplete={onComplete} />);
-    await user.click(screen.getByRole("button", { name: "Skip voice input" }));
+    render(<SpeechStep install={async () => false} onComplete={onComplete} />);
+    await user.click(screen.getByRole("button", { name: "Install" }));
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
 
     expect(onComplete).toHaveBeenCalledOnce();
-    expect(fake.installs).toBe(0);
     expect(isVoiceInputOff()).toBe(true);
     expect(isVoiceInputSkipped()).toBe(true);
   });
 
-  it("shows Chrome's refusal and lets the user try again", async () => {
+  it("shows the approved failure line and lets the user try again", async () => {
     const user = userEvent.setup();
     const fake = createFakeSpeech({
       status: "missing",
@@ -336,13 +344,33 @@ describe("SpeechStep", () => {
     });
 
     render(<SpeechStep install={fake.install} onComplete={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "Install the speech pack" }));
+    await user.click(screen.getByRole("button", { name: "Install" }));
 
-    expect(await screen.findByText("Needs a click")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Chrome didn't install it. Skip turns voice input off.",
+    );
     expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
     expect(isVoiceInputOff()).toBe(true);
     // A failed install is not the user's Skip, so the step can come back.
     expect(isVoiceInputSkipped()).toBe(false);
+  });
+
+  it("can retry after a failure and finish", async () => {
+    const user = userEvent.setup();
+    const install = vi
+      .fn<() => Promise<boolean>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
+
+    render(<SpeechStep install={install} onComplete={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Install" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("All set. Voice input is on.")).toBeInTheDocument();
+    expect(install).toHaveBeenCalledTimes(2);
+    expect(isVoiceInputOff()).toBe(false);
   });
 });
 
@@ -352,38 +380,68 @@ describe("BuddySetupStep", () => {
     const onSave = vi.fn(async (_profile: BuddyProfile) => undefined);
 
     render(<BuddySetupStep onSave={onSave} />);
-    await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    await user.click(screen.getByRole("button", { name: "Skip" }));
 
     expect(onSave).toHaveBeenCalledOnce();
     expect(onSave).toHaveBeenCalledWith(DEFAULT_BUDDY_PROFILE);
   });
 
-  it("writes the chosen name, trimmed", async () => {
+  it("writes the chosen name, trimmed, and keeps Eri", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(async (_profile: BuddyProfile) => undefined);
 
     render(<BuddySetupStep onSave={onSave} />);
-    const input = screen.getByRole("textbox", { name: "What should Buddy call you?" });
-    await user.clear(input);
+    const input = screen.getByRole("textbox", { name: "Buddy calls you" });
     await user.type(input, "  Ada  ");
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(onSave).toHaveBeenCalledWith({
       userName: "Ada",
-      avatar: DEFAULT_BUDDY_PROFILE.avatar,
+      avatar: { kind: "eri" },
     });
   });
 
-  it("refuses an empty name without writing", async () => {
+  it("keeps 'Friend' when the name is left empty", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(async (_profile: BuddyProfile) => undefined);
 
     render(<BuddySetupStep onSave={onSave} />);
-    await user.clear(screen.getByRole("textbox", { name: "What should Buddy call you?" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByText("Buddy needs something to call you.")).toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledWith(DEFAULT_BUDDY_PROFILE);
+  });
+
+  it("writes the DiceBear character the user picked", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async (_profile: BuddyProfile) => undefined);
+
+    render(<BuddySetupStep onSave={onSave} />);
+    // The grid loads its style's data, then offers characters from it.
+    await user.click(await screen.findByRole("option", { name: "Character 1" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(onSave).toHaveBeenCalledWith({
+      userName: "Friend",
+      avatar: { kind: "dicebear", style: "critters", seed: "critters-0" },
+    });
+  });
+
+  it("offers the CC BY styles only where credits can be shown", () => {
+    const { unmount } = render(<BuddySetupStep allowCreditStyles onSave={vi.fn()} />);
+    expect(screen.getAllByRole("radio", { name: /.+/ })).toHaveLength(13);
+    unmount();
+    render(<BuddySetupStep allowCreditStyles={false} onSave={vi.fn()} />);
+    // Adventurer, Adventurer Neutral, Fun Emoji and Big Smile stay out.
+    expect(screen.getAllByRole("radio", { name: /.+/ })).toHaveLength(9);
+    expect(screen.queryByRole("radio", { name: "Adventurers" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Emoji" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Big smiles" })).toBeNull();
+  });
+
+  it("puts the owner's info tips beside the name and the picker", () => {
+    render(<BuddySetupStep onSave={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "About Buddy calls you" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About Buddy's look" })).toBeInTheDocument();
   });
 
   it("shows a failed save and lets the user retry", async () => {
@@ -394,10 +452,10 @@ describe("BuddySetupStep", () => {
       .mockResolvedValue(undefined);
 
     render(<BuddySetupStep onSave={onSave} />);
-    await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    await user.click(screen.getByRole("button", { name: "Skip" }));
 
     expect(await screen.findByText("offline")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    await user.click(screen.getByRole("button", { name: "Skip" }));
 
     expect(onSave).toHaveBeenCalledTimes(2);
   });

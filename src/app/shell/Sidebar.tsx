@@ -8,7 +8,6 @@ import { Focusable } from "react-aria/Focusable";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import type { ModelStatus } from "../model-status";
-import { SoonTooltip } from "../SoonTooltip";
 import { AccountArea } from "./AccountArea";
 import { APP_NAV, type AppPage, appPageForPath, type ShellUser } from "./nav";
 import { ModelIndicator, OfflineNotice } from "./StatusRows";
@@ -45,6 +44,8 @@ export interface SidebarProps {
   onToggle?: () => void;
   /** Called after a destination is chosen (the drawer uses it to close). */
   onNavigate?: (page: AppPage) => void;
+  /** Opens session setup as a modal (owner, round 4). */
+  onStart?: () => void;
   onSignOut?: () => void;
   onSettings?: () => void;
 }
@@ -66,6 +67,7 @@ export function Sidebar({
   collapsed,
   onToggle,
   onNavigate,
+  onStart,
   onSignOut,
   onSettings,
 }: SidebarProps) {
@@ -114,21 +116,18 @@ export function Sidebar({
         ) : null}
       </div>
 
-      {/* Session setup is not built yet: the action stays visible, with the
-          reason, instead of starting something imaginary. */}
-      <SoonTooltip className="side__start-wrap" label="Start session" placement="right">
-        <Button
-          aria-label={collapsed ? "Start session" : undefined}
-          className="side__start"
-          fullWidth
-          isDisabled
-          size="md"
-          variant="primary"
-        >
-          <HugeiconsIcon icon={PlayIcon} size={18} strokeWidth={2.2} />
-          <span className="side__label">Start session</span>
-        </Button>
-      </SoonTooltip>
+      <Button
+        aria-label={collapsed ? "Start session" : undefined}
+        className="side__start"
+        fullWidth
+        isDisabled={offline}
+        onPress={onStart}
+        size="md"
+        variant="primary"
+      >
+        <HugeiconsIcon icon={PlayIcon} size={18} strokeWidth={2.2} />
+        <span className="side__label">Start session</span>
+      </Button>
 
       <nav aria-label="Main" className="side__nav">
         <LayoutGroup id={onToggle ? "side" : "drawer"}>

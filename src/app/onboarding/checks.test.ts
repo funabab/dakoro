@@ -61,7 +61,17 @@ describe("fakeCheckScenarioFromSearch", () => {
   });
 
   it("recognises every scenario", () => {
-    for (const scenario of ["all-ok", "no-prompt-api", "cannot-run", "needs-nano", "speech-only"]) {
+    for (const scenario of [
+      "all-ok",
+      "no-prompt-api",
+      "cannot-run",
+      "needs-nano",
+      "slowDownloads",
+      "slowDownloadsHeld",
+      "errorMidDownload",
+      "speech-only",
+      "speech-install-fails",
+    ]) {
       expect(isFakeCheckScenario(scenario)).toBe(true);
     }
     expect(isFakeCheckScenario("all_ok")).toBe(false);

@@ -20,6 +20,7 @@ import { Route as AppAchievementsRouteImport } from './routes/app.achievements'
 import { Route as AppActivityRouteImport } from './routes/app.activity'
 import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
 import { Route as AppRoutinesRouteImport } from './routes/app.routines'
+import { Route as AppSessionRouteImport } from './routes/app.session'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppSignInRouteImport } from './routes/app.sign-in'
 import { Route as AppOnboardingStepRouteImport } from './routes/app.onboarding.$step'
@@ -79,6 +80,11 @@ const AppRoutinesRoute = AppRoutinesRouteImport.update({
   path: '/routines',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSessionRoute = AppSessionRouteImport.update({
+  id: '/session',
+  path: '/session',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/app/activity': typeof AppActivityRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/routines': typeof AppRoutinesRoute
+  '/app/session': typeof AppSessionRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/sign-in': typeof AppSignInRoute
   '/app/': typeof AppIndexRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/app/activity': typeof AppActivityRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/routines': typeof AppRoutinesRoute
+  '/app/session': typeof AppSessionRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/sign-in': typeof AppSignInRoute
   '/app': typeof AppIndexRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/app/activity': typeof AppActivityRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/routines': typeof AppRoutinesRoute
+  '/app/session': typeof AppSessionRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/sign-in': typeof AppSignInRoute
   '/app/': typeof AppIndexRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/app/activity'
     | '/app/dashboard'
     | '/app/routines'
+    | '/app/session'
     | '/app/settings'
     | '/app/sign-in'
     | '/app/'
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/app/activity'
     | '/app/dashboard'
     | '/app/routines'
+    | '/app/session'
     | '/app/settings'
     | '/app/sign-in'
     | '/app'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/app/activity'
     | '/app/dashboard'
     | '/app/routines'
+    | '/app/session'
     | '/app/settings'
     | '/app/sign-in'
     | '/app/'
@@ -280,6 +292,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRoutinesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/session': {
+      id: '/app/session'
+      path: '/session'
+      fullPath: '/app/session'
+      preLoaderRoute: typeof AppSessionRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/settings': {
       id: '/app/settings'
       path: '/settings'
@@ -310,6 +329,7 @@ interface AppRouteChildren {
   AppActivityRoute: typeof AppActivityRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppRoutinesRoute: typeof AppRoutinesRoute
+  AppSessionRoute: typeof AppSessionRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppSignInRoute: typeof AppSignInRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -322,6 +342,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppActivityRoute: AppActivityRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppRoutinesRoute: AppRoutinesRoute,
+  AppSessionRoute: AppSessionRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppSignInRoute: AppSignInRoute,
   AppIndexRoute: AppIndexRoute,
