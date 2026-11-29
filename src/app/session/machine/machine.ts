@@ -16,6 +16,7 @@ import type {
   BuddyReplyInput,
   JudgeInput,
   JudgeResult,
+  ScreenSetup,
   SessionContext,
   SessionDeps,
   SessionEvent,
@@ -277,8 +278,8 @@ export function createSessionMachine(deps: SessionDeps) {
        * cleanup and calls unwatch. The lifecycle raises WATCH_START/WATCH_STOP
        * instead of calling the screen directly.
        */
-      watchScreen: fromCallback<SessionEvent>(({ sendBack }) => {
-        deps.screen.watch((event) => sendBack(event));
+      watchScreen: fromCallback<SessionEvent, ScreenSetup>(({ sendBack, input }) => {
+        deps.screen.watch((event) => sendBack(event), input);
         return () => deps.screen.unwatch();
       }),
       judge: fromPromise<JudgeResult, JudgeInput>(async ({ input }) => {
@@ -1404,7 +1405,10 @@ export function createSessionMachine(deps: SessionDeps) {
                 on: { WATCH_START: "active" },
               },
               active: {
-                invoke: { src: "watchScreen" },
+                invoke: {
+                  src: "watchScreen",
+                  input: ({ context }) => ({ goal: context.goal, keyNames: context.keyNames }),
+                },
                 on: { WATCH_STOP: "idle" },
               },
             },

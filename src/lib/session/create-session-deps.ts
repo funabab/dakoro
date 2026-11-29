@@ -81,6 +81,8 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
   const keyNames = createKeyNamesAdapter({
     nano,
     onPrepared: (goal, names) => {
+      state.goal = goal;
+      state.keyNames = [...names];
       sendEvent({ type: "KEY_NAMES_PREPARED", goal, keyNames: names });
     },
   });
@@ -88,7 +90,6 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
   const watcher = createScreenWatcher({
     capture,
     readFrame: createFrameReader(nano).read,
-    setup: () => state,
   });
 
   const buddy = createBuddyReplies({ nano });
