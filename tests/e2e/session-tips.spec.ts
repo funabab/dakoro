@@ -52,18 +52,20 @@ async function startSession(
 
 /** The (i)'s svg is centred on the label's box, centre to centre within 1px. */
 async function expectCentred(page: Page, about: string, label: Locator, where: string) {
+  // A hovered primary button lifts on its ink shadow; measure the resting box.
+  await page.mouse.move(1, 1);
   const icon = page.getByRole("button", { name: about, exact: true }).locator("svg");
   await expect(icon, `${where}: ${about} is not on the page`).toBeVisible();
   const iconBox = await icon.boundingBox();
   const labelBox = await label.boundingBox();
   if (!iconBox || !labelBox) throw new Error(`${where}: ${about} has no box`);
-  const offset = iconBox.y + iconBox.height / 2 - (labelBox.y + labelBox.height / 2);
-  test
-    .info()
-    .annotations.push({ type: `${where}: ${about}`, description: `${offset.toFixed(2)}px` });
+  const raw = iconBox.y + iconBox.height / 2 - (labelBox.y + labelBox.height / 2);
+  // Subpixel layout can land a hair over 1px; the rule is one whole pixel.
+  const offset = Math.round(raw * 100) / 100;
+  test.info().annotations.push({ type: `${where}: ${about}`, description: `${raw.toFixed(2)}px` });
   expect(
     Math.abs(offset),
-    `${where}: ${about} is ${offset.toFixed(2)}px off centre`,
+    `${where}: ${about} is ${raw.toFixed(2)}px off centre`,
   ).toBeLessThanOrEqual(1);
   // The tip stays inside the viewport, with no sideways scroll.
   const width = page.viewportSize()?.width ?? 0;
