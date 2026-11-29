@@ -601,7 +601,7 @@ Acceptance:
   - **Time during a session** is measured with a clock that doesn't follow the computer's clock, so changing the clock mid-session can't stretch or shrink a session.
   - **When server code becomes possible,** move time fully server-side and remove this workaround.
 - **Session log in memory:** the activity log for an on-screen session is kept in memory only, sent to the judge at the end and then discarded. It has to stay small enough for sessions lasting hours (S6).
-- **Browser:** desktop Chrome with the Prompt API and Gemini Nano. **The minimum tested version is Chrome 158.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
+- **Browser:** desktop Chrome with the Prompt API and Gemini Nano. **The minimum supported version is Chrome 148, the first desktop release with the Prompt API for web pages.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
 - **Voice model:** single-thread build of `phonon-tts`, so no cross-origin isolation headers are needed; about 66 MB, downloaded once from Hugging Face.
 - **Developer settings** live in the build configuration (environment variables), not the UI: nudge timings, idle time, frame interval, change-check interval and change threshold, maximum duration, session cap, end-prompt reminder and timeout, heartbeat and its timeout, routine join window, speaking limit, the award minimum and the cloud judge model. Defaults are in Appendix A.
 - **Missed occurrences without a server:** they are worked out when the app opens, from each routine's schedule and the last visit (see 9.11).
