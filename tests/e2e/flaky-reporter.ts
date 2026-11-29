@@ -17,7 +17,10 @@ class FlakyReporter implements Reporter {
 
   onTestEnd(test: TestCase, result: TestResult): void {
     this.tests.set(test.id, {
-      title: test.titlePath().join(" › "),
+      title: test
+        .titlePath()
+        .filter((part) => part.length > 0)
+        .join(" › "),
       status: result.status,
       retries: result.retry,
       ...(result.error?.message
