@@ -25,7 +25,7 @@ function FooterEri() {
   const line = lineIndex === null ? null : ERI_LINES[lineIndex];
 
   return (
-    <span className="absolute right-[-0.02em] bottom-[0.5em] h-[0.6em] w-[0.6em]">
+    <span className="pointer-events-none absolute right-[-0.02em] bottom-[0.5em] h-[0.6em] w-[0.6em]">
       <AnimatePresence>
         {line ? (
           <motion.span
@@ -47,7 +47,7 @@ function FooterEri() {
       </span>
       <button
         aria-label="Say hi to Eri"
-        className="group block h-full w-full cursor-pointer rounded-full [clip-path:inset(8%_12%_8%_10%)] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)]"
+        className="group pointer-events-auto block h-full w-full cursor-pointer rounded-full [clip-path:inset(8%_12%_8%_10%)] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)]"
         onClick={() => {
           setLineIndex((i) => (i === null ? 0 : (i + 1) % ERI_LINES.length));
           setWiggle((w) => w + 1);
