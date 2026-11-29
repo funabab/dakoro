@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { DEFAULT_MODEL, type LoadProgress } from "phonon-tts";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -6,9 +7,22 @@ import {
   createVoiceModelAdapter,
   downloadVoiceModel,
   isVoiceModelReady,
+  VOICE_CACHE_NAME,
   VOICE_LOAD_OPTIONS,
   type VoiceModelLoader,
 } from "./voice";
+
+/**
+ * phonon-tts keeps `fetch.js` out of its exports map, so its file store is
+ * loaded by path. Tests use the installed code itself, not copies of its cache
+ * layout or URL encoding.
+ */
+const require = createRequire(import.meta.url);
+const phononFetch = require("../../../node_modules/phonon-tts/fetch.js") as {
+  readonly CACHE_NAME: string;
+  fetchBytes(url: string, options?: { cache?: boolean }): Promise<Uint8Array>;
+  storeBytes(url: string, bytes: ArrayBuffer | Uint8Array): Promise<boolean>;
+};
 
 // Pinned by phonon-tts 0.7.1; the readiness check reads this commit's URLs.
 const SHA = "92741c5b07d085ff840e26fea8ce43110b87852f";
@@ -63,7 +77,7 @@ function fakeStorage(
   cache: CacheLike,
   options: { name?: string; keys?: () => Promise<readonly string[]> } = {},
 ): CacheStorageLike {
-  const name = options.name ?? "phonon-tts-v1";
+  const name = options.name ?? VOICE_CACHE_NAME;
   return {
     keys: options.keys ?? (async () => [name]),
     open: async (opened) => (opened === name ? cache : emptyCache()),
@@ -122,6 +136,17 @@ describe("isVoiceModelReady", () => {
     await expect(
       isVoiceModelReady({ caches: fakeStorage(cache, { name: "some-other-cache" }) }),
     ).resolves.toBe(false);
+  });
+
+  it("ignores an orphaned cache from an older phonon-tts", async () => {
+    const cache = fakeCache({ [HUB_API]: hubInfo, ...cachedFiles });
+    await expect(
+      isVoiceModelReady({ caches: fakeStorage(cache, { name: "phonon-tts-v0" }) }),
+    ).resolves.toBe(false);
+  });
+
+  it("matches the installed phonon-tts's cache name", () => {
+    expect(VOICE_CACHE_NAME).toBe(phononFetch.CACHE_NAME);
   });
 
   it("is false when the Hub answer is corrupt and the files are gone", async () => {

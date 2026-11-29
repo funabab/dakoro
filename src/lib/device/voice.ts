@@ -3,7 +3,14 @@ import { abortReason, throwIfAborted } from "./abort";
 import { createFileProgressReporter } from "./progress";
 
 const HUB = "https://huggingface.co";
-const CACHE_PREFIX = "phonon-tts-";
+/**
+ * phonon-tts's own cache, exact: `CACHE_NAME` in its `fetch.js`. The package
+ * bumps it to orphan everything an older version cached, and does not export
+ * it, so `voice.test.ts` asserts this constant against the installed file. If
+ * that test fails after an upgrade, read the new name and update this line; do
+ * not accept a prefix, or an orphaned cache would count as ready.
+ */
+export const VOICE_CACHE_NAME = "phonon-tts-v1";
 const WEIGHT_FILES = ["model.q8.gguf", "model.safetensors"] as const;
 const VOICE_DIRS = ["voices", "embeddings"] as const;
 const DEFAULT_VOICE_FILE = "default-voice.safetensors";
@@ -209,18 +216,16 @@ export async function isVoiceModelReady(
   if (!storage || !model) return false;
 
   try {
-    for (const name of await storage.keys()) {
-      if (!name.startsWith(CACHE_PREFIX)) continue;
-      const cache = await storage.open(name);
-      if (await hubFilesCached(cache, model)) return true;
-      if (await pinnedFilesCached(cache, model)) return true;
-    }
+    const names = await storage.keys();
+    if (!names.includes(VOICE_CACHE_NAME)) return false;
+    const cache = await storage.open(VOICE_CACHE_NAME);
+    if (await hubFilesCached(cache, model)) return true;
+    return await pinnedFilesCached(cache, model);
   } catch {
     // Storage blocked, quota errors or a cache that disappeared. The download
     // step will surface a real failure if there is one.
     return false;
   }
-  return false;
 }
 
 const defaultVoiceModelLoader: VoiceModelLoader = (options) =>
