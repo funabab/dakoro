@@ -104,7 +104,84 @@ export interface ScreenCaptureOptions {
   config: CaptureConfig;
   getDisplayMedia?: GetDisplayMedia;
   createFrameSource?: (stream: MediaStreamLike) => FrameSource;
+  createTicker?: () => CaptureTicker;
   now?: () => number;
+}
+
+/**
+ * The capture schedule. A dedicated Worker in the app, because Chrome's
+ * intensive throttling cuts main-thread chained timers to one a minute after
+ * five hidden minutes, and the session tab is hidden for the whole session.
+ * The draw and every read stay on the main thread (TECH-STACK 7).
+ */
+export interface CaptureTicker {
+  start(intervalMs: number, tick: () => void): void;
+  stop(): void;
+}
+
+export interface TickerWorker {
+  onmessage: ((event: unknown) => void) | null;
+  postMessage(message: unknown): void;
+  terminate(): void;
+}
+
+export interface TickerEnvironment {
+  createWorker?: (url: string) => TickerWorker;
+  createObjectUrl?: (blob: Blob) => string;
+  revokeObjectUrl?: (url: string) => void;
+}
+
+const TICKER_WORKER_SOURCE = `
+let timer = null;
+self.onmessage = (event) => {
+  if (timer !== null) clearInterval(timer);
+  timer = null;
+  const intervalMs = event.data && event.data.intervalMs;
+  if (typeof intervalMs === "number" && intervalMs > 0) {
+    timer = setInterval(() => self.postMessage("tick"), intervalMs);
+  }
+};
+`;
+
+/** The schedule source: a Worker where available, `setInterval` otherwise. */
+export function createWorkerTicker(environment: TickerEnvironment = {}): CaptureTicker {
+  const canUseWorker =
+    environment.createWorker !== undefined ||
+    (typeof Worker !== "undefined" && typeof URL.createObjectURL === "function");
+  const createWorker =
+    environment.createWorker ?? ((url: string) => new Worker(url) as unknown as TickerWorker);
+  const createObjectUrl =
+    environment.createObjectUrl ?? ((blob: Blob) => URL.createObjectURL(blob));
+  const revokeObjectUrl =
+    environment.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url));
+  let worker: TickerWorker | null = null;
+  let objectUrl: string | null = null;
+  let fallback: ReturnType<typeof setInterval> | null = null;
+
+  function stop(): void {
+    if (worker) worker.terminate();
+    worker = null;
+    if (objectUrl !== null) revokeObjectUrl(objectUrl);
+    objectUrl = null;
+    if (fallback !== null) clearInterval(fallback);
+    fallback = null;
+  }
+
+  return {
+    start(intervalMs, tick) {
+      stop();
+      if (!canUseWorker) {
+        fallback = setInterval(tick, intervalMs);
+        return;
+      }
+      objectUrl = createObjectUrl(new Blob([TICKER_WORKER_SOURCE], { type: "text/javascript" }));
+      const created = createWorker(objectUrl);
+      created.onmessage = () => tick();
+      worker = created;
+      created.postMessage({ intervalMs });
+    },
+    stop,
+  };
 }
 
 function defaultGetDisplayMedia(
@@ -141,13 +218,14 @@ export function createScreenCapture(options: ScreenCaptureOptions): ScreenCaptur
   const config = options.config;
   const getDisplayMedia = options.getDisplayMedia ?? defaultGetDisplayMedia;
   const createFrameSource = options.createFrameSource ?? createVideoFrameSource;
+  const createTicker = options.createTicker ?? (() => createWorkerTicker());
   const now = options.now ?? (() => performance.now());
 
   let stream: MediaStreamLike | null = null;
   let track: ShareTrackLike | null = null;
   let source: FrameSource | null = null;
   let onFrame: ((frame: CapturedFrame) => void) | null = null;
-  let ticker: ReturnType<typeof setInterval> | null = null;
+  let ticker: CaptureTicker | null = null;
   let inFlight: Promise<void> | null = null;
   let lastSmall: SmallFrame | null = null;
   let lastReadAt: number | null = null;
@@ -160,7 +238,7 @@ export function createScreenCapture(options: ScreenCaptureOptions): ScreenCaptur
 
   function stopTicker(): void {
     if (ticker !== null) {
-      clearInterval(ticker);
+      ticker.stop();
       ticker = null;
     }
   }
@@ -260,7 +338,8 @@ export function createScreenCapture(options: ScreenCaptureOptions): ScreenCaptur
   function startTicker(): void {
     stopTicker();
     if (stream === null || onFrame === null) return;
-    ticker = setInterval(() => void tick(), config.changeCheckIntervalMs);
+    ticker = createTicker();
+    ticker.start(config.changeCheckIntervalMs, () => void tick());
     void tick();
   }
 
@@ -400,6 +479,9 @@ export interface FrameSourceEnvironment {
 }
 
 function defaultVideo(): VideoLike {
+  // Deliberately not attached to the document: a detached video keeps
+  // decoding a MediaStream in a hidden tab (verified in Chrome 158; see
+  // TECH-STACK 7.3), so it adds no element to the session page.
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;

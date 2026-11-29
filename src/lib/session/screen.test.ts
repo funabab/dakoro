@@ -8,10 +8,13 @@ import {
 } from "./frames";
 import {
   type CapturedImage,
+  type CaptureTicker,
   createScreenCapture,
+  createWorkerTicker,
   type FrameSource,
   type MediaStreamLike,
   type ShareTrackLike,
+  type TickerWorker,
   WHOLE_SCREEN_CONSTRAINTS,
 } from "./screen";
 
@@ -90,6 +93,32 @@ function fakeSource(): FrameSource & {
     dispose: vi.fn(),
   };
   return source;
+}
+
+function fakeTicker() {
+  let tick: (() => void) | null = null;
+  const intervals: number[] = [];
+  let stops = 0;
+  const ticker: CaptureTicker = {
+    start(intervalMs, next) {
+      intervals.push(intervalMs);
+      tick = next;
+    },
+    stop() {
+      stops += 1;
+      tick = null;
+    },
+  };
+  return {
+    ticker,
+    intervals,
+    stops: () => stops,
+    tick: () => tick?.(),
+  };
+}
+
+async function flush(times = 8): Promise<void> {
+  for (let index = 0; index < times; index += 1) await Promise.resolve();
 }
 
 describe("frame maths", () => {
@@ -290,6 +319,72 @@ describe("screen capture", () => {
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(frames).toHaveLength(1);
+  });
+
+  it("takes its capture ticks from the injected worker ticker", async () => {
+    const source = fakeSource();
+    const fake = fakeTicker();
+    const capture = createScreenCapture({
+      config: CONFIG,
+      now: () => Date.now(),
+      getDisplayMedia: async () => fakeStream(fakeTrack("monitor")),
+      createFrameSource: () => source,
+      createTicker: () => fake.ticker,
+    });
+    await capture.requestShare();
+    const frames: unknown[] = [];
+    capture.start((frame) => frames.push(frame));
+    await flush();
+
+    expect(fake.intervals).toEqual([CONFIG.changeCheckIntervalMs]);
+    expect(frames).toHaveLength(1);
+
+    source.small = smallFrame(255);
+    fake.tick();
+    await flush();
+    expect(frames).toHaveLength(2);
+
+    capture.pause();
+    expect(fake.stops()).toBe(1);
+    fake.tick();
+    await flush();
+    expect(frames).toHaveLength(2);
+
+    capture.resume();
+    expect(fake.intervals).toHaveLength(2);
+  });
+
+  it("posts ticks from a worker and releases it on stop", () => {
+    const workers: { worker: TickerWorker; url: string }[] = [];
+    const revoke = vi.fn();
+    let ticks = 0;
+    const ticker = createWorkerTicker({
+      createWorker: (url) => {
+        const worker: TickerWorker = {
+          onmessage: null,
+          postMessage: vi.fn(),
+          terminate: vi.fn(),
+        };
+        workers.push({ worker, url });
+        return worker;
+      },
+      createObjectUrl: () => "blob:ticker",
+      revokeObjectUrl: revoke,
+    });
+
+    ticker.start(1000, () => {
+      ticks += 1;
+    });
+    const created = workers[0];
+    expect(created?.url).toBe("blob:ticker");
+    expect(created?.worker.postMessage).toHaveBeenCalledWith({ intervalMs: 1000 });
+
+    created?.worker.onmessage?.({});
+    expect(ticks).toBe(1);
+
+    ticker.stop();
+    expect(created?.worker.terminate).toHaveBeenCalled();
+    expect(revoke).toHaveBeenCalledWith("blob:ticker");
   });
 
   it("stops the share on request and releases the stream", async () => {
