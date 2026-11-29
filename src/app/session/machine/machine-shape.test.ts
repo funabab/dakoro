@@ -15,13 +15,15 @@ const AWAITED_ACTORS = new Set([
 ]);
 
 /**
- * Liveness invariant: no state may wait forever on an injected call. Every
- * non-final atomic state must have an event, an `always` transition, a delay
- * or an invoked actor with a completion/error/timeout transition. Walking the
- * machine definition catches a new wait state added without an exit.
+ * Liveness tripwire, not a proof. No state should wait forever on an
+ * injected call, so the walk flags a non-final atomic state with no event,
+ * `always` transition, delay or invoked actor. The escape check is a
+ * heuristic: any own non-done event counts, so `saving.save.attempt` passes
+ * on `RETRY_SAVE` even though a save that never succeeds has no real exit.
+ * It still catches a new wait state with nothing on it.
  */
-describe("session machine shape", () => {
-  it("gives every non-final state a way out", () => {
+describe("session machine shape (tripwire)", () => {
+  it("flags non-final states and awaited actors with no obvious way out", () => {
     const fake = createFakeSessionDeps(() => 0);
     const machine = createSessionMachine(fake.deps);
     const missing: string[] = [];
