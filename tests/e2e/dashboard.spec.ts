@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
 /** The gate's focus move lands on the dashboard's heading. */
-async function signInAndFinishBuddySetup(page: Page) {
-  await page.goto("/app?fakeChecks=all-ok");
+async function signInAndFinishBuddySetup(page: Page, extra = "") {
+  await page.goto(`/app?fakeChecks=all-ok${extra}`);
   await page.getByRole("button", { name: "Continue as guest" }).click();
   await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
   await page.getByRole("button", { name: "Continue" }).click();
@@ -30,7 +30,7 @@ for (const viewport of [
 ] as const) {
   test(`@dashboard composer typing, chips and start at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await signInAndFinishBuddySetup(page);
+    await signInAndFinishBuddySetup(page, "&fakeSession=default");
 
     // First visit: Again is hidden, the empty states carry Eri.
     await expect(page.getByText("No routines yet")).toBeVisible();
@@ -53,14 +53,22 @@ for (const viewport of [
 
     await page.locator(".composer").getByRole("button", { name: "Start session" }).click();
 
-    // Setup hands the session screen exactly this; nothing pretends to run.
+    // Setup hands the session screen exactly this; the intro comes first.
     await expect(page).toHaveURL(/\/app\/session/);
-    await expect(page.getByRole("heading", { name: "Sessions are coming next" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Session with Buddy" })).toBeVisible();
     await expect(page.getByText(/Finish lesson 4\s+then read it back/)).toBeVisible();
-    await expect(page.getByText("This device")).toBeVisible();
-    await expect(page.getByText("25 minutes")).toBeVisible();
-    await expect(page.getByText("Focused")).toBeVisible();
+    await expect(page.getByText("This screen")).toBeVisible();
+    await expect(page.getByText("25 min")).toBeVisible();
+    await expect(page.getByText("Focused", { exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Your plan" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Skip" })).toBeVisible();
 
+    // End before the session starts records nothing, then leaves. The intro
+    // passes to the share screen on Skip, where End is always offered.
+    await page.getByRole("button", { name: "Skip" }).click();
+    await page.getByRole("button", { name: "End" }).click();
+    await expect(page.getByRole("heading", { name: "Session ended" })).toBeVisible();
+    await expect(page.getByText("Nothing was recorded.")).toBeVisible();
     await page.getByRole("button", { name: "Back to dashboard" }).click();
     await expect(page).toHaveURL(/\/app\/dashboard/);
   });
@@ -69,7 +77,7 @@ for (const viewport of [
     page,
   }) => {
     await page.setViewportSize(viewport);
-    await signInAndFinishBuddySetup(page);
+    await signInAndFinishBuddySetup(page, "&fakeSession=default");
 
     if (viewport.width <= 860) {
       await page.getByRole("button", { name: "Menu" }).click();
@@ -109,9 +117,10 @@ for (const viewport of [
     await dialog.getByRole("button", { name: /Start session/ }).click();
 
     await expect(page).toHaveURL(/\/app\/session/);
+    await expect(page.getByRole("heading", { name: "Session with Buddy" })).toBeVisible();
     await expect(page.getByText("Thesis chapter 3")).toBeVisible();
-    await expect(page.getByText("30 minutes")).toBeVisible();
-    await expect(page.getByText("Relaxed")).toBeVisible();
+    await expect(page.getByText("30 min")).toBeVisible();
+    await expect(page.getByText("Relaxed", { exact: true })).toBeVisible();
   });
 
   test(`@dashboard the composer grows without moving the page at ${viewport.width}`, async ({

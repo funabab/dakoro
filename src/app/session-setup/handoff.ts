@@ -1,6 +1,7 @@
 import type { SessionMode, SessionSetup } from "../dashboard/types";
 
 const KEY = "dakoro.pending-session";
+const ROUTINE_KEY = "dakoro.pending-routine";
 
 const MODES: readonly SessionMode[] = ["relaxed", "focused", "locked-in"];
 
@@ -9,7 +10,7 @@ export function rememberSessionSetup(setup: SessionSetup): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(setup));
   } catch {
-    // Storage blocked: the placeholder then says it has no setup to show.
+    // Storage blocked: the session screen then says it has no setup to show.
   }
 }
 
@@ -29,8 +30,7 @@ function isSetup(value: unknown): value is SessionSetup {
 
 /**
  * The setup made in the composer or the modal, for the session screen. The
- * session itself is built in the next batch; until then the screen only
- * proves what setup handed over, so nothing here is pretended to be a run.
+ * session route reads it once, then runs the machine.
  */
 export function readSessionSetup(): SessionSetup | null {
   try {
@@ -41,4 +41,61 @@ export function readSessionSetup(): SessionSetup | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * A routine occurrence joining a session (PRD 9.4, 9.11): the saved setup
+ * and the occurrence it came from. The routines screen calls this and opens
+ * /app/session; the session screen stubs the entry point until routines
+ * land in their own batch.
+ */
+export interface RoutineSessionHandoff {
+  occurrenceId: string;
+  /** The routine's short name, used as the session's title. */
+  name: string;
+  setup: SessionSetup;
+}
+
+export function rememberRoutineSession(handoff: RoutineSessionHandoff): void {
+  try {
+    window.sessionStorage.setItem(ROUTINE_KEY, JSON.stringify(handoff));
+  } catch {
+    // Storage blocked: the session screen will say there is no setup.
+  }
+}
+
+function isRoutineHandoff(value: unknown): value is RoutineSessionHandoff {
+  if (typeof value !== "object" || value === null) return false;
+  const handoff = value as Record<string, unknown>;
+  return (
+    typeof handoff.occurrenceId === "string" &&
+    handoff.occurrenceId.length > 0 &&
+    typeof handoff.name === "string" &&
+    handoff.name.trim().length > 0 &&
+    isSetup(handoff.setup)
+  );
+}
+
+export function readRoutineSession(): RoutineSessionHandoff | null {
+  try {
+    const raw = window.sessionStorage.getItem(ROUTINE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isRoutineHandoff(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the session screen starts from: a setup, or a routine occurrence. */
+export type SessionHandoff =
+  | { kind: "setup"; setup: SessionSetup }
+  | ({ kind: "routine" } & RoutineSessionHandoff);
+
+/** A routine join wins over a leftover composer setup. */
+export function readSessionHandoff(): SessionHandoff | null {
+  const routine = readRoutineSession();
+  if (routine) return { kind: "routine", ...routine };
+  const setup = readSessionSetup();
+  return setup ? { kind: "setup", setup } : null;
 }

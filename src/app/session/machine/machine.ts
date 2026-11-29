@@ -16,6 +16,7 @@ import type {
   BuddyReplyInput,
   JudgeInput,
   JudgeResult,
+  ScreenSetup,
   SessionContext,
   SessionDeps,
   SessionEvent,
@@ -277,8 +278,8 @@ export function createSessionMachine(deps: SessionDeps) {
        * cleanup and calls unwatch. The lifecycle raises WATCH_START/WATCH_STOP
        * instead of calling the screen directly.
        */
-      watchScreen: fromCallback<SessionEvent>(({ sendBack }) => {
-        deps.screen.watch((event) => sendBack(event));
+      watchScreen: fromCallback<SessionEvent, ScreenSetup>(({ sendBack, input }) => {
+        deps.screen.watch((event) => sendBack(event), input);
         return () => deps.screen.unwatch();
       }),
       judge: fromPromise<JudgeResult, JudgeInput>(async ({ input }) => {
@@ -440,6 +441,12 @@ export function createSessionMachine(deps: SessionDeps) {
         activeSince: null,
         log: [],
       }),
+      // The claim timed out or failed, but its transaction may still land
+      // (a lost commit response is retried inside the SDK). Tell the adapter
+      // to release the record and slot if it does.
+      abandonSessionClaim: ({ context }) => {
+        if (context.sessionId !== null) deps.persistence.abandon(context.sessionId);
+      },
       beginActivePhase: enqueueActions(({ context, enqueue }) => {
         const mode = context.place === "on-screen" ? context.mode : null;
         enqueue.assign({
@@ -501,6 +508,12 @@ export function createSessionMachine(deps: SessionDeps) {
       // lifecycle only asks it to start or stop delivering.
       startWatching: raise({ type: "WATCH_START" }),
       stopWatching: raise({ type: "WATCH_STOP" }),
+      // A late answer: the watcher captured the old names when it started, so
+      // restart it on the same share with the machine's current context.
+      restartWatcher: enqueueActions(({ enqueue }) => {
+        enqueue.raise({ type: "WATCH_STOP" });
+        enqueue.raise({ type: "WATCH_START" });
+      }),
       pauseScreen: () => {
         deps.screen.pause();
       },
@@ -774,6 +787,13 @@ export function createSessionMachine(deps: SessionDeps) {
         states: {
           lifecycle: {
             initial: "setup",
+            on: {
+              // The on-device answer can land after Start (the user may type
+              // and press Start inside the debounce). Keep it when it belongs
+              // to the current goal, so "Watching for" is never blank because
+              // of a state change the user cannot see.
+              KEY_NAMES_PREPARED: [{ guard: "keyNamesForCurrentGoal", actions: "setKeyNames" }],
+            },
             states: {
               setup: {
                 entry: "ensureModelsLoaded",
@@ -936,10 +956,22 @@ export function createSessionMachine(deps: SessionDeps) {
                       onError: { target: "done", actions: "fallbackPlanReply" },
                     },
                   },
+                  // PRD 9.5 and the owner (round 5): an offline session shows
+                  // an explicit Start button. The user might not be ready when
+                  // Buddy finishes the intro, and the timer must not run until
+                  // they click. On-screen continues straight to the share,
+                  // which is itself the deliberate click.
+                  ready: {
+                    id: "introReady",
+                    on: {
+                      START: { target: "#starting" },
+                      END: { target: "#session.finished", actions: "cancelSession" },
+                    },
+                  },
                   done: {
                     always: [
                       { guard: "onScreen", target: "#sharingStart" },
-                      { target: "#starting" },
+                      { target: "#introReady" },
                     ],
                   },
                 },
@@ -999,14 +1031,17 @@ export function createSessionMachine(deps: SessionDeps) {
                     after: {
                       callTimeout: {
                         target: "#inProgress",
-                        actions: "clearSessionIdentity",
+                        actions: ["abandonSessionClaim", "clearSessionIdentity"],
                       },
                     },
                     invoke: {
                       src: "startSession",
                       input: ({ context }) => toSessionStartRecord(context),
                       onDone: "claimed",
-                      onError: { target: "#inProgress", actions: "clearSessionIdentity" },
+                      onError: {
+                        target: "#inProgress",
+                        actions: ["abandonSessionClaim", "clearSessionIdentity"],
+                      },
                     },
                   },
                   claimed: {
@@ -1052,6 +1087,12 @@ export function createSessionMachine(deps: SessionDeps) {
                         },
                         { actions: "handleFrame" },
                       ],
+                      KEY_NAMES_PREPARED: [
+                        {
+                          guard: "keyNamesForCurrentGoal",
+                          actions: ["setKeyNames", "restartWatcher"],
+                        },
+                      ],
                     },
                   },
                   idle: {
@@ -1083,6 +1124,12 @@ export function createSessionMachine(deps: SessionDeps) {
                           guard: "frameChanged",
                           target: "active",
                           actions: "leaveIdleAndHandleFrame",
+                        },
+                      ],
+                      KEY_NAMES_PREPARED: [
+                        {
+                          guard: "keyNamesForCurrentGoal",
+                          actions: ["setKeyNames", "restartWatcher"],
                         },
                       ],
                     },
@@ -1404,7 +1451,10 @@ export function createSessionMachine(deps: SessionDeps) {
                 on: { WATCH_START: "active" },
               },
               active: {
-                invoke: { src: "watchScreen" },
+                invoke: {
+                  src: "watchScreen",
+                  input: ({ context }) => ({ goal: context.goal, keyNames: context.keyNames }),
+                },
                 on: { WATCH_STOP: "idle" },
               },
             },

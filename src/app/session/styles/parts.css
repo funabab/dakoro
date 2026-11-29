@@ -1,0 +1,421 @@
+/* The session view's parts: Buddy's bubble, the composer, action rows. */
+@layer components {
+  /* ---------- Buddy's words (dithered: Buddy's voice) ---------- */
+
+  .ses-bubble {
+    display: grid;
+    gap: 12px;
+    max-width: 34rem;
+    padding: 12px 18px;
+    background: var(--surface);
+    font-size: var(--text-body-l);
+    font-weight: 700;
+    line-height: 1.45;
+    text-align: left;
+    text-wrap: pretty;
+  }
+
+  .ses-dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 1.45em;
+  }
+
+  .ses-dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-control-pill);
+    background: currentColor;
+    opacity: 0.55;
+  }
+
+  /* ---------- The goal: a fixed box for any length ---------- */
+
+  .ses-goal {
+    --goal-lines: 2;
+    --goal-line: 1.45em;
+    position: relative;
+    display: grid;
+    align-content: center;
+    width: min(100%, 34rem);
+    height: calc(var(--goal-lines) * var(--goal-line));
+    font-size: var(--text-body-l);
+    font-weight: 600;
+    line-height: var(--goal-line);
+  }
+
+  .ses-goal__text {
+    display: -webkit-box;
+    overflow: hidden;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--goal-lines);
+  }
+
+  /* A long goal fills its lines, so "Show all" has the end of the last one to sit on. */
+  .ses-goal[data-clipped] .ses-goal__text {
+    text-wrap: wrap;
+  }
+
+  /* Over the end of the last line, on a fade of the page's paper. */
+  .ses-goal .ses-goal__more {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    height: var(--goal-line);
+    min-height: 0;
+    padding: 0 2px 0 3.25rem;
+    border: 0;
+    border-radius: var(--radius-control-sm);
+    background: linear-gradient(to right, transparent, var(--background) 2.5rem);
+    color: var(--accent-soft-foreground);
+    font-size: var(--text-small);
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .ses-goal .ses-goal__more:is(:hover, [data-hovered="true"]) {
+    background: linear-gradient(to right, transparent, var(--background) 2.5rem);
+    color: var(--foreground);
+  }
+
+  .ses-goal__pop {
+    width: min(34rem, calc(100vw - 32px));
+  }
+
+  .ses-goal__full {
+    max-height: min(50svh, 22rem);
+    padding-right: 8px;
+    overflow-y: auto;
+    font-size: var(--text-body);
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+
+  .ses-goal__full:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-control-sm);
+  }
+
+  /* ---------- Session facts ---------- */
+
+  .ses-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 16px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  /* The facts and their info tip. The tip hangs outside, so the facts stay centred. */
+  .ses-facts {
+    position: relative;
+    display: inline-flex;
+    max-width: calc(100% - 64px);
+  }
+
+  .ses-facts[data-hidden] {
+    visibility: hidden;
+  }
+
+  /*
+   * An info tip after a centred row (the facts, a row of buttons): out of
+   * the flow, so the row keeps the exact place it has without a tip.
+   */
+  .ses-tip-after {
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    display: grid;
+    margin-left: 4px;
+    translate: 0 -50%;
+  }
+
+  .ses-tip-after .button.info-tip,
+  .ses-composer .button.info-tip,
+  .ses-music .button.info-tip,
+  .stage__resting .button.info-tip,
+  .stage__face-tip .button.info-tip {
+    flex: none;
+    margin-left: 0;
+    vertical-align: baseline;
+  }
+
+  .ses-meta li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  /* ---------- Composer ---------- */
+
+  .ses-composer {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    max-width: 34rem;
+    padding: 8px;
+    border: 2px solid var(--border);
+    border-radius: var(--radius-control-lg);
+    background: var(--field-background);
+    text-align: left;
+  }
+
+  .ses-composer:focus-within {
+    border-color: var(--focus);
+    box-shadow: var(--print-focused-field-shadow);
+  }
+
+  .ses-composer[data-listening] {
+    border-color: var(--accent);
+  }
+
+  .ses-composer__body {
+    position: relative;
+  }
+
+  .ses-composer .ses-composer__input {
+    width: 100%;
+    min-height: 3.5rem;
+    padding: 6px 8px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    box-shadow: none;
+    resize: none;
+    --tw-shadow: 0 0 #0000;
+    --tw-ring-shadow: 0 0 #0000;
+  }
+
+  .ses-composer[data-listening] .ses-composer__field {
+    visibility: hidden;
+  }
+
+  /* Takes the text box's place exactly; the words heard are never shown. */
+  .ses-composer__listening {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    font-weight: 700;
+  }
+
+  .ses-composer__listening p {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .ses-composer__level {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    color: var(--accent);
+  }
+
+  .ses-composer__level i {
+    width: 4px;
+    height: calc(var(--bar) * 100%);
+    min-height: 6px;
+    border-radius: var(--radius-control-pill);
+    background: currentColor;
+  }
+
+  /* At the box's right edge, whatever sits after "Listening". */
+  .ses-composer__left {
+    position: absolute;
+    right: 10px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ses-composer__row,
+  .ses-composer__lead,
+  .ses-composer__send {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* As wide as the mic and Send together, so it lands under the pointer. */
+  .ses-composer .ses-composer__stop {
+    min-width: 88px;
+  }
+
+  /* ---------- Slim slider: a thin rail and a round thumb ---------- */
+
+  .slider-slim[data-orientation="horizontal"] .slider__track {
+    height: 6px;
+    border-inline-width: 8px;
+    border-radius: var(--radius-control-pill);
+  }
+
+  .slider-slim[data-orientation="horizontal"] .slider__thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: var(--radius-control-pill);
+    background: transparent;
+  }
+
+  .slider-slim[data-orientation="horizontal"] .slider__thumb::after {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-pill);
+    background: var(--background);
+    box-shadow: none;
+  }
+
+  /* The thumb is taller than the rail: keep a comfortable target. */
+  .slider-slim[data-orientation="horizontal"] {
+    padding-block: 9px;
+  }
+
+  /* ---------- Action rows ---------- */
+
+  .ses-actions {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  /* ---------- Whole-screen guide ---------- */
+
+  .ses-guide {
+    display: flex;
+    gap: 12px;
+    padding: 6px 6px 2px 0;
+  }
+
+  .ses-guide li {
+    position: relative;
+    display: grid;
+    flex: 1;
+    justify-items: center;
+    gap: 2px;
+    padding: 8px 10px;
+    border: 2px dashed var(--border);
+    border-radius: var(--radius-control-md);
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
+  .ses-guide li i {
+    position: absolute;
+    top: -9px;
+    right: -9px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--radius-control-pill);
+    background: var(--danger);
+    color: var(--danger-foreground);
+  }
+
+  .ses-guide li[data-ok] {
+    border-style: solid;
+    border-color: var(--success);
+    background: var(--success-soft);
+    color: var(--foreground);
+  }
+
+  .ses-guide li[data-ok] i {
+    background: var(--success);
+    color: var(--success-foreground);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ses-bubble {
+      transform-origin: 50% 0;
+      animation: ses-bubble-in 280ms var(--app-spring) both;
+    }
+
+    .ses-dots i {
+      animation: ses-dot 1.1s ease-in-out infinite;
+    }
+
+    .ses-dots i:nth-child(2) {
+      animation-delay: 0.15s;
+    }
+
+    .ses-dots i:nth-child(3) {
+      animation-delay: 0.3s;
+    }
+
+    /* A slow swell that travels along the bars: calm, not a meter. */
+    .ses-composer .ses-composer__level i {
+      animation: ses-level 1.6s ease-in-out infinite;
+      animation-delay: calc(var(--i) * -0.17s);
+    }
+  }
+
+  @keyframes ses-bubble-in {
+    from {
+      opacity: 0;
+      scale: 0.94;
+    }
+  }
+
+  @keyframes ses-dot {
+    0%,
+    60%,
+    100% {
+      translate: 0 0;
+      opacity: 0.45;
+    }
+    30% {
+      translate: 0 -4px;
+      opacity: 1;
+    }
+  }
+
+  @keyframes ses-level {
+    0%,
+    100% {
+      scale: 1 0.45;
+    }
+    50% {
+      scale: 1 1;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .ses-goal {
+      --goal-lines: 3;
+      font-size: var(--text-body);
+    }
+
+    .ses-bubble {
+      padding: 10px 14px;
+      font-size: var(--text-body);
+    }
+
+    .ses-guide {
+      gap: 10px;
+    }
+
+    .ses-guide li {
+      padding-inline: 4px;
+    }
+  }
+}

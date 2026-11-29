@@ -1,0 +1,48 @@
+import type { SessionMode } from "../dashboard/types";
+import type { SessionSetup } from "./types";
+
+/** Only said when notifications are off; they are optional (owner, round 5). */
+export const NOTIFICATIONS_OFF_LINE =
+  "Notifications are off, so I can't reach you outside this tab if my window is closed.";
+
+export const WRONG_SURFACE_LINE = "I need your whole screen, not a window or a tab.";
+export const SHARE_CANCELLED_LINE =
+  "I need your whole screen to watch. Share screen when you're ready.";
+export const GETTING_READY_LINE = "Getting Buddy ready on this computer";
+export const SHARE_LOADING_LINE = "One moment. I'm getting ready to read your screen.";
+
+/** Buddy's end line when the intro is done and an offline session waits for Start. */
+export const READY_FOR_START_LINE = "Press Start when you're ready.";
+
+/** Buddy only names the input methods that exist (PRD 9.4). */
+function how(voice: boolean) {
+  return voice ? "Type it or tap the mic." : "Type it in the message box.";
+}
+
+function modeLine(mode: SessionMode) {
+  switch (mode) {
+    case "relaxed":
+      return "I stay quiet in Relaxed, so no nudges.";
+    case "locked-in":
+      return "In Locked in, I speak up sooner when you drift.";
+    default:
+      return "In Focused, I speak up after 2 minutes off task.";
+  }
+}
+
+/**
+ * Buddy's hello for the intro (PRD 9.4). On-screen covers the privacy model
+ * and the chosen mode; offline says it isn't watching anything. When the
+ * browser has no notification permission, Buddy also says what that costs
+ * (owner, round 5).
+ */
+export function buddyIntro(setup: SessionSetup, voice: boolean, notificationsOff: boolean) {
+  const reach = notificationsOff ? ` ${NOTIFICATIONS_OFF_LINE}` : "";
+  const plan = `What's your plan? ${how(voice)}`;
+  if (setup.where === "offline") {
+    return `Hi, I'm Buddy. I'm not watching anything this time, just keeping time.${reach} ${plan}`;
+  }
+  return `Hi, I'm Buddy. I read your screen on this computer, and nothing leaves it. ${modeLine(
+    setup.mode ?? "relaxed",
+  )}${reach} ${plan}`;
+}

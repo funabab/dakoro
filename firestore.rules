@@ -13,8 +13,180 @@ service cloud.firestore {
       return 30;
     }
 
+    // A session record whose last heartbeat is older than this is Interrupted
+    // (PRD 9.7). Rules can't read settings, so this repeats
+    // VITE_HEARTBEAT_TIMEOUT_SECONDS (seconds) as milliseconds. Change both and
+    // push; deploys redeploy the rules. A unit test fails if the defaults disagree.
+    function heartbeatTimeoutMs() {
+      return 180000;
+    }
+
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
+    }
+
+    // A stored timestamp that is old enough for its holder to be considered gone.
+    function isStale(heartbeatAt) {
+      return heartbeatAt is timestamp
+        && heartbeatAt.toMillis() + heartbeatTimeoutMs() <= request.time.toMillis();
+    }
+
+    function isText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function isOptionalText(value, maxLength) {
+      return value == null || isText(value, maxLength);
+    }
+
+    // A capped list whose elements are short, non-empty strings. The guards at
+    // each index keep a shorter list from reading past its end (which would
+    // fail the whole rule). Key names are shown as labels, never stored text.
+    function isShortTextList(list, maxLength, maxCount) {
+      return list is list
+        && list.size() <= maxCount
+        && (list.size() < 1 || isText(list[0], maxLength))
+        && (list.size() < 2 || isText(list[1], maxLength))
+        && (list.size() < 3 || isText(list[2], maxLength))
+        && (list.size() < 4 || isText(list[3], maxLength))
+        && (list.size() < 5 || isText(list[4], maxLength));
+    }
+
+    // Extensions are whole minutes the user chose, never arbitrary values.
+    // `hasOnly` checks the whole list in one expression: a per-index chain
+    // costs an evaluated expression per element, which denied any finish with
+    // 23 or more extensions (Firestore allows 1,000 per request). The list is
+    // capped at 47, the most the 240-minute session cap with the UI's
+    // 5-minute steps allows, so every finish the product can produce passes
+    // and 48 is refused (TECH-STACK 7.3).
+    function isMinuteList(list) {
+      return list is list
+        && list.size() <= 47
+        && list.hasOnly([
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+          21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+          31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+          41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+          51, 52, 53, 54, 55, 56, 57, 58, 59, 60
+        ]);
+    }
+
+    function isSessionId(value) {
+      return isText(value, 128);
+    }
+
+    function isStartRecord(data) {
+      return data.keys().hasOnly([
+          'id', 'goal', 'keyNames', 'place', 'mode', 'durationMinutes',
+          'routineOccurrenceId', 'planGiven', 'status', 'startedAt',
+          'heartbeatAt'
+        ])
+        && data.id is string
+        && isText(data.goal, 2000)
+        && isShortTextList(data.keyNames, 40, 5)
+        && (data.place == 'on-screen' || data.place == 'offline')
+        && (
+          (data.place == 'on-screen'
+            && (data.mode == 'relaxed' || data.mode == 'focused' || data.mode == 'locked-in'))
+          || (data.place == 'offline' && data.mode == null)
+        )
+        && data.durationMinutes is int
+        && data.durationMinutes >= 1
+        && data.durationMinutes <= 1440
+        && (data.routineOccurrenceId == null || isSessionId(data.routineOccurrenceId))
+        && data.planGiven is bool
+        && data.status == 'active'
+        && data.startedAt == request.time
+        && data.heartbeatAt == request.time;
+    }
+
+    function isOutcome(value) {
+      return value == 'completed' || value == 'not-completed'
+        || value == 'interrupted' || value == 'technical-issue';
+    }
+
+    function isVerdict(value) {
+      return value == null || value == 'done' || value == 'unclear' || value == 'not-done';
+    }
+
+    function isCompletionSource(value) {
+      return value == null || value == 'buddy' || value == 'user';
+    }
+
+    // The only end-flow fields a finished record may add. The activity log,
+    // the plan, the "What got in the way?" answer and screenshots are not here
+    // and so can never be stored (PRD 9.7).
+    function isFinishUpdate() {
+      return resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'endedAt', 'outcome', 'verdict', 'summary',
+          'completionSource', 'extensionsMinutes', 'offTaskNudges',
+          'idleNudges', 'technicalIssue'
+        ])
+        && request.resource.data.status == 'finished'
+        && request.resource.data.endedAt == request.time
+        && isOutcome(request.resource.data.outcome)
+        && isVerdict(request.resource.data.verdict)
+        && isOptionalText(request.resource.data.summary, 2000)
+        && isCompletionSource(request.resource.data.completionSource)
+        && isMinuteList(request.resource.data.extensionsMinutes)
+        && request.resource.data.offTaskNudges is int
+        && request.resource.data.offTaskNudges >= 0
+        && request.resource.data.idleNudges is int
+        && request.resource.data.idleNudges >= 0
+        && isOptionalText(request.resource.data.technicalIssue, 500);
+    }
+
+    // Only the session holding the one-session slot may refresh its record,
+    // so a tab that wakes after a takeover cannot keep a second session
+    // active (PRD 9.7).
+    function isHeartbeatUpdate(userId) {
+      return resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heartbeatAt'])
+        && request.resource.data.heartbeatAt == request.time
+        && get(
+          /databases/$(database)/documents/users/$(userId)/sessionState/current
+        ).data.sessionId == resource.data.id;
+    }
+
+    // The stale record rule (PRD 9.7) runs on the first device that notices.
+    // It may only settle a record whose own heartbeat is already stale, and
+    // `endedAt` is that last heartbeat: a device that notices days later must
+    // not inflate the session's duration.
+    function isStaleInterrupt() {
+      return resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'outcome', 'endedAt'
+        ])
+        && request.resource.data.status == 'finished'
+        && request.resource.data.outcome == 'interrupted'
+        && request.resource.data.endedAt == resource.data.heartbeatAt
+        && isStale(resource.data.heartbeatAt);
+    }
+
+    // The slot only ever points at a session record that is there and active.
+    // `existsAfter` sees the record this same transaction creates, so a start
+    // and a stale takeover both pass, while a slot for a session that never
+    // existed is refused (PRD 9.7).
+    function claimsActiveRecord(userId, sessionId) {
+      return existsAfter(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        ).data.status == 'active';
+    }
+
+    // The start transaction writes the record and the slot together; the
+    // claim only counts if the slot's post-write heartbeat is this request.
+    function claimsSlot(userId, sessionId) {
+      return getAfter(
+          /databases/$(database)/documents/users/$(userId)/sessionState/current
+        ).data.sessionId == sessionId
+        && getAfter(
+          /databases/$(database)/documents/users/$(userId)/sessionState/current
+        ).data.heartbeatAt == request.time;
     }
 
     // Profile text as the app's Zod schema reads it: trimmed, non-empty and
@@ -74,12 +246,70 @@ service cloud.firestore {
         && (!('buddy' in request.resource.data) || isValidBuddy(request.resource.data.buddy));
     }
 
+    // One claim of the one-session slot (PRD 9.7). The start transaction
+    // creates or refreshes it, every heartbeat refreshes it, and finishing
+    // deletes it. A different session may only take it over once the stored
+    // heartbeat is stale, so two tabs cannot both claim a live slot.
+    match /users/{userId}/sessionState/current {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
+        && isSessionId(request.resource.data.sessionId)
+        && request.resource.data.heartbeatAt == request.time
+        && claimsActiveRecord(userId, request.resource.data.sessionId);
+      allow update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
+        && isSessionId(request.resource.data.sessionId)
+        && request.resource.data.heartbeatAt == request.time
+        && (
+          request.resource.data.sessionId == resource.data.sessionId
+          || isStale(resource.data.heartbeatAt)
+        )
+        && claimsActiveRecord(userId, request.resource.data.sessionId);
+      // Finishing (or settling a stale record) releases the slot in the same
+      // transaction that finishes the record, so `getAfter` sees it. A slot
+      // whose own heartbeat went stale may also be dropped. A live slot for a
+      // live record cannot be deleted, so it cannot be stolen by deleting it.
+      allow delete: if isOwner(userId)
+        && (
+          (
+            existsAfter(
+              /databases/$(database)/documents/users/$(userId)/sessions/$(resource.data.sessionId)
+            )
+            && getAfter(
+              /databases/$(database)/documents/users/$(userId)/sessions/$(resource.data.sessionId)
+            ).data.status == 'finished'
+          )
+          || isStale(resource.data.heartbeatAt)
+        );
+    }
+
+    // One record per session (PRD 9.7). The start document holds only the
+    // setup; finishing adds the outcome. The key set is closed, so the
+    // activity log, the plan, the answer to "What got in the way?" and any
+    // screenshot path are rejected by the rules. Every stored time must be
+    // exactly request.time (TECH-STACK 8.1).
+    match /users/{userId}/sessions/{sessionId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isStartRecord(request.resource.data)
+        && request.resource.data.id == sessionId
+        && claimsSlot(userId, sessionId);
+      allow update: if isOwner(userId)
+        && (isHeartbeatUpdate(userId) || isFinishUpdate() || isStaleInterrupt());
+      allow delete: if false;
+    }
+
     // Everything under the user record lives in one or more subcollections.
     // The first path segment is required, so this rule never overlaps with
     // the profile record above (a recursive wildcard alone also matches the
     // record itself, which would bypass its stricter create and update rules).
+    // Sessions and the slot have their own matches above; letting this rule
+    // cover them would make their closed key sets and time checks moot.
     match /users/{userId}/{document}/{rest=**} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if isOwner(userId)
+        && document != 'sessions'
+        && document != 'sessionState';
     }
   }
 }

@@ -1,0 +1,109 @@
+/**
+ * Buddy's picture-in-picture window. Designed at 300 by 136 (the size the
+ * app asks Chrome for) and fluid from 240 wide. Two rows that never move:
+ * face, clock and End; then one line that holds the goal or a nudge.
+ */
+@layer components {
+  .bw {
+    container-type: inline-size;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+    min-width: 240px;
+    height: 100%;
+    min-height: 130px;
+    padding: 12px 14px 10px 12px;
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  .bw__top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* Room for the emoji badge, which hangs outside the ring. */
+  .bw__top .buddy-face {
+    margin-right: 18px;
+  }
+
+  .bw__clock {
+    font: 800 2.5rem / 1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .bw__line {
+    position: relative;
+    min-width: 0;
+    min-height: 2.5rem;
+  }
+
+  /* One line, however long the goal: the window is a glance. */
+  .bw__goal {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+    line-height: 1.35;
+    opacity: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bw__goal[data-shown] {
+    opacity: 1;
+  }
+
+  /* Buddy's words take the goal's place; the row keeps its height. */
+  .bw__say {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: calc(100% - 4px);
+    padding: 3px 10px;
+    background: var(--surface);
+    font-size: var(--text-small);
+    font-weight: 700;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+
+  .bw__say.deco-dither-shadow::after {
+    --dither-offset: 4px;
+  }
+
+  .bw__say[data-tone="issue"] {
+    background: var(--warning-soft);
+    color: var(--warning-soft-foreground);
+  }
+
+  @container (max-width: 270px) {
+    .bw__clock {
+      font-size: 1.875rem;
+    }
+
+    .bw__top {
+      gap: 6px;
+    }
+
+    .bw__top .buddy-face {
+      margin-right: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bw__goal {
+      transition: opacity 160ms ease-out;
+    }
+
+    .bw__say {
+      transform-origin: 12% 0;
+      animation: ses-bubble-in 280ms var(--app-spring) both;
+    }
+  }
+}

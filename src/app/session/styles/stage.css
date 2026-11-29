@@ -1,0 +1,235 @@
+/**
+ * The stage. Every part has a fixed height, so moving between
+ * the intro, sharing, watching and the end changes what is inside the
+ * parts and never where they are.
+ */
+@layer components {
+  .stage {
+    --stage-say: 10.5rem;
+    --stage-slot: 8.25rem;
+    display: grid;
+    align-self: center;
+    justify-items: center;
+    justify-self: center;
+    width: min(100%, 38rem);
+    text-align: center;
+  }
+
+  /* A short title. The goal has its own box under it (.ses-goal). */
+  .stage__title {
+    max-width: 100%;
+    overflow: hidden;
+    font: 800 var(--text-h3) / 1.1 var(--font-display);
+    letter-spacing: var(--text-h3--letter-spacing);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stage .ses-goal {
+    margin-top: 8px;
+  }
+
+  .stage .ses-facts {
+    margin-top: 8px;
+  }
+
+  .stage__face {
+    --stage-face: 152px;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 152px;
+    margin-top: 24px;
+  }
+
+  /* Buddy and the awards share one box and swap by opacity and scale. */
+  .stage__swap {
+    position: relative;
+    display: grid;
+    grid-area: 1 / 1;
+    place-items: center;
+    opacity: 0;
+    scale: 0.9;
+    visibility: hidden;
+  }
+
+  .stage__swap[data-shown] {
+    opacity: 1;
+    scale: 1;
+    visibility: visible;
+  }
+
+  /* Beside the emoji badge at Buddy's lower right, outside Buddy's box. */
+  .stage__face-tip {
+    position: absolute;
+    bottom: 8px;
+    left: calc(50% + var(--stage-face) / 2 + 6px);
+    display: grid;
+  }
+
+  .stage__clock {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 3.25rem;
+    margin-top: 12px;
+    font: 800 3.25rem / 1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .stage[data-clock="ready"] .stage__clock,
+  .stage[data-clock="stopped"] .stage__clock {
+    color: var(--muted);
+  }
+
+  .stage__moment-title {
+    position: relative;
+    color: var(--foreground);
+    font-size: var(--text-h2);
+    letter-spacing: -0.025em;
+  }
+
+  /*
+   * Buddy's words rest on the controls and grow upwards, so there is never
+   * a hole between what Buddy says and what the user can do about it. The
+   * spare room of a short line is the air under the clock.
+   */
+  .stage__say {
+    display: grid;
+    align-content: end;
+    justify-items: center;
+    width: 100%;
+    height: var(--stage-say);
+    margin-top: 14px;
+    padding: 0 6px 6px 0;
+  }
+
+  /* The bubble's tail points up at Buddy. */
+  .stage__say .ses-bubble::before {
+    position: absolute;
+    top: -8px;
+    left: calc(50% - 7px);
+    width: 14px;
+    height: 14px;
+    border-top: var(--border-width) solid var(--print-ink);
+    border-left: var(--border-width) solid var(--print-ink);
+    border-top-left-radius: 3px;
+    background: var(--surface);
+    rotate: 45deg;
+    content: "";
+  }
+
+  .stage__resting {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 100%;
+    min-height: 2.5rem;
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+
+  /* Buddy isn't loaded yet: it waits, greyed, and the clock is quiet. */
+  .stage[data-loading] .buddy-face__avatar {
+    filter: grayscale(0.7);
+    opacity: 0.55;
+  }
+
+  .stage__resting svg {
+    flex: none;
+  }
+
+  .stage__slot {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    width: 100%;
+    height: var(--stage-slot);
+    margin-top: 10px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .stage__swap {
+      transition:
+        opacity 200ms ease-out,
+        scale 320ms var(--app-spring),
+        visibility 0s 200ms;
+    }
+
+    .stage__swap[data-shown] {
+      transition-delay: 0s;
+    }
+
+    .stage__slot > *,
+    .stage__resting {
+      animation: stage-fade 220ms ease-out both;
+    }
+  }
+
+  @keyframes stage-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Short windows: tighten the gaps, never the parts' order. */
+  @media (max-height: 800px) and (min-width: 601px) {
+    .stage {
+      --stage-say: 10.5rem;
+      --stage-slot: 8rem;
+    }
+
+    .stage__face {
+      --stage-face: 128px;
+      height: 128px;
+      margin-top: 14px;
+    }
+
+    .stage__face .buddy-face {
+      --face-resize: 128px;
+      --face-scale: 0.84;
+    }
+
+    .stage__clock {
+      height: 2.75rem;
+      margin-top: 8px;
+      font-size: 2.75rem;
+    }
+
+    .stage__say {
+      margin-top: 8px;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .stage {
+      --stage-say: 12.5rem;
+      --stage-slot: 8.5rem;
+    }
+
+    .stage__face {
+      --stage-face: 128px;
+      height: 128px;
+      margin-top: 20px;
+    }
+
+    .stage__face .buddy-face {
+      --face-resize: 128px;
+      --face-scale: 0.84;
+    }
+
+    .stage__clock {
+      height: 2.75rem;
+      margin-top: 10px;
+      font-size: 2.75rem;
+    }
+
+    .stage__say {
+      margin-top: 10px;
+    }
+  }
+}
