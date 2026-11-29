@@ -6,6 +6,8 @@ import { ChoiceRow, DurationPicker } from "../session-setup/SetupControls";
 import { MODES, PLACES, useGoalExample } from "../session-setup/setup";
 import { useKeyNames } from "../session-setup/useKeyNames";
 import { WatchingLine } from "../session-setup/WatchingLine";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import { RepeatFields, scheduleIsValid } from "./RepeatFields";
 import { nameFromGoal, type Routine, type RoutineDraft } from "./types";
 
@@ -130,7 +132,10 @@ function EditorForm({
             />
           </TextField>
           <TextField className="routine-form__field" fullWidth>
-            <Label>Name</Label>
+            <span className="routine-form__label" data-tip>
+              <Label>Name</Label>
+              <InfoTip about="Name">{TIPS.routineName}</InfoTip>
+            </span>
             <Input
               maxLength={NAME_MAX}
               name="name"
@@ -141,7 +146,10 @@ function EditorForm({
           </TextField>
           <div className="setup-tray">
             <div className="setup-row">
-              <span className="setup-row__label">Where</span>
+              <span className="setup-row__label">
+                Where
+                <InfoTip about="Where">{TIPS.where}</InfoTip>
+              </span>
               <ChoiceRow
                 label="Where"
                 onChange={(where) => set({ where })}
@@ -150,7 +158,10 @@ function EditorForm({
               />
             </div>
             <div className="setup-row">
-              <span className="setup-row__label">How long</span>
+              <span className="setup-row__label">
+                How long
+                <InfoTip about="How long">{TIPS.howLong}</InfoTip>
+              </span>
               <DurationPicker
                 maxMinutes={maxMinutes}
                 minutes={draft.minutes}
@@ -158,7 +169,10 @@ function EditorForm({
               />
             </div>
             <div className="setup-row" data-off={!onDevice || undefined}>
-              <span className="setup-row__label">Mode</span>
+              <span className="setup-row__label">
+                Mode
+                <InfoTip about="Mode">{TIPS.mode}</InfoTip>
+              </span>
               <ChoiceRow
                 isDisabled={!onDevice}
                 label="Mode"

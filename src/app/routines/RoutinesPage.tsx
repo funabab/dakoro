@@ -2,6 +2,8 @@ import { Button } from "@heroui/react";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Eri } from "../Eri";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import { type RoutineActions, RoutineCards, RoutineList } from "./RoutineRows";
 import type { RoutineListing } from "./types";
 
@@ -32,6 +34,7 @@ export function RoutinesPage({
       <header className="page__head">
         <h1 className="page__title" id="routines-title">
           Routines
+          <InfoTip about="Routines">{TIPS.routines}</InfoTip>
         </h1>
         {empty ? null : (
           <Button isDisabled={actions.offline} onPress={onNew} variant="primary">

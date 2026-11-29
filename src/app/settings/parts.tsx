@@ -1,6 +1,8 @@
 import { Switch, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import type { ReactNode } from "react";
+import { InfoTip } from "../shell/InfoTip";
+import type { Tip } from "../shell/tips";
 
 /** A titled group of settings: one tinted panel, one row per setting. */
 export function SettingGroup({
@@ -38,7 +40,13 @@ export function SettingRow({
   wide = false,
   off = false,
   labelId,
+  tip,
+  about,
 }: {
+  /** Words for the (i) after the name, where the name alone is unclear. */
+  tip?: Tip;
+  /** The name as plain text, when `label` isn't a string. */
+  about?: string;
   label: ReactNode;
   hint?: ReactNode;
   children?: ReactNode;
@@ -50,8 +58,9 @@ export function SettingRow({
   return (
     <div className="set-row" data-off={off || undefined} data-wide={wide || undefined}>
       <div className="set-row__text">
-        <span className="set-row__label" id={labelId}>
-          {label}
+        <span className="set-row__label">
+          <span id={labelId}>{label}</span>
+          {tip ? <InfoTip about={about ?? String(label)}>{tip}</InfoTip> : null}
         </span>
         {hint ? <span className="set-row__hint">{hint}</span> : null}
       </div>

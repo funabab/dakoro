@@ -116,7 +116,7 @@
   /* ---------- The editor ---------- */
 
   .modal__dialog.routine-editor {
-    width: min(66rem, 100%);
+    width: min(70rem, 100%);
     max-width: none;
     padding: 24px;
   }
@@ -129,8 +129,8 @@
 
   .routine-form__cols {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px 40px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    gap: 16px 32px;
     align-items: start;
   }
 
@@ -151,6 +151,27 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
+  }
+
+  .routine-form__label[data-tip] {
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0;
+  }
+
+  .routine-form .setup-row__label,
+  .set-row__label {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .routine-created__add {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
   }
 
   .routine-form__missing {
@@ -174,6 +195,13 @@
 
   .routine-form .setup-row {
     padding-inline: 0;
+  }
+
+  /* Room for a label and its (i). */
+  @media (min-width: 521px) {
+    .routine-form .setup-row:not([data-watching]) {
+      grid-template-columns: 6.25rem minmax(0, 1fr);
+    }
   }
 
   .routine-form .watch {
@@ -226,6 +254,13 @@
   .repeat__fixed {
     color: var(--foreground);
     font-weight: 700;
+  }
+
+  /* The On row is as tall as the weekday circles, whatever it holds. */
+  .repeat .setup-row:nth-child(4) > :nth-child(2) {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
   }
 
   .repeat__days {
@@ -320,7 +355,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     width: 100%;
-    margin-top: 12px;
   }
 
   .routine-created__done {
@@ -373,6 +407,23 @@
 
     .repeat .setup-row__choices {
       justify-content: flex-start;
+    }
+
+    /* Two lines for the watched words, there or not. */
+    .routine-form .setup-row[data-watching] {
+      align-items: start;
+      min-height: 68px;
+    }
+
+    /* Room for the date or the count under the choices, there or not. */
+    .repeat__ends {
+      align-content: flex-start;
+      min-height: 84px;
+    }
+
+    /* Five choices take two lines here, whichever is lit. */
+    .repeat .setup-row:nth-child(2) .setup-row__choices {
+      min-height: 80px;
     }
 
     .routine-form__actions {

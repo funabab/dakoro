@@ -50,7 +50,9 @@
   .set-save {
     display: inline-flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 6px;
+    min-width: 5rem;
     min-height: 32px;
     color: var(--muted);
     font-size: var(--text-small);
@@ -158,6 +160,12 @@
   /* One width through every state: Download, the spinner, Remove, Sent. */
   .set-row .set-fixed {
     min-width: 7.25rem;
+  }
+
+  /* On, Off and Blocked take the same room. */
+  .set-row .set-status {
+    justify-content: center;
+    min-width: 4.25rem;
   }
 
   .set-row .set-volume {
@@ -372,6 +380,11 @@
 
     .set-row .set-name {
       width: 10rem;
+    }
+
+    /* One line under a model's name, so a status change moves nothing. */
+    .set-model__use {
+      display: none;
     }
 
     .set-leaves li {

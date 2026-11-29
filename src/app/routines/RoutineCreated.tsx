@@ -2,6 +2,8 @@ import { Button, Modal } from "@heroui/react";
 import { Calendar03Icon, Download04Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Eri } from "../Eri";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import { formatStart, googleCalendarUrl, nextStart } from "./schedule";
 import type { Routine } from "./types";
 
@@ -46,6 +48,10 @@ export function RoutineCreated({
                   />
                   <span className="sr-only">First session: </span>
                   {first ? formatStart(first) : "No sessions left"}
+                </p>
+                <p className="routine-created__add">
+                  Add to calendar
+                  <InfoTip about="Calendar file">{TIPS.calendarFile}</InfoTip>
                 </p>
                 <div className="routine-created__calendar">
                   <Button onPress={() => onDownload?.(routine)} variant="secondary">

@@ -15,6 +15,7 @@ import { DEFAULT_BUDDY_NAME } from "../buddy/avatar";
 import { BuddyAvatar } from "../buddy/BuddyAvatar";
 import { ChoiceRow, DurationPicker } from "../session-setup/SetupControls";
 import { MODES } from "../session-setup/setup";
+import { TIPS } from "../shell/tips";
 import { Segmented, SettingGroup, SettingRow, Toggle } from "./parts";
 import { AvatarDialog, TimeZoneDialog, VoiceDialog, zoneWords } from "./pickers";
 import { type Settings, type TimeZoneState, VOICES } from "./types";
@@ -82,12 +83,10 @@ export function TimeZoneSection({
   return (
     <SettingGroup icon={Globe02Icon} id="time-zone" title="Time zone">
       <SettingRow
-        hint={
-          locked
-            ? `You can change it again from ${state.lockedUntil}`
-            : "Your days, streak and routines follow it"
-        }
+        hint={locked ? `You can change it again from ${state.lockedUntil}` : undefined}
+        about="the time zone"
         label={zoneWords(state.zone)}
+        tip={TIPS.timeZone}
       >
         <Button isDisabled={locked || offline} onPress={() => setOpen(true)} variant="secondary">
           Change
@@ -129,7 +128,7 @@ export function BuddySection({
   const silent = !settings.speaksAloud;
   return (
     <SettingGroup icon={ChatBotIcon} id="buddy" title="You and Buddy">
-      <SettingRow label="Your name" labelId="set-name">
+      <SettingRow label="Your name" labelId="set-name" tip={TIPS.yourName}>
         <TextField aria-labelledby="set-name" className="set-name">
           <Input
             autoComplete="given-name"
@@ -140,7 +139,7 @@ export function BuddySection({
           />
         </TextField>
       </SettingRow>
-      <SettingRow label="Buddy's avatar">
+      <SettingRow label="Buddy's avatar" tip={TIPS.avatar}>
         <BuddyAvatar avatar={settings.avatar} size={44} />
         <Button onPress={() => setOpen("avatar")} variant="secondary">
           Change
@@ -162,7 +161,7 @@ export function BuddySection({
           Change
         </Button>
       </SettingRow>
-      <SettingRow label="Voice speed" off={silent} wide>
+      <SettingRow label="Voice speed" off={silent} tip={TIPS.voiceSpeed} wide>
         <Segmented
           isDisabled={silent}
           label="Voice speed"
@@ -171,7 +170,7 @@ export function BuddySection({
           value={settings.voiceSpeed}
         />
       </SettingRow>
-      <SettingRow label="Show Buddy's words while it speaks">
+      <SettingRow label="Show Buddy's words while it speaks" tip={TIPS.showWords}>
         <Toggle
           label="Show Buddy's words while it speaks"
           onChange={(showWords) => onChange({ showWords })}
@@ -202,7 +201,7 @@ export function SessionDefaultsSection({
 }: SectionProps & { maxMinutes: number }) {
   return (
     <SettingGroup icon={Timer02Icon} id="sessions" title="Session defaults">
-      <SettingRow label="Mode" wide>
+      <SettingRow label="Mode" tip={TIPS.mode} wide>
         <ChoiceRow
           label="Default mode"
           onChange={(mode) => onChange({ mode })}
@@ -210,21 +209,21 @@ export function SessionDefaultsSection({
           value={settings.mode}
         />
       </SettingRow>
-      <SettingRow label="How long" wide>
+      <SettingRow label="How long" tip={TIPS.howLong} wide>
         <DurationPicker
           maxMinutes={maxMinutes}
           minutes={settings.minutes}
           onChange={(minutes) => onChange({ minutes })}
         />
       </SettingRow>
-      <SettingRow hint="Offered when a session reaches its end" label="More time" wide>
+      <SettingRow label="More time" tip={TIPS.moreTime} wide>
         <DurationPicker
           maxMinutes={maxMinutes}
           minutes={settings.extension}
           onChange={(extension) => onChange({ extension })}
         />
       </SettingRow>
-      <SettingRow label="Open picture-in-picture automatically">
+      <SettingRow label="Open picture-in-picture automatically" tip={TIPS.autoPip}>
         <Toggle
           label="Open picture-in-picture automatically"
           onChange={(autoPip) => onChange({ autoPip })}

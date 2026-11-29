@@ -16,6 +16,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useEffect, useState } from "react";
 import { GoogleG } from "../auth/GoogleG";
 import { ConfirmDialog } from "../shell/ConfirmDialog";
+import { TIPS } from "../shell/tips";
 import { Segmented, SettingGroup, SettingRow, Toggle } from "./parts";
 import type { SectionProps } from "./sections-you";
 import type { Account, ModelState, NotificationStatus } from "./types";
@@ -54,8 +55,8 @@ export function NotificationsSection({
   const state = NOTIFY[status];
   return (
     <SettingGroup icon={Notification03Icon} id="notifications" title="Notifications">
-      <SettingRow hint={state.hint} label="Notifications">
-        <Chip color={state.color} size="sm" variant="soft">
+      <SettingRow hint={state.hint} label="Notifications" tip={TIPS.notifications} wide>
+        <Chip className="set-status" color={state.color} size="sm" variant="soft">
           {state.chip}
         </Chip>
         {status === "off" ? (
@@ -134,7 +135,7 @@ export function ModelsSection({
   const unloads = settings.modelUnloading === "after-unused";
   return (
     <SettingGroup icon={CpuIcon} id="models" title="Models and storage">
-      <SettingRow label="Load the models" wide>
+      <SettingRow label="Load the models" tip={TIPS.loadModels} wide>
         <Segmented
           label="Load the models"
           onChange={(modelLoading) => onChange({ modelLoading })}
@@ -145,7 +146,7 @@ export function ModelsSection({
           value={settings.modelLoading}
         />
       </SettingRow>
-      <SettingRow label="Unload them" wide>
+      <SettingRow label="Unload them" tip={TIPS.unloadModels} wide>
         <Segmented
           label="Unload the models"
           onChange={(modelUnloading) => onChange({ modelUnloading })}
@@ -180,7 +181,8 @@ export function ModelsSection({
         <SettingRow
           hint={
             <span data-tone={model.status === "failed" ? "danger" : undefined}>
-              {model.use} · {MODEL_STATUS[model.status]}
+              <span className="set-model__use">{model.use} · </span>
+              {MODEL_STATUS[model.status]}
               {model.status === "downloading"
                 ? ` · ${Math.round((model.fraction ?? 0) * 100)}%`
                 : ""}

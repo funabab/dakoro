@@ -10,6 +10,8 @@ import {
 import { RepeatIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { parseDate, parseTime } from "@internationalized/date";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 import {
   ALL_DAYS,
   applyPreset,
@@ -113,7 +115,10 @@ export function RepeatFields({
   return (
     <div className="repeat">
       <div className="setup-row">
-        <span className="setup-row__label">Starts</span>
+        <span className="setup-row__label">
+          Starts
+          <InfoTip about="Starts">{TIPS.starts}</InfoTip>
+        </span>
         <div className="repeat__pair">
           <DateInput
             label="First day"
@@ -141,7 +146,10 @@ export function RepeatFields({
       </div>
 
       <div className="setup-row">
-        <span className="setup-row__label">Repeats</span>
+        <span className="setup-row__label">
+          Repeats
+          <InfoTip about="Repeats">{TIPS.repeats}</InfoTip>
+        </span>
         <ToggleButtonGroup
           aria-label="Repeats"
           className="setup-row__choices"
@@ -242,8 +250,11 @@ export function RepeatFields({
       </div>
 
       <div className="setup-row">
-        <span className="setup-row__label">Ends</span>
-        <div className="repeat__pair">
+        <span className="setup-row__label">
+          Ends
+          <InfoTip about="Ends">{TIPS.ends}</InfoTip>
+        </span>
+        <div className="repeat__pair repeat__ends">
           <ToggleButtonGroup
             aria-label="Ends"
             className="setup-row__choices"

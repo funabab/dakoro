@@ -2,6 +2,8 @@ import { Button, Input, Spinner, Tag, TagGroup } from "@heroui/react";
 import { Add01Icon, ViewIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
+import { InfoTip } from "../shell/InfoTip";
+import { TIPS } from "../shell/tips";
 
 /**
  * The "Watching for" line (PRD 9.4): the key names Dakoro prepared from
@@ -34,6 +36,7 @@ export function WatchingLine({
         <HugeiconsIcon aria-hidden="true" icon={ViewIcon} size={16} strokeWidth={1.8} />
         Watching for
       </span>
+      <InfoTip about="Watching for">{TIPS.watching}</InfoTip>
       <TagGroup
         aria-labelledby="watch-label"
         onRemove={(keys) => onChange(names.filter((name) => !keys.has(name)))}
