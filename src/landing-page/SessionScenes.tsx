@@ -114,7 +114,7 @@ export function SetupScene({ t }: { t: number }) {
         {summary ? (
           <motion.div
             animate={{ opacity: 1, scale: 1, rotate: 3 }}
-            className="deco-example-card deco-dither-shadow absolute -right-4 -bottom-8 bg-[var(--surface)] px-4 py-3 font-bold sm:-right-10"
+            className="deco-example-card deco-dither-shadow absolute right-1 -bottom-16 bg-[var(--surface)] px-4 py-3 font-bold max-sm:max-w-[calc(100%_-_1rem)] sm:-right-10 sm:-bottom-8"
             exit={{ opacity: 0, scale: 0.9 }}
             initial={{ opacity: 0, scale: 0.6, rotate: -6 }}
             transition={POP}
@@ -181,7 +181,10 @@ export function WorkScene({ t }: { t: number }) {
   return (
     <SceneShell className="w-full max-w-[38rem] pr-6 pb-16 sm:pr-16">
       <div className="mock-browser">
-        <div className="flex items-end gap-1 bg-[var(--surface-secondary)] px-3 pt-2">
+        {/* Phones: two equal, truncating tab columns so the mock's
+            min-content never pushes the scene wider than the screen
+            (the PiP card and nudge bubble hang off this shell). */}
+        <div className="flex items-end gap-1 bg-[var(--surface-secondary)] px-3 pt-2 max-sm:grid max-sm:grid-cols-[repeat(2,minmax(0,1fr))]">
           <BrowserTab active={!drifted} title="Your electricity bill" />
           <BrowserTab active={drifted} title="Just one more video" />
         </div>
@@ -257,7 +260,7 @@ export function WorkScene({ t }: { t: number }) {
         {nudge ? (
           <motion.div
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="deco-bubble deco-dither-shadow absolute right-3 bottom-44 max-w-[13rem] bg-[var(--surface)] px-4 py-3 font-bold sm:right-0 sm:max-w-[16rem]"
+            className="deco-bubble deco-dither-shadow absolute right-0 -bottom-20 max-w-[13rem] bg-[var(--surface)] px-4 py-3 font-bold sm:bottom-44 sm:max-w-[16rem]"
             data-testid="nudge-bubble"
             exit={{ opacity: 0, scale: 0.96, y: 6 }}
             initial={{ opacity: 0, scale: 0.6, y: 16 }}
