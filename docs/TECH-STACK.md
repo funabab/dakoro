@@ -165,6 +165,8 @@ stateDiagram-v2
 
 **Nothing waits forever.** Every awaited injected call has a timeout or an escape, and `End` is accepted in every session state. `judgeTimeoutSeconds` (default 30) makes a hung judge unclear; `callTimeoutSeconds` (default 30) bounds the start claim, the last screen read, the save, the model reload and Buddy's reply. The three reply states fall back to `FALLBACK_REPLIES` in `messages.ts`, so a completed session is still saved and an encouragement still reaches the next step. A shape test walks the machine definition and fails if an awaited actor has neither a timeout nor an escape.
 
+**A save that cannot succeed.** `saving` stops refreshing the record after a non-retryable Firestore error (`permission-denied`, `invalid-argument`) or `saveMaxAttempts` failed attempts (default 5, `VITE_SAVE_MAX_ATTEMPTS`). The attempt count, the error and the give-up stay in context for the session view, which still offers Retry; the heartbeat stops, so after `heartbeatTimeoutSeconds` the stale rule marks the record Interrupted and frees the one-session slot. Trade-off: a manual Retry can still race the stale rule (the persistence adapter decides who wins), and when the stale rule settles the record the reason for the save failure is not stored, because it only lived in the tab. A save that is merely slow keeps beating until it lands.
+
 **The last screen read.** When the end flow starts, the watcher stops scheduling and the machine waits in `settle` for a read already running (PRD 9.7). The watcher contract: `settle()` resolves only after the in-flight frame has been delivered as `FRAME_READ` and no later frame will arrive; `unwatch()` stops delivery at once, so the machine calls it only after `settle()` has resolved. Any last `FRAME_READ` is added to the log without a nudge, and only then does the judge run; `judging` is the thinking state. The fake watcher enforces the same contract. An Extend restarts the watcher on the same share; a Continue asks for a new whole-screen share.
 
 **Decisions where the PRD leaves room.**
@@ -294,6 +296,7 @@ The device's clock is never trusted (PRD 10). The proper design is server-side t
 | `VITE_HEARTBEAT_TIMEOUT_SECONDS` | 180 | Interrupted after no heartbeat |
 | `VITE_JUDGE_TIMEOUT_SECONDS` | 30 | A judge call that takes longer is unclear (PRD 9.7's failed call) |
 | `VITE_CALL_TIMEOUT_SECONDS` | 30 | Upper bound for any other awaited injected call (start, settle, save, reload, Buddy's reply) |
+| `VITE_SAVE_MAX_ATTEMPTS` | 5 | Failed saves before the heartbeat stops and the stale rule frees the slot |
 | `VITE_JOIN_WINDOW_MINUTES` | 10 | Routine join window |
 | `VITE_SPOKEN_REPLY_LIMIT_SECONDS` | 30 | Spoken reply limit |
 | `VITE_AWARD_MIN_SESSION_MINUTES` | 10 | Minimum session length for awards |

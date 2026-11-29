@@ -32,6 +32,7 @@ export const DEFAULT_SESSION_CONFIG: SessionConfig = {
   heartbeatTimeoutSeconds: 180,
   judgeTimeoutSeconds: 30,
   callTimeoutSeconds: 30,
+  saveMaxAttempts: 5,
 
   joinWindowMinutes: 10,
   spokenReplyLimitSeconds: 30,
@@ -68,6 +69,7 @@ export function sessionConfigFromEnv(
     | "VITE_HEARTBEAT_TIMEOUT_SECONDS"
     | "VITE_JUDGE_TIMEOUT_SECONDS"
     | "VITE_CALL_TIMEOUT_SECONDS"
+    | "VITE_SAVE_MAX_ATTEMPTS"
     | "VITE_JOIN_WINDOW_MINUTES"
     | "VITE_SPOKEN_REPLY_LIMIT_SECONDS"
     | "VITE_AWARD_MIN_SESSION_MINUTES"
@@ -90,6 +92,7 @@ export function sessionConfigFromEnv(
     heartbeatTimeoutSeconds: env.VITE_HEARTBEAT_TIMEOUT_SECONDS,
     judgeTimeoutSeconds: env.VITE_JUDGE_TIMEOUT_SECONDS,
     callTimeoutSeconds: env.VITE_CALL_TIMEOUT_SECONDS,
+    saveMaxAttempts: env.VITE_SAVE_MAX_ATTEMPTS,
     joinWindowMinutes: env.VITE_JOIN_WINDOW_MINUTES,
     spokenReplyLimitSeconds: env.VITE_SPOKEN_REPLY_LIMIT_SECONDS,
     awardMinSessionMinutes: env.VITE_AWARD_MIN_SESSION_MINUTES,

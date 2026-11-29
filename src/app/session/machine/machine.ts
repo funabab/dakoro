@@ -48,6 +48,19 @@ function errorOf(event: SessionEvent): unknown {
   return (event as unknown as { error?: unknown }).error;
 }
 
+/**
+ * Firestore codes a retry cannot fix: the rules rejected the write, or the
+ * record itself is invalid. Everything else (offline, rate limit, App Check)
+ * is worth retrying.
+ */
+const NON_RETRYABLE_SAVE_CODES = new Set(["permission-denied", "invalid-argument"]);
+
+function isRetryableSaveError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return true;
+  const { code } = error as { code?: unknown };
+  return typeof code !== "string" || !NON_RETRYABLE_SAVE_CODES.has(code);
+}
+
 function questionLine(question: SessionQuestion, context: SessionContext): string {
   if (question === "did-finish" && context.verdict === "unclear") {
     return `${COULD_NOT_CONFIRM_LINE} ${QUESTION_LINES[question]}`;
@@ -161,6 +174,8 @@ function initialContext(input: SessionInput): SessionContext {
     endPromptReminded: false,
     outcome: null,
     saveError: null,
+    saveAttempts: 0,
+    saveGaveUp: false,
   };
 }
 
@@ -413,6 +428,8 @@ export function createSessionMachine(deps: SessionDeps) {
           endPromptReminded: false,
           outcome: null,
           saveError: null,
+          saveAttempts: 0,
+          saveGaveUp: false,
         });
       }),
       clearSessionIdentity: assign({
@@ -714,11 +731,23 @@ export function createSessionMachine(deps: SessionDeps) {
       heartbeat: () => {
         void Promise.resolve(deps.persistence.heartbeat()).catch(() => undefined);
       },
-      saveFailed: assign(({ event }) => {
+      saveFailed: enqueueActions(({ context, event, enqueue }) => {
         const error = errorOf(event);
-        return {
+        const saveAttempts = context.saveAttempts + 1;
+        // A non-retryable error, or the attempt limit, means this tab can
+        // never save. Stop the heartbeat so the stale rule can settle the
+        // record as Interrupted and free the one-session slot (PRD 9.7).
+        // The failure stays in context for the UI and any later retry.
+        const gaveUp =
+          !isRetryableSaveError(error) || saveAttempts >= context.config.saveMaxAttempts;
+        enqueue.assign({
+          saveAttempts,
           saveError: error instanceof Error ? error.message : "Could not save the session",
-        };
+          saveGaveUp: context.saveGaveUp || gaveUp,
+        });
+        if (gaveUp && !context.saveGaveUp) {
+          enqueue.raise({ type: "SAVE_GAVE_UP" });
+        }
       }),
       saveTimedOut: assign({ saveError: "Saving the session took too long" }),
       clearSaveError: assign({ saveError: null }),
@@ -1420,6 +1449,10 @@ export function createSessionMachine(deps: SessionDeps) {
             initial: "beating",
             states: {
               beating: {
+                // The save gave up (a non-retryable error or the attempt
+                // limit): stop refreshing the record, so the heartbeat
+                // timeout frees the slot.
+                on: { SAVE_GAVE_UP: "off" },
                 after: {
                   heartbeat: {
                     target: "beating",
@@ -1428,6 +1461,7 @@ export function createSessionMachine(deps: SessionDeps) {
                   },
                 },
               },
+              off: { type: "final" },
             },
           },
         },

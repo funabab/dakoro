@@ -99,6 +99,12 @@ export interface SessionConfig {
    * may wait forever on an injected call.
    */
   callTimeoutSeconds: number;
+  /**
+   * Failed save attempts before the machine stops the heartbeat, so the
+   * stale rule can mark the record Interrupted and free the one-session
+   * slot (PRD 9.7). A non-retryable error stops it at once.
+   */
+  saveMaxAttempts: number;
 
   joinWindowMinutes: number;
   spokenReplyLimitSeconds: number;
@@ -223,6 +229,14 @@ export interface SessionContext {
   // Outcome
   outcome: SessionOutcome | null;
   saveError: string | null;
+  /** Failed save attempts in this tab; the UI can tell "gave up". */
+  saveAttempts: number;
+  /**
+   * True once the save cannot succeed in this tab (a non-retryable error or
+   * the attempt limit). The heartbeat stops and the stale rule settles the
+   * record as Interrupted.
+   */
+  saveGaveUp: boolean;
 }
 
 /** The machine's events, including the fake-able screen watcher's. */
@@ -270,6 +284,7 @@ export type SessionEvent =
   // Timers and infrastructure
   | { type: "HEARTBEAT_STARTED" }
   | { type: "HEARTBEAT_TIMEOUT" }
+  | { type: "SAVE_GAVE_UP" }
   | { type: "WATCH_START" }
   | { type: "WATCH_STOP" }
   | { type: "RETRY_SAVE" };

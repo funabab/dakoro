@@ -36,6 +36,7 @@ describe("session config (PRD Appendix A, 9.4, 9.7)", () => {
       heartbeatTimeoutSeconds: 180,
       judgeTimeoutSeconds: 30,
       callTimeoutSeconds: 30,
+      saveMaxAttempts: 5,
       joinWindowMinutes: 10,
     });
     expect(DEFAULT_SESSION_SETTINGS).toMatchObject({
@@ -64,6 +65,7 @@ describe("session config (PRD Appendix A, 9.4, 9.7)", () => {
       VITE_HEARTBEAT_TIMEOUT_SECONDS: 60,
       VITE_JUDGE_TIMEOUT_SECONDS: 15,
       VITE_CALL_TIMEOUT_SECONDS: 10,
+      VITE_SAVE_MAX_ATTEMPTS: 3,
       VITE_JOIN_WINDOW_MINUTES: 5,
       VITE_SPOKEN_REPLY_LIMIT_SECONDS: 20,
       VITE_AWARD_MIN_SESSION_MINUTES: 5,
@@ -77,6 +79,7 @@ describe("session config (PRD Appendix A, 9.4, 9.7)", () => {
       heartbeatSeconds: 20,
       judgeTimeoutSeconds: 15,
       callTimeoutSeconds: 10,
+      saveMaxAttempts: 3,
       joinWindowMinutes: 5,
     });
     expect(config.durationSteps).toEqual(DEFAULT_SESSION_CONFIG.durationSteps);

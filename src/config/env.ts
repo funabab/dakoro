@@ -53,6 +53,8 @@ export const envSchema = z.object({
   VITE_JUDGE_TIMEOUT_SECONDS: positiveInt(30),
   // A liveness bound for every other awaited injected call.
   VITE_CALL_TIMEOUT_SECONDS: positiveInt(30),
+  // Failed saves before the heartbeat stops and the stale rule frees the slot.
+  VITE_SAVE_MAX_ATTEMPTS: positiveInt(5),
 
   // Routines, voice and awards.
   VITE_JOIN_WINDOW_MINUTES: positiveInt(10),

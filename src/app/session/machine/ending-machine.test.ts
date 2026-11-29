@@ -719,6 +719,60 @@ describe("9.7 end of session", () => {
     expect(session.spies.persistenceHeartbeat.mock.calls.length).toBe(beatsAfter);
   });
 
+  it("stops the heartbeat when a save cannot succeed", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    const denied = Object.assign(new Error("Missing or insufficient permissions."), {
+      code: "permission-denied",
+    });
+    session.spies.persistenceFinish.mockRejectedValue(denied);
+    await beginSession(session, { place: "offline" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("saving")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      saveAttempts: 1,
+      saveGaveUp: true,
+      saveError: "Missing or insufficient permissions.",
+    });
+
+    // The heartbeat stops, so the stale rule can mark the record
+    // Interrupted and free the one-session slot (PRD 9.7).
+    const beats = session.spies.persistenceHeartbeat.mock.calls.length;
+    session.clock.increment(3 * MINUTE);
+    expect(session.spies.persistenceHeartbeat.mock.calls.length).toBe(beats);
+  });
+
+  it("stops the heartbeat after five failed save attempts", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.persistenceFinish.mockRejectedValue(new Error("offline"));
+    await beginSession(session, { place: "offline" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+
+    for (let attempt = 2; attempt <= session.config.saveMaxAttempts; attempt += 1) {
+      expect(session.actor.getSnapshot().context.saveAttempts).toBe(attempt - 1);
+      expect(session.actor.getSnapshot().context.saveGaveUp).toBe(false);
+      session.actor.send({ type: "RETRY_SAVE" });
+      await settle();
+    }
+
+    expect(session.spies.persistenceFinish).toHaveBeenCalledTimes(5);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      saveAttempts: 5,
+      saveGaveUp: true,
+      saveError: "offline",
+    });
+
+    const beats = session.spies.persistenceHeartbeat.mock.calls.length;
+    session.clock.increment(3 * MINUTE);
+    expect(session.spies.persistenceHeartbeat.mock.calls.length).toBe(beats);
+  });
+
   it("writes a heartbeat every minute and records Interrupted on a heartbeat timeout", async () => {
     const session = createTestSession({ settings: { autoOpenPip: false } });
     await beginSession(session, { mode: "relaxed" });
