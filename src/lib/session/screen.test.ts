@@ -1,0 +1,311 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  changedPercent,
+  downscaleSize,
+  isChangeSignificant,
+  isReadDue,
+  type SmallFrame,
+} from "./frames";
+import {
+  type CapturedImage,
+  createScreenCapture,
+  type FrameSource,
+  type MediaStreamLike,
+  type ShareTrackLike,
+  WHOLE_SCREEN_CONSTRAINTS,
+} from "./screen";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const CONFIG = {
+  changeCheckIntervalMs: 1000,
+  stillFrameIntervalSeconds: 30,
+  changeThresholdPercent: 2,
+};
+
+const JPEG: CapturedImage = {
+  data: "aGVsbG8=",
+  mimeType: "image/jpeg",
+  width: 1024,
+  height: 576,
+};
+
+function smallFrame(value: number): SmallFrame {
+  return {
+    width: 2,
+    height: 1,
+    data: new Uint8ClampedArray([value, value, value, 255, 0, 0, 0, 255]),
+  };
+}
+
+interface FakeTrack extends ShareTrackLike {
+  readonly stopCalls: () => number;
+  end(): void;
+}
+
+function fakeTrack(displaySurface: string | undefined): FakeTrack {
+  let readyState = "live";
+  let ended: (() => void) | null = null;
+  let stops = 0;
+  const track: FakeTrack = {
+    get readyState() {
+      return readyState;
+    },
+    getSettings: () => ({ displaySurface }),
+    addEventListener: (type, listener) => {
+      if (type === "ended") ended = listener;
+    },
+    removeEventListener: () => {
+      ended = null;
+    },
+    stop: () => {
+      stops += 1;
+      readyState = "ended";
+    },
+    stopCalls: () => stops,
+    end: () => {
+      readyState = "ended";
+      ended?.();
+    },
+  };
+  return track;
+}
+
+function fakeStream(track: FakeTrack): MediaStreamLike & { tracks: FakeTrack[] } {
+  const tracks = [track];
+  return { tracks, getVideoTracks: () => tracks, getTracks: () => tracks };
+}
+
+function fakeSource(): FrameSource & {
+  small: SmallFrame | null;
+  grabJpeg: ReturnType<typeof vi.fn>;
+  dispose: ReturnType<typeof vi.fn>;
+} {
+  const source = {
+    small: smallFrame(0),
+    grabSmall: async () => source.small,
+    grabJpeg: vi.fn(async () => JPEG),
+    dispose: vi.fn(),
+  };
+  return source;
+}
+
+describe("frame maths", () => {
+  it("downscales the long side without ever scaling up", () => {
+    expect(downscaleSize(1920, 1080, 1024)).toEqual({ width: 1024, height: 576 });
+    expect(downscaleSize(1080, 1920, 1024)).toEqual({ width: 576, height: 1024 });
+    expect(downscaleSize(800, 600, 1024)).toEqual({ width: 800, height: 600 });
+    expect(downscaleSize(0, 0, 1024)).toEqual({ width: 0, height: 0 });
+  });
+
+  it("counts changed pixels and ignores noise below the channel tolerance", () => {
+    const black = new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, 255]);
+    const noisy = new Uint8ClampedArray([5, 5, 5, 255, 0, 0, 0, 255]);
+    const oneChanged = new Uint8ClampedArray([0, 0, 0, 255, 200, 200, 200, 255]);
+    expect(changedPercent(black, black)).toBe(0);
+    expect(changedPercent(black, noisy)).toBe(0);
+    expect(changedPercent(black, oneChanged)).toBe(50);
+    expect(changedPercent(black, new Uint8ClampedArray([0, 0, 0, 255]))).toBe(100);
+  });
+
+  it("treats a change at the threshold as significant", () => {
+    expect(isChangeSignificant(2, 2)).toBe(true);
+    expect(isChangeSignificant(1.9, 2)).toBe(false);
+  });
+
+  it("reads immediately, on a change, or at the still interval", () => {
+    expect(
+      isReadDue({ now: 0, lastReadAt: null, stillFrameIntervalMs: 30_000, changed: false }),
+    ).toBe(true);
+    expect(
+      isReadDue({ now: 1000, lastReadAt: 1000, stillFrameIntervalMs: 30_000, changed: false }),
+    ).toBe(false);
+    expect(
+      isReadDue({ now: 1000, lastReadAt: 1000, stillFrameIntervalMs: 30_000, changed: true }),
+    ).toBe(true);
+    expect(
+      isReadDue({ now: 31_000, lastReadAt: 1000, stillFrameIntervalMs: 30_000, changed: false }),
+    ).toBe(true);
+  });
+});
+
+describe("screen capture", () => {
+  it("asks for a whole screen with every restrictive hint", async () => {
+    const getDisplayMedia = vi.fn(async () => fakeStream(fakeTrack("monitor")));
+    const capture = createScreenCapture({ config: CONFIG, getDisplayMedia });
+
+    await expect(capture.requestShare()).resolves.toEqual({ kind: "started", surface: "monitor" });
+    expect(getDisplayMedia).toHaveBeenCalledWith(WHOLE_SCREEN_CONSTRAINTS);
+    expect(capture.sharing).toBe(true);
+  });
+
+  it("stops a window or tab share and reports it", async () => {
+    const track = fakeTrack("window");
+    const capture = createScreenCapture({
+      config: CONFIG,
+      getDisplayMedia: async () => fakeStream(track),
+    });
+
+    await expect(capture.requestShare()).resolves.toEqual({
+      kind: "wrong-surface",
+      surface: "window",
+    });
+    expect(track.stopCalls()).toBe(1);
+    expect(capture.sharing).toBe(false);
+  });
+
+  it("reports a cancelled picker without leaving a stream", async () => {
+    const capture = createScreenCapture({
+      config: CONFIG,
+      getDisplayMedia: async () => {
+        throw new DOMException("The user cancelled", "NotAllowedError");
+      },
+    });
+
+    await expect(capture.requestShare()).resolves.toEqual({ kind: "cancelled" });
+    expect(capture.sharing).toBe(false);
+  });
+
+  it("treats a stream without a video track as cancelled", async () => {
+    const track = fakeTrack("monitor");
+    const stream: MediaStreamLike = {
+      getVideoTracks: () => [],
+      getTracks: () => [track],
+    };
+    const capture = createScreenCapture({ config: CONFIG, getDisplayMedia: async () => stream });
+
+    await expect(capture.requestShare()).resolves.toEqual({ kind: "cancelled" });
+    expect(track.stopCalls()).toBe(1);
+  });
+
+  it("detects Chrome's Stop sharing and releases everything", async () => {
+    const track = fakeTrack("monitor");
+    const capture = createScreenCapture({
+      config: CONFIG,
+      getDisplayMedia: async () => fakeStream(track),
+    });
+    const stopped = vi.fn();
+    capture.onShareStopped(stopped);
+
+    await capture.requestShare();
+    track.end();
+
+    expect(capture.sharing).toBe(false);
+    expect(track.stopCalls()).toBeGreaterThan(0);
+    expect(stopped).toHaveBeenCalledOnce();
+  });
+
+  it("reads the first frame, then only a change or the still interval", async () => {
+    vi.useFakeTimers();
+    const source = fakeSource();
+    const capture = createScreenCapture({
+      config: CONFIG,
+      now: () => Date.now(),
+      getDisplayMedia: async () => fakeStream(fakeTrack("monitor")),
+      createFrameSource: () => source,
+    });
+    await capture.requestShare();
+    const frames: unknown[] = [];
+    capture.start((frame) => frames.push(frame));
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frames).toHaveLength(1);
+    expect(frames[0]).toMatchObject({ changed: true });
+
+    source.small = smallFrame(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(frames).toHaveLength(1);
+
+    source.small = smallFrame(255);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toMatchObject({ changed: true });
+
+    source.small = smallFrame(255);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(frames.length).toBeGreaterThanOrEqual(3);
+    expect(frames.at(-1)).toMatchObject({ changed: false });
+  });
+
+  it("pauses and resumes with a fresh baseline", async () => {
+    vi.useFakeTimers();
+    const source = fakeSource();
+    const capture = createScreenCapture({
+      config: CONFIG,
+      now: () => Date.now(),
+      getDisplayMedia: async () => fakeStream(fakeTrack("monitor")),
+      createFrameSource: () => source,
+    });
+    await capture.requestShare();
+    const frames: unknown[] = [];
+    capture.start((frame) => frames.push(frame));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frames).toHaveLength(1);
+
+    capture.pause();
+    source.small = smallFrame(255);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(frames).toHaveLength(1);
+
+    capture.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toMatchObject({ changed: true });
+  });
+
+  it("settles an in-flight grab and stops delivery afterwards", async () => {
+    vi.useFakeTimers();
+    const source = fakeSource();
+    let resolveJpeg: (image: CapturedImage) => void = () => undefined;
+    source.grabJpeg.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveJpeg = resolve;
+        }),
+    );
+    const capture = createScreenCapture({
+      config: CONFIG,
+      now: () => Date.now(),
+      getDisplayMedia: async () => fakeStream(fakeTrack("monitor")),
+      createFrameSource: () => source,
+    });
+    await capture.requestShare();
+    const frames: unknown[] = [];
+    capture.start((frame) => frames.push(frame));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const settled = capture.settle();
+    let done = false;
+    void settled.then(() => {
+      done = true;
+    });
+    await Promise.resolve();
+    expect(done).toBe(false);
+
+    resolveJpeg(JPEG);
+    await settled;
+    expect(frames).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(frames).toHaveLength(1);
+  });
+
+  it("stops the share on request and releases the stream", async () => {
+    const track = fakeTrack("monitor");
+    const source = fakeSource();
+    const capture = createScreenCapture({
+      config: CONFIG,
+      getDisplayMedia: async () => fakeStream(track),
+      createFrameSource: () => source,
+    });
+    await capture.requestShare();
+    capture.start(() => undefined);
+    capture.stopShare();
+
+    expect(capture.sharing).toBe(false);
+    expect(track.stopCalls()).toBeGreaterThan(0);
+    expect(source.dispose).toHaveBeenCalledOnce();
+  });
+});
