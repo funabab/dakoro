@@ -43,6 +43,10 @@ export function useRoutines({
   const request = useRef(0);
   const live = useRef(true);
   const wasOnline = useRef(online);
+  // A caller's inline sync function must not restart the first read on every
+  // render; the latest one is used, but its identity never matters.
+  const sync = useRef(syncClock);
+  sync.current = syncClock;
 
   useEffect(() => {
     live.current = true;
@@ -86,13 +90,13 @@ export function useRoutines({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      await syncClock();
+      await sync.current();
       if (!cancelled) await load(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [load, syncClock]);
+  }, [load]);
 
   // Coming back from offline is a new look at the clock and the list.
   useEffect(() => {
@@ -100,10 +104,10 @@ export function useRoutines({
     wasOnline.current = online;
     if (!returned) return;
     void (async () => {
-      await syncClock();
+      await sync.current();
       await load();
     })();
-  }, [online, load, syncClock]);
+  }, [online, load]);
 
   // A tab left open catches up every five minutes and when it becomes
   // visible again; only occurrences it actually logged refresh the list.
@@ -127,13 +131,13 @@ export function useRoutines({
       if (at - last < 60_000) return;
       last = at;
       void (async () => {
-        await syncClock();
+        await sync.current();
         await load();
       })();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [load, syncClock]);
+  }, [load]);
 
   const refresh = useCallback(() => load(), [load]);
 

@@ -209,7 +209,7 @@ export function RoutinesView({
         onGoogleCalendar={(row) => void googleCalendar(row.routine)}
         onJoin={join}
         onNew={openNew}
-        onPrepareCalendar={() => void import("./calendar")}
+        onPrepareCalendar={() => void import("./calendar").catch(() => undefined)}
         onRetry={() => void data.refresh()}
         onSkip={(row) => void skip(row)}
         status={data.status}
