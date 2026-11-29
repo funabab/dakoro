@@ -14,6 +14,11 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as DesignSystemRouteImport } from './routes/design-system'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AppIndexRouteImport } from './routes/app.index'
+import { Route as AppSplatRouteImport } from './routes/app.$'
+import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
+import { Route as AppSignInRouteImport } from './routes/app.sign-in'
+import { Route as AppOnboardingStepRouteImport } from './routes/app.onboarding.$step'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,40 +45,109 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSplatRoute = AppSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDashboardRoute = AppDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSignInRoute = AppSignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOnboardingStepRoute = AppOnboardingStepRouteImport.update({
+  id: '/onboarding/$step',
+  path: '/onboarding/$step',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/app': typeof AppRoute
+  '/app': typeof AppRouteWithChildren
   '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/app/$': typeof AppSplatRoute
+  '/app/dashboard': typeof AppDashboardRoute
+  '/app/sign-in': typeof AppSignInRoute
+  '/app/': typeof AppIndexRoute
+  '/app/onboarding/$step': typeof AppOnboardingStepRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/app': typeof AppRoute
   '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/app/$': typeof AppSplatRoute
+  '/app/dashboard': typeof AppDashboardRoute
+  '/app/sign-in': typeof AppSignInRoute
+  '/app': typeof AppIndexRoute
+  '/app/onboarding/$step': typeof AppOnboardingStepRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/app': typeof AppRoute
+  '/app': typeof AppRouteWithChildren
   '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/app/$': typeof AppSplatRoute
+  '/app/dashboard': typeof AppDashboardRoute
+  '/app/sign-in': typeof AppSignInRoute
+  '/app/': typeof AppIndexRoute
+  '/app/onboarding/$step': typeof AppOnboardingStepRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/app' | '/design-system' | '/privacy' | '/terms'
+  fullPaths:
+    | '/'
+    | '/app'
+    | '/design-system'
+    | '/privacy'
+    | '/terms'
+    | '/app/$'
+    | '/app/dashboard'
+    | '/app/sign-in'
+    | '/app/'
+    | '/app/onboarding/$step'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/app' | '/design-system' | '/privacy' | '/terms'
-  id: '__root__' | '/' | '/app' | '/design-system' | '/privacy' | '/terms'
+  to:
+    | '/'
+    | '/design-system'
+    | '/privacy'
+    | '/terms'
+    | '/app/$'
+    | '/app/dashboard'
+    | '/app/sign-in'
+    | '/app'
+    | '/app/onboarding/$step'
+  id:
+    | '__root__'
+    | '/'
+    | '/app'
+    | '/design-system'
+    | '/privacy'
+    | '/terms'
+    | '/app/$'
+    | '/app/dashboard'
+    | '/app/sign-in'
+    | '/app/'
+    | '/app/onboarding/$step'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AppRoute: typeof AppRoute
+  AppRoute: typeof AppRouteWithChildren
   DesignSystemRoute: typeof DesignSystemRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
@@ -116,12 +190,65 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/': {
+      id: '/app/'
+      path: '/'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/$': {
+      id: '/app/$'
+      path: '/$'
+      fullPath: '/app/$'
+      preLoaderRoute: typeof AppSplatRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/dashboard': {
+      id: '/app/dashboard'
+      path: '/dashboard'
+      fullPath: '/app/dashboard'
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/sign-in': {
+      id: '/app/sign-in'
+      path: '/sign-in'
+      fullPath: '/app/sign-in'
+      preLoaderRoute: typeof AppSignInRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/onboarding/$step': {
+      id: '/app/onboarding/$step'
+      path: '/onboarding/$step'
+      fullPath: '/app/onboarding/$step'
+      preLoaderRoute: typeof AppOnboardingStepRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
+interface AppRouteChildren {
+  AppSplatRoute: typeof AppSplatRoute
+  AppDashboardRoute: typeof AppDashboardRoute
+  AppSignInRoute: typeof AppSignInRoute
+  AppIndexRoute: typeof AppIndexRoute
+  AppOnboardingStepRoute: typeof AppOnboardingStepRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppSplatRoute: AppSplatRoute,
+  AppDashboardRoute: AppDashboardRoute,
+  AppSignInRoute: AppSignInRoute,
+  AppIndexRoute: AppIndexRoute,
+  AppOnboardingStepRoute: AppOnboardingStepRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AppRoute: AppRoute,
+  AppRoute: AppRouteWithChildren,
   DesignSystemRoute: DesignSystemRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,

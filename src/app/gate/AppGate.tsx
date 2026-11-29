@@ -1,0 +1,269 @@
+import { Button } from "@heroui/react";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { type AuthContextValue, useAuth } from "../auth/AuthProvider";
+import { readUserRecord, type UserRecord } from "../auth/user-record";
+import { getOnboardingChecks } from "../onboarding/checks";
+import {
+  type AppStep,
+  appPathTarget,
+  appStepPath,
+  missingOnboardingSteps,
+  type OnboardingChecks,
+  type OnboardingStepId,
+  type PromptApiStatus,
+  resolveAppStep,
+} from "../onboarding/steps";
+import { AppShell } from "../shell/AppShell";
+import { Splash } from "../shell/Splash";
+
+type ChecksState =
+  | { status: "loading" }
+  | {
+      status: "ready";
+      /**
+       * The account these answers belong to. Auth can resolve after the checks
+       * for `null` finish, so a ready state is only usable for the same uid;
+       * otherwise a returning account would be sent to Buddy setup first.
+       */
+      uid: string | null;
+      promptApi: PromptApiStatus;
+      missing: OnboardingStepId[];
+    }
+  | { status: "error" };
+
+export interface AppGateValue {
+  auth: AuthContextValue;
+  checks: ChecksState;
+  /** The resolved screen, or null while the splash or an error is showing. */
+  step: AppStep | null;
+  promptApi: PromptApiStatus | null;
+  /** Marks a step done for this session; the device checks own the real state. */
+  completeStep(step: OnboardingStepId): void;
+  retryChecks(): void;
+}
+
+const AppGateContext = createContext<AppGateValue | null>(null);
+
+const NO_STEPS: ReadonlySet<OnboardingStepId> = new Set();
+
+/** The session-completed steps belong to one account; another uid starts clean. */
+interface CompletedSteps {
+  uid: string | null;
+  steps: ReadonlySet<OnboardingStepId>;
+}
+
+export interface AppGateProviderProps {
+  checks?: OnboardingChecks;
+  /** Reads `users/{uid}`; tests inject a fake. */
+  readAccount?: (uid: string) => Promise<UserRecord | null>;
+  children: ReactNode;
+}
+
+/**
+ * Resolves auth, the device checks and the account record, then keeps the
+ * single source of truth for which screen /app shows. Everything account-
+ * scoped is keyed on the uid: the checks run again and session-completed
+ * steps are dropped when another account signs in on the same tab. Device
+ * checks stay authoritative after the next load; Buddy setup comes from
+ * `users/{uid}` and never from the device.
+ */
+export function AppGateProvider({
+  checks: injectedChecks,
+  readAccount,
+  children,
+}: AppGateProviderProps) {
+  const auth = useAuth();
+  const [checks] = useState(() => injectedChecks ?? getOnboardingChecks());
+  const [loadAccount] = useState(() => readAccount ?? readUserRecord);
+  const [state, setState] = useState<ChecksState>({ status: "loading" });
+  const [completed, setCompleted] = useState<CompletedSteps>({ uid: null, steps: NO_STEPS });
+  const [attempt, setAttempt] = useState(0);
+  const uid = auth.user?.uid ?? null;
+
+  // `attempt` holds no value in the body: it exists to re-run this effect on retry.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry trigger
+  useEffect(() => {
+    let cancelled = false;
+    setState({ status: "loading" });
+    Promise.all([
+      checks.promptApi(),
+      checks.missingSteps(),
+      uid ? loadAccount(uid) : Promise.resolve(null),
+    ])
+      .then(([promptApi, deviceMissing, account]) => {
+        if (cancelled) return;
+        setState({
+          status: "ready",
+          uid,
+          promptApi,
+          missing: missingOnboardingSteps({
+            deviceMissing,
+            buddyConfigured: account?.buddy !== undefined,
+          }),
+        });
+      })
+      .catch((error: unknown) => {
+        console.error("Dakoro couldn't get the app ready.", error);
+        if (!cancelled) setState({ status: "error" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [checks, loadAccount, attempt, uid]);
+
+  const sessionSteps = completed.uid === uid ? completed.steps : NO_STEPS;
+
+  const completeStep = useCallback(
+    (step: OnboardingStepId) => {
+      setCompleted((previous) => {
+        const steps = previous.uid === uid ? previous.steps : NO_STEPS;
+        return { uid, steps: new Set(steps).add(step) };
+      });
+    },
+    [uid],
+  );
+
+  const retryChecks = useCallback(() => {
+    setAttempt((count) => count + 1);
+  }, []);
+
+  // A ready state from another uid is loading: the effect below re-runs for the
+  // new account, and its answers (Buddy setup in particular) are the only ones
+  // that may move the URL.
+  const ready = state.status === "ready" && state.uid === uid ? state : null;
+  const missing = ready ? ready.missing.filter((step) => !sessionSteps.has(step)) : [];
+  const step = ready
+    ? resolveAppStep({ auth: auth.state, promptApi: ready.promptApi, missing })
+    : null;
+
+  return (
+    <AppGateContext.Provider
+      value={{
+        auth,
+        checks: state,
+        step,
+        promptApi: ready ? ready.promptApi : null,
+        completeStep,
+        retryChecks,
+      }}
+    >
+      {children}
+    </AppGateContext.Provider>
+  );
+}
+
+export function useAppGate(): AppGateValue {
+  const value = useContext(AppGateContext);
+  if (!value) throw new Error("useAppGate() must be used inside <AppGateProvider>.");
+  return value;
+}
+
+/**
+ * Renders the shell and the matched child, or sends the URL to the screen the
+ * gate resolved. Every automatic redirect replaces the history entry, so the
+ * Back button can never bounce between two gate decisions (brief, routes).
+ */
+export function AppGate() {
+  const gate = useAppGate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const navigate = useNavigate();
+  const expected = gate.step ? appStepPath(gate.step) : null;
+  const redirected = useRef(false);
+
+  useEffect(() => {
+    if (!expected || pathname === expected) return;
+    const target = appPathTarget(expected);
+    redirected.current = true;
+    // `search: true` keeps the query string, so a development `?fakeChecks=`
+    // survives the gate's redirects and every screen sees the same scenario.
+    if (target.to === "/app/onboarding/$step") {
+      void navigate({ ...target, replace: true, search: true });
+    } else {
+      void navigate({ to: target.to, replace: true, search: true });
+    }
+  }, [expected, pathname, navigate]);
+
+  // A gate redirect lands on an already-mounted screen, so focus would fall to
+  // <body> and nothing would announce it. Once the URL settles, move focus to
+  // the new screen's heading (or its main region) for keyboard and
+  // screen-reader users.
+  useEffect(() => {
+    if (!redirected.current || !expected || pathname !== expected) return;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    // The router updates the location before the new child reaches the DOM,
+    // so wait a few frames for its heading instead of focusing the old screen.
+    const focusScreen = () => {
+      const main = document.getElementById("main");
+      const heading = main?.querySelector("h1");
+      if (!heading && attempts < 10) {
+        attempts += 1;
+        timer = setTimeout(focusScreen, 16);
+        return;
+      }
+      redirected.current = false;
+      (heading ?? main)?.focus();
+    };
+
+    timer = setTimeout(focusScreen, 0);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [expected, pathname]);
+
+  if (gate.checks.status === "error") {
+    return (
+      <AppShell variant="fullscreen">
+        <ChecksError onRetry={gate.retryChecks} />
+      </AppShell>
+    );
+  }
+
+  if (!gate.step || !expected || pathname !== expected) {
+    return (
+      <AppShell variant="fullscreen">
+        <Splash />
+      </AppShell>
+    );
+  }
+
+  const variant = gate.step.kind === "dashboard" ? "main" : "fullscreen";
+  return (
+    <AppShell variant={variant}>
+      <Outlet />
+    </AppShell>
+  );
+}
+
+function ChecksError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <section
+      aria-labelledby="checks-error-title"
+      className="app-screen app-screen--narrow"
+      role="alert"
+    >
+      <h1 className="font-display text-h2 font-bold" id="checks-error-title" tabIndex={-1}>
+        Dakoro couldn&apos;t get ready
+      </h1>
+      <p className="text-body-l text-muted">
+        Something stopped Dakoro from finishing its checks. Try again; if it keeps happening, reload
+        the page.
+      </p>
+      <div className="app-actions">
+        <Button onPress={onRetry} variant="primary">
+          Try again
+        </Button>
+      </div>
+    </section>
+  );
+}

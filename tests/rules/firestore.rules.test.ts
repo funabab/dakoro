@@ -5,7 +5,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
 let testEnv: RulesTestEnvironment;
@@ -46,5 +46,160 @@ describe("firestore.rules", () => {
   it("denies anything outside users/{userId}", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await assertFails(setDoc(doc(db, "public/anything"), { value: 1 }));
+  });
+});
+
+describe("the user record at users/{userId}", () => {
+  it("accepts the first-sign-in record with server time and a time zone", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertSucceeds(
+      setDoc(doc(db, "users/alice"), { timeZone: "Africa/Lagos", createdAt: serverTimestamp() }),
+    );
+    await assertSucceeds(getDoc(doc(db, "users/alice")));
+  });
+
+  it("rejects a client clock for createdAt", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertFails(
+      setDoc(doc(db, "users/alice"), {
+        timeZone: "Africa/Lagos",
+        createdAt: new Date("2026-01-01"),
+      }),
+    );
+  });
+
+  it("rejects a missing, empty or badly typed time zone", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertFails(setDoc(doc(db, "users/alice"), { createdAt: serverTimestamp() }));
+    await assertFails(
+      setDoc(doc(db, "users/alice"), { timeZone: "", createdAt: serverTimestamp() }),
+    );
+    await assertFails(
+      setDoc(doc(db, "users/alice"), { timeZone: 42, createdAt: serverTimestamp() }),
+    );
+  });
+
+  it("rejects extra fields at creation time", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertFails(
+      setDoc(doc(db, "users/alice"), {
+        timeZone: "Africa/Lagos",
+        createdAt: serverTimestamp(),
+        displayName: "Alice",
+      }),
+    );
+  });
+
+  it("keeps the record owner-only", async () => {
+    const alice = testEnv.authenticatedContext("alice").firestore();
+    await setDoc(doc(alice, "users/alice"), {
+      timeZone: "Africa/Lagos",
+      createdAt: serverTimestamp(),
+    });
+
+    const bob = testEnv.authenticatedContext("bob").firestore();
+    await assertFails(getDoc(doc(bob, "users/alice")));
+    await assertFails(
+      setDoc(doc(bob, "users/alice"), {
+        timeZone: "Europe/Berlin",
+        createdAt: serverTimestamp(),
+      }),
+    );
+
+    const signedOut = testEnv.unauthenticatedContext().firestore();
+    await assertFails(
+      setDoc(doc(signedOut, "users/alice"), {
+        timeZone: "Africa/Lagos",
+        createdAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it("lets the owner update the record but never its creation time", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    await assertSucceeds(updateDoc(record, { timeZone: "Europe/Berlin" }));
+    await assertFails(updateDoc(record, { createdAt: new Date("2026-01-01") }));
+  });
+
+  it("lets the owner store the name Buddy calls the user and Buddy's look", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    await assertSucceeds(
+      updateDoc(record, {
+        buddy: { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
+      }),
+    );
+    await assertSucceeds(getDoc(record));
+  });
+
+  it("rejects a Buddy profile that doesn't match the schema", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    const invalid = [
+      { avatar: { style: "bottts", seed: "dot" } },
+      { userName: "", avatar: { style: "bottts", seed: "dot" } },
+      { userName: "   ", avatar: { style: "bottts", seed: "dot" } },
+      { userName: 42, avatar: { style: "bottts", seed: "dot" } },
+      { userName: "Ada" },
+      { userName: "Ada", avatar: { seed: "dot" } },
+      { userName: "Ada", avatar: { style: "", seed: "dot" } },
+      { userName: "Ada", avatar: { style: "   ", seed: "dot" } },
+      { userName: "Ada", avatar: { style: "bottts", seed: "   " } },
+      { userName: "Ada", avatar: { style: "bottts", seed: 7 } },
+      { userName: "Ada", avatar: { style: "bottts", seed: "dot", extra: true } },
+      { userName: "Ada", avatar: "bottts" },
+      { userName: "Ada", avatar: { style: "bottts", seed: "dot" }, extra: true },
+      "Buddy",
+    ];
+    for (const buddy of invalid) {
+      await assertFails(updateDoc(record, { buddy }));
+    }
+  });
+
+  it("caps the name and the avatar text at the schema's limits", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    const avatar = (style: string, seed: string) => ({ style, seed });
+    await assertSucceeds(
+      updateDoc(record, {
+        buddy: { userName: "a".repeat(40), avatar: avatar("s".repeat(64), "d".repeat(64)) },
+      }),
+    );
+    await assertFails(
+      updateDoc(record, { buddy: { userName: "a".repeat(41), avatar: avatar("bottts", "dot") } }),
+    );
+    await assertFails(
+      updateDoc(record, { buddy: { userName: "Ada", avatar: avatar("s".repeat(65), "dot") } }),
+    );
+    await assertFails(
+      updateDoc(record, { buddy: { userName: "Ada", avatar: avatar("bottts", "d".repeat(65)) } }),
+    );
+
+    // The app trims before writing; surrounding spaces are the same value.
+    await assertSucceeds(
+      updateDoc(record, { buddy: { userName: "  Ada  ", avatar: avatar("bottts", "dot") } }),
+    );
+  });
+
+  it("rejects extra fields written with the Buddy profile", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    await assertFails(
+      updateDoc(record, {
+        buddy: { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
+        theme: "dark",
+      }),
+    );
   });
 });

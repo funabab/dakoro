@@ -13,8 +13,61 @@ service cloud.firestore {
       return 30;
     }
 
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Profile text as the app's Zod schema reads it: trimmed, non-empty and
+    // capped. The caps apply to the stored string; the client trims before it
+    // writes, and a value of only whitespace never passes (TECH-STACK 6).
+    function isProfileText(value, maxLength) {
+      return value is string
+        && value.size() > 0
+        && value.size() <= maxLength
+        && value.trim().size() > 0;
+    }
+
+    // The name Buddy calls the user by, and Buddy's look, live on the account
+    // record (PRD 9.1 step 5), so a returning account skips Buddy setup on a
+    // new device. Buddy itself is always called Buddy.
+    function isValidBuddy(buddy) {
+      return buddy is map
+        && buddy.keys().hasOnly(['userName', 'avatar'])
+        && isProfileText(buddy.userName, 40)
+        && buddy.avatar is map
+        && buddy.avatar.keys().hasOnly(['style', 'seed'])
+        && isProfileText(buddy.avatar.style, 64)
+        && isProfileText(buddy.avatar.seed, 64);
+    }
+
+    // The user's own record (PRD 9.2): created once at first sign-in, whether
+    // guest or Google, with the IANA time zone and a server timestamp.
+    // Creating it by hand is not allowed: only these two fields, a non-empty
+    // zone, and a time that is exactly request.time (TECH-STACK 8.1).
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['timeZone', 'createdAt'])
+        && request.resource.data.timeZone is string
+        && request.resource.data.timeZone.size() > 0
+        && request.resource.data.createdAt == request.time;
+      // Later work adds the time zone change limit (PRD 9.15). For now the
+      // owner may update the record, but not rewrite when it was created,
+      // never leave the zone empty, and only write a valid Buddy profile.
+      allow update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['timeZone', 'createdAt', 'buddy'])
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.timeZone is string
+        && request.resource.data.timeZone.size() > 0
+        && (!('buddy' in request.resource.data) || isValidBuddy(request.resource.data.buddy));
+    }
+
+    // Everything under the user record lives in one or more subcollections.
+    // The first path segment is required, so this rule never overlaps with
+    // the profile record above (a recursive wildcard alone also matches the
+    // record itself, which would bypass its stricter create and update rules).
+    match /users/{userId}/{document}/{rest=**} {
+      allow read, write: if isOwner(userId);
     }
   }
 }

@@ -12,7 +12,7 @@
 - `pnpm dev`: start the app at http://localhost:3000. Needs `.env.local` (copy `.env.example`).
 - `pnpm build`: build the static app into `dist/client`.
 - `pnpm check`, `pnpm check:modes`, `pnpm typecheck`: Biome, the banned inference-mode check, and TypeScript.
-- `pnpm test`: unit tests. `pnpm test:rules`: Firestore rules tests against the emulator (needs Java). `pnpm test:e2e`: end-to-end tests in the installed Chrome, run locally only.
+- `pnpm test`: unit tests. `pnpm test:rules`: Firestore rules tests against the emulator (needs Java). `pnpm test:e2e`: end-to-end tests in the installed Chrome, run locally only; needs Java and free emulator ports 9099 (Auth) and 8080 (Firestore), and starts its own dev server on port 3400.
 
 ## Branches
 
