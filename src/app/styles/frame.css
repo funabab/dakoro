@@ -1,10 +1,9 @@
 /**
  * App frame and step layout (onboarding, sign-in, device checks).
  *
- * Grid: max 1200px, 12 columns, 24px gutters, 40px margins (16px on
- * phones). Copy spans 5 columns, the stage 6, one column of air between.
- * Type: the calmer app scale (direction note): h1 for step titles,
- * body-l leads, small for notes. Spacing on a 4px base, never above 64px.
+ * Max 1200px with 40px margins (16px on phones). Steps are one centred
+ * column, frameless. Type: the calmer app scale, one title and at most
+ * one short line per step. Spacing on a 4px base, never above 64px.
  */
 @layer components {
   :root {
@@ -245,67 +244,44 @@
     }
   }
 
-  /* ---------- Step layout ---------- */
+  /* ---------- Explaining step: one centred column ---------- */
 
-  .app-step {
+  .app-col {
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-areas:
-      "head head head head head . stage stage stage stage stage stage"
-      "body body body body body . stage stage stage stage stage stage"
-      "actions actions actions actions actions . stage stage stage stage stage stage";
-    grid-template-rows: auto auto 1fr;
-    column-gap: var(--app-gutter);
-    align-content: center;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    width: min(100%, 40rem);
+    margin-inline: auto;
+    text-align: center;
   }
 
-  .app-step__head {
-    grid-area: head;
-    align-self: end;
+  .app-col .app-eri {
+    margin-bottom: 8px;
   }
 
-  .app-step__body {
-    grid-area: body;
-    margin-top: 24px;
+  .app-col__line {
+    margin-top: 8px;
+    color: var(--muted);
+    text-wrap: balance;
   }
 
-  .app-step__stage {
-    grid-area: stage;
-    align-self: center;
-    min-width: 0;
+  .app-col__body {
+    width: 100%;
+    margin-top: 28px;
+    text-align: left;
   }
 
-  .app-step__actions {
+  .app-col__actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    align-self: start;
+    justify-content: center;
     gap: 12px 20px;
-    grid-area: actions;
-    margin-top: 32px;
+    margin-top: 28px;
   }
 
   @media (max-width: 860px) {
-    .app-step {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas:
-        "head"
-        "body"
-        "stage"
-        "actions";
-      grid-template-rows: auto;
-      align-content: start;
-    }
-
-    .app-step__stage {
-      margin-top: 24px;
-    }
-
-    .app-step__actions {
-      margin-top: 24px;
-    }
-
-    .app-step__actions > .button {
+    .app-col__actions > .button {
       width: 100%;
     }
   }
@@ -320,26 +296,11 @@
 
   .app-title {
     font-family: var(--font-display);
-    font-size: var(--text-h1);
+    font-size: var(--text-h2);
     font-weight: 800;
-    line-height: var(--text-h1--line-height);
-    letter-spacing: var(--text-h1--letter-spacing);
+    line-height: 1.1;
+    letter-spacing: var(--text-h2--letter-spacing);
     text-wrap: balance;
-  }
-
-  .app-lead {
-    margin-top: 12px;
-    max-width: 34rem;
-    font-size: var(--text-body-l);
-    line-height: var(--text-body-l--line-height);
-    text-wrap: pretty;
-  }
-
-  .app-note {
-    color: var(--muted);
-    font-size: var(--text-small);
-    line-height: var(--text-small--line-height);
-    text-wrap: pretty;
   }
 
   .app-mono {
@@ -351,25 +312,25 @@
   /* ---------- Entrance ---------- */
 
   @media (prefers-reduced-motion: no-preference) {
-    .app-step > [data-enter] {
+    .app-col > [data-enter] {
       animation: app-rise 320ms var(--app-ease-out) both;
     }
 
-    .app-step > [data-enter]:nth-child(2) {
+    .app-col > [data-enter]:nth-child(2) {
       animation-delay: 40ms;
     }
 
-    .app-step > [data-enter]:nth-child(3) {
+    .app-col > [data-enter]:nth-child(3) {
       animation-delay: 80ms;
     }
 
-    .app-step > [data-enter]:nth-child(4) {
+    .app-col > [data-enter]:nth-child(4) {
       animation-delay: 120ms;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .app-step > [data-enter] {
+    .app-col > [data-enter] {
       animation: app-fade 120ms linear both;
     }
   }

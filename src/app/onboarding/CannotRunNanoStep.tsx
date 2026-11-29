@@ -1,8 +1,7 @@
 import { Button, Chip, Link } from "@heroui/react";
 import { ComputerIcon, GpuIcon, HardDriveIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { OnboardingFrame, StepLayout } from "./OnboardingFrame";
-import { StageCard } from "./StageCard";
+import { OnboardingFrame, StepColumn } from "./OnboardingFrame";
 
 export const NANO_REQUIREMENTS_URL = "https://developer.chrome.com/docs/ai/get-started#hardware";
 
@@ -12,27 +11,11 @@ export type CannotRunReason = "storage" | "memory" | "graphics";
 const REQUIREMENTS: {
   id: "storage" | "hardware" | "system";
   icon: IconSvgElement;
-  title: string;
   text: string;
 }[] = [
-  {
-    id: "storage",
-    icon: HardDriveIcon,
-    title: "Free storage",
-    text: "At least 22 GB free on the drive Chrome uses.",
-  },
-  {
-    id: "hardware",
-    icon: GpuIcon,
-    title: "Graphics or memory",
-    text: "A graphics card with more than 4 GB of memory, or 16 GB of RAM and 4 CPU cores.",
-  },
-  {
-    id: "system",
-    icon: ComputerIcon,
-    title: "Computer",
-    text: "Windows 10 or 11, macOS 13 or newer, Linux, or a Chromebook Plus.",
-  },
+  { id: "storage", icon: HardDriveIcon, text: "22 GB free storage" },
+  { id: "hardware", icon: GpuIcon, text: "4 GB+ graphics memory, or 16 GB RAM" },
+  { id: "system", icon: ComputerIcon, text: "Windows, macOS 13+, Linux or Chromebook Plus" },
 ];
 
 /**
@@ -56,7 +39,7 @@ export function CannotRunNanoStep({
 
   return (
     <OnboardingFrame>
-      <StepLayout
+      <StepColumn
         actions={
           <>
             <Button
@@ -74,60 +57,43 @@ export function CannotRunNanoStep({
             </Link>
           </>
         }
-        eyebrow="not this one"
-        lead={
-          storage && !hardware ? (
-            <p>
-              Chrome needs more free space to install Gemini Nano, the AI Dakoro runs on. Free some
-              up, then check again.
-            </p>
-          ) : hardware ? (
-            <p>
-              Gemini Nano, the AI Dakoro runs on, needs more memory or a stronger graphics card than
-              this computer has. Dakoro will work on a computer that meets the list.
-            </p>
-          ) : (
-            <p>
-              Chrome says Gemini Nano, the AI Dakoro runs on, can't run here, but not why. It needs
-              all of these:
-            </p>
-          )
+        eri="sleep"
+        line={
+          storage && !hardware
+            ? "Free up space, then check again."
+            : hardware
+              ? "Dakoro needs a computer that meets these."
+              : "Chrome didn't say why. It needs all three."
         }
-        stage={
-          <StageCard eri={{ pose: "sleep" }} title="What Gemini Nano needs">
-            <ul className="needs">
-              {REQUIREMENTS.map((item) => {
-                const isMissing = missing(item.id);
-                return (
-                  <li
-                    className="needs__item"
-                    data-missing={isMissing || undefined}
-                    data-muted={(known && !isMissing) || undefined}
-                    key={item.id}
-                  >
-                    <span aria-hidden="true" className="needs__icon">
-                      <HugeiconsIcon icon={item.icon} size={22} strokeWidth={1.8} />
-                    </span>
-                    <span className="needs__body">
-                      <span className="needs__title">
-                        {item.title}
-                        {isMissing ? (
-                          <Chip color="danger" size="sm" variant="soft">
-                            Missing
-                          </Chip>
-                        ) : null}
-                      </span>
-                      <span className="needs__text">{item.text}</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </StageCard>
-        }
-        title="This computer can't run Gemini Nano"
+        title="Gemini Nano can't run here"
         titleId="cannot-run-title"
-      />
+      >
+        <ul className="icon-rows">
+          {REQUIREMENTS.map((item) => {
+            const isMissing = missing(item.id);
+            return (
+              <li
+                className="icon-rows__item"
+                data-missing={isMissing || undefined}
+                data-muted={(known && !isMissing) || undefined}
+                key={item.id}
+              >
+                <span aria-hidden="true" className="icon-rows__icon">
+                  <HugeiconsIcon icon={item.icon} size={20} strokeWidth={1.8} />
+                </span>
+                <span className="icon-rows__body">
+                  {item.text}
+                  {isMissing ? (
+                    <Chip color="danger" size="sm" variant="soft">
+                      Missing
+                    </Chip>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </StepColumn>
     </OnboardingFrame>
   );
 }

@@ -1,15 +1,23 @@
-import { Button, Link } from "@heroui/react";
-import { Copy01Icon, RefreshIcon, Tick02Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Button, Chip, Link } from "@heroui/react";
+import {
+  ArrowRight01Icon,
+  ChromeIcon,
+  Copy01Icon,
+  Flag02Icon,
+  RefreshIcon,
+  ReloadIcon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { type ReactNode, useState } from "react";
-import { OnboardingFrame, StepLayout } from "./OnboardingFrame";
-import { StageCard } from "./StageCard";
+import { OnboardingFrame, StepColumn } from "./OnboardingFrame";
 
 export const PROMPT_API_GUIDE_URL = "https://developer.chrome.com/docs/ai/get-started";
 
 /**
  * Shown when Chrome has no Prompt API (PRD 9.1 step 1). The user can't go
  * further: the only ways forward are fixing Chrome and checking again.
+ * The four things to do are icon rows with as few words as they need.
  */
 export function PromptApiMissingStep({
   checking = false,
@@ -20,7 +28,7 @@ export function PromptApiMissingStep({
 }) {
   return (
     <OnboardingFrame>
-      <StepLayout
+      <StepColumn
         actions={
           <>
             <Button isPending={checking} onPress={onCheckAgain} size="lg" variant="primary">
@@ -28,58 +36,38 @@ export function PromptApiMissingStep({
               {checking ? "Checking…" : "Check again"}
             </Button>
             <Link href={PROMPT_API_GUIDE_URL} rel="noreferrer" target="_blank">
-              Google's setup guide
+              Google's guide
               <Link.Icon />
             </Link>
           </>
         }
-        eyebrow="one quick fix"
-        lead={
-          <p>
-            Dakoro runs its AI inside Chrome, so your screen never leaves this computer. This Chrome
-            doesn't have that switched on yet.
-          </p>
-        }
-        stage={
-          <StageCard
-            eri={{ pose: "think", bubble: "I'll wait right here." }}
-            title="Turn it on in four steps"
-          >
-            <ol className="howto">
-              <HowTo n={1} title="Use Chrome 158 or newer on a computer">
-                Check in the Chrome menu, under Help, then About Google Chrome.
-              </HowTo>
-              <HowTo n={2} title="Turn on the Prompt API">
-                <FlagAddress address="chrome://flags/#prompt-api-for-gemini-nano" />
-                Paste it in the address bar and set it to <strong>Enabled</strong>.
-              </HowTo>
-              <HowTo n={3} title="Turn on the on-device model">
-                <FlagAddress address="chrome://flags/#optimization-guide-on-device-model" />
-                Set this one to <strong>Enabled</strong> too.
-              </HowTo>
-              <HowTo n={4} title="Relaunch Chrome">
-                Then come back to this page and check again.
-              </HowTo>
-            </ol>
-          </StageCard>
-        }
-        title="Switch on Chrome's built-in AI"
+        eri="think"
+        line="Dakoro's AI runs inside Chrome. It's off in this one."
+        title="Switch on Chrome's AI"
         titleId="prompt-api-title"
-      />
+      >
+        <ol className="icon-rows">
+          <Row icon={ChromeIcon}>Chrome 158 or newer</Row>
+          <Row icon={Flag02Icon}>
+            <FlagAddress address="chrome://flags/#prompt-api-for-gemini-nano" />
+          </Row>
+          <Row icon={Flag02Icon}>
+            <FlagAddress address="chrome://flags/#optimization-guide-on-device-model" />
+          </Row>
+          <Row icon={ReloadIcon}>Relaunch Chrome</Row>
+        </ol>
+      </StepColumn>
     </OnboardingFrame>
   );
 }
 
-function HowTo({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+function Row({ icon, children }: { icon: IconSvgElement; children: ReactNode }) {
   return (
-    <li className="howto__item">
-      <span aria-hidden="true" className="howto__n">
-        {n}
+    <li className="icon-rows__item">
+      <span aria-hidden="true" className="icon-rows__icon">
+        <HugeiconsIcon icon={icon} size={20} strokeWidth={1.8} />
       </span>
-      <div className="howto__body">
-        <p className="howto__title">{title}</p>
-        <div className="howto__text">{children}</div>
-      </div>
+      <span className="icon-rows__body">{children}</span>
     </li>
   );
 }
@@ -88,22 +76,30 @@ function HowTo({ n, title, children }: { n: number; title: string; children: Rea
 function FlagAddress({ address }: { address: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <span className="flag-address">
-      <code className="app-mono">{address}</code>
-      <Button
-        aria-label={copied ? "Copied" : "Copy address"}
-        isIconOnly
-        onPress={() => {
-          void navigator.clipboard?.writeText(address).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1600);
-          });
-        }}
-        size="sm"
-        variant="ghost"
-      >
-        <HugeiconsIcon icon={copied ? Tick02Icon : Copy01Icon} size={16} strokeWidth={2} />
-      </Button>
-    </span>
+    <>
+      <span className="flag-address">
+        <code className="app-mono">{address}</code>
+        <Button
+          aria-label={copied ? "Copied" : "Copy address"}
+          isIconOnly
+          onPress={() => {
+            void navigator.clipboard?.writeText(address).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            });
+          }}
+          size="sm"
+          variant="ghost"
+        >
+          <HugeiconsIcon icon={copied ? Tick02Icon : Copy01Icon} size={16} strokeWidth={2} />
+        </Button>
+      </span>
+      <span className="flag-address__set">
+        <HugeiconsIcon aria-hidden="true" icon={ArrowRight01Icon} size={16} strokeWidth={2} />
+        <Chip color="accent" size="sm" variant="soft">
+          Enabled
+        </Chip>
+      </span>
+    </>
   );
 }

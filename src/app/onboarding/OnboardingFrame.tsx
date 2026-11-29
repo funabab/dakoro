@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import { useThemeState } from "../../design-system/theme";
+import { Eri, type EriPose } from "../Eri";
 
 /** The onboarding steps shown in the step frame, in order. */
 export const ONBOARDING_FRAME_STEPS = [
@@ -108,55 +109,44 @@ export function ThemeButton() {
 }
 
 /**
- * A step's layout. `split` (default) puts copy and actions on the left and
- * a visual stage on the right. `stage` makes the stage the screen: the
- * title and lead share one row above a full-width stage, with the rest
- * under it (used where the progress is the star). Both stack on phones in
- * reading order.
+ * A step that explains instead of downloading (Prompt API missing, can't
+ * run): one centred column with a silent Eri, one title, at most one short
+ * line, the content as icon rows, then the actions. No card around it.
  */
-export function StepLayout({
-  eyebrow,
+export function StepColumn({
+  eri,
   title,
-  lead,
+  titleId,
+  line,
   children,
   actions,
-  stage,
-  titleId,
-  layout = "split",
 }: {
-  layout?: "split" | "stage";
-  eyebrow?: string;
+  eri?: EriPose;
   title: ReactNode;
-  lead?: ReactNode;
-  /** Extra copy column content between the lead and the actions. */
+  titleId: string;
+  /** The one line of instruction. */
+  line?: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
-  stage?: ReactNode;
-  titleId?: string;
 }) {
   return (
-    <section aria-labelledby={titleId} className="app-step" data-layout={layout}>
-      <div className="app-step__head" data-enter>
-        <div>
-          {eyebrow ? <p className="app-eyebrow">{eyebrow}</p> : null}
-          <h1 className="app-title" id={titleId}>
-            {title}
-          </h1>
-        </div>
-        {lead ? <div className="app-lead">{lead}</div> : null}
-      </div>
+    <section aria-labelledby={titleId} className="app-col">
+      {eri ? <Eri pose={eri} size={72} /> : null}
+      <h1 className="app-title" data-enter id={titleId}>
+        {title}
+      </h1>
+      {line ? (
+        <p className="app-col__line" data-enter>
+          {line}
+        </p>
+      ) : null}
       {children ? (
-        <div className="app-step__body" data-enter>
+        <div className="app-col__body" data-enter>
           {children}
         </div>
       ) : null}
-      {stage ? (
-        <div className="app-step__stage" data-enter>
-          {stage}
-        </div>
-      ) : null}
       {actions ? (
-        <div className="app-step__actions" data-enter>
+        <div className="app-col__actions" data-enter>
           {actions}
         </div>
       ) : null}
