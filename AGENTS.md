@@ -14,6 +14,8 @@
 - `pnpm check`, `pnpm check:modes`, `pnpm typecheck`: Biome, the banned inference-mode check, and TypeScript.
 - `pnpm test`: unit tests. `pnpm test:rules`: Firestore rules tests against the emulator (needs Java). `pnpm test:e2e`: end-to-end tests in the installed Chrome, run locally only; needs Java and free emulator ports 9099 (Auth) and 8080 (Firestore), and starts its own dev server on port 3400.
 
+`pnpm test:rules`, `pnpm test:e2e` and `pnpm emulators` use the ports above unless `DAKORO_EMULATOR_PORT_OFFSET` is set: a multiple of 1000 shifts every emulator port by that much (the e2e dev server moves to 3700 plus the offset), and `auto` derives a stable offset from the worktree path. This lets parallel worktrees run their own emulators; leave it unset for today's ports. Pass Playwright flags through, for example `DAKORO_EMULATOR_PORT_OFFSET=3000 pnpm test:e2e --grep @session`.
+
 ## Branches
 
 - Work on the `development` branch. A push to `development` deploys to the development environment after CI passes.
