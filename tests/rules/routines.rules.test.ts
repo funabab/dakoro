@@ -5,7 +5,18 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 let testEnv: RulesTestEnvironment;
@@ -316,6 +327,49 @@ describe("routine activity (PRD 9.12)", () => {
     await assertFails(setDoc(doc(bob, "users/alice/activity/other"), activity()));
     const signedOut = testEnv.unauthenticatedContext().firestore();
     await assertFails(getDoc(doc(signedOut, "users/alice/activity/entry")));
+  });
+
+  it("serves the dashboard's skip query with no composite index", async () => {
+    await seedRoutine();
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const now = Date.now();
+    const DAY = 86_400_000;
+    // Misses and skips share the collection; the query must need neither an
+    // index nor a read of the misses. Two equality filters merge single-field
+    // indexes, so firestore.indexes.json stays empty.
+    for (const day of [1, 2, 3]) {
+      await assertSucceeds(
+        setDoc(
+          doc(db, `users/alice/activity/miss-${day}`),
+          activity({
+            kind: "routine-missed",
+            occurrenceId: `r1_${now - day * DAY}`,
+            occurrenceAt: now - day * DAY,
+          }),
+        ),
+      );
+    }
+    await assertSucceeds(
+      setDoc(
+        doc(db, "users/alice/activity/skip"),
+        activity({
+          kind: "routine-skipped",
+          occurrenceId: `r1_${now + DAY}`,
+          occurrenceAt: now + DAY,
+        }),
+      ),
+    );
+
+    const snapshot = await assertSucceeds(
+      getDocs(
+        query(
+          collection(db, "users/alice/activity"),
+          where("routineId", "in", ["r1"]),
+          where("kind", "==", "routine-skipped"),
+        ),
+      ),
+    );
+    expect(snapshot.docs.map((document) => document.id)).toEqual(["skip"]);
   });
 });
 

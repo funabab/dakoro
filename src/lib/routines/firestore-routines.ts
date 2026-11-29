@@ -285,12 +285,18 @@ export function createFirestoreRoutineStore(
     async skippedOccurrenceIds(routineIds) {
       const ctx = await context();
       const ids = new Set<string>();
+      // Skips are rare, misses are not: both filters are equality, so Firestore
+      // serves them by merging single-field indexes and the log's misses are
+      // never read (the dashboard runs this on every open).
       for (const routineIdsChunk of inChunks(routineIds)) {
         const snapshot = await ctx.sdk.getDocs(
-          ctx.sdk.query(activityCollection(ctx), ctx.sdk.where("routineId", "in", routineIdsChunk)),
+          ctx.sdk.query(
+            activityCollection(ctx),
+            ctx.sdk.where("routineId", "in", routineIdsChunk),
+            ctx.sdk.where("kind", "==", "routine-skipped"),
+          ),
         );
         for (const document of snapshot.docs) {
-          if (document.get("kind") !== "routine-skipped") continue;
           const occurrenceId = document.get("occurrenceId");
           if (typeof occurrenceId === "string") ids.add(occurrenceId);
         }

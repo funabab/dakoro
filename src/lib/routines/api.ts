@@ -195,6 +195,14 @@ function eventEntry(
   };
 }
 
+/** The start instant named by an occurrence id (`<routineId>_<start>`). */
+function startOfOccurrence(routineId: string, id: string): number | null {
+  const prefix = `${routineId}_`;
+  if (!id.startsWith(prefix)) return null;
+  const start = Number(id.slice(prefix.length));
+  return Number.isFinite(start) ? start : null;
+}
+
 export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
   const now = options.now;
   const joinWindowMinutes = options.joinWindowMinutes;
@@ -493,8 +501,15 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
 
     async nextStart(routine) {
       const current = now();
-      const marks = await options.store.occurrenceMarks([routine.id]);
-      const skipped = skippedStarts(marks);
+      // Only skips matter here; asking for every skip and miss would read the
+      // routine's whole history for the page's next start. The store returns
+      // occurrence ids; `nextStart` excludes starts.
+      const skippedIds = await options.store.skippedOccurrenceIds([routine.id]);
+      const skipped = new Set<number>();
+      for (const id of skippedIds) {
+        const start = startOfOccurrence(routine.id, id);
+        if (start !== null) skipped.add(start);
+      }
       let nextAt = nextStart(routine, current, joinWindowMinutes, skipped);
       for (let step = 0; nextAt !== null && step < MAX_JOINED_STEPS; step++) {
         const id = occurrenceId(routine.id, nextAt);

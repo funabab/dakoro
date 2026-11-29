@@ -8,6 +8,7 @@ import {
   routineFromData,
   timestampMillis,
 } from "./firestore-routines";
+import { occurrenceId } from "./occurrences";
 import type { RoutineContent } from "./routine";
 import { ALL_DAYS, type Schedule } from "./schedule";
 
@@ -216,6 +217,99 @@ describe("the Firestore routines store", () => {
     // The 14 routine documents plus one year of marks for the 5 live routines;
     // the 9 deleted routines' marks are never read.
     expect(fake.reads()).toBeLessThanOrEqual(2_000);
+  });
+
+  it("reads only skips for upcoming, never a year of misses", async () => {
+    const { fake, store } = setup();
+    const api = createRoutineApi({
+      store,
+      now: () => NOW,
+      timeZone: "Europe/Berlin",
+      joinWindowMinutes: 10,
+    });
+    const live = Array.from({ length: 5 }, (_, index) => `live${index + 1}`);
+    for (const id of live) await store.create(id, content());
+
+    // A year of misses for every live routine. The dashboard's skip query must
+    // not read any of them, even though it runs on every open.
+    for (const routineId of live) {
+      for (let day = 0; day < 365; day++) {
+        const start = NOW - day * 86_400_000;
+        fake.seed(`users/alice/activity/miss_${routineId}_${start}`, {
+          kind: "routine-missed",
+          routineId,
+          routineName: "Morning reading",
+          occurrenceId: occurrenceId(routineId, start),
+          occurrenceAt: start,
+          at: NOW,
+        });
+      }
+    }
+    const skippedStart = NOW + 86_400_000;
+    fake.seed("users/alice/activity/skip_live", {
+      kind: "routine-skipped",
+      routineId: "live1",
+      routineName: "Morning reading",
+      occurrenceId: occurrenceId("live1", skippedStart),
+      occurrenceAt: skippedStart,
+      at: NOW,
+    });
+    fake.seed("users/alice/activity/skip_old", {
+      kind: "routine-skipped",
+      routineId: "old1",
+      routineName: "Morning reading",
+      occurrenceId: occurrenceId("old1", skippedStart),
+      occurrenceAt: skippedStart,
+      at: NOW,
+    });
+
+    fake.resetReads();
+    const upcoming = await api.upcoming({ from: NOW, to: NOW + 7 * 86_400_000 });
+    expect(upcoming.map((occurrence) => occurrence.id)).not.toContain(
+      occurrenceId("live1", skippedStart),
+    );
+    // The 5 routine documents and the one live skip; the year of misses and the
+    // deleted routine's skip are filtered in the query.
+    expect(fake.reads()).toBeLessThanOrEqual(10);
+  });
+
+  it("reads only the skips when asking for the next start", async () => {
+    const { fake, store } = setup();
+    const api = createRoutineApi({
+      store,
+      now: () => NOW,
+      timeZone: "Europe/Berlin",
+      joinWindowMinutes: 10,
+    });
+    await store.create("r1", content());
+    for (let day = 0; day < 365; day++) {
+      const start = NOW - day * 86_400_000;
+      fake.seed(`users/alice/activity/miss_r1_${start}`, {
+        kind: "routine-missed",
+        routineId: "r1",
+        routineName: "Morning reading",
+        occurrenceId: occurrenceId("r1", start),
+        occurrenceAt: start,
+        at: NOW,
+      });
+    }
+    for (const start of [NOW, NOW + 86_400_000]) {
+      fake.seed(`users/alice/activity/skip_${start}`, {
+        kind: "routine-skipped",
+        routineId: "r1",
+        routineName: "Morning reading",
+        occurrenceId: occurrenceId("r1", start),
+        occurrenceAt: start,
+        at: NOW,
+      });
+    }
+    const routine = await store.get("r1");
+    if (!routine) throw new Error("expected a routine");
+
+    fake.resetReads();
+    expect(await api.nextStart(routine)).toBe(NOW + 2 * 86_400_000);
+    // Two skip documents, and no part of the year of misses.
+    expect(fake.reads()).toBeLessThanOrEqual(5);
   });
 
   it("refuses to write a routine outside the stored shape", async () => {
