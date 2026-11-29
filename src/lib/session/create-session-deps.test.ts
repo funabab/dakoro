@@ -12,6 +12,7 @@ import {
   createFakeNano,
   createFakePersistence,
   createFakeScreenCapture,
+  createFakeSessionEnvironment,
 } from "./fakes";
 
 afterEach(() => {
@@ -71,6 +72,33 @@ describe("createSessionDeps", () => {
     await expect(environment.models.reload()).resolves.toBe(true);
     expect(nano.loads).toBe(1);
     expect(nano.reloads).toBe(1);
+  });
+
+  it("wires the Buddy window close back to the machine's attention", async () => {
+    const environment = createFakeSessionEnvironment();
+    const events: SessionEvent[] = [];
+    environment.connect((event) => events.push(event));
+
+    await environment.pip.open();
+    environment.pip.emitClose();
+    expect(events).toContainEqual({ type: "ATTENTION_CHANGED", pipOpen: false });
+    expect(environment.pipOpens).toBe(1);
+  });
+
+  it("releases the voice, speech, window and notifications on dispose", () => {
+    const environment = createFakeSessionEnvironment();
+    environment.voice.speak("Hello");
+    environment.speech.start({
+      onListening: () => undefined,
+      onLevel: () => undefined,
+      onResult: () => undefined,
+      onError: () => undefined,
+    });
+
+    environment.dispose();
+    expect(environment.voice.unloads).toBe(1);
+    expect(environment.speech.cancels).toBe(1);
+    expect(environment.pip.isOpen()).toBe(false);
   });
 
   it("runs a whole session through the machine with the real watcher", async () => {

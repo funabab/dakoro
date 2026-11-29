@@ -1,11 +1,18 @@
 import type { SessionConfig, SessionDeps, SessionEvent } from "~/app/session/machine/types";
+import type { SpeechQuality } from "~/lib/device/speech";
 import { createBuddyReplies } from "./buddy";
 import { createFrameReader } from "./frame-reader";
 import { createJudge, type JudgeAdapter } from "./judge";
 import { createKeyNamesAdapter } from "./key-names";
 import { createNanoClient, type NanoClient } from "./nano";
+import { createSessionNotifications, type SessionNotifications } from "./notifications";
+import type { SessionPersistence } from "./persistence";
+import { createPipManager, type PipManager } from "./pip";
 import { createScreenCapture, type ScreenCapture, type ShareStartResult } from "./screen";
 import { createScreenWatcher } from "./screen-watcher";
+import { createSpeechSession, type SessionSpeechOptions, type SpeechSession } from "./speech";
+import { createTrustedClock, type TrustedClock } from "./trusted-time";
+import { createSessionVoice, type SessionVoice } from "./voice";
 
 type WatchConfig = Pick<
   SessionConfig,
@@ -18,11 +25,18 @@ type WatchConfig = Pick<
  * straight to `createSessionMachine`; the extra members are what the session
  * screen needs around it.
  *
- * `persistence` is required: the Firestore adapter is separate work. Voice,
- * notifications and the PiP window have quiet defaults until their adapters
- * land, so a session never crashes when one is missing.
+ * `persistence` and the adapter set are required by the real app but every
+ * one can be replaced with the fakes for UI development and Playwright.
  */
 export interface SessionEnvironment extends SessionDeps {
+  persistence: SessionPersistence;
+  voice: SessionVoice;
+  notifications: SessionNotifications;
+  pip: PipManager;
+  /** The voice-input turn; not part of SessionDeps because only Buddy talks. */
+  speech: SpeechSession;
+  /** Hosting's time, for display and for deciding when a heartbeat is stale. */
+  clock: TrustedClock;
   share: {
     /** Call straight from the Share click: the picker needs activation. */
     request(): Promise<ShareStartResult>;
@@ -30,7 +44,7 @@ export interface SessionEnvironment extends SessionDeps {
     onStopped(listener: () => void): () => void;
   };
   setup: {
-    /** Keeps the watcher's goal current; clears key names like SET_GOAL does. */
+    /** Keeps the session view's goal current; clears key names like SET_GOAL. */
     setGoal(goal: string): void;
     setKeyNames(keyNames: readonly string[]): void;
     get(): { readonly goal: string; readonly keyNames: readonly string[] };
@@ -40,33 +54,47 @@ export interface SessionEnvironment extends SessionDeps {
 
 export interface CreateSessionDepsOptions {
   config: WatchConfig;
-  persistence: SessionDeps["persistence"];
+  persistence: SessionPersistence;
+  clock?: TrustedClock;
   nano?: NanoClient;
   judge?: JudgeAdapter;
   screen?: ScreenCapture;
-  voice?: SessionDeps["voice"];
-  notifications?: SessionDeps["notifications"];
-  pip?: SessionDeps["pip"];
+  voice?: SessionVoice;
+  notifications?: SessionNotifications;
+  pip?: PipManager;
+  speech?: SpeechSession;
+  /** The quality the onboarding check settled on, or a getter for it. */
+  speechQuality?: SpeechQuality | (() => SpeechQuality | undefined);
+  /** The spoken reply cap (PRD Appendix A, default 30). */
+  spokenReplyLimitSeconds?: SessionSpeechOptions["limitSeconds"];
   now?: () => number;
   newSessionId?: () => string;
-  /** The UI's way into the actor: KEY_NAMES_PREPARED and SHARE_STOPPED. */
+  /**
+   * The UI's way into the actor: KEY_NAMES_PREPARED, SHARE_STOPPED and the
+   * PiP window closing (ATTENTION_CHANGED with pipOpen false).
+   */
   onEvent?: (event: SessionEvent) => void;
 }
 
-function noopVoice(): SessionDeps["voice"] {
-  return {
-    prepareNudgeLines: () => undefined,
-    speak: () => undefined,
-  };
-}
+const DEFAULT_SPOKEN_REPLY_LIMIT_SECONDS = 30;
 
 export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnvironment {
   const nano = options.nano ?? createNanoClient();
   const judge = options.judge ?? createJudge();
+  const clock = options.clock ?? createTrustedClock();
   const capture =
     options.screen ??
     createScreenCapture({
       config: options.config,
+    });
+  const voice = options.voice ?? createSessionVoice();
+  const notifications = options.notifications ?? createSessionNotifications();
+  const pip = options.pip ?? createPipManager();
+  const speech =
+    options.speech ??
+    createSpeechSession({
+      quality: options.speechQuality,
+      limitSeconds: options.spokenReplyLimitSeconds ?? DEFAULT_SPOKEN_REPLY_LIMIT_SECONDS,
     });
   const state: { goal: string; keyNames: string[] } = { goal: "", keyNames: [] };
 
@@ -76,6 +104,11 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
 
   capture.onShareStopped(() => {
     sendEvent({ type: "SHARE_STOPPED" });
+  });
+  // The machine marks the window open when open() resolves; only the close
+  // comes from the window itself.
+  const stopWatchingPip = pip.onClose(() => {
+    sendEvent({ type: "ATTENTION_CHANGED", pipOpen: false });
   });
 
   const keyNames = createKeyNamesAdapter({
@@ -103,14 +136,16 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
     keyNames: {
       prepare: (goal) => keyNames.prepare(goal),
     },
-    voice: options.voice ?? noopVoice(),
-    notifications: options.notifications ?? { send: () => undefined },
+    voice,
+    notifications,
+    speech,
+    clock,
     screen: watcher,
     models: {
       ensureLoaded: () => nano.ensureLoaded(),
       reload: () => nano.reload(),
     },
-    pip: options.pip ?? { open: async () => false },
+    pip,
 
     share: {
       request: () => capture.requestShare(),
@@ -127,8 +162,13 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
       get: () => ({ goal: state.goal, keyNames: [...state.keyNames] }),
     },
     dispose() {
+      stopWatchingPip();
       keyNames.dispose();
       capture.dispose();
+      voice.unload();
+      speech.dispose();
+      pip.dispose();
+      notifications.closeAll();
     },
   };
 }

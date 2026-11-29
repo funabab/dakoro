@@ -13,7 +13,13 @@ import type {
 import { createSessionDeps, type SessionEnvironment } from "./create-session-deps";
 import type { JudgeAdapter } from "./judge";
 import type { NanoClient, NanoGenerateRequest, NanoSchemaName } from "./nano";
+import type { NotificationPermissionState, SessionNotifications } from "./notifications";
+import type { SessionPersistence } from "./persistence";
+import type { PipManager } from "./pip";
 import type { CapturedFrame, ScreenCapture, ShareStartResult } from "./screen";
+import type { SpeechSession, SpeechSessionHandlers } from "./speech";
+import type { TrustedClock } from "./trusted-time";
+import type { SessionVoice } from "./voice";
 
 /**
  * Deterministic stand-ins for every session adapter, exported from the app
@@ -161,30 +167,232 @@ export function createFakeScreenCapture(): FakeScreenCapture {
   };
 }
 
-export type FakePersistence = SessionDeps["persistence"] & {
+export type FakePersistence = SessionPersistence & {
   readonly starts: SessionStartRecord[];
   readonly finishes: SessionRecord[];
   readonly heartbeats: number;
+  readonly staleSettlements: number;
 };
 
 export function createFakePersistence(): FakePersistence {
   const starts: SessionStartRecord[] = [];
   const finishes: SessionRecord[] = [];
   let heartbeats = 0;
+  let staleSettlements = 0;
+  let currentId: string | null = null;
   return {
     starts,
     finishes,
     get heartbeats() {
       return heartbeats;
     },
+    get staleSettlements() {
+      return staleSettlements;
+    },
     async start(record) {
       starts.push(record);
+      currentId = record.id;
     },
     async heartbeat() {
       heartbeats += 1;
     },
     async finish(record) {
       finishes.push(record);
+      currentId = null;
+    },
+    async settleStale() {
+      staleSettlements += 1;
+      return [];
+    },
+    activeId: () => currentId,
+  };
+}
+
+export interface FakeNotifications extends SessionNotifications {
+  readonly sent: SessionNotification[];
+  /** Turns a default permission into granted, like a click would. */
+  grant(): void;
+}
+
+export function createFakeNotifications(
+  initial: NotificationPermissionState = "granted",
+): FakeNotifications {
+  const sent: SessionNotification[] = [];
+  let permission = initial;
+  return {
+    sent,
+    send(notification) {
+      if (permission === "granted") sent.push(notification);
+    },
+    permission: () => permission,
+    async requestPermission() {
+      if (permission === "default") permission = "granted";
+      return permission;
+    },
+    grant() {
+      permission = "granted";
+    },
+    closeAll() {},
+  };
+}
+
+export interface FakePipManager extends PipManager {
+  readonly opens: number;
+  readonly closeEvents: number;
+  emitClose(): void;
+}
+
+export function createFakePipManager(): FakePipManager {
+  const listeners = new Set<() => void>();
+  let open = false;
+  let opens = 0;
+  let closeEvents = 0;
+  const notifyClosed = () => {
+    closeEvents += 1;
+    for (const listener of listeners) listener();
+  };
+  return {
+    async open() {
+      opens += 1;
+      open = true;
+      return true;
+    },
+    update() {},
+    close() {
+      if (!open) return;
+      open = false;
+      notifyClosed();
+    },
+    isOpen: () => open,
+    onClose(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    dispose() {
+      open = false;
+      listeners.clear();
+    },
+    emitClose() {
+      if (!open) return;
+      open = false;
+      notifyClosed();
+    },
+    get opens() {
+      return opens;
+    },
+    get closeEvents() {
+      return closeEvents;
+    },
+  };
+}
+
+export interface FakeSessionVoice extends SessionVoice {
+  readonly prepared: string[][];
+  readonly spoken: string[];
+  readonly unloads: number;
+}
+
+export function createFakeSessionVoice(): FakeSessionVoice {
+  const prepared: string[][] = [];
+  const spoken: string[] = [];
+  let unloads = 0;
+  let loaded = false;
+  return {
+    prepared,
+    spoken,
+    get unloads() {
+      return unloads;
+    },
+    async prepareNudgeLines(lines) {
+      prepared.push([...lines]);
+      loaded = true;
+    },
+    speak(text) {
+      spoken.push(text);
+      loaded = true;
+    },
+    unload() {
+      unloads += 1;
+      loaded = false;
+    },
+    isLoaded: () => loaded,
+  };
+}
+
+export interface FakeSpeechSession extends SpeechSession {
+  readonly starts: number;
+  readonly cancels: number;
+  emitResult(text: string): void;
+  emitLevel(level: number): void;
+}
+
+export function createFakeSpeechSession(): FakeSpeechSession {
+  let handlers: SpeechSessionHandlers | null = null;
+  let listening = false;
+  let starts = 0;
+  let cancels = 0;
+  const emitListening = (next: boolean) => {
+    listening = next;
+    handlers?.onListening(next);
+  };
+  return {
+    get starts() {
+      return starts;
+    },
+    get cancels() {
+      return cancels;
+    },
+    start(next) {
+      starts += 1;
+      handlers = next;
+      emitListening(true);
+    },
+    stop() {
+      emitListening(false);
+    },
+    cancel() {
+      cancels += 1;
+      emitListening(false);
+      handlers = null;
+    },
+    dispose() {
+      this.cancel();
+    },
+    isListening: () => listening,
+    emitResult(text) {
+      emitListening(false);
+      handlers?.onResult(text);
+    },
+    emitLevel(level) {
+      handlers?.onLevel(level);
+    },
+  };
+}
+
+export interface FakeTrustedClock extends TrustedClock {
+  readonly syncs: number;
+  setOffset(milliseconds: number): void;
+}
+
+export function createFakeTrustedClock(base = Date.now()): FakeTrustedClock {
+  let offset = 0;
+  let synced = true;
+  let syncs = 0;
+  return {
+    get syncs() {
+      return syncs;
+    },
+    async sync() {
+      syncs += 1;
+      synced = true;
+      return offset;
+    },
+    now: () => base + offset,
+    offset: () => offset,
+    isSynced: () => synced,
+    lastSyncedAt: () => base,
+    setOffset(milliseconds) {
+      offset = milliseconds;
     },
   };
 }
@@ -194,17 +402,23 @@ export interface FakeSessionOptions {
   nano?: FakeNanoOptions;
   now?: () => number;
   newSessionId?: () => string;
+  notifications?: NotificationPermissionState;
 }
 
 export interface FakeSessionEnvironment extends SessionEnvironment {
   readonly nano: FakeNano;
   readonly judgeInputs: JudgeInput[];
   readonly persistenceRecords: FakePersistence;
+  readonly notifications: FakeNotifications;
+  readonly voice: FakeSessionVoice;
+  readonly pip: FakePipManager;
+  readonly speech: FakeSpeechSession;
+  readonly clock: FakeTrustedClock;
   readonly sentNotifications: SessionNotification[];
   readonly spoken: string[];
   readonly nudgeLines: string[][];
   readonly buddyInputs: BuddyReplyInput[];
-  /** Connects the KEY_NAMES_PREPARED and SHARE_STOPPED events to the actor. */
+  /** Connects the adapter events to the actor (key names, share, PiP). */
   connect(sink: (event: SessionEvent) => void): void;
   emitFrame(verdict: FrameVerdict, changed?: boolean, note?: string): void;
   emitModelLost(reason?: string): void;
@@ -223,13 +437,14 @@ export function createFakeSessionEnvironment(
   const nano = createFakeNano(options.nano);
   const judge = createFakeJudge(options.judge);
   const persistence = createFakePersistence();
-  const notifications: SessionNotification[] = [];
-  const spoken: string[] = [];
-  const nudgeLines: string[][] = [];
+  const notifications = createFakeNotifications(options.notifications);
+  const voice = createFakeSessionVoice();
+  const pip = createFakePipManager();
+  const speech = createFakeSpeechSession();
+  const clock = createFakeTrustedClock();
   const buddyInputs: BuddyReplyInput[] = [];
   let sink: ((event: SessionEvent) => void) | null = null;
   let screenSend: ((event: SessionScreenEvent) => void) | null = null;
-  let pipOpens = 0;
 
   const environment = createSessionDeps({
     config: {
@@ -241,25 +456,11 @@ export function createFakeSessionEnvironment(
     judge,
     persistence,
     screen: createFakeScreenCapture(),
-    notifications: {
-      send: (notification) => {
-        notifications.push(notification);
-      },
-    },
-    voice: {
-      prepareNudgeLines: async (lines) => {
-        nudgeLines.push([...lines]);
-      },
-      speak: (text) => {
-        spoken.push(text);
-      },
-    },
-    pip: {
-      open: async () => {
-        pipOpens += 1;
-        return true;
-      },
-    },
+    notifications,
+    voice,
+    pip,
+    speech,
+    clock,
     now: options.now,
     newSessionId: options.newSessionId,
     onEvent: (event) => sink?.(event),
@@ -289,9 +490,14 @@ export function createFakeSessionEnvironment(
     nano,
     judgeInputs: judge.inputs,
     persistenceRecords: persistence,
-    sentNotifications: notifications,
-    spoken,
-    nudgeLines,
+    notifications,
+    voice,
+    pip,
+    speech,
+    clock,
+    sentNotifications: notifications.sent,
+    spoken: voice.spoken,
+    nudgeLines: voice.prepared,
     buddyInputs,
     connect(next) {
       sink = next;
@@ -310,7 +516,7 @@ export function createFakeSessionEnvironment(
       sink?.({ type: "SHARE_STOPPED" });
     },
     get pipOpens() {
-      return pipOpens;
+      return pip.opens;
     },
   };
 }
