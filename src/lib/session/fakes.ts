@@ -3,7 +3,6 @@ import type {
   FrameVerdict,
   JudgeInput,
   JudgeResult,
-  SessionDeps,
   SessionEvent,
   SessionNotification,
   SessionRecord,
