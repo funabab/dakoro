@@ -203,6 +203,9 @@ describe("9.4 session setup and intro", () => {
     expect(inSetupBlocked(session.actor, "inProgress")).toBe(true);
     expect(session.actor.getSnapshot().context.sessionId).toBeNull();
     expect(session.spies.stopShare).toHaveBeenCalledOnce();
+    // The abandoned claim's transaction may still land; the adapter is told
+    // so it can release the record and slot instead of blocking the next start.
+    expect(session.spies.persistenceAbandon).toHaveBeenCalledWith("session-1");
   });
 
   it("checks the slot again at the real start, not only when Start is pressed", async () => {

@@ -12,7 +12,10 @@ import {
   createFakeNano,
   createFakePersistence,
   createFakeScreenCapture,
+  createFakeSessionEnvironment,
+  createFakeTrustedClock,
 } from "./fakes";
+import { type SessionRecordStore, SessionSlotLostError } from "./persistence";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -72,6 +75,121 @@ describe("createSessionDeps", () => {
     await expect(environment.models.reload()).resolves.toBe(true);
     expect(nano.loads).toBe(1);
     expect(nano.reloads).toBe(1);
+  });
+
+  it("wires the Buddy window close back to the machine's attention", async () => {
+    const environment = createFakeSessionEnvironment({ pip: true });
+    const events: SessionEvent[] = [];
+    environment.connect((event) => events.push(event));
+
+    await environment.pip.open();
+    environment.pip.emitClose();
+    expect(events).toContainEqual({ type: "ATTENTION_CHANGED", pipOpen: false });
+    expect(environment.pipOpens).toBe(1);
+  });
+
+  it("tells the machine when a takeover ends this session's heartbeat", async () => {
+    const persistence = createFakePersistence();
+    persistence.heartbeat = async () => {
+      throw new SessionSlotLostError();
+    };
+    const events: SessionEvent[] = [];
+    const environment = createSessionDeps({
+      config: CONFIG,
+      persistence,
+      nano: createFakeNano(),
+      screen: createFakeScreenCapture(),
+      onEvent: (event) => events.push(event),
+    });
+
+    await expect(environment.persistence.heartbeat()).rejects.toBeInstanceOf(SessionSlotLostError);
+    expect(events).toContainEqual({ type: "HEARTBEAT_TIMEOUT" });
+  });
+
+  it("forwards an abandoned claim to persistence", () => {
+    const persistence = createFakePersistence();
+    const abandon = vi.spyOn(persistence, "abandon");
+    const environment = createSessionDeps({
+      config: CONFIG,
+      persistence,
+      nano: createFakeNano(),
+      screen: createFakeScreenCapture(),
+    });
+
+    environment.persistence.abandon("session-1");
+    expect(abandon).toHaveBeenCalledWith("session-1");
+  });
+
+  it("forwards slot changes so the in-progress screen can leave", () => {
+    const environment = createFakeSessionEnvironment();
+    const events: SessionEvent[] = [];
+    environment.connect((event) => events.push(event));
+
+    environment.emitSlotChanged(true);
+    environment.emitSlotChanged(false);
+
+    expect(events).toEqual([
+      { type: "SESSION_SLOT_CHANGED", anotherSessionActive: true },
+      { type: "SESSION_SLOT_CHANGED", anotherSessionActive: false },
+    ]);
+  });
+
+  it("builds persistence on the trusted clock when given a store", async () => {
+    const starts: number[] = [];
+    const store: SessionRecordStore = {
+      async start(_record, options) {
+        starts.push(options.now);
+      },
+      async heartbeat() {},
+      async finish() {},
+      async settleStale() {
+        return [];
+      },
+      watchSlot() {
+        return () => undefined;
+      },
+    };
+    const clock = createFakeTrustedClock({ now: () => 1_000_000 });
+    clock.setOffset(5_000);
+    const environment = createSessionDeps({
+      config: {
+        ...CONFIG,
+      },
+      persistence: { store, heartbeatTimeoutMs: 180_000 },
+      clock,
+      nano: createFakeNano(),
+      screen: createFakeScreenCapture(),
+    });
+
+    await environment.persistence.start({
+      id: "session-1",
+      goal: "finish lesson 4",
+      keyNames: [],
+      place: "on-screen",
+      mode: "focused",
+      durationMinutes: 25,
+      routineOccurrenceId: null,
+      planGiven: false,
+    });
+    expect(starts).toEqual([1_005_000]);
+  });
+
+  it("releases the voice, speech, window and notifications on dispose", () => {
+    const environment = createFakeSessionEnvironment();
+    const disposePersistence = vi.spyOn(environment.persistenceRecords, "dispose");
+    environment.voice.speak("Hello");
+    environment.speech.start({
+      onListening: () => undefined,
+      onLevel: () => undefined,
+      onResult: () => undefined,
+      onError: () => undefined,
+    });
+
+    environment.dispose();
+    expect(environment.voice.unloads).toBe(1);
+    expect(environment.speech.cancels).toBe(1);
+    expect(environment.pip.isOpen()).toBe(false);
+    expect(disposePersistence).toHaveBeenCalledOnce();
   });
 
   it("sends a wrong surface or a cancel to the machine itself", async () => {

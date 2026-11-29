@@ -1,6 +1,9 @@
 import { DEFAULT_MODEL, type LoadProgress, PhononTTS } from "phonon-tts";
 import { abortReason, throwIfAborted } from "./abort";
 import { createFileProgressReporter } from "./progress";
+import { VOICE_LOAD_OPTIONS } from "./voice-options";
+
+export { VOICE_LOAD_OPTIONS } from "./voice-options";
 
 const HUB = "https://huggingface.co";
 /**
@@ -18,13 +21,9 @@ const DEFAULT_VOICE_FILE = "default-voice.safetensors";
 /**
  * The single-thread build, on the CPU (PRD 9.1 and TECH-STACK 7): no
  * cross-origin isolation headers are needed for Buddy's voice. The same options
- * must be used when the app loads the voice for speaking.
+ * must be used when the app loads the voice for speaking. They live in
+ * `voice-options.ts` so the session voice does not import this downloader.
  */
-export const VOICE_LOAD_OPTIONS = {
-  lang: "en",
-  threads: 1,
-  device: "cpu",
-} as const;
 
 /** The Cache API surface the check reads. Injectable for tests and fakes. */
 export interface CacheResponse {

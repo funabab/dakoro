@@ -441,6 +441,12 @@ export function createSessionMachine(deps: SessionDeps) {
         activeSince: null,
         log: [],
       }),
+      // The claim timed out or failed, but its transaction may still land
+      // (a lost commit response is retried inside the SDK). Tell the adapter
+      // to release the record and slot if it does.
+      abandonSessionClaim: ({ context }) => {
+        if (context.sessionId !== null) deps.persistence.abandon(context.sessionId);
+      },
       beginActivePhase: enqueueActions(({ context, enqueue }) => {
         const mode = context.place === "on-screen" ? context.mode : null;
         enqueue.assign({
@@ -1000,14 +1006,17 @@ export function createSessionMachine(deps: SessionDeps) {
                     after: {
                       callTimeout: {
                         target: "#inProgress",
-                        actions: "clearSessionIdentity",
+                        actions: ["abandonSessionClaim", "clearSessionIdentity"],
                       },
                     },
                     invoke: {
                       src: "startSession",
                       input: ({ context }) => toSessionStartRecord(context),
                       onDone: "claimed",
-                      onError: { target: "#inProgress", actions: "clearSessionIdentity" },
+                      onError: {
+                        target: "#inProgress",
+                        actions: ["abandonSessionClaim", "clearSessionIdentity"],
+                      },
                     },
                   },
                   claimed: {
