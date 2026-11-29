@@ -7,6 +7,7 @@ type Listener = (user: unknown) => void;
 
 const mocks = vi.hoisted(() => ({
   listener: null as Listener | null,
+  ensureUserRecord: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("firebase/auth", () => ({
@@ -18,6 +19,7 @@ vi.mock("firebase/auth", () => ({
   },
 }));
 vi.mock("~/lib/firebase", () => ({ getFirebase: () => ({ auth: {} }) }));
+vi.mock("./user-record", () => ({ ensureUserRecord: mocks.ensureUserRecord }));
 vi.mock("./actions", () => ({
   signInWithGoogle: vi.fn(),
   continueAsGuest: vi.fn(),
@@ -70,6 +72,27 @@ describe("AuthProvider", () => {
     expect(screen.getByText("google:google-1")).toBeInTheDocument();
   });
 
+  it("creates the user record once per signed-in user", () => {
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+
+    const guest = {
+      uid: "guest-1",
+      isAnonymous: true,
+      displayName: null,
+      email: null,
+      photoURL: null,
+    };
+    signInAs(guest);
+    signInAs(guest);
+
+    expect(mocks.ensureUserRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.ensureUserRecord).toHaveBeenCalledWith("guest-1");
+  });
+
   it("returns to signed-out when Firebase reports null", () => {
     render(
       <AuthProvider>
@@ -87,5 +110,21 @@ describe("AuthProvider", () => {
     signInAs(null);
 
     expect(screen.getByText("signed-out:none")).toBeInTheDocument();
+  });
+
+  it("keeps working when the user record write fails", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.ensureUserRecord.mockRejectedValueOnce(new Error("offline"));
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    signInAs({ uid: "guest-1", isAnonymous: true, displayName: null, email: null, photoURL: null });
+
+    expect(screen.getByText("guest:guest-1")).toBeInTheDocument();
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 });

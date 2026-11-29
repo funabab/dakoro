@@ -13,8 +13,36 @@ service cloud.firestore {
       return 30;
     }
 
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // The user's own record (PRD 9.2): created once at first sign-in, whether
+    // guest or Google, with the IANA time zone and a server timestamp.
+    // Creating it by hand is not allowed: only these two fields, a non-empty
+    // zone, and a time that is exactly request.time (TECH-STACK 8.1).
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['timeZone', 'createdAt'])
+        && request.resource.data.timeZone is string
+        && request.resource.data.timeZone.size() > 0
+        && request.resource.data.createdAt == request.time;
+      // Later work adds the time zone change limit (PRD 9.15). For now the
+      // owner may update the record, but not rewrite when it was created and
+      // never leave the zone empty.
+      allow update: if isOwner(userId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.timeZone is string
+        && request.resource.data.timeZone.size() > 0;
+    }
+
+    // Everything under the user record lives in one or more subcollections.
+    // The first path segment is required, so this rule never overlaps with
+    // the profile record above (a recursive wildcard alone also matches the
+    // record itself, which would bypass its stricter create and update rules).
+    match /users/{userId}/{document}/{rest=**} {
+      allow read, write: if isOwner(userId);
     }
   }
 }
