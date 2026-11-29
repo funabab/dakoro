@@ -52,6 +52,20 @@ export class SessionSlotTakenError extends Error {
 }
 
 /**
+ * The record is already finished with a different outcome, usually because
+ * another device settled it as Interrupted while this one was offline. The
+ * real result must not be silently dropped.
+ */
+export class SessionOutcomeConflictError extends Error {
+  readonly code = "outcome-conflict";
+
+  constructor(stored: unknown) {
+    super(`This session was already saved as ${String(stored)} on another device.`);
+    this.name = "SessionOutcomeConflictError";
+  }
+}
+
+/**
  * The slot moved to another session (a stale takeover or another tab). The
  * record must not stay fresh, and the machine ends this session as Interrupted
  * (PRD 9.7).

@@ -3,6 +3,7 @@ import type { SessionRecord, SessionStartRecord } from "~/app/session/machine/ty
 import {
   isRecordStale,
   isSlotFree,
+  SessionOutcomeConflictError,
   type SessionRecordStore,
   SessionSlotLostError,
   SessionSlotTakenError,
@@ -177,9 +178,17 @@ export function createFirestoreSessionStore(
         const sessionSnapshot = await transaction.get(session);
         const slotSnapshot = await transaction.get(slot);
         if (!sessionSnapshot.exists()) throw new Error("This session record no longer exists.");
-        // A retry after an unknown response: the record is already saved and
-        // only the slot may still need releasing.
-        if (sessionSnapshot.get("status") !== "finished") {
+        if (sessionSnapshot.get("status") === "finished") {
+          // A retry after an unknown response resolves only when it is really
+          // this session's own saved outcome. Another device may have settled
+          // the record as Interrupted; the user's result must surface instead
+          // of appearing saved.
+          const storedOutcome = sessionSnapshot.get("outcome");
+          const storedVerdict = sessionSnapshot.get("verdict") ?? null;
+          if (storedOutcome !== record.outcome || storedVerdict !== (record.verdict ?? null)) {
+            throw new SessionOutcomeConflictError(storedOutcome);
+          }
+        } else {
           transaction.update(session, {
             ...sessionFinishData(record),
             endedAt: sdk.serverTimestamp(),

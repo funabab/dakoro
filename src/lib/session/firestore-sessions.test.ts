@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { SessionStartRecord } from "~/app/session/machine/types";
 import { createFakeFirestore } from "../../../tests/support/fake-firestore";
 import { createFirestoreSessionStore } from "./firestore-sessions";
-import { SessionSlotLostError, SessionSlotTakenError } from "./persistence";
+import {
+  SessionOutcomeConflictError,
+  SessionSlotLostError,
+  SessionSlotTakenError,
+} from "./persistence";
 
 const START: SessionStartRecord = {
   id: "session-1",
@@ -18,6 +22,18 @@ const START: SessionStartRecord = {
 const OPTIONS = { now: 1_000_000, heartbeatTimeoutMs: 180_000 };
 const SLOT = "users/alice/sessionState/current";
 const RECORD = "users/alice/sessions/session-1";
+
+const FINISHED = {
+  ...START,
+  outcome: "completed" as const,
+  verdict: "done" as const,
+  summary: "Worked through lesson 4.",
+  completionSource: "buddy" as const,
+  extensionsMinutes: [2],
+  offTaskNudges: 1,
+  idleNudges: 0,
+  technicalIssue: null,
+};
 
 function setup() {
   const fake = createFakeFirestore({ now: () => OPTIONS.now });
@@ -84,5 +100,40 @@ describe("the Firestore session store", () => {
     fake.remove(SLOT);
 
     await expect(store.heartbeat("session-1")).rejects.toBeInstanceOf(SessionSlotLostError);
+  });
+
+  it("resolves a repeated finish only when it is this session's own outcome", async () => {
+    const { fake, store } = setup();
+    await store.start(START, OPTIONS);
+    await store.finish(FINISHED);
+
+    // The response was lost, so the machine retries the same save.
+    await expect(store.finish(FINISHED)).resolves.toBeUndefined();
+    expect(fake.read(RECORD)).toMatchObject({ status: "finished", outcome: "completed" });
+    expect(fake.read(SLOT)).toBeUndefined();
+  });
+
+  it("surfaces a record another device settled as Interrupted", async () => {
+    const { fake, store } = setup();
+    await store.start(START, OPTIONS);
+    // A second device noticed the stale heartbeat and settled it first.
+    fake.seed(RECORD, {
+      ...fake.read(RECORD),
+      status: "finished",
+      outcome: "interrupted",
+      endedAt: heartbeatAt(OPTIONS.now),
+    });
+
+    await expect(store.finish(FINISHED)).rejects.toBeInstanceOf(SessionOutcomeConflictError);
+    expect(fake.read(RECORD)).toMatchObject({ status: "finished", outcome: "interrupted" });
+    expect(fake.read(RECORD)).not.toMatchObject({ verdict: "done" });
+  });
+
+  it("treats a finished record with a different verdict as a conflict", async () => {
+    const { store } = setup();
+    await store.start(START, OPTIONS);
+    await store.finish({ ...FINISHED, verdict: "unclear" });
+
+    await expect(store.finish(FINISHED)).rejects.toBeInstanceOf(SessionOutcomeConflictError);
   });
 });

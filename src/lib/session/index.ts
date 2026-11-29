@@ -58,6 +58,7 @@ export {
   createSessionPersistence,
   isRecordStale,
   isSlotFree,
+  SessionOutcomeConflictError,
   type SessionPersistence,
   type SessionRecordStore,
   SessionSlotLostError,
