@@ -17,7 +17,7 @@ const [emulatorHost, emulatorPort] = (
 
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
-    projectId: "demo-dakoro",
+    projectId: process.env.GCLOUD_PROJECT || "demo-dakoro",
     firestore: {
       rules: readFileSync("firestore.rules", "utf8"),
       host: emulatorHost,

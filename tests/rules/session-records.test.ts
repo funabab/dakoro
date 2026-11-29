@@ -18,12 +18,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 let testEnv: RulesTestEnvironment;
 
+const [emulatorHost, emulatorPort] = (
+  process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080"
+).split(":");
+
 type RulesDb = ReturnType<ReturnType<RulesTestEnvironment["authenticatedContext"]>["firestore"]>;
 
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
-    projectId: "demo-dakoro",
-    firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 },
+    projectId: process.env.GCLOUD_PROJECT || "demo-dakoro",
+    firestore: {
+      rules: readFileSync("firestore.rules", "utf8"),
+      host: emulatorHost,
+      port: Number(emulatorPort),
+    },
   });
 });
 
