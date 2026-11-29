@@ -220,7 +220,14 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
   async function load(): Promise<void> {
     await enqueue(async () => {
       const instance = await backend();
+      // The gate comes first: `initializeDeviceModel()` starts or awaits a
+      // multi-GB download when the model is downloadable or downloading.
+      const readiness = await instance.availability();
+      if (readiness !== NANO_READY) throw new NanoUnavailableError(readiness);
       await instance.initialize();
+      // The warm-up is a model call too, so it gets its own gate right before.
+      const afterInitialize = await instance.availability();
+      if (afterInitialize !== NANO_READY) throw new NanoUnavailableError(afterInitialize);
       await warmUp(instance);
       loaded = true;
     });

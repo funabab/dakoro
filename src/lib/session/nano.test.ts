@@ -103,9 +103,24 @@ describe("the Nano client", () => {
     expect(fake.generate).toHaveBeenCalledWith(
       expect.objectContaining({ prompt: NANO_WARM_UP_PROMPT }),
     );
+    expect(fake.availability.mock.invocationCallOrder[0]).toBeLessThan(
+      fake.initialize.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
 
     await expect(nano.reload()).resolves.toBe(true);
     expect(fake.initialize).toHaveBeenCalledTimes(2);
+  });
+
+  it("never initializes or warms a model that is not available", async () => {
+    for (const availability of ["downloadable", "downloading", "unavailable"] as const) {
+      const fake = fakeBackend({ availability });
+      const nano = createNanoClient({ backend: fake.backend });
+
+      await expect(nano.ensureLoaded()).rejects.toBeInstanceOf(NanoUnavailableError);
+      await expect(nano.reload()).resolves.toBe(false);
+      expect(fake.initialize).not.toHaveBeenCalled();
+      expect(fake.generate).not.toHaveBeenCalled();
+    }
   });
 
   it("reports a failed reload instead of throwing", async () => {
