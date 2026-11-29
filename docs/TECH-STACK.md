@@ -93,11 +93,76 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 
 | Technology | Version | Use and notes |
 |---|---|---|
-| XState | 5 | **The session lifecycle**: setup, intro, sharing, watching, nudge states, end prompts, Extend or Continue, the reminder and Interrupted timers, and the heartbeat. Every rule in PRD 9.4 to 9.7 maps to a state or a transition. The machine is tested without a browser |
+| XState | 5 | **The session lifecycle** (see 5.1): setup, intro, sharing, watching, nudge states, end prompts, Extend or Continue, the reminder and Interrupted timers, and the heartbeat. Every rule in PRD 9.4 to 9.7 maps to a state or a transition. The machine is tested without a browser |
 | TanStack Query | 5 | Firestore reads and writes for the dashboard, activity, routines, awards and settings: caching, loading states and integration with Router loaders |
 | Firestore live listeners | (Firebase SDK) | Only where live updates are needed, such as the "A session is in progress" check |
 | TanStack Form | latest | Forms: routine creation and editing, settings, session setup |
 | Zod | 4 | One schema per Firestore document type, form, model output (frame readings, judge verdicts) and the environment configuration. Validate every model response before use |
+
+### 5.1 The session machine
+
+The machine lives in `src/app/session/machine/`. `createSessionMachine(deps)` returns a `setup({ types, actions, guards, actors, delays }).createMachine(...)`; the developer config and the user's settings are the actor's input. `DEFAULT_SESSION_CONFIG` mirrors Appendix A, `sessionConfigFromEnv` maps the `VITE_*` values, and a test keeps the two in step. No timing is written inside a state.
+
+```mermaid
+stateDiagram-v2
+  state "Setup" as Setup
+  state "Intro (max 3 turns)" as Intro
+  state "Share screen" as Sharing
+  state "Start session record" as Starting
+  state "Watching (on-screen)" as Watching
+  state "Offline timer" as Offline
+  state "End flow" as Ending
+  state "Finish the last read" as Settle
+  state "Judge (on-screen)" as Judging
+  state "End prompt" as Awaiting
+  state "Model issue" as Issue
+  state "Save record" as Saving
+  state "Finished" as Finished
+
+  [*] --> Setup
+  Setup --> Intro: START / JOIN_ROUTINE
+  Setup --> Setup: offline or another session (notice, retry)
+  Intro --> Sharing: on-screen
+  Intro --> Starting: offline
+  Sharing --> Sharing: window, tab or cancel (explain; End offered)
+  Sharing --> Finished: End (cancelled, no record)
+  Sharing --> Starting: whole screen
+  Starting --> Watching: on-screen
+  Starting --> Offline: offline
+  Watching --> Watching: frames / idle / nudges
+  Watching --> Issue: model lost
+  Issue --> Watching: reload ok
+  Issue --> Saving: reload failed (technical issue)
+  Watching --> Ending: time up / End / share stopped
+  Offline --> Ending: time up / End
+  Ending --> Settle
+  Settle --> Judging: on-screen
+  Settle --> Awaiting: offline "Did you finish?"
+  Judging --> Awaiting: unclear / not done / judge failed
+  Judging --> Saving: done (Buddy detected)
+  Awaiting --> Awaiting: next question
+  Awaiting --> Starting: Continue (on-screen re-share)
+  Awaiting --> Offline: Continue (offline)
+  Awaiting --> Watching: Extend
+  Awaiting --> Saving: Yes (user confirmed) / End / reminder + 1 min (Interrupted)
+  Saving --> Finished
+```
+
+**Side effects are injected.** `SessionDeps` holds the monotonic clock (`performance.now`), session id, Firestore start/heartbeat/finish, the judge, Buddy's reply, key-name preparation, voice, notifications, the screen watcher, model load/reload and the PiP window. The screen watcher owns capture, change detection and every Nano reading; it must check the model is present and fully ready before each `ONLY_ON_DEVICE` call, never send frames when it is not, and reports `FRAME_READ` or `MODEL_LOST`. The machine never sees an image. The same dependency object is replaced with fakes in Vitest.
+
+**Timers.** XState delays drive the workout timer, idle and idle repeats, the heartbeat and the end-prompt reminder/interrupt; tests use `SimulatedClock`. Elapsed session time is monotonic, so changing the computer clock cannot stretch it. Firestore stamps recorded times with `serverTimestamp()`.
+
+**The last screen read.** When the end flow starts, the watcher stops scheduling and the machine waits in `settling` for a read already running (PRD 9.7). Any last `FRAME_READ` is added to the log without a nudge, and only then does the judge run; `judging` is the thinking state. An Extend restarts the watcher on the same share; a Continue asks for a new whole-screen share.
+
+**Decisions where the PRD leaves room.**
+- The timed session starts when the whole-screen share is accepted (on-screen) or after the intro (offline); setup and intro are not counted. `End` on the first Share screen cancels without a record, because the user is backing out before a session starts.
+- Extend accepts any whole minute from 1, although setup's manual input starts at 5: PRD 9.7's acceptance extends a session by 2 minutes. The picker still shows the duration steps and the manual input takes the smaller value.
+- Emoji stages: calm with no off-task streak, curious at one off-task frame, thinking from two, talking while a nudge is visible. Relaxed stays calm. Idle uses the same idle setting as its nudge and clears on a changed frame.
+- The end-prompt reminder applies to every prompt and restarts with each new question. The judge has no timeout of its own; a failed or invalid answer is unclear and asks the user. Settings are snapshotted at setup, so changes during the intro or session never affect it.
+- The Firestore transaction that claims the one-session slot, the routine occurrence maths (join window, missed), the real screen watcher, the PiP window and awards stay outside the machine. It takes `anotherSessionActive` and a routine's saved setup as input/events.
+
+**What is stored.** `toSessionRecord` writes the setup, outcome, verdict, summary, who confirmed completion, extensions, nudge counts, `planGiven`, the routine occurrence and a technical issue. It never writes the activity log, the plan, the answer to "What got in the way?", or screenshots. The log lives in context for the session only and is passed to the judge as data.
+
 
 ## 6. Firebase
 
