@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { ERI_AVATAR } from "../auth/buddy-profile";
 import { Dashboard } from "./Dashboard";
 import type { DashboardData } from "./types";
 
@@ -7,6 +8,7 @@ afterEach(cleanup);
 
 const EMPTY: DashboardData = {
   name: "Friend",
+  avatar: ERI_AVATAR,
   streak: 0,
   doneToday: false,
   checkIns: [],

@@ -2,6 +2,7 @@ import { Button, Card } from "@heroui/react";
 import { ArrowRight02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { BuddyAvatar } from "../../landing-page/BuddyAvatar";
+import type { BuddyAvatarProfile } from "../auth/buddy-profile";
 import { SoonTooltip } from "../SoonTooltip";
 
 function partOfDay(hour: number) {
@@ -14,7 +15,15 @@ function partOfDay(hour: number) {
  * visible but disabled, with the reason. The goal field and the "Again:"
  * chips wait for the owner's decision.
  */
-export function StartCard({ name, hour }: { name: string; hour: number }) {
+export function StartCard({
+  name,
+  hour,
+  avatar,
+}: {
+  name: string;
+  hour: number;
+  avatar: BuddyAvatarProfile;
+}) {
   return (
     <Card className="dash-start">
       <div className="dash-start__copy">
@@ -40,7 +49,7 @@ export function StartCard({ name, hour }: { name: string; hour: number }) {
         <p className="deco-bubble deco-dither-shadow dash-start__line">
           Hi {name}, I&apos;m Buddy. Shall we?
         </p>
-        <BuddyAvatar label="Buddy" seed="Kind" />
+        <BuddyAvatar avatar={avatar} label="Buddy" />
       </div>
     </Card>
   );

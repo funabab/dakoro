@@ -213,6 +213,12 @@
       height: 52px;
     }
 
+    .dash-start__buddy .buddy-avatar {
+      order: -1;
+      width: 52px;
+      height: 52px;
+    }
+
     .dash-start__line {
       max-width: none;
     }

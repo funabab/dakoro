@@ -131,10 +131,15 @@ describe("the user record at users/{userId}", () => {
 
     await assertSucceeds(
       updateDoc(record, {
-        buddy: { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
+        buddy: { userName: "Ada", avatar: { kind: "dicebear", style: "bottts", seed: "dot" } },
       }),
     );
     await assertSucceeds(getDoc(record));
+
+    // Eri is the default look: a map with only its kind.
+    await assertSucceeds(
+      updateDoc(record, { buddy: { userName: "Ada", avatar: { kind: "eri" } } }),
+    );
   });
 
   it("rejects a Buddy profile that doesn't match the schema", async () => {
@@ -142,20 +147,28 @@ describe("the user record at users/{userId}", () => {
     const record = doc(db, "users/alice");
     await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
 
+    const dicebear = { kind: "dicebear", style: "bottts", seed: "dot" };
     const invalid = [
-      { avatar: { style: "bottts", seed: "dot" } },
-      { userName: "", avatar: { style: "bottts", seed: "dot" } },
-      { userName: "   ", avatar: { style: "bottts", seed: "dot" } },
-      { userName: 42, avatar: { style: "bottts", seed: "dot" } },
+      { avatar: dicebear },
+      { userName: "", avatar: dicebear },
+      { userName: "   ", avatar: dicebear },
+      { userName: 42, avatar: dicebear },
       { userName: "Ada" },
-      { userName: "Ada", avatar: { seed: "dot" } },
-      { userName: "Ada", avatar: { style: "", seed: "dot" } },
-      { userName: "Ada", avatar: { style: "   ", seed: "dot" } },
-      { userName: "Ada", avatar: { style: "bottts", seed: "   " } },
-      { userName: "Ada", avatar: { style: "bottts", seed: 7 } },
-      { userName: "Ada", avatar: { style: "bottts", seed: "dot", extra: true } },
+      { userName: "Ada", avatar: { kind: "dicebear", seed: "dot" } },
+      { userName: "Ada", avatar: { kind: "dicebear", style: "", seed: "dot" } },
+      { userName: "Ada", avatar: { kind: "dicebear", style: "   ", seed: "dot" } },
+      { userName: "Ada", avatar: { kind: "dicebear", style: "bottts", seed: "   " } },
+      { userName: "Ada", avatar: { kind: "dicebear", style: "bottts", seed: 7 } },
+      { userName: "Ada", avatar: { ...dicebear, extra: true } },
       { userName: "Ada", avatar: "bottts" },
-      { userName: "Ada", avatar: { style: "bottts", seed: "dot" }, extra: true },
+      // Eri is closed too: no DiceBear fields, no extras, no other kind.
+      { userName: "Ada", avatar: { kind: "eri", style: "bottts", seed: "dot" } },
+      { userName: "Ada", avatar: { kind: "eri", extra: true } },
+      { userName: "Ada", avatar: { kind: "dicebear" } },
+      { userName: "Ada", avatar: { kind: "bottts", style: "bottts", seed: "dot" } },
+      { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
+      { userName: "Ada", avatar: { kind: 7 } },
+      { userName: "Ada", avatar: dicebear, extra: true },
       "Buddy",
     ];
     for (const buddy of invalid) {
@@ -168,7 +181,7 @@ describe("the user record at users/{userId}", () => {
     const record = doc(db, "users/alice");
     await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
 
-    const avatar = (style: string, seed: string) => ({ style, seed });
+    const avatar = (style: string, seed: string) => ({ kind: "dicebear", style, seed });
     await assertSucceeds(
       updateDoc(record, {
         buddy: { userName: "a".repeat(40), avatar: avatar("s".repeat(64), "d".repeat(64)) },
@@ -195,7 +208,7 @@ describe("the user record at users/{userId}", () => {
     const record = doc(db, "users/alice");
     await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
 
-    const avatar = (style: string, seed: string) => ({ style, seed });
+    const avatar = (style: string, seed: string) => ({ kind: "dicebear", style, seed });
     // Firestore's string size() counts UTF-16 code units, which is exactly
     // what Zod's .max() counts. Each emoji is 2 units, so 20 fit the 40 cap
     // and 21 don't; the app's schema test pins the same boundary.
@@ -224,7 +237,7 @@ describe("the user record at users/{userId}", () => {
 
     await assertFails(
       updateDoc(record, {
-        buddy: { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
+        buddy: { userName: "Ada", avatar: { kind: "dicebear", style: "bottts", seed: "dot" } },
         theme: "dark",
       }),
     );

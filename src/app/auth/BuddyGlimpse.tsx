@@ -2,6 +2,7 @@ import { Button, Card } from "@heroui/react";
 import { useEffect, useState } from "react";
 import { Emoji } from "../../design-system/Emoji";
 import { BuddyAvatar } from "../../landing-page/BuddyAvatar";
+import { ERI_AVATAR } from "./buddy-profile";
 
 function clock(seconds: number) {
   const m = Math.floor(seconds / 60);
@@ -27,7 +28,7 @@ export function BuddyGlimpse({ goal, className }: { goal?: string; className?: s
       <Card className="glimpse__card">
         <Card.Content className="glimpse__body">
           <div className="glimpse__who">
-            <BuddyAvatar seed="Kind" />
+            <BuddyAvatar avatar={ERI_AVATAR} />
             <span className="glimpse__name">Buddy</span>
             <Emoji name="calm" size={22} />
           </div>

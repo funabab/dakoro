@@ -19,6 +19,7 @@ export interface EmulatorBuddyProfile {
   avatar?: {
     mapValue?: {
       fields?: {
+        kind?: { stringValue?: string };
         style?: { stringValue?: string };
         seed?: { stringValue?: string };
       };
@@ -67,6 +68,7 @@ export async function writeBuddyProfile(uid: string, userName = "Ada"): Promise<
                 avatar: {
                   mapValue: {
                     fields: {
+                      kind: { stringValue: "dicebear" },
                       style: { stringValue: "bottts" },
                       seed: { stringValue: "dot" },
                     },

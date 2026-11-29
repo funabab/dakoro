@@ -30,7 +30,7 @@ export function Dashboard({
         <img alt="Dakoro" className="app-mark-dark" height={32} src={lockupDark} width={125} />
       </span>
       <div className="dash__grid">
-        <StartCard hour={hour} name={data.name} />
+        <StartCard avatar={data.avatar} hour={hour} name={data.name} />
         <StreakCard
           checkIns={data.checkIns}
           doneToday={data.doneToday}

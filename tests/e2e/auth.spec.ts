@@ -139,8 +139,9 @@ test.describe("@auth", () => {
     const buddy = record?.fields?.buddy?.mapValue?.fields;
     expect(buddy?.userName?.stringValue).toBe("Friend");
     const avatar = buddy?.avatar?.mapValue?.fields;
-    expect(avatar?.style?.stringValue).toBe("bottts-neutral");
-    expect(avatar?.seed?.stringValue).toBe("friend");
+    expect(avatar?.kind?.stringValue).toBe("eri");
+    expect(avatar?.style).toBeUndefined();
+    expect(avatar?.seed).toBeUndefined();
   });
 
   test("a returning account reloads on the dashboard without a detour", async ({ page }) => {

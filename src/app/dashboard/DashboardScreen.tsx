@@ -1,3 +1,4 @@
+import { ERI_AVATAR } from "../auth/buddy-profile";
 import { useAppGate } from "../gate/AppGate";
 import { useOnline } from "../shell/useOnline";
 import { Dashboard } from "./Dashboard";
@@ -22,6 +23,7 @@ export function DashboardScreen() {
   const now = new Date();
   const data: DashboardData = {
     name: buddy?.userName ?? "Friend",
+    avatar: buddy?.avatar ?? ERI_AVATAR,
     streak: 0,
     doneToday: false,
     checkIns: [],

@@ -52,7 +52,10 @@ vi.mock("../auth/user-record", () => ({
   saveBuddyProfile: vi.fn(),
 }));
 
-const BUDDY = { userName: "Ada", avatar: { style: "bottts", seed: "dot" } };
+const BUDDY = {
+  userName: "Ada",
+  avatar: { kind: "dicebear", style: "bottts", seed: "dot" },
+} as const;
 
 function account({ withBuddy = true }: { withBuddy?: boolean } = {}): UserRecord {
   return { timeZone: "Africa/Lagos", createdAt: null, ...(withBuddy ? { buddy: BUDDY } : {}) };

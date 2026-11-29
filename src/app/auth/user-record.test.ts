@@ -7,6 +7,8 @@ import {
   saveBuddyProfile,
 } from "./user-record";
 
+const avatar = { kind: "dicebear", style: "bottts", seed: "dot" } as const;
+
 const firestore = vi.hoisted(() => {
   const userRef = { path: "users/u1" };
   return {
@@ -69,8 +71,6 @@ describe("detectTimeZone", () => {
 });
 
 describe("buddyProfileSchema", () => {
-  const avatar = { style: "bottts", seed: "dot" };
-
   it("agrees with the rules on trimmed, non-empty, capped text", () => {
     const parse = (userName: string) => buddyProfileSchema.safeParse({ userName, avatar });
 
@@ -83,13 +83,13 @@ describe("buddyProfileSchema", () => {
     expect(
       buddyProfileSchema.safeParse({
         userName: "Ada",
-        avatar: { style: "s".repeat(64), seed: "d".repeat(64) },
+        avatar: { kind: "dicebear", style: "s".repeat(64), seed: "d".repeat(64) },
       }).success,
     ).toBe(true);
     expect(
       buddyProfileSchema.safeParse({
         userName: "Ada",
-        avatar: { style: "s".repeat(65), seed: "dot" },
+        avatar: { kind: "dicebear", style: "s".repeat(65), seed: "dot" },
       }).success,
     ).toBe(false);
   });
@@ -100,23 +100,39 @@ describe("buddyProfileSchema", () => {
     // Zod 4's .max() counts code points, so the schema measures value.length:
     // 20 emoji are 40 units and fit; 21 are 42 and don't.
     const emoji = String.fromCodePoint(0x1f600);
-    const parse = (userName: string) =>
-      buddyProfileSchema.safeParse({ userName, avatar: { style: "bottts", seed: "dot" } });
+    const parse = (userName: string) => buddyProfileSchema.safeParse({ userName, avatar });
 
     expect(parse(emoji.repeat(20)).success).toBe(true);
     expect(parse(emoji.repeat(21)).success).toBe(false);
     expect(
       buddyProfileSchema.safeParse({
         userName: "Ada",
-        avatar: { style: emoji.repeat(32), seed: emoji.repeat(32) },
+        avatar: { kind: "dicebear", style: emoji.repeat(32), seed: emoji.repeat(32) },
       }).success,
     ).toBe(true);
     expect(
       buddyProfileSchema.safeParse({
         userName: "Ada",
-        avatar: { style: emoji.repeat(33), seed: "dot" },
+        avatar: { kind: "dicebear", style: emoji.repeat(33), seed: "dot" },
       }).success,
     ).toBe(false);
+  });
+
+  it("accepts Eri or a DiceBear character, and nothing in between", () => {
+    const parse = (candidate: unknown) =>
+      buddyProfileSchema.safeParse({ userName: "Ada", avatar: candidate });
+
+    expect(parse({ kind: "eri" }).success).toBe(true);
+    expect(parse(avatar).success).toBe(true);
+    expect(parse({ kind: "dicebear", style: "bottts" }).success).toBe(false);
+    expect(parse({ kind: "dicebear", seed: "dot" }).success).toBe(false);
+    expect(parse({ kind: "eri", style: "bottts", seed: "dot" }).success).toBe(false);
+    expect(parse({ kind: "eri", extra: true }).success).toBe(false);
+    expect(parse({ kind: "other" }).success).toBe(false);
+    expect(parse({ style: "bottts", seed: "dot" }).success).toBe(false);
+    expect(parse({ kind: "dicebear", style: "bottts", seed: "dot", extra: true }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -124,7 +140,7 @@ describe("readUserRecord", () => {
   const record = {
     timeZone: "Africa/Lagos",
     createdAt: { seconds: 1 },
-    buddy: { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
+    buddy: { userName: "Ada", avatar },
   };
 
   it("returns the account record with its Buddy fields", async () => {
@@ -147,7 +163,7 @@ describe("readUserRecord", () => {
       data: () => ({
         timeZone: "Africa/Lagos",
         createdAt: { seconds: 1 },
-        buddy: { userName: "   ", avatar: { style: "bottts", seed: "dot" } },
+        buddy: { userName: "   ", avatar },
       }),
     });
 
@@ -215,19 +231,20 @@ describe("saveBuddyProfile", () => {
   it("writes the trimmed profile to the account record", async () => {
     await saveBuddyProfile("u1", {
       userName: "  Ada  ",
-      avatar: { style: "bottts-neutral", seed: "friend" },
+      avatar: { kind: "dicebear", style: "bottts-neutral", seed: "friend" },
     });
 
     expect(firestore.doc).toHaveBeenCalledWith(firestore.db, "users", "u1");
     expect(firestore.updateDoc).toHaveBeenCalledWith(firestore.userRef, {
-      buddy: { userName: "Ada", avatar: { style: "bottts-neutral", seed: "friend" } },
+      buddy: {
+        userName: "Ada",
+        avatar: { kind: "dicebear", style: "bottts-neutral", seed: "friend" },
+      },
     });
   });
 
   it("never writes a profile the rules would reject", async () => {
-    await expect(
-      saveBuddyProfile("u1", { userName: "   ", avatar: { style: "bottts", seed: "dot" } }),
-    ).rejects.toThrow();
+    await expect(saveBuddyProfile("u1", { userName: "   ", avatar })).rejects.toThrow();
     expect(firestore.updateDoc).not.toHaveBeenCalled();
   });
 
@@ -235,9 +252,7 @@ describe("saveBuddyProfile", () => {
     const failure = new Error("offline");
     firestore.updateDoc.mockRejectedValueOnce(failure);
 
-    await expect(
-      saveBuddyProfile("u1", { userName: "Ada", avatar: { style: "bottts", seed: "dot" } }),
-    ).rejects.toBe(failure);
+    await expect(saveBuddyProfile("u1", { userName: "Ada", avatar })).rejects.toBe(failure);
   });
 });
 

@@ -119,6 +119,11 @@
     border: 2px solid var(--print-ink);
   }
 
+  .dash-start__buddy .buddy-avatar {
+    width: 72px;
+    height: 72px;
+  }
+
   /* Buddy's voice: dithered print, tail pointing down at Buddy. */
   .dash-start__line {
     position: relative;

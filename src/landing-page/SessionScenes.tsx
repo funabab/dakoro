@@ -30,6 +30,7 @@ import { BuddyAvatar } from "./BuddyAvatar";
 const GOAL = "Pay the electricity bill";
 /** A friendly-looking example avatar (round eyes, smile) for the demo scenes. */
 const BUDDY_SEED = "Kind";
+const BUDDY_AVATAR = { kind: "dicebear", style: "bottts-neutral", seed: BUDDY_SEED } as const;
 const POP = { type: "spring", stiffness: 420, damping: 24 } as const;
 
 function SceneShell({ children, className }: { children: ReactNode; className?: string }) {
@@ -233,7 +234,7 @@ export function WorkScene({ t }: { t: number }) {
       <Card className="absolute right-0 bottom-0 w-52 p-4 sm:w-60">
         <Card.Content className="grid gap-4">
           <div className="flex items-center gap-3">
-            <BuddyAvatar seed={BUDDY_SEED} />
+            <BuddyAvatar avatar={BUDDY_AVATAR} />
             <span className="font-bold">Buddy</span>
             <motion.span
               animate={{ scale: [0.6, 1.15, 1] }}
@@ -285,7 +286,7 @@ function BuddyLine({ children }: { children: ReactNode }) {
       initial={{ opacity: 0, y: 12 }}
       transition={POP}
     >
-      <BuddyAvatar seed={BUDDY_SEED} />
+      <BuddyAvatar avatar={BUDDY_AVATAR} />
       <div className="deco-bubble bg-[var(--surface)] px-4 py-3 font-bold">{children}</div>
     </motion.div>
   );

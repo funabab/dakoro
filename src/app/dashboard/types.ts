@@ -1,4 +1,5 @@
 import type { IconSvgElement } from "@hugeicons/react";
+import type { BuddyAvatarProfile } from "../auth/buddy-profile";
 
 /** One upcoming routine occurrence (PRD 9.11). */
 export interface Occurrence {
@@ -27,6 +28,8 @@ export interface ActivityEntry {
 export interface DashboardData {
   /** The name Buddy uses ("Friend" by default). */
   name: string;
+  /** Eri by default, or the DiceBear character the user picked. */
+  avatar: BuddyAvatarProfile;
   streak: number;
   /** Whether a session was completed today. */
   doneToday: boolean;
