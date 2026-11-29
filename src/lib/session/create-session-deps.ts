@@ -148,7 +148,17 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
     pip,
 
     share: {
-      request: () => capture.requestShare(),
+      async request() {
+        const result = await capture.requestShare();
+        if (result.kind === "cancelled") {
+          sendEvent({ type: "SHARE_CANCELLED" });
+        } else {
+          // A wrong surface still goes as SHARE_STARTED, so the machine can
+          // explain it and offer Share again.
+          sendEvent({ type: "SHARE_STARTED", surface: result.surface });
+        }
+        return result;
+      },
       onStopped: (listener) => capture.onShareStopped(listener),
     },
     setup: {

@@ -65,6 +65,7 @@ describe("createSessionDeps", () => {
       kind: "started",
       surface: "monitor",
     });
+    expect(events).toContainEqual({ type: "SHARE_STARTED", surface: "monitor" });
     capture.emitShareStopped();
     expect(events).toContainEqual({ type: "SHARE_STOPPED" });
 
@@ -99,6 +100,28 @@ describe("createSessionDeps", () => {
     expect(environment.voice.unloads).toBe(1);
     expect(environment.speech.cancels).toBe(1);
     expect(environment.pip.isOpen()).toBe(false);
+  });
+
+  it("sends a wrong surface or a cancel to the machine itself", async () => {
+    const cases = [
+      {
+        share: { kind: "wrong-surface", surface: "tab" } as const,
+        event: { type: "SHARE_STARTED", surface: "tab" } as const,
+      },
+      { share: { kind: "cancelled" } as const, event: { type: "SHARE_CANCELLED" } as const },
+    ];
+    for (const item of cases) {
+      const events: SessionEvent[] = [];
+      const environment = createSessionDeps({
+        config: CONFIG,
+        persistence: createFakePersistence(),
+        nano: createFakeNano(),
+        screen: createFakeScreenCapture({ share: item.share }),
+        onEvent: (event) => events.push(event),
+      });
+      await expect(environment.share.request()).resolves.toEqual(item.share);
+      expect(events).toEqual([item.event]);
+    }
   });
 
   it("runs a whole session through the machine with the real watcher", async () => {
@@ -138,7 +161,6 @@ describe("createSessionDeps", () => {
     await settle();
 
     await environment.share.request();
-    actor.send({ type: "SHARE_STARTED", surface: "monitor" });
     await settle();
     capture.emitFrame({
       data: "abc",
