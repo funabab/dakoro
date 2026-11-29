@@ -370,20 +370,57 @@
     transform-origin: 50% 92%;
   }
 
-  .trail__eri img {
+  .trail__eri picture {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
     opacity: 0;
   }
 
-  .trail__eri img[data-active] {
+  .trail__eri img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .trail__eri picture[data-active] {
+    z-index: 1;
     opacity: 1;
   }
 
-  [data-motion="full"] .trail__eri img {
+  /* The walk shows one frame at a time; the second only while Eri hops. */
+  .trail__eri picture[data-active][data-frame="b"] {
+    opacity: 0;
+  }
+
+  /* A pose change puts the new pose on top at once and fades the old one
+     out underneath. Fading the new one in as well leaves Eri see-through
+     for a moment, and the two walk frames must swap in one step anyway: a
+     blend of two leg positions reads as a smear. */
+  [data-motion="full"] .trail__eri picture {
     transition: opacity 160ms ease-out;
+  }
+
+  [data-motion="full"] .trail__eri picture[data-active] {
+    transition: none;
+  }
+
+  /* The swap takes two hops and shares the hop's clock, so the feet change
+     as Eri lands. */
+  [data-motion="full"] .trail[data-moving] .trail__eri picture[data-active][data-frame="a"] {
+    animation: trail-step 600ms steps(1, end) infinite;
+  }
+
+  [data-motion="full"] .trail[data-moving] .trail__eri picture[data-active][data-frame="b"] {
+    animation: trail-step 600ms steps(1, end) -300ms infinite;
+  }
+
+  @keyframes trail-step {
+    0% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0;
+    }
   }
 
   [data-motion="full"][data-phase="done"] .trail__eri-body {

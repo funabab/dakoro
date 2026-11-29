@@ -10,6 +10,11 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* The <picture> only chooses the format; the image is laid out as before. */
+  .app-eri picture {
+    display: contents;
+  }
+
   .app-eri__img {
     display: block;
     width: 100%;

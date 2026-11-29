@@ -149,4 +149,49 @@ describe("TrailProgress", () => {
     expect(note).toContainElement(screen.getByRole("alert"));
     expect(screen.getByRole("alert")).toHaveTextContent("network lost");
   });
+
+  /** The pose (and walk frame) of each picture that is marked as showing. */
+  const showing = (container: HTMLElement) =>
+    [...container.querySelectorAll(".trail__eri picture[data-active]")].map(
+      (picture) =>
+        `${
+          picture
+            .querySelector("img")
+            ?.getAttribute("src")
+            ?.match(/eri-[a-z-]+?(?=-\d+w)/)?.[0]
+        }${picture.hasAttribute("data-frame") ? `:${picture.getAttribute("data-frame")}` : ""}`,
+    );
+
+  it("walks with the two walk frames while downloading, and only then", () => {
+    const props = { label: "Gemini Nano", motion: "reduced" } as const;
+    const { container, rerender } = render(<TrailProgress {...props} fraction={0} phase="idle" />);
+    expect(showing(container)).toEqual(["eri-wave"]);
+    rerender(<TrailProgress {...props} fraction={0} phase="starting" />);
+    expect(showing(container)).toEqual(["eri-think"]);
+    rerender(<TrailProgress {...props} fraction={0.4} phase="downloading" />);
+    // Both frames belong to the pose; CSS shows one at a time.
+    expect(showing(container)).toEqual(["eri-walk-a:a", "eri-walk-b:b"]);
+    rerender(<TrailProgress {...props} fraction={1} phase="done" />);
+    expect(showing(container)).toEqual(["eri-cheer"]);
+  });
+
+  it("shows the oops pose when the step failed or the download stopped", () => {
+    const props = { label: "Speech pack install", motion: "reduced" } as const;
+    const { container, rerender } = render(
+      <TrailProgress {...props} failed fraction={0} phase="idle" />,
+    );
+    expect(showing(container)).toEqual(["eri-oops"]);
+    rerender(<TrailProgress {...props} error="network lost" fraction={0.4} phase="error" />);
+    expect(showing(container)).toEqual(["eri-oops"]);
+  });
+
+  it("draws every trail pose from the app's pose set, with AVIF", () => {
+    const { container } = render(<TrailProgress fraction={0} label="Gemini Nano" phase="idle" />);
+    const pictures = [...container.querySelectorAll(".trail__eri picture")];
+    expect(pictures).toHaveLength(6);
+    for (const picture of pictures) {
+      expect(picture.querySelector('source[type="image/avif"]')).not.toBeNull();
+      expect(picture.querySelector("img")?.getAttribute("src")).toContain("/assets/eri/");
+    }
+  });
 });
