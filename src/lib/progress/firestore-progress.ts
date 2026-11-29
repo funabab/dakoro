@@ -100,6 +100,17 @@ function toSession(id: string, data: DocumentData): ProgressSession | null {
   const extensions = Array.isArray(data.extensionsMinutes)
     ? data.extensionsMinutes.filter((value: unknown): value is number => typeof value === "number")
     : [];
+  const plannedMinutes = Math.max(
+    0,
+    durationMinutes + extensions.reduce((sum, value) => sum + value, 0),
+  );
+  const storedWorked = integer(data.workedMinutes);
+  // Records written before the machine stored worked time fall back to the
+  // server elapsed time, still capped by the planned length.
+  const workedMinutes =
+    storedWorked !== null
+      ? Math.min(plannedMinutes, Math.max(0, storedWorked))
+      : Math.min(plannedMinutes, Math.max(0, Math.floor((endedAt - startedAt + 5_000) / 60_000)));
   const mode =
     data.mode === "relaxed" || data.mode === "focused" || data.mode === "locked-in"
       ? data.mode
@@ -111,6 +122,7 @@ function toSession(id: string, data: DocumentData): ProgressSession | null {
     mode,
     durationMinutes,
     extensionsMinutes: extensions,
+    workedMinutes,
     offTaskNudges: integer(data.offTaskNudges) ?? 0,
     idleNudges: integer(data.idleNudges) ?? 0,
     planGiven: data.planGiven === true,

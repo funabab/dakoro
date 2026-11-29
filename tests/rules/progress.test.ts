@@ -344,6 +344,7 @@ describe("the progress store against the rules", () => {
         summary: "Done.",
         completionSource: "buddy",
         extensionsMinutes: [],
+        workedMinutes: 25,
         offTaskNudges: 0,
         idleNudges: 0,
         technicalIssue: null,
@@ -458,6 +459,7 @@ describe("the progress store against the rules", () => {
       place: "on-screen",
       mode: "focused",
       durationMinutes: 25,
+      workedMinutes: 25,
       startedAt: new Date("2026-11-20T09:00:00.000Z").getTime(),
       endedAt: new Date("2026-11-20T09:25:00.000Z").getTime(),
     });

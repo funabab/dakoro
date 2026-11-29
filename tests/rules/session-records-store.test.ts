@@ -36,6 +36,7 @@ const FINISHED: SessionRecord = {
   summary: "Worked through lesson 4.",
   completionSource: "buddy",
   extensionsMinutes: [2],
+  workedMinutes: 0,
   offTaskNudges: 1,
   idleNudges: 0,
   technicalIssue: null,

@@ -26,6 +26,7 @@ export function makeSession(
     mode: "focused",
     durationMinutes,
     extensionsMinutes: extensions,
+    workedMinutes: planned,
     offTaskNudges: 0,
     idleNudges: 0,
     planGiven: false,

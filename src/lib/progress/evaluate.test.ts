@@ -81,6 +81,7 @@ describe("the rules for every achievement (PRD B.1)", () => {
   it("uses the time a session actually ran, not the time it was set for", () => {
     const earlyEnd = makeSession(at(2026, 11, 20, 9, 0), {
       durationMinutes: 60,
+      workedMinutes: 12,
       endedAt: at(2026, 11, 20, 9, 12),
     });
     expect(sessionLengthMinutes(earlyEnd)).toBe(12);
@@ -137,6 +138,7 @@ describe("the rules for every achievement (PRD B.1)", () => {
   it("counts Buddy Noticed when the judge said done after an early end", () => {
     const early = makeSession(at(2026, 11, 20, 9, 0), {
       durationMinutes: 60,
+      workedMinutes: 15,
       endedAt: at(2026, 11, 20, 9, 15),
       verdict: "done",
       completionSource: "buddy",

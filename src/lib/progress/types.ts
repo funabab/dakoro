@@ -185,6 +185,12 @@ export interface ProgressSession {
   mode: SessionMode | null;
   durationMinutes: number;
   extensionsMinutes: readonly number[];
+  /**
+   * The time the timed part actually ran, in whole minutes, recorded from the
+   * machine's monotonic clock. It excludes the end flow (TECH-STACK 8.2).
+   * Older records without it fall back to the server elapsed time.
+   */
+  workedMinutes: number;
   offTaskNudges: number;
   idleNudges: number;
   planGiven: boolean;

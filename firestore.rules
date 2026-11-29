@@ -116,13 +116,16 @@ service cloud.firestore {
 
     // The only end-flow fields a finished record may add. The activity log,
     // the plan, the "What got in the way?" answer and screenshots are not here
-    // and so can never be stored (PRD 9.7).
+    // and so can never be stored (PRD 9.7). `workedMinutes` is the timed part
+    // the machine measured with its monotonic clock; it can never exceed the
+    // server elapsed time between startedAt and endedAt (plus the 5-second
+    // rounding tolerance), so the end flow's time cannot be claimed.
     function isFinishUpdate() {
       return resource.data.status == 'active'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'endedAt', 'outcome', 'verdict', 'summary',
-          'completionSource', 'extensionsMinutes', 'offTaskNudges',
-          'idleNudges', 'technicalIssue'
+          'completionSource', 'extensionsMinutes', 'workedMinutes',
+          'offTaskNudges', 'idleNudges', 'technicalIssue'
         ])
         && request.resource.data.status == 'finished'
         && request.resource.data.endedAt == request.time
@@ -131,6 +134,12 @@ service cloud.firestore {
         && isOptionalText(request.resource.data.summary, 2000)
         && isCompletionSource(request.resource.data.completionSource)
         && isMinuteList(request.resource.data.extensionsMinutes)
+        && request.resource.data.workedMinutes is int
+        && request.resource.data.workedMinutes >= 0
+        && request.resource.data.workedMinutes <= 1440
+        && request.resource.data.workedMinutes * 60000
+          <= request.resource.data.endedAt.toMillis()
+            - resource.data.startedAt.toMillis() + 5000
         && request.resource.data.offTaskNudges is int
         && request.resource.data.offTaskNudges >= 0
         && request.resource.data.idleNudges is int

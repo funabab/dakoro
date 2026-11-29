@@ -30,6 +30,7 @@ const FINISHED = {
   summary: "Worked through lesson 4.",
   completionSource: "buddy" as const,
   extensionsMinutes: [2],
+  workedMinutes: 25,
   offTaskNudges: 1,
   idleNudges: 0,
   technicalIssue: null,
@@ -109,7 +110,11 @@ describe("the Firestore session store", () => {
 
     // The response was lost, so the machine retries the same save.
     await expect(store.finish(FINISHED)).resolves.toBeUndefined();
-    expect(fake.read(RECORD)).toMatchObject({ status: "finished", outcome: "completed" });
+    expect(fake.read(RECORD)).toMatchObject({
+      status: "finished",
+      outcome: "completed",
+      workedMinutes: 25,
+    });
     expect(fake.read(SLOT)).toBeUndefined();
   });
 
