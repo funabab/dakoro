@@ -132,17 +132,21 @@ function fakeCanvasEnvironment() {
     async () => new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }),
   );
   const canvases: CanvasLike[] = [];
+  const contextOptions: Array<{ willReadFrequently?: boolean } | undefined> = [];
   const createCanvas = vi.fn((width: number, height: number) => {
     const canvas: CanvasLike = {
       width,
       height,
-      getContext: () => ({ drawImage, getImageData }) as never,
+      getContext: (_contextId, options) => {
+        contextOptions.push(options);
+        return { drawImage, getImageData } as never;
+      },
       convertToBlob,
     };
     canvases.push(canvas);
     return canvas;
   });
-  return { createCanvas, canvases, drawImage, getImageData, convertToBlob };
+  return { createCanvas, canvases, contextOptions, drawImage, getImageData, convertToBlob };
 }
 
 function fakeVideo() {
@@ -515,6 +519,19 @@ describe("the video frame source", () => {
     expect(video.pause).toHaveBeenCalledOnce();
     expect(video.srcObject).toBeNull();
     expect(video.remove).toHaveBeenCalledOnce();
+  });
+
+  it("asks for willReadFrequently only on the change-check canvas", async () => {
+    const environment = fakeCanvasEnvironment();
+    const source = createVideoFrameSource(fakeStream(fakeTrack("monitor")), {
+      createVideo: () => fakeVideo(),
+      createCanvas: environment.createCanvas,
+    });
+
+    await source.grabSmall();
+    await source.grabJpeg();
+
+    expect(environment.contextOptions).toEqual([{ willReadFrequently: true }, undefined]);
   });
 
   it("returns no frame until the video has a size", async () => {
