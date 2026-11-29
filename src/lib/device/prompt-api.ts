@@ -153,9 +153,11 @@ export function nanoNeedsDownload(
  * API creates a session, and the session is destroyed before resolving: the
  * app loads Nano for inference through Firebase AI Logic.
  *
- * On reload, Chrome manages the download. If it kept going, `availability()`
- * reports `downloading` and calling this again only re-attaches the progress
- * monitor. Chrome's docs do not promise either behaviour; see TECH-STACK.
+ * After a reload, Chrome owns the download, and `create()` still needs user
+ * activation while the state is `downloadable` or `downloading`, so there is
+ * no automatic re-attach: the screen offers a "Continue download" button and
+ * its click calls this again. The docs don't promise that a reload keeps the
+ * download going; see TECH-STACK.
  */
 export async function downloadNano(
   onProgress: (fraction: number) => void,
