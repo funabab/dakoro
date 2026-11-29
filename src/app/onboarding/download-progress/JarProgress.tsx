@@ -64,7 +64,13 @@ function JarArt({ progress, phase, motion, size }: ConceptArtProps) {
       className="jar"
       data-moving={moving || undefined}
       data-motion={motion}
-      style={{ width: compact ? 40 : 160, height: compact ? 50 : 200 }}
+      style={
+        compact
+          ? { width: 40, height: 50 }
+          : size === "hero"
+            ? { width: 232, height: 290 }
+            : { width: 160, height: 200 }
+      }
     >
       <svg aria-hidden="true" className="jar__svg" viewBox="0 0 160 200">
         <defs>

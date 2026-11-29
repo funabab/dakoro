@@ -28,17 +28,22 @@ export type DownloadPhase = "idle" | "starting" | "downloading" | "finishing" | 
 
 export type MotionPreference = "full" | "reduced";
 
+export type ProgressSize = "hero" | "regular" | "compact";
+
 export interface DownloadProgressProps {
   /** Latest fraction Chrome reported, 0–1. */
   fraction: number;
   phase: DownloadPhase;
   /** Visible name of the download, e.g. "Gemini Nano". */
   label: string;
-  /** `regular` for Gemini Nano's stage, `compact` for the 66 MB voice model. */
-  size?: "regular" | "compact";
+  /**
+   * `hero` when the progress is the whole stage (the Gemini Nano step),
+   * `regular` inside a card, `compact` for the 66 MB voice model's row.
+   */
+  size?: ProgressSize;
   /** Force a motion level (previews); defaults to the user's setting. */
   motion?: MotionPreference;
-  /** Show the light milestone line under the art (regular size only). */
+  /** Show the light milestone line under the art (not in the compact row). */
   showNote?: boolean;
 }
 
@@ -46,7 +51,7 @@ export interface ConceptArtProps {
   progress: MotionValue<number>;
   phase: DownloadPhase;
   motion: MotionPreference;
-  size: "regular" | "compact";
+  size: ProgressSize;
 }
 
 export function useMotionPreference(override?: MotionPreference): MotionPreference {
@@ -141,7 +146,7 @@ export function ProgressShell({
   children,
 }: Omit<DownloadProgressProps, "motion" | "size"> & {
   concept: string;
-  size: "regular" | "compact";
+  size: ProgressSize;
   motion: MotionPreference;
   /** Where the output sits; defaults to the label row. */
   output?: "row" | "art";
@@ -149,7 +154,7 @@ export function ProgressShell({
 }) {
   const percent = phase === "done" ? 100 : percentOf(fraction);
   const indeterminate = phase === "starting" || phase === "finishing";
-  const note = showNote && size === "regular" ? milestoneNote(phase, fraction) : null;
+  const note = showNote && size !== "compact" ? milestoneNote(phase, fraction) : null;
   return (
     <div className={`dl dl--${concept} dl--${size}`} data-motion={motion} data-phase={phase}>
       <ProgressBar

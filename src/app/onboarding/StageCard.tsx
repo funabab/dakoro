@@ -12,7 +12,10 @@ export function StageCard({
   eri,
   children,
   className,
+  size = "regular",
 }: {
+  /** `hero`: a full-width stage with more room inside. */
+  size?: "regular" | "hero";
   title?: ReactNode;
   titleId?: string;
   eri?: { pose: EriPose; flip?: boolean; bubble?: string };
@@ -20,7 +23,7 @@ export function StageCard({
   className?: string;
 }) {
   return (
-    <div className={["stage", className].filter(Boolean).join(" ")}>
+    <div className={["stage", className].filter(Boolean).join(" ")} data-size={size}>
       {eri ? (
         <div className="stage__eri" data-flip={eri.flip || undefined}>
           {eri.bubble ? (
@@ -28,7 +31,7 @@ export function StageCard({
               {eri.bubble}
             </p>
           ) : null}
-          <Eri flip={eri.flip} pose={eri.pose} size={112} />
+          <Eri flip={eri.flip} pose={eri.pose} size={size === "hero" ? 136 : 112} />
         </div>
       ) : null}
       <Card className="stage__card">

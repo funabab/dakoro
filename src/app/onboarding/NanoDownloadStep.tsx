@@ -7,7 +7,7 @@ import {
   Wifi01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import type { ComponentType } from "react";
+import { type ComponentType, useSyncExternalStore } from "react";
 import { BrushstrokeProgress } from "./download-progress/BrushstrokeProgress";
 import { JarProgress } from "./download-progress/JarProgress";
 import type { DownloadPhase, DownloadProgressProps } from "./download-progress/shared";
@@ -22,6 +22,21 @@ const CONCEPT: Record<ProgressConcept, ComponentType<DownloadProgressProps>> = {
   trail: TrailProgress,
   jar: JarProgress,
 };
+
+const WIDE = "(min-width: 861px)";
+
+/** Whether there's room for the hero-sized progress (not on phones). */
+function useWideStage() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(WIDE);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => true,
+  );
+}
 
 const FACTS: { icon: IconSvgElement; title: string; text: string }[] = [
   {
@@ -62,6 +77,7 @@ export function NanoDownloadStep({
   onContinue?: () => void;
 }) {
   const Progress = CONCEPT[concept];
+  const wide = useWideStage();
   const isDone = phase === "done";
   const isBefore = phase === "before";
   // Concept B already has Eri on the path; the others get Eri on the card.
@@ -77,6 +93,7 @@ export function NanoDownloadStep({
   return (
     <OnboardingFrame current="nano-download" done={isDone ? [...done, "nano-download"] : done}>
       <StepLayout
+        layout="stage"
         actions={
           isBefore ? (
             <>
@@ -114,12 +131,13 @@ export function NanoDownloadStep({
           )
         }
         stage={
-          <StageCard eri={eri}>
+          <StageCard eri={eri} size="hero">
             <Progress
               fraction={isBefore ? 0 : fraction}
               label="Gemini Nano"
               phase={isBefore ? "idle" : phase}
-              showNote={!isBefore}
+              showNote
+              size={wide ? "hero" : "regular"}
             />
           </StageCard>
         }

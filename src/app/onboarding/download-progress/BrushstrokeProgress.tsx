@@ -31,8 +31,8 @@ function BrushArt({ progress, phase, size }: ConceptArtProps) {
   const id = useId().replace(/:/g, "");
   const ref = useRef<HTMLDivElement>(null);
   const width = useElementWidth(ref);
-  const height = size === "regular" ? 72 : 36;
-  const pad = size === "regular" ? 14 : 8;
+  const height = size === "hero" ? 148 : size === "regular" ? 72 : 36;
+  const pad = size === "hero" ? 24 : size === "regular" ? 14 : 8;
   const bandTop = height * 0.18;
   const bandHeight = height * 0.64;
   const span = Math.max(0, width - pad * 2);
@@ -51,7 +51,7 @@ function BrushArt({ progress, phase, size }: ConceptArtProps) {
             <feDisplacementMap
               in="SourceGraphic"
               result="rough"
-              scale={size === "regular" ? 11 : 6}
+              scale={size === "hero" ? 18 : size === "regular" ? 11 : 6}
               xChannelSelector="R"
               yChannelSelector="G"
             />
@@ -154,7 +154,7 @@ function BrushArt({ progress, phase, size }: ConceptArtProps) {
               height={bandHeight}
               mask={`url(#${id}-edge-mask)`}
               style={{ opacity: edgeOpacity }}
-              width={size === "regular" ? 22 : 12}
+              width={size === "hero" ? 36 : size === "regular" ? 22 : 12}
               x={edgeX}
               y={bandTop}
             />

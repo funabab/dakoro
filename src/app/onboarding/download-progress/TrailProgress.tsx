@@ -52,9 +52,10 @@ function TrailArt({ progress, phase, motion, size }: ConceptArtProps) {
   const pathRef = useRef<SVGPathElement>(null);
   const eriRef = useRef<HTMLSpanElement>(null);
   const width = useElementWidth(ref);
-  const height = compact ? 56 : 128;
-  const eriSize = compact ? 36 : 64;
-  const pad = compact ? 22 : 36;
+  const hero = size === "hero";
+  const height = compact ? 56 : hero ? 232 : 128;
+  const eriSize = compact ? 36 : hero ? 112 : 64;
+  const pad = compact ? 22 : hero ? 48 : 36;
   const d = trailPath(width, height, pad, compact);
   const [points, setPoints] = useState<{ x: number; y: number }[]>([]);
   const [reached, setReached] = useState(0);
@@ -81,7 +82,7 @@ function TrailArt({ progress, phase, motion, size }: ConceptArtProps) {
     if (!path || !eri) return;
     const length = path.getTotalLength();
     // Eri stops just short of the anchor, so the anchor stays visible.
-    const stop = Math.max(0, length - (compact ? 22 : 34));
+    const stop = Math.max(0, length - (compact ? 22 : hero ? 60 : 34));
     const point = path.getPointAtLength(Math.min(1, p) * stop);
     eri.style.translate = `${point.x - eriSize / 2}px ${point.y - eriSize * 0.9}px`;
   };
@@ -141,9 +142,9 @@ function TrailArt({ progress, phase, motion, size }: ConceptArtProps) {
         >
           <svg
             aria-hidden="true"
-            height={compact ? 16 : 26}
+            height={compact ? 16 : hero ? 42 : 26}
             viewBox="0 0 20 26"
-            width={compact ? 12 : 20}
+            width={compact ? 12 : hero ? 32 : 20}
           >
             <path className="trail__pole" d="M3 25V3" />
             <path
@@ -159,7 +160,7 @@ function TrailArt({ progress, phase, motion, size }: ConceptArtProps) {
           data-reached={reached > MILESTONES.length || undefined}
           style={{ left: points[MILESTONES.length]?.x, top: points[MILESTONES.length]?.y }}
         >
-          <HugeiconsIcon icon={AnchorIcon} size={compact ? 14 : 20} strokeWidth={2.2} />
+          <HugeiconsIcon icon={AnchorIcon} size={compact ? 14 : hero ? 30 : 20} strokeWidth={2.2} />
         </span>
       ) : null}
       <span className="trail__eri" ref={eriRef} style={{ width: eriSize, height: eriSize }}>

@@ -52,6 +52,7 @@
 @import "./styles/sign-in-glimpse.css";
 @import "./styles/steps.css";
 @import "./styles/progress.css";
+@import "./styles/stage-step.css";
 @import "./styles/shell.css";
 @import "./styles/sidebar.css";
 @import "./styles/dock.css";

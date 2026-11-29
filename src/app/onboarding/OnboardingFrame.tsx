@@ -108,8 +108,11 @@ export function ThemeButton() {
 }
 
 /**
- * The two-column step layout: copy and actions on the left, a visual stage
- * on the right (stacked on phones, stage after the title group).
+ * A step's layout. `split` (default) puts copy and actions on the left and
+ * a visual stage on the right. `stage` makes the stage the screen: the
+ * title and lead share one row above a full-width stage, with the rest
+ * under it (used where the progress is the star). Both stack on phones in
+ * reading order.
  */
 export function StepLayout({
   eyebrow,
@@ -119,7 +122,9 @@ export function StepLayout({
   actions,
   stage,
   titleId,
+  layout = "split",
 }: {
+  layout?: "split" | "stage";
   eyebrow?: string;
   title: ReactNode;
   lead?: ReactNode;
@@ -130,12 +135,14 @@ export function StepLayout({
   titleId?: string;
 }) {
   return (
-    <section aria-labelledby={titleId} className="app-step">
+    <section aria-labelledby={titleId} className="app-step" data-layout={layout}>
       <div className="app-step__head" data-enter>
-        {eyebrow ? <p className="app-eyebrow">{eyebrow}</p> : null}
-        <h1 className="app-title" id={titleId}>
-          {title}
-        </h1>
+        <div>
+          {eyebrow ? <p className="app-eyebrow">{eyebrow}</p> : null}
+          <h1 className="app-title" id={titleId}>
+            {title}
+          </h1>
+        </div>
         {lead ? <div className="app-lead">{lead}</div> : null}
       </div>
       {children ? (
