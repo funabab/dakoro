@@ -25,20 +25,40 @@ export const BUDDY_SETUP_STEP = "buddy-setup" as const satisfies OnboardingStepI
 /**
  * Whether this device can run Gemini Nano. `ok` means it can run the model;
  * it does not mean the model is downloaded. The download is a separate step,
- * `nano-download`, which `missingSteps()` reports.
+ * `nano-download`, which `missingSteps()` reports. `downloading` means Chrome
+ * already has that download running: a reload mid-download cannot re-attach
+ * its monitor, so the screen asks for a click and calls the download again
+ * instead of starting it on its own (TECH-STACK 7.2).
  */
 export type PromptApiStatus =
   | { kind: "unsupported" }
   | { kind: "cannot-run"; reasons: string[] }
-  | { kind: "ok" };
+  | { kind: "ok"; downloading: boolean };
+
+/** One model download: 0–1 fractions, abortable when the screen unmounts. */
+export type DeviceDownload = (
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+) => Promise<void>;
+
+/**
+ * The device actions the onboarding screens run (PRD 9.1 steps 2 to 4). They
+ * live beside the checks so a screen can download or install straight from a
+ * click (user activation matters) without knowing which adapter answers.
+ */
+export interface OnboardingDeviceActions {
+  downloadNano: DeviceDownload;
+  downloadVoiceModel: DeviceDownload;
+  /** Ask Chrome to install its on-device speech pack at the settled quality. */
+  installSpeechPack(): Promise<boolean>;
+}
 
 /**
  * The device checks. The interface stays small so the gate never needs to know
  * which adapter answers. The real implementation is `createDeviceChecks()` in
- * `src/lib/device`; the app still uses the placeholder in `checks.ts` until the
- * onboarding build wires it in.
+ * `src/lib/device`; `getOnboardingChecks()` chooses it or a development fake.
  */
-export interface OnboardingChecks {
+export interface OnboardingChecks extends OnboardingDeviceActions {
   promptApi(): Promise<PromptApiStatus>;
   missingSteps(): Promise<OnboardingStepId[]>;
 }

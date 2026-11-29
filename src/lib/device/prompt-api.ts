@@ -95,7 +95,7 @@ function statusFor(availability: NanoAvailability): PromptApiStatus {
     case "available":
     case "downloadable":
     case "downloading":
-      return { kind: "ok" };
+      return { kind: "ok", downloading: availability === "downloading" };
     default:
       // Chrome's `unavailable` covers an unsupported device or unsupported
       // session options. It carries no reason of its own.

@@ -10,20 +10,27 @@ import {
   useState,
 } from "react";
 import { type AuthContextValue, useAuth } from "../auth/AuthProvider";
-import { readUserRecord, type UserRecord } from "../auth/user-record";
+import type { BuddyProfile } from "../auth/buddy-profile";
+import { readUserRecord, saveBuddyProfile, type UserRecord } from "../auth/user-record";
 import { getOnboardingChecks } from "../onboarding/checks";
 import {
   type AppStep,
   appPathTarget,
   appStepPath,
+  BUDDY_SETUP_STEP,
   missingOnboardingSteps,
   type OnboardingChecks,
+  type OnboardingDeviceActions,
   type OnboardingStepId,
   type PromptApiStatus,
   resolveAppStep,
 } from "../onboarding/steps";
 import { AppShell } from "../shell/AppShell";
+import { APP_NAV, type ShellUser } from "../shell/nav";
 import { Splash } from "../shell/Splash";
+
+/** The signed-in destinations the shell may show; all share one gate step. */
+const APP_PAGE_PATHS: ReadonlySet<string> = new Set(APP_NAV.map((item) => item.to));
 
 type ChecksState =
   | { status: "loading" }
@@ -37,6 +44,8 @@ type ChecksState =
       uid: string | null;
       promptApi: PromptApiStatus;
       missing: OnboardingStepId[];
+      /** The account's Buddy profile, for the dashboard greeting. */
+      buddy: BuddyProfile | null;
     }
   | { status: "error" };
 
@@ -46,8 +55,18 @@ export interface AppGateValue {
   /** The resolved screen, or null while the splash or an error is showing. */
   step: AppStep | null;
   promptApi: PromptApiStatus | null;
+  /** The account's Buddy profile once the record is read, else null. */
+  buddy: BuddyProfile | null;
+  /** The setup steps still to do, in order, for the step tracker. */
+  missing: readonly OnboardingStepId[];
+  /** A check is running again after Check again; the current screen stays up. */
+  checking: boolean;
+  /** The device actions the onboarding screens run. */
+  device: OnboardingDeviceActions;
   /** Marks a step done for this session; the device checks own the real state. */
   completeStep(step: OnboardingStepId): void;
+  /** Writes Buddy's profile to `users/{uid}` and completes the step. */
+  saveBuddy(profile: BuddyProfile): Promise<void>;
   retryChecks(): void;
 }
 
@@ -65,6 +84,8 @@ export interface AppGateProviderProps {
   checks?: OnboardingChecks;
   /** Reads `users/{uid}`; tests inject a fake. */
   readAccount?: (uid: string) => Promise<UserRecord | null>;
+  /** Writes Buddy's profile to `users/{uid}`; tests inject a fake. */
+  writeAccount?: (uid: string, profile: BuddyProfile) => Promise<void>;
   children: ReactNode;
 }
 
@@ -79,21 +100,26 @@ export interface AppGateProviderProps {
 export function AppGateProvider({
   checks: injectedChecks,
   readAccount,
+  writeAccount,
   children,
 }: AppGateProviderProps) {
   const auth = useAuth();
   const [checks] = useState(() => injectedChecks ?? getOnboardingChecks());
   const [loadAccount] = useState(() => readAccount ?? readUserRecord);
+  const [storeAccount] = useState(() => writeAccount ?? saveBuddyProfile);
   const [state, setState] = useState<ChecksState>({ status: "loading" });
   const [completed, setCompleted] = useState<CompletedSteps>({ uid: null, steps: NO_STEPS });
   const [attempt, setAttempt] = useState(0);
+  const [checking, setChecking] = useState(false);
   const uid = auth.user?.uid ?? null;
 
   // `attempt` holds no value in the body: it exists to re-run this effect on retry.
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry trigger
   useEffect(() => {
     let cancelled = false;
-    setState({ status: "loading" });
+    // A retry keeps the resolved screen up (with its Check again button pending)
+    // instead of flashing the splash, so the user never loses their place.
+    setState((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
     Promise.all([
       checks.promptApi(),
       checks.missingSteps(),
@@ -101,6 +127,7 @@ export function AppGateProvider({
     ])
       .then(([promptApi, deviceMissing, account]) => {
         if (cancelled) return;
+        setChecking(false);
         setState({
           status: "ready",
           uid,
@@ -109,11 +136,14 @@ export function AppGateProvider({
             deviceMissing,
             buddyConfigured: account?.buddy !== undefined,
           }),
+          buddy: account?.buddy ?? null,
         });
       })
       .catch((error: unknown) => {
         console.error("Dakoro couldn't get the app ready.", error);
-        if (!cancelled) setState({ status: "error" });
+        if (cancelled) return;
+        setChecking(false);
+        setState({ status: "error" });
       });
     return () => {
       cancelled = true;
@@ -133,8 +163,25 @@ export function AppGateProvider({
   );
 
   const retryChecks = useCallback(() => {
+    setChecking(true);
     setAttempt((count) => count + 1);
   }, []);
+
+  const saveBuddy = useCallback(
+    async (profile: BuddyProfile) => {
+      if (!uid) throw new Error("Buddy setup needs a signed-in account.");
+      await storeAccount(uid, profile);
+      // The dashboard reads this state, not the record, so the greeting uses
+      // the new name at once instead of waiting for the next load.
+      setState((previous) =>
+        previous.status === "ready" && previous.uid === uid
+          ? { ...previous, buddy: profile }
+          : previous,
+      );
+      completeStep(BUDDY_SETUP_STEP);
+    },
+    [uid, storeAccount, completeStep],
+  );
 
   // A ready state from another uid is loading: the effect below re-runs for the
   // new account, and its answers (Buddy setup in particular) are the only ones
@@ -152,7 +199,12 @@ export function AppGateProvider({
         checks: state,
         step,
         promptApi: ready ? ready.promptApi : null,
+        buddy: ready ? ready.buddy : null,
+        missing,
+        checking,
+        device: checks,
         completeStep,
+        saveBuddy,
         retryChecks,
       }}
     >
@@ -175,12 +227,23 @@ export function useAppGate(): AppGateValue {
 export function AppGate() {
   const gate = useAppGate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // Set only once the matched route has loaded (its lazy chunk is in and the
+  // match is resolved), so it, not `pathname`, decides when the screen exists.
+  const resolvedPathname = useRouterState({
+    select: (state) => state.resolvedLocation?.pathname,
+  });
   const navigate = useNavigate();
   const expected = gate.step ? appStepPath(gate.step) : null;
+  // The signed-in app shares one gate step: every shell destination is a
+  // valid URL once nothing is missing, so the gate must not bounce the
+  // sidebar's links back to the dashboard.
+  const onStepPath =
+    expected !== null &&
+    (pathname === expected || (gate.step?.kind === "dashboard" && APP_PAGE_PATHS.has(pathname)));
   const redirected = useRef(false);
 
   useEffect(() => {
-    if (!expected || pathname === expected) return;
+    if (!expected || onStepPath) return;
     const target = appPathTarget(expected);
     redirected.current = true;
     // `search: true` keeps the query string, so a development `?fakeChecks=`
@@ -190,23 +253,26 @@ export function AppGate() {
     } else {
       void navigate({ to: target.to, replace: true, search: true });
     }
-  }, [expected, pathname, navigate]);
+  }, [expected, onStepPath, navigate]);
 
   // A gate redirect lands on an already-mounted screen, so focus would fall to
-  // <body> and nothing would announce it. Once the URL settles, move focus to
-  // the new screen's heading (or its main region) for keyboard and
-  // screen-reader users.
+  // <body> and nothing would announce it. Once the URL settles and the target
+  // route's chunk has loaded, move focus to the new screen's heading (or its
+  // main region) for keyboard and screen-reader users.
   useEffect(() => {
-    if (!redirected.current || !expected || pathname !== expected) return;
+    if (!redirected.current || !expected || !onStepPath || resolvedPathname !== pathname) {
+      return;
+    }
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    // The router updates the location before the new child reaches the DOM,
-    // so wait a few frames for its heading instead of focusing the old screen.
+    // The resolved match and the child's commit are not the same tick, so give
+    // the heading a few frames. This is a safety net, not the old wait: the
+    // chunk decision above means the route is already loaded.
     const focusScreen = () => {
       const main = document.getElementById("main");
       const heading = main?.querySelector("h1");
-      if (!heading && attempts < 10) {
+      if (!heading && attempts < 5) {
         attempts += 1;
         timer = setTimeout(focusScreen, 16);
         return;
@@ -219,7 +285,7 @@ export function AppGate() {
     return () => {
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [expected, pathname]);
+  }, [expected, onStepPath, pathname, resolvedPathname]);
 
   if (gate.checks.status === "error") {
     return (
@@ -229,7 +295,9 @@ export function AppGate() {
     );
   }
 
-  if (!gate.step || !expected || pathname !== expected) {
+  // While the target route's chunk loads, the old match may still be rendered
+  // (or return null): keep the splash instead of showing an empty screen.
+  if (!gate.step || !expected || !onStepPath || resolvedPathname !== pathname) {
     return (
       <AppShell variant="fullscreen">
         <Splash />
@@ -237,12 +305,34 @@ export function AppGate() {
     );
   }
 
+  // Sign-in and the onboarding steps bring their own full-page frames (the
+  // approved designs), so neither is wrapped in the shell.
+  if (gate.step.kind === "sign-in" || gate.step.kind === "onboarding") {
+    return <Outlet />;
+  }
+
   const variant = gate.step.kind === "dashboard" ? "main" : "fullscreen";
+  const signOut = () => {
+    void gate.auth.signOutAccount().catch((error: unknown) => {
+      console.error("Dakoro couldn't sign out.", error);
+    });
+  };
   return (
-    <AppShell variant={variant}>
+    <AppShell onSignOut={signOut} user={shellUser(gate.auth)} variant={variant}>
       <Outlet />
     </AppShell>
   );
+}
+
+/** The account as the shell shows it: a guest, or Google's name and email. */
+function shellUser(auth: AuthContextValue): ShellUser {
+  if (auth.state !== "google") return { kind: "guest" };
+  const email = auth.user?.email ?? "";
+  return {
+    kind: "google",
+    name: auth.user?.displayName?.trim() || email || "Friend",
+    email,
+  };
 }
 
 function ChecksError({ onRetry }: { onRetry: () => void }) {

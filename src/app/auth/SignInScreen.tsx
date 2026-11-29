@@ -1,12 +1,13 @@
-import { Alert, Button } from "@heroui/react";
 import { useState } from "react";
 import {
   continueAsGuest as defaultContinueAsGuest,
   signInWithGoogle as defaultSignInWithGoogle,
 } from "./actions";
 import { describeSignInError } from "./errors";
+import type { SignInStatus } from "./SignInForm";
+import { SignInGlimpse } from "./SignInGlimpse";
 
-type Pending = "google" | "guest" | null;
+export type { SignInStatus } from "./SignInForm";
 
 export interface SignInScreenProps {
   signIn?: () => Promise<void>;
@@ -14,80 +15,39 @@ export interface SignInScreenProps {
 }
 
 /**
- * Sign-in and sign-up are the same screen and the same Google button
- * (PRD 9.2). Guest is an explicit click, and the caveat says in plain words
- * what a guest account is so nobody becomes one by accident.
- *
- * The visual design is still being reviewed; this is the functional, plain
- * version. Tests inject the two actions.
+ * Sign-in = sign-up (PRD 9.2, owner flow 2026-11-29): Google, or an explicit
+ * guest choice. Nobody becomes a guest without pressing the guest button.
+ * The approved design is direction C; tests inject the two actions, so this
+ * component never loads Firebase.
  */
 export function SignInScreen({
   signIn = defaultSignInWithGoogle,
   continueAsGuest = defaultContinueAsGuest,
 }: SignInScreenProps = {}) {
-  const [pending, setPending] = useState<Pending>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [status, setStatus] = useState<SignInStatus>({ kind: "idle" });
 
-  async function run(kind: Exclude<Pending, null>, action: () => Promise<void>) {
-    setPending(kind);
-    setProblem(null);
+  async function run(provider: "google" | "guest", action: () => Promise<void>) {
+    setStatus({ kind: "pending", provider });
     try {
       await action();
+      setStatus({ kind: "idle" });
     } catch (error) {
-      const described = describeSignInError(error);
-      if (described.kind !== "quiet") setProblem(described.message);
-    } finally {
-      setPending(null);
+      const problem = describeSignInError(error);
+      if (problem.kind === "quiet") {
+        setStatus({ kind: "idle" });
+        return;
+      }
+      const reason: "popup-blocked" | "network" | "unknown" =
+        problem.kind === "blocked" ? "popup-blocked" : problem.kind;
+      setStatus({ kind: "error", reason });
     }
   }
 
-  const busy = pending !== null;
-
   return (
-    <section aria-labelledby="sign-in-title" className="app-screen app-screen--narrow">
-      <div className="grid gap-3">
-        <h1 className="font-display text-h1 font-bold" id="sign-in-title" tabIndex={-1}>
-          Welcome to Dakoro
-        </h1>
-        <p className="text-body-l text-muted">
-          Sign in to keep your sessions, routines and awards. Signing in and creating an account are
-          the same thing.
-        </p>
-      </div>
-
-      {problem ? (
-        <Alert status="danger">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>Sign-in didn&apos;t finish</Alert.Title>
-            <Alert.Description>{problem}</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ) : null}
-
-      <div className="app-actions">
-        <Button
-          isDisabled={busy}
-          isPending={pending === "google"}
-          onPress={() => void run("google", signIn)}
-          variant="primary"
-        >
-          Continue with Google
-        </Button>
-        <Button
-          isDisabled={busy}
-          isPending={pending === "guest"}
-          onPress={() => void run("guest", continueAsGuest)}
-          variant="secondary"
-        >
-          Continue as guest
-        </Button>
-      </div>
-
-      <p className="text-small text-muted">
-        A guest account lives only in this browser. Clearing the browser&apos;s data loses it for
-        good, and it can&apos;t follow you to another device.
-      </p>
-    </section>
+    <SignInGlimpse
+      onGoogle={() => void run("google", signIn)}
+      onGuest={() => void run("guest", continueAsGuest)}
+      status={status}
+    />
   );
 }

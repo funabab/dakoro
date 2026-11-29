@@ -1,25 +1,14 @@
 import type { DocumentData, DocumentSnapshot } from "firebase/firestore";
 import { z } from "zod";
 import { getFirestoreDb } from "~/lib/firebase";
+import { type BuddyProfile, buddyProfileSchema } from "./buddy-profile";
 
 /**
  * The name Buddy calls the user by, and Buddy's look, stored on `users/{uid}`
- * (PRD 9.1 step 5). Buddy itself is always called Buddy. The approved Buddy
- * setup writes these fields, so an account that has them has already been
- * through the step on any device.
- *
- * Limits match `isValidBuddy` in `firestore.rules`: a value is trimmed,
- * non-empty and capped, so a record the rules accept also parses here.
+ * (PRD 9.1 step 5). The schema and its limits live in `buddy-profile.ts`, which
+ * stays free of Firebase; this module only reads and writes them.
  */
-export const buddyProfileSchema = z.object({
-  userName: z.string().trim().min(1).max(40),
-  avatar: z.object({
-    style: z.string().trim().min(1).max(64),
-    seed: z.string().trim().min(1).max(64),
-  }),
-});
-
-export type BuddyProfile = z.infer<typeof buddyProfileSchema>;
+export { type BuddyProfile, buddyProfileSchema } from "./buddy-profile";
 
 /**
  * The shape of `users/{uid}` as far as the app reads it today. `createdAt` is
@@ -71,14 +60,26 @@ export async function ensureUserRecord(uid: string, timeZone = detectTimeZone())
 }
 
 /**
+ * Whether a failed account read may fall back to the persistent cache. Only a
+ * network or timeout failure means the server couldn't answer: the account's
+ * own cached copy is then the best available. `permission-denied` (or any
+ * other code) is the server's answer and must reach the caller, so a signed-in
+ * user can't read a record their rules deny by falling back to stale data.
+ */
+function canFallBackToCache(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  return error.code === "unavailable" || error.code === "deadline-exceeded";
+}
+
+/**
  * Reads the account record the gate needs for the Buddy step. A missing or
  * unreadable record returns null, which means the account has no Buddy fields
  * yet. A bad Buddy profile only drops the profile: the rest of the record is
  * still usable, so the user lands on Buddy setup instead of the error screen.
  *
- * A failed network read falls back to the persistent cache, so a returning
- * account still reaches the dashboard offline (PRD 9.18). Only a read that has
- * no cached copy either throws, and the gate offers a retry.
+ * A network or timeout failure falls back to the persistent cache, so a
+ * returning account still reaches the dashboard offline (PRD 9.18). Only a
+ * read that has no cached copy either throws, and the gate offers a retry.
  */
 export async function readUserRecord(uid: string): Promise<UserRecord | null> {
   const [{ doc, getDoc, getDocFromCache }, db] = await Promise.all([
@@ -91,6 +92,7 @@ export async function readUserRecord(uid: string): Promise<UserRecord | null> {
   try {
     snapshot = await getDoc(user);
   } catch (error) {
+    if (!canFallBackToCache(error)) throw error;
     const cached = await getDocFromCache(user).catch(() => null);
     if (!cached) throw error;
     snapshot = cached;
@@ -112,4 +114,20 @@ export async function readUserRecord(uid: string): Promise<UserRecord | null> {
     return parsed.data;
   }
   return { ...parsed.data, buddy: buddy.data };
+}
+
+/**
+ * Stores Buddy's profile on the account, so Buddy setup never returns on this
+ * device or another one (PRD 9.1 step 5). The schema trims and caps the text
+ * before it reaches `firestore.rules`; the rules check the same limits and
+ * require `createdAt` and the time zone to stay as they were, which an update
+ * of `buddy` alone leaves untouched.
+ */
+export async function saveBuddyProfile(uid: string, profile: BuddyProfile): Promise<void> {
+  const parsed = buddyProfileSchema.parse(profile);
+  const [{ doc, updateDoc }, db] = await Promise.all([
+    import("firebase/firestore"),
+    getFirestoreDb(),
+  ]);
+  await updateDoc(doc(db, "users", uid), { buddy: parsed });
 }

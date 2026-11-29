@@ -1,14 +1,20 @@
+import { createDeviceChecks } from "~/lib/device/device-checks";
+import { createFakeDeviceChecks, type FakeDeviceChecksOptions } from "~/lib/device/fakes";
 import type { OnboardingChecks } from "./steps";
 
 /**
  * Development and test scenarios, selected with `?fakeChecks=` on /app.
- * They match the states the real device checks will report.
+ * They match the states the real device checks report, through the same fakes
+ * the screens and Playwright use.
  */
 export const FAKE_CHECK_SCENARIOS = [
   "all-ok",
   "no-prompt-api",
   "cannot-run",
   "needs-nano",
+  "slowDownloads",
+  "errorMidDownload",
+  "speech-only",
 ] as const;
 
 export type FakeCheckScenario = (typeof FAKE_CHECK_SCENARIOS)[number];
@@ -17,27 +23,40 @@ export function isFakeCheckScenario(value: string): value is FakeCheckScenario {
   return (FAKE_CHECK_SCENARIOS as readonly string[]).includes(value);
 }
 
+const FAKE_CHECK_OPTIONS: Record<FakeCheckScenario, FakeDeviceChecksOptions> = {
+  "all-ok": {},
+  "no-prompt-api": { promptApi: { status: { kind: "unsupported" } } },
+  "cannot-run": {
+    // `availability()` gives no reason, so neither does the fake.
+    promptApi: { status: { kind: "cannot-run", reasons: [] } },
+  },
+  "needs-nano": { promptApi: { needsDownload: true } },
+  // Playwright measures the download composition while it moves: four reports
+  // a quarter apart, 600ms each, so every phase (and its fades) stays observable.
+  // The first phase is held until the spec releases it, so a busy run cannot
+  // race past `starting`.
+  slowDownloads: {
+    promptApi: { needsDownload: true, download: { stepMs: 600, holdAtStart: true } },
+    voiceModel: { ready: false, download: { stepMs: 600 } },
+    speech: { status: "missing" },
+  },
+  // The first download stops after two reports, for the error state's look.
+  errorMidDownload: {
+    promptApi: { needsDownload: true, download: { steps: [0.2, 0.4], errorAfter: 2 } },
+    voiceModel: { ready: false, download: { steps: [0.3, 0.6], errorAfter: 2 } },
+    speech: { status: "missing" },
+  },
+  // Only the speech pack is missing, so a reload can show whether a Skip is
+  // remembered without the per-load fakes bringing the downloads back.
+  "speech-only": {
+    voiceModel: { ready: true },
+    speech: { status: "missing" },
+  },
+};
+
 /** A checks implementation whose answers never depend on the device. */
 export function createFakeChecks(scenario: FakeCheckScenario): OnboardingChecks {
-  const promptApi = (): ReturnType<OnboardingChecks["promptApi"]> => {
-    switch (scenario) {
-      case "no-prompt-api":
-        return Promise.resolve({ kind: "unsupported" });
-      case "cannot-run":
-        return Promise.resolve({
-          kind: "cannot-run",
-          reasons: ["Not enough disk space", "Not enough available memory"],
-        });
-      case "all-ok":
-      case "needs-nano":
-        return Promise.resolve({ kind: "ok" });
-    }
-  };
-
-  const missingSteps = (): ReturnType<OnboardingChecks["missingSteps"]> =>
-    Promise.resolve(scenario === "needs-nano" ? ["nano-download"] : []);
-
-  return { promptApi, missingSteps };
+  return createFakeDeviceChecks(FAKE_CHECK_OPTIONS[scenario]);
 }
 
 /** Reads `?fakeChecks=` from a query string (`?…` or `…`); null if absent or unknown. */
@@ -47,25 +66,17 @@ export function fakeCheckScenarioFromSearch(search: string): FakeCheckScenario |
 }
 
 /**
- * TEMPORARY while the real device checks are built in `src/lib/device/`:
- * until that module lands, the app reports "nothing missing" so the gate can
- * be exercised end to end. The parallel work replaces this placeholder with
- * an implementation of `OnboardingChecks`.
- */
-const placeholderChecks: OnboardingChecks = {
-  promptApi: async () => ({ kind: "ok" }),
-  missingSteps: async () => [],
-};
-
-/**
- * The checks the app runs. In development only, `?fakeChecks=` swaps in a
- * deterministic scenario (`all-ok`, `no-prompt-api`, `cannot-run`,
- * `needs-nano`); production always uses the device checks.
+ * The checks the app runs: the real device checks in production. In
+ * development only, `?fakeChecks=` swaps in a deterministic scenario
+ * (`all-ok`, `no-prompt-api`, `cannot-run`, `needs-nano`); `import.meta.env.DEV`
+ * is false in a production build, so that path and its fakes are not reachable
+ * there (and are dropped by the bundler). Playwright runs the dev server, so
+ * the end-to-end specs use the same fakes.
  */
 export function getOnboardingChecks(search = window.location.search): OnboardingChecks {
   if (import.meta.env.DEV) {
     const scenario = fakeCheckScenarioFromSearch(search);
     if (scenario) return createFakeChecks(scenario);
   }
-  return placeholderChecks;
+  return createDeviceChecks();
 }

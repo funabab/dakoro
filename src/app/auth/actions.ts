@@ -1,5 +1,5 @@
 import { GoogleAuthProvider, signInAnonymously, signInWithPopup, signOut } from "firebase/auth";
-import { getFirebase } from "~/lib/firebase";
+import { clearFirestoreAccountCache, getFirebase } from "~/lib/firebase";
 
 /**
  * Google sign-in, and the only sign-up path: there are no passwords
@@ -21,7 +21,17 @@ export async function continueAsGuest(): Promise<void> {
 /**
  * Sign-out is offered to Google users only. A guest has no sign-out, because
  * it would cut them off from their records for good (PRD 9.2).
+ *
+ * Once signed out, the account's Firestore cache is terminated and cleared, so
+ * a shared computer keeps none of its records (TECH-STACK 6). The next sign-in
+ * initialises a fresh client. A failed clear is logged, never fatal: the user
+ * is already signed out.
  */
 export async function signOutAccount(): Promise<void> {
   await signOut(getFirebase().auth);
+  try {
+    await clearFirestoreAccountCache();
+  } catch (error) {
+    console.error("Dakoro couldn't clear the account cache.", error);
+  }
 }

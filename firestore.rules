@@ -29,15 +29,27 @@ service cloud.firestore {
 
     // The name Buddy calls the user by, and Buddy's look, live on the account
     // record (PRD 9.1 step 5), so a returning account skips Buddy setup on a
-    // new device. Buddy itself is always called Buddy.
+    // new device. Buddy itself is always called Buddy. The avatar is either
+    // Eri, the mascot and the default, or a DiceBear character; both shapes
+    // are closed, matching the app's discriminated union (TECH-STACK 6).
+    function isValidAvatar(avatar) {
+      return avatar is map
+        && (
+          (avatar.keys().hasOnly(['kind']) && avatar.kind == 'eri')
+          || (
+            avatar.keys().hasOnly(['kind', 'style', 'seed'])
+            && avatar.kind == 'dicebear'
+            && isProfileText(avatar.style, 64)
+            && isProfileText(avatar.seed, 64)
+          )
+        );
+    }
+
     function isValidBuddy(buddy) {
       return buddy is map
         && buddy.keys().hasOnly(['userName', 'avatar'])
         && isProfileText(buddy.userName, 40)
-        && buddy.avatar is map
-        && buddy.avatar.keys().hasOnly(['style', 'seed'])
-        && isProfileText(buddy.avatar.style, 64)
-        && isProfileText(buddy.avatar.seed, 64);
+        && isValidAvatar(buddy.avatar);
     }
 
     // The user's own record (PRD 9.2): created once at first sign-in, whether

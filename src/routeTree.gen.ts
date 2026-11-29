@@ -16,7 +16,11 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppSplatRouteImport } from './routes/app.$'
+import { Route as AppAchievementsRouteImport } from './routes/app.achievements'
+import { Route as AppActivityRouteImport } from './routes/app.activity'
 import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
+import { Route as AppRoutinesRouteImport } from './routes/app.routines'
+import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppSignInRouteImport } from './routes/app.sign-in'
 import { Route as AppOnboardingStepRouteImport } from './routes/app.onboarding.$step'
 
@@ -55,9 +59,29 @@ const AppSplatRoute = AppSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAchievementsRoute = AppAchievementsRouteImport.update({
+  id: '/achievements',
+  path: '/achievements',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppActivityRoute = AppActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRoutinesRoute = AppRoutinesRouteImport.update({
+  id: '/routines',
+  path: '/routines',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSignInRoute = AppSignInRouteImport.update({
@@ -78,7 +102,11 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/app/$': typeof AppSplatRoute
+  '/app/achievements': typeof AppAchievementsRoute
+  '/app/activity': typeof AppActivityRoute
   '/app/dashboard': typeof AppDashboardRoute
+  '/app/routines': typeof AppRoutinesRoute
+  '/app/settings': typeof AppSettingsRoute
   '/app/sign-in': typeof AppSignInRoute
   '/app/': typeof AppIndexRoute
   '/app/onboarding/$step': typeof AppOnboardingStepRoute
@@ -89,7 +117,11 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/app/$': typeof AppSplatRoute
+  '/app/achievements': typeof AppAchievementsRoute
+  '/app/activity': typeof AppActivityRoute
   '/app/dashboard': typeof AppDashboardRoute
+  '/app/routines': typeof AppRoutinesRoute
+  '/app/settings': typeof AppSettingsRoute
   '/app/sign-in': typeof AppSignInRoute
   '/app': typeof AppIndexRoute
   '/app/onboarding/$step': typeof AppOnboardingStepRoute
@@ -102,7 +134,11 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/app/$': typeof AppSplatRoute
+  '/app/achievements': typeof AppAchievementsRoute
+  '/app/activity': typeof AppActivityRoute
   '/app/dashboard': typeof AppDashboardRoute
+  '/app/routines': typeof AppRoutinesRoute
+  '/app/settings': typeof AppSettingsRoute
   '/app/sign-in': typeof AppSignInRoute
   '/app/': typeof AppIndexRoute
   '/app/onboarding/$step': typeof AppOnboardingStepRoute
@@ -116,7 +152,11 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/app/$'
+    | '/app/achievements'
+    | '/app/activity'
     | '/app/dashboard'
+    | '/app/routines'
+    | '/app/settings'
     | '/app/sign-in'
     | '/app/'
     | '/app/onboarding/$step'
@@ -127,7 +167,11 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/app/$'
+    | '/app/achievements'
+    | '/app/activity'
     | '/app/dashboard'
+    | '/app/routines'
+    | '/app/settings'
     | '/app/sign-in'
     | '/app'
     | '/app/onboarding/$step'
@@ -139,7 +183,11 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/app/$'
+    | '/app/achievements'
+    | '/app/activity'
     | '/app/dashboard'
+    | '/app/routines'
+    | '/app/settings'
     | '/app/sign-in'
     | '/app/'
     | '/app/onboarding/$step'
@@ -204,11 +252,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSplatRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/achievements': {
+      id: '/app/achievements'
+      path: '/achievements'
+      fullPath: '/app/achievements'
+      preLoaderRoute: typeof AppAchievementsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/activity': {
+      id: '/app/activity'
+      path: '/activity'
+      fullPath: '/app/activity'
+      preLoaderRoute: typeof AppActivityRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/dashboard': {
       id: '/app/dashboard'
       path: '/dashboard'
       fullPath: '/app/dashboard'
       preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/routines': {
+      id: '/app/routines'
+      path: '/routines'
+      fullPath: '/app/routines'
+      preLoaderRoute: typeof AppRoutinesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/settings': {
+      id: '/app/settings'
+      path: '/settings'
+      fullPath: '/app/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/sign-in': {
@@ -230,7 +306,11 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
+  AppAchievementsRoute: typeof AppAchievementsRoute
+  AppActivityRoute: typeof AppActivityRoute
   AppDashboardRoute: typeof AppDashboardRoute
+  AppRoutinesRoute: typeof AppRoutinesRoute
+  AppSettingsRoute: typeof AppSettingsRoute
   AppSignInRoute: typeof AppSignInRoute
   AppIndexRoute: typeof AppIndexRoute
   AppOnboardingStepRoute: typeof AppOnboardingStepRoute
@@ -238,7 +318,11 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
+  AppAchievementsRoute: AppAchievementsRoute,
+  AppActivityRoute: AppActivityRoute,
   AppDashboardRoute: AppDashboardRoute,
+  AppRoutinesRoute: AppRoutinesRoute,
+  AppSettingsRoute: AppSettingsRoute,
   AppSignInRoute: AppSignInRoute,
   AppIndexRoute: AppIndexRoute,
   AppOnboardingStepRoute: AppOnboardingStepRoute,

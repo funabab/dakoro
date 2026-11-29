@@ -412,12 +412,17 @@ function speechRecognition(
       if (typeof answer !== "string") throw answer;
       return answer;
     },
-    async install() {
+    async install(options: SpeechRecognitionOptions) {
       if (install.error) throw install.error;
       const result = install.result ?? true;
-      // A successful install fills the pack, as Chrome's does.
+      // A successful install fills the requested pack and the simpler levels
+      // below it in the quality order, but not a richer one. Chrome does not
+      // document this; the rule keeps the stub from looking more capable than
+      // the adapter, which is all a parity scenario can honestly model.
       if (result) {
-        for (const quality of ["command", "dictation", "conversation"] as const) {
+        const requested = options.quality ?? "command";
+        const richness = ["command", "dictation", "conversation"] as const;
+        for (const quality of richness.slice(0, richness.indexOf(requested) + 1)) {
           const answer = current[quality];
           if (answer === "downloadable" || answer === "downloading") {
             current[quality] = "available";
