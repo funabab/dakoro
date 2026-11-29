@@ -122,7 +122,7 @@ describe("createDeviceChecks", () => {
 
   it("skips the optional speech step when its check fails", async () => {
     const speech = {
-      status: async () => {
+      check: async () => {
         throw new Error("speech broke");
       },
       install: vi.fn(),

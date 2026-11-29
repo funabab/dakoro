@@ -2,101 +2,166 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createSpeechAdapter,
   installSpeechPack,
-  SPEECH_RECOGNITION_OPTIONS,
   type SpeechAvailability,
+  type SpeechQuality,
+  type SpeechRecognitionOptions,
   type SpeechRecognitionStatic,
-  speechStatus,
+  speechCheck,
+  speechRecognitionOptions,
 } from "./speech";
 
-function speechRecognition(availability: SpeechAvailability | Error): SpeechRecognitionStatic {
+/** Answers one availability per probed quality; any other quality fails the test. */
+function speechRecognition(
+  answers: Partial<Record<SpeechQuality, SpeechAvailability | Error>>,
+): SpeechRecognitionStatic {
   return {
-    available: vi.fn(async () => {
-      if (availability instanceof Error) throw availability;
-      return availability;
+    available: vi.fn(async (options: SpeechRecognitionOptions) => {
+      const answer = answers[options.quality ?? "command"];
+      if (answer === undefined) throw new Error(`Unexpected quality ${options.quality}`);
+      if (typeof answer !== "string") throw answer;
+      return answer;
     }),
     install: vi.fn(async () => true),
   };
 }
 
-describe("speechStatus", () => {
+const DICTATION_OPTIONS = { langs: ["en-US"], processLocally: true, quality: "dictation" };
+const COMMAND_OPTIONS = { langs: ["en-US"], processLocally: true, quality: "command" };
+
+describe("speechCheck", () => {
   it("is unsupported without on-device speech recognition", async () => {
-    await expect(speechStatus({})).resolves.toBe("unsupported");
+    await expect(speechCheck({})).resolves.toEqual({ status: "unsupported" });
   });
 
   it("is unsupported when the static methods are missing", async () => {
     const environment = { SpeechRecognition: {} } as unknown as {
       SpeechRecognition: SpeechRecognitionStatic;
     };
-    await expect(speechStatus(environment)).resolves.toBe("unsupported");
+    await expect(speechCheck(environment)).resolves.toEqual({ status: "unsupported" });
   });
 
-  it("is ready when the English pack is available", async () => {
-    await expect(speechStatus({ SpeechRecognition: speechRecognition("available") })).resolves.toBe(
-      "ready",
-    );
-  });
+  it("uses dictation when Chrome offers it, without probing command", async () => {
+    const speech = speechRecognition({ dictation: "available" });
 
-  it.each(["downloadable", "downloading"] as const)("is missing when %s", async (availability) => {
-    await expect(
-      speechStatus({ SpeechRecognition: speechRecognition(availability) }),
-    ).resolves.toBe("missing");
-  });
-
-  it("is unsupported when Chrome offers no pack", async () => {
-    await expect(
-      speechStatus({ SpeechRecognition: speechRecognition("unavailable") }),
-    ).resolves.toBe("unsupported");
-  });
-
-  it("checks on-device English dictation only", async () => {
-    const speech = speechRecognition("available");
-    await speechStatus({ SpeechRecognition: speech });
-
-    expect(speech.available).toHaveBeenCalledWith(SPEECH_RECOGNITION_OPTIONS);
-    expect(SPEECH_RECOGNITION_OPTIONS).toEqual({
-      langs: ["en-US"],
-      processLocally: true,
+    await expect(speechCheck({ SpeechRecognition: speech })).resolves.toEqual({
+      status: "ready",
       quality: "dictation",
     });
+    expect(speech.available).toHaveBeenCalledOnce();
+    expect(speech.available).toHaveBeenCalledWith(DICTATION_OPTIONS);
   });
 
-  it("turns voice input off when availability rejects", async () => {
-    const speech = speechRecognition(new DOMException("Blocked", "NotAllowedError"));
-    await expect(speechStatus({ SpeechRecognition: speech })).resolves.toBe("unsupported");
+  it.each(["downloadable", "downloading"] as const)(
+    "is missing at dictation quality when Chrome reports %s",
+    async (availability) => {
+      await expect(
+        speechCheck({ SpeechRecognition: speechRecognition({ dictation: availability }) }),
+      ).resolves.toEqual({ status: "missing", quality: "dictation" });
+    },
+  );
+
+  it("falls back to command when Chrome has no on-device dictation", async () => {
+    const speech = speechRecognition({ dictation: "unavailable", command: "downloadable" });
+
+    await expect(speechCheck({ SpeechRecognition: speech })).resolves.toEqual({
+      status: "missing",
+      quality: "command",
+    });
+    expect(speech.available).toHaveBeenNthCalledWith(1, DICTATION_OPTIONS);
+    expect(speech.available).toHaveBeenNthCalledWith(2, COMMAND_OPTIONS);
+  });
+
+  it("is ready at command quality when only command is available", async () => {
+    await expect(
+      speechCheck({
+        SpeechRecognition: speechRecognition({ dictation: "unavailable", command: "available" }),
+      }),
+    ).resolves.toEqual({ status: "ready", quality: "command" });
+  });
+
+  it("is unsupported when neither quality is available", async () => {
+    await expect(
+      speechCheck({
+        SpeechRecognition: speechRecognition({
+          dictation: "unavailable",
+          command: "unavailable",
+        }),
+      }),
+    ).resolves.toEqual({ status: "unsupported" });
+  });
+
+  it("turns voice input off when availability rejects, without retrying", async () => {
+    const speech = speechRecognition({
+      dictation: new DOMException("Blocked", "NotAllowedError"),
+    });
+
+    await expect(speechCheck({ SpeechRecognition: speech })).resolves.toEqual({
+      status: "unsupported",
+    });
+    expect(speech.available).toHaveBeenCalledOnce();
+  });
+});
+
+describe("speechRecognitionOptions", () => {
+  it("asks for on-device English at the given quality", () => {
+    expect(speechRecognitionOptions("dictation")).toEqual(DICTATION_OPTIONS);
+    expect(speechRecognitionOptions("command")).toEqual(COMMAND_OPTIONS);
   });
 });
 
 describe("installSpeechPack", () => {
-  it("installs the same on-device pack and reports success", async () => {
-    const speech = speechRecognition("downloadable");
-    const install = vi.spyOn(speech, "install").mockResolvedValue(true);
+  it("installs the pack at the quality the check settled on", async () => {
+    const speech = speechRecognition({});
 
-    await expect(installSpeechPack({ SpeechRecognition: speech })).resolves.toBe(true);
-    expect(install).toHaveBeenCalledWith(SPEECH_RECOGNITION_OPTIONS);
+    await expect(installSpeechPack("command", { SpeechRecognition: speech })).resolves.toBe(true);
+    expect(speech.install).toHaveBeenCalledWith(COMMAND_OPTIONS);
   });
 
   it("passes on Chrome refusing or failing the install", async () => {
-    const speech = speechRecognition("downloadable");
+    const speech = speechRecognition({});
     vi.spyOn(speech, "install").mockResolvedValue(false);
 
-    await expect(installSpeechPack({ SpeechRecognition: speech })).resolves.toBe(false);
+    await expect(installSpeechPack("dictation", { SpeechRecognition: speech })).resolves.toBe(
+      false,
+    );
   });
 
   it("propagates an install error, such as a lost click", async () => {
-    const speech = speechRecognition("downloadable");
+    const speech = speechRecognition({});
     const failure = new DOMException("Needs a click", "NotAllowedError");
     vi.spyOn(speech, "install").mockRejectedValue(failure);
 
-    await expect(installSpeechPack({ SpeechRecognition: speech })).rejects.toBe(failure);
+    await expect(installSpeechPack("command", { SpeechRecognition: speech })).rejects.toBe(failure);
   });
 
   it("fails clearly without on-device speech recognition", async () => {
-    await expect(installSpeechPack({})).rejects.toThrow(/not available/);
+    await expect(installSpeechPack("command", {})).rejects.toThrow(/not available/);
+  });
+});
+
+describe("createSpeechAdapter", () => {
+  it("remembers the probed quality for install()", async () => {
+    const speech = speechRecognition({ dictation: "unavailable", command: "downloadable" });
+    const adapter = createSpeechAdapter({ SpeechRecognition: speech });
+
+    await expect(adapter.check()).resolves.toEqual({ status: "missing", quality: "command" });
+    await expect(adapter.install()).resolves.toBe(true);
+    expect(speech.install).toHaveBeenCalledWith(COMMAND_OPTIONS);
   });
 
-  it("is what the adapter's install() calls", async () => {
-    const speech = speechRecognition("downloadable");
+  it("installs at dictation quality when dictation is available", async () => {
+    const speech = speechRecognition({ dictation: "downloadable" });
     const adapter = createSpeechAdapter({ SpeechRecognition: speech });
-    await expect(adapter.install()).resolves.toBe(true);
+
+    await adapter.check();
+    await adapter.install();
+
+    expect(speech.install).toHaveBeenCalledWith(DICTATION_OPTIONS);
+  });
+
+  it("refuses to install before a check settled on a quality", async () => {
+    const adapter = createSpeechAdapter({ SpeechRecognition: speechRecognition({}) });
+
+    await expect(adapter.install()).rejects.toThrow(/before installing/);
   });
 });

@@ -57,8 +57,10 @@ export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): Onboardi
       // Unsupported means the step is skipped and voice input is off (PRD
       // 9.1). Only a pack that can be installed asks for the step. A throwing
       // check is treated the same way: speech is optional, so it cannot block.
+      // The check also settles the quality that the install and the
+      // recognition session use.
       try {
-        if ((await speech.status()) === "missing") steps.push("speech");
+        if ((await speech.check()).status === "missing") steps.push("speech");
       } catch {
         // Leave the optional speech step out.
       }

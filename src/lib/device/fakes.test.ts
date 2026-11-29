@@ -94,11 +94,21 @@ describe("createFakeVoiceModel", () => {
 });
 
 describe("createFakeSpeech", () => {
-  it("answers status and records installs", async () => {
+  it("answers the check and records installs", async () => {
     const fake = createFakeSpeech({ status: "missing", installResult: false });
-    await expect(fake.status()).resolves.toBe("missing");
+    await expect(fake.check()).resolves.toEqual({ status: "missing", quality: "command" });
     await expect(fake.install()).resolves.toBe(false);
     expect(fake.installs).toBe(1);
+  });
+
+  it("can settle on dictation quality", async () => {
+    const fake = createFakeSpeech({ quality: "dictation" });
+    await expect(fake.check()).resolves.toEqual({ status: "ready", quality: "dictation" });
+  });
+
+  it("has no quality when the browser is unsupported", async () => {
+    const fake = createFakeSpeech({ status: "unsupported" });
+    await expect(fake.check()).resolves.toEqual({ status: "unsupported" });
   });
 
   it("can fail the install", async () => {

@@ -3,7 +3,7 @@ import { abortReason } from "./abort";
 import { createDeviceChecks } from "./device-checks";
 import { createProgressReporter } from "./progress";
 import type { PromptApiAdapter } from "./prompt-api";
-import type { SpeechAdapter, SpeechStatus } from "./speech";
+import type { SpeechAdapter, SpeechQuality, SpeechStatus } from "./speech";
 import type { VoiceModelAdapter } from "./voice";
 
 /**
@@ -120,6 +120,8 @@ export function createFakeVoiceModel(options: FakeVoiceModelOptions = {}): FakeV
 
 export interface FakeSpeechOptions {
   readonly status?: SpeechStatus;
+  /** The quality the check settles on. Default `command`, the spec's default. */
+  readonly quality?: SpeechQuality;
   readonly installResult?: boolean;
   readonly installError?: Error;
 }
@@ -130,9 +132,13 @@ export interface FakeSpeech extends SpeechAdapter {
 
 export function createFakeSpeech(options: FakeSpeechOptions = {}): FakeSpeech {
   let installs = 0;
+  const quality = options.quality ?? "command";
 
   return {
-    status: async () => options.status ?? "ready",
+    async check() {
+      const status = options.status ?? "ready";
+      return status === "unsupported" ? { status } : { status, quality };
+    },
     async install() {
       installs += 1;
       if (options.installError) throw options.installError;
