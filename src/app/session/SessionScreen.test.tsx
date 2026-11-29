@@ -623,6 +623,8 @@ describe("the end flow", () => {
     expect(await screen.findByText("1 new award")).toBeVisible();
     expect(screen.getByText("First Anchor")).toBeVisible();
     expect(awards.sessionCalls).toHaveLength(1);
+    // The moment is the sighting: the dashboard must not celebrate it again.
+    expect(awards.seenCalls).toEqual([["first-anchor"]]);
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(

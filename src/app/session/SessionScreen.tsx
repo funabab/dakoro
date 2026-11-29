@@ -626,6 +626,21 @@ function SessionRunner({
     );
   }, [phase, context.sessionId, context.outcome, run.awardEngine]);
 
+  // Once the awards moment is on screen the celebration is the user's
+  // sighting of them: mark them seen so the dashboard does not celebrate
+  // the same awards again (the card, carousel and a second confetti burst).
+  // Achievements' "New" chips come from the ids just celebrated, not from
+  // `seenAt`, so nothing is lost for that page.
+  const awardsSeen = useRef(false);
+  useEffect(() => {
+    if (endStep !== "awards" || earned === null || earned.length === 0) return;
+    if (awardsSeen.current) return;
+    awardsSeen.current = true;
+    run.awardEngine.markSeen(earned.map((award) => award.id)).catch((error: unknown) => {
+      console.error("Dakoro couldn't mark the awards as celebrated.", error);
+    });
+  }, [endStep, earned, run.awardEngine]);
+
   const voice = useVoiceTurn(run.environment.speech, run.config.spokenReplyLimitSeconds, (text) => {
     const current = actor.getSnapshot().context;
     if (current.question === "what-got-in-the-way") {

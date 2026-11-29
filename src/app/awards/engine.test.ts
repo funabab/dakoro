@@ -45,6 +45,20 @@ describe("the default award engine", () => {
     expect(await engine.unseen("uid-1")).toEqual([]);
   });
 
+  it("hands a session's awards to the dashboard as already celebrated", async () => {
+    const { api } = progress();
+    const engine = createDefaultAwardEngine(api);
+
+    // The session screen evaluates, shows the moment, and marks exactly
+    // those awards seen (SessionScreen.test.tsx proves the screen call).
+    const sessionAwards = await engine.session("session-1");
+    expect(sessionAwards.map((award) => award.id)).toContain("first-anchor");
+    expect((await engine.unseen("uid-1")).map((award) => award.id)).toContain("first-anchor");
+
+    await engine.markSeen(sessionAwards.map((award) => award.id));
+    expect(await engine.unseen("uid-1")).toEqual([]);
+  });
+
   it("does not call the store for an empty seen list", async () => {
     const { api } = progress();
     let called = 0;
