@@ -48,12 +48,16 @@ describe("speechStatus", () => {
     ).resolves.toBe("unsupported");
   });
 
-  it("checks on-device English only", async () => {
+  it("checks on-device English dictation only", async () => {
     const speech = speechRecognition("available");
     await speechStatus({ SpeechRecognition: speech });
 
     expect(speech.available).toHaveBeenCalledWith(SPEECH_RECOGNITION_OPTIONS);
-    expect(SPEECH_RECOGNITION_OPTIONS).toEqual({ langs: ["en-US"], processLocally: true });
+    expect(SPEECH_RECOGNITION_OPTIONS).toEqual({
+      langs: ["en-US"],
+      processLocally: true,
+      quality: "dictation",
+    });
   });
 
   it("turns voice input off when availability rejects", async () => {
