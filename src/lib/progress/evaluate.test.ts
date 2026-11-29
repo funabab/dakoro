@@ -109,6 +109,17 @@ describe("the rules for every achievement (PRD B.1)", () => {
     expect(evaluate({ sessions: [offTask] })("back-on-track").progress).toBe(1);
   });
 
+  it("counts a user-confirmed completion for the other awards", () => {
+    const confirmed = sessionAt("2026-11-20", 25, {
+      verdict: "unclear",
+      completionSource: "user",
+    });
+    const progress = evaluate({ sessions: [confirmed] });
+    expect(progress("first-anchor").earned).toBe(true);
+    expect(progress("anchored").progress).toBe(1);
+    expect(progress("buddy-noticed").progress).toBe(0);
+  });
+
   it("counts Buddy Noticed only for the judge's own done, never a user confirmation", () => {
     const noticed = Array.from({ length: 10 }, (_, index) =>
       sessionAt(addDays("2026-01-01", index), 25, {
@@ -120,6 +131,16 @@ describe("the rules for every achievement (PRD B.1)", () => {
 
     const confirmed = noticed.map((session) => ({ ...session, completionSource: "user" as const }));
     expect(evaluate({ sessions: confirmed })("buddy-noticed").progress).toBe(0);
+  });
+
+  it("counts Buddy Noticed when the judge said done after an early end", () => {
+    const early = makeSession(at(2026, 11, 20, 9, 0), {
+      durationMinutes: 60,
+      endedAt: at(2026, 11, 20, 9, 15),
+      verdict: "done",
+      completionSource: "buddy",
+    });
+    expect(evaluate({ sessions: [early] })("buddy-noticed").progress).toBe(1);
   });
 
   it("keeps Meet Buddy outside the completion and length rules", () => {
@@ -574,7 +595,11 @@ describe("Badge Collector (PRD B.8)", () => {
       "off-the-grid",
       "safe-harbour",
     ].map((id) => ({ id, tier: null, progress: 1, earnedAt: 1, seenAt: null }));
-    const progress = evaluate({ awards: known });
+    const withItself: AwardRecord[] = [
+      ...known,
+      { id: "badge-collector", tier: "gold", progress: 25, earnedAt: 1, seenAt: null },
+    ];
+    const progress = evaluate({ awards: withItself });
     expect(progress("badge-collector").progress).toBe(5);
     expect(progress("badge-collector").tier).toBe("bronze");
   });
