@@ -1,4 +1,5 @@
 import { Alert, Button, ProgressBar } from "@heroui/react";
+import type { FrameStepId } from "./OnboardingFrame";
 import { OnboardingStepScreen } from "./OnboardingStepScreen";
 import type { DeviceDownload } from "./steps";
 import { useModelDownload } from "./useModelDownload";
@@ -6,6 +7,8 @@ import { useModelDownload } from "./useModelDownload";
 export interface VoiceDownloadStepProps {
   onComplete: () => void;
   download: DeviceDownload;
+  /** Steps finished before this one, for the tracker. */
+  done?: readonly FrameStepId[];
 }
 
 /**
@@ -14,21 +17,24 @@ export interface VoiceDownloadStepProps {
  * browser didn't keep them ("storage may be full"), and a browser that keeps
  * no site data at all, which fails before the fetch starts.
  */
-export function VoiceDownloadStep({ onComplete, download }: VoiceDownloadStepProps) {
+export function VoiceDownloadStep({ onComplete, download, done }: VoiceDownloadStepProps) {
   const model = useModelDownload(download);
   const percent = Math.round(model.progress * 100);
-  const finishing = model.phase === "downloading" && model.progress >= 1;
+  const busy =
+    model.phase === "starting" || model.phase === "downloading" || model.phase === "finishing";
 
   const status =
     model.phase === "done"
       ? "Buddy's voice is ready."
       : model.phase === "error"
         ? "The download stopped."
-        : model.phase === "downloading"
-          ? finishing
-            ? "Finishing the download…"
-            : "Downloading the voice model…"
-          : "The download hasn't started yet.";
+        : model.phase === "finishing"
+          ? "Finishing the download…"
+          : model.phase === "downloading"
+            ? "Downloading the voice model…"
+            : model.phase === "starting"
+              ? "Asking Chrome to start the download."
+              : "The download hasn't started yet.";
 
   return (
     <OnboardingStepScreen
@@ -37,7 +43,7 @@ export function VoiceDownloadStep({ onComplete, download }: VoiceDownloadStepPro
           <Button onPress={onComplete} variant="primary">
             Continue
           </Button>
-        ) : model.phase === "downloading" ? (
+        ) : busy ? (
           <Button isPending variant="primary">
             Downloading…
           </Button>
@@ -53,6 +59,7 @@ export function VoiceDownloadStep({ onComplete, download }: VoiceDownloadStepPro
           this computer.
         </p>
       }
+      done={done}
       onContinue={onComplete}
       step="voice-download"
       title="Download Buddy's voice"

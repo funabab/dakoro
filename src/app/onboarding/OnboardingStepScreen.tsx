@@ -1,10 +1,14 @@
 import { Button } from "@heroui/react";
 import type { ReactNode } from "react";
-import { ONBOARDING_STEP_ORDER, type OnboardingScreenStep } from "./steps";
+import type { EriPose } from "../Eri";
+import { type FrameStepId, OnboardingFrame, StepColumn } from "./OnboardingFrame";
+import type { OnboardingScreenStep } from "./steps";
 
 /**
- * The shared frame for the four onboarding steps. Deliberately plain: the
- * approved design drops its visuals in here without changing the flow.
+ * The shared frame for the onboarding steps that still carry their plain
+ * functional UI while their designs are in review. The approved download and
+ * explaining screens own their composition; speech and Buddy setup use this
+ * until their designs leave review.
  *
  * The screens are presentational; the route supplies `onContinue` so the gate
  * stays the only owner of step completion.
@@ -16,6 +20,8 @@ export function OnboardingStepScreen({
   onContinue,
   children,
   actions,
+  done = [],
+  eri,
 }: {
   step: OnboardingScreenStep;
   title: string;
@@ -23,28 +29,26 @@ export function OnboardingStepScreen({
   onContinue: () => void;
   children?: ReactNode;
   actions?: ReactNode;
+  done?: readonly FrameStepId[];
+  eri?: EriPose;
 }) {
-  const position = ONBOARDING_STEP_ORDER.indexOf(step) + 1;
-
   return (
-    <section aria-labelledby={`${step}-title`} className="app-screen app-screen--narrow">
-      <p className="text-caption text-muted tracking-widest uppercase">
-        Step {position} of {ONBOARDING_STEP_ORDER.length}
-      </p>
-      <div className="grid gap-3">
-        <h1 className="font-display text-h1 font-bold" id={`${step}-title`} tabIndex={-1}>
-          {title}
-        </h1>
-        <div className="text-body-l text-muted grid gap-3">{description}</div>
-      </div>
-      {children}
-      <div className="app-actions">
-        {actions ?? (
-          <Button onPress={onContinue} variant="primary">
-            Continue
-          </Button>
-        )}
-      </div>
-    </section>
+    <OnboardingFrame current={step} done={done}>
+      <StepColumn
+        actions={
+          actions ?? (
+            <Button onPress={onContinue} variant="primary">
+              Continue
+            </Button>
+          )
+        }
+        eri={eri}
+        line={description}
+        title={title}
+        titleId={`${step}-title`}
+      >
+        {children}
+      </StepColumn>
+    </OnboardingFrame>
   );
 }

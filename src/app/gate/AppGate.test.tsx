@@ -166,13 +166,14 @@ function renderGateRouter({
     path: "onboarding/$step",
     component: function OnboardingStub() {
       const gate = useAppGate();
+      // The real steps bring their own frame, including <main id="main">.
       return (
-        <>
+        <main id="main" tabIndex={-1}>
           <h1 tabIndex={-1}>Onboarding screen</h1>
           <button onClick={() => gate.completeStep("nano-download")} type="button">
             Complete nano
           </button>
-        </>
+        </main>
       );
     },
   });

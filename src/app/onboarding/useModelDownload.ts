@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { DownloadPhase } from "./download-progress/shared";
 import type { DeviceDownload } from "./steps";
-
-export type DownloadPhase = "idle" | "downloading" | "done" | "error";
 
 export interface ModelDownload {
   phase: DownloadPhase;
@@ -32,6 +31,10 @@ function messageFor(error: unknown): string {
  * Chrome needs the click's user activation to start a download. Leaving the
  * screen aborts the attempt, and a late result is ignored, so an unmounted
  * screen never updates state. A failed attempt can be started again.
+ *
+ * The phases are the honest ones Chrome allows: `starting` until the first
+ * fraction above zero, `finishing` while the fraction is 1 but the promise
+ * has not resolved, and `error` when it rejects.
  */
 export function useModelDownload(download: DeviceDownload): ModelDownload {
   const [phase, setPhase] = useState<DownloadPhase>("idle");
@@ -50,12 +53,14 @@ export function useModelDownload(download: DeviceDownload): ModelDownload {
     attempt.current?.abort();
     const controller = new AbortController();
     attempt.current = controller;
-    setPhase("downloading");
+    setPhase("starting");
     setProgress(0);
     setError(null);
 
     void download((fraction) => {
-      if (!controller.signal.aborted) setProgress(fraction);
+      if (controller.signal.aborted) return;
+      setProgress(fraction);
+      setPhase(fraction >= 1 ? "finishing" : fraction > 0 ? "downloading" : "starting");
     }, controller.signal).then(
       () => {
         if (controller.signal.aborted) return;

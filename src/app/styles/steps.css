@@ -1,0 +1,85 @@
+/** Step content: icon rows (things to do, requirements) and flag addresses. */
+@layer components {
+  .icon-rows {
+    display: grid;
+    gap: 6px;
+  }
+
+  .icon-rows__item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    min-height: 56px;
+    padding: 8px 10px;
+    border: 2px solid transparent;
+    border-radius: var(--radius-control-md);
+  }
+
+  .icon-rows__icon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 2px solid var(--border);
+    border-radius: var(--radius-control-md);
+    background: var(--surface);
+    color: var(--foreground);
+  }
+
+  .icon-rows__body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-width: 0;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  .icon-rows__item[data-missing] {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .icon-rows__item[data-missing] .icon-rows__icon {
+    border-color: var(--danger);
+    color: var(--danger-soft-foreground);
+  }
+
+  .icon-rows__item[data-muted] {
+    opacity: 0.72;
+  }
+
+  .flag-address {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 2px 2px 2px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control-sm);
+    background: var(--field-background);
+    color: var(--foreground);
+    font-weight: 400;
+  }
+
+  .flag-address__set {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+  }
+
+  @media (min-width: 640px) {
+    .icon-rows__body:has(.flag-address) {
+      flex-wrap: nowrap;
+    }
+
+    .flag-address code {
+      white-space: nowrap;
+    }
+  }
+}

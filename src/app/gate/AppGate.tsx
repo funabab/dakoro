@@ -57,6 +57,10 @@ export interface AppGateValue {
   promptApi: PromptApiStatus | null;
   /** The account's Buddy profile once the record is read, else null. */
   buddy: BuddyProfile | null;
+  /** The setup steps still to do, in order, for the step tracker. */
+  missing: readonly OnboardingStepId[];
+  /** A check is running again after Check again; the current screen stays up. */
+  checking: boolean;
   /** The device actions the onboarding screens run. */
   device: OnboardingDeviceActions;
   /** Marks a step done for this session; the device checks own the real state. */
@@ -106,13 +110,16 @@ export function AppGateProvider({
   const [state, setState] = useState<ChecksState>({ status: "loading" });
   const [completed, setCompleted] = useState<CompletedSteps>({ uid: null, steps: NO_STEPS });
   const [attempt, setAttempt] = useState(0);
+  const [checking, setChecking] = useState(false);
   const uid = auth.user?.uid ?? null;
 
   // `attempt` holds no value in the body: it exists to re-run this effect on retry.
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry trigger
   useEffect(() => {
     let cancelled = false;
-    setState({ status: "loading" });
+    // A retry keeps the resolved screen up (with its Check again button pending)
+    // instead of flashing the splash, so the user never loses their place.
+    setState((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
     Promise.all([
       checks.promptApi(),
       checks.missingSteps(),
@@ -120,6 +127,7 @@ export function AppGateProvider({
     ])
       .then(([promptApi, deviceMissing, account]) => {
         if (cancelled) return;
+        setChecking(false);
         setState({
           status: "ready",
           uid,
@@ -133,7 +141,9 @@ export function AppGateProvider({
       })
       .catch((error: unknown) => {
         console.error("Dakoro couldn't get the app ready.", error);
-        if (!cancelled) setState({ status: "error" });
+        if (cancelled) return;
+        setChecking(false);
+        setState({ status: "error" });
       });
     return () => {
       cancelled = true;
@@ -153,6 +163,7 @@ export function AppGateProvider({
   );
 
   const retryChecks = useCallback(() => {
+    setChecking(true);
     setAttempt((count) => count + 1);
   }, []);
 
@@ -182,6 +193,8 @@ export function AppGateProvider({
         step,
         promptApi: ready ? ready.promptApi : null,
         buddy: ready ? ready.buddy : null,
+        missing,
+        checking,
         device: checks,
         completeStep,
         saveBuddy,
@@ -285,9 +298,9 @@ export function AppGate() {
     );
   }
 
-  // Sign-in brings its own full-page layout (the approved direction C), so it
-  // is not wrapped in the app frame.
-  if (gate.step.kind === "sign-in") {
+  // Sign-in and the onboarding steps bring their own full-page frames (the
+  // approved designs), so neither is wrapped in the shell.
+  if (gate.step.kind === "sign-in" || gate.step.kind === "onboarding") {
     return <Outlet />;
   }
 

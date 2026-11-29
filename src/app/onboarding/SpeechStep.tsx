@@ -1,6 +1,7 @@
 import { Alert, Button } from "@heroui/react";
 import { useEffect, useRef, useState } from "react";
 import { setVoiceInputOff } from "~/lib/device/voice-input";
+import type { FrameStepId } from "./OnboardingFrame";
 import { OnboardingStepScreen } from "./OnboardingStepScreen";
 
 type InstallPhase = "idle" | "installing" | "done" | "error";
@@ -25,6 +26,8 @@ export interface SpeechStepProps {
   onComplete: () => void;
   /** Asks Chrome to install the on-device pack (a click's activation matters). */
   install: () => Promise<boolean>;
+  /** Steps finished before this one, for the tracker. */
+  done?: readonly FrameStepId[];
 }
 
 /**
@@ -33,7 +36,7 @@ export interface SpeechStepProps {
  * checks record that). Install and Skip both decide the voice-input flag for
  * the rest of the app, so the mic appears only when the pack is ready.
  */
-export function SpeechStep({ onComplete, install }: SpeechStepProps) {
+export function SpeechStep({ onComplete, install, done }: SpeechStepProps) {
   const [phase, setPhase] = useState<InstallPhase>("idle");
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -101,6 +104,7 @@ export function SpeechStep({ onComplete, install }: SpeechStepProps) {
           its own. Recognition happens on this computer; audio never leaves it.
         </p>
       }
+      done={done}
       onContinue={onComplete}
       step="speech"
       title="Set up voice input"

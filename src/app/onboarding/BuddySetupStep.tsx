@@ -5,6 +5,7 @@ import {
   buddyProfileSchema,
   DEFAULT_BUDDY_PROFILE,
 } from "../auth/buddy-profile";
+import type { FrameStepId } from "./OnboardingFrame";
 import { OnboardingStepScreen } from "./OnboardingStepScreen";
 
 function messageFor(error: unknown): string {
@@ -25,6 +26,8 @@ export interface BuddySetupStepProps {
   onSave: (profile: BuddyProfile) => Promise<void>;
   /** The name to start from; the default is the PRD's "Friend". */
   initialName?: string;
+  /** Steps finished before this one, for the tracker. */
+  done?: readonly FrameStepId[];
 }
 
 /**
@@ -36,6 +39,7 @@ export interface BuddySetupStepProps {
 export function BuddySetupStep({
   onSave,
   initialName = DEFAULT_BUDDY_PROFILE.userName,
+  done,
 }: BuddySetupStepProps) {
   const [userName, setUserName] = useState(initialName);
   const [saving, setSaving] = useState(false);
@@ -100,6 +104,7 @@ export function BuddySetupStep({
           this now.
         </p>
       }
+      done={done}
       onContinue={continueWithName}
       step="buddy-setup"
       title="Meet Buddy"
