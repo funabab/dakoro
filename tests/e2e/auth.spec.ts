@@ -37,7 +37,7 @@ test.describe("@auth", () => {
   test("a signed-out visit to an app URL lands on sign-in", async ({ page }) => {
     await page.goto("/app/dashboard");
 
-    await expect(page).toHaveURL(/\/app\/sign-in\?fakeChecks=all-ok$/);
+    await expect(page).toHaveURL(/\/app\/sign-in$/);
     await expect(page.getByRole("heading", { name: "Welcome to Dakoro" })).toBeVisible();
     // The gate redirect puts focus on the new screen's heading.
     await expect(page.locator("#sign-in-title")).toBeFocused();
