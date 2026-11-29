@@ -226,8 +226,8 @@ export function WorkScene({ t }: { t: number }) {
       </div>
 
       {/* Buddy's picture-in-picture window, floating in the screen's corner. */}
-      <Card className="absolute right-0 bottom-0 w-52 p-2 sm:w-60">
-        <Card.Content className="grid gap-4 p-4">
+      <Card className="absolute right-0 bottom-0 w-52 p-4 sm:w-60">
+        <Card.Content className="grid gap-4">
           <div className="flex items-center gap-3">
             <BuddyAvatar seed={BUDDY_SEED} />
             <span className="font-bold">Buddy</span>
@@ -242,7 +242,7 @@ export function WorkScene({ t }: { t: number }) {
             </motion.span>
           </div>
           <div className="flex items-end justify-between">
-            <span className="font-display text-[2rem] leading-none font-bold tabular-nums sm:text-[2.5rem]">
+            <span className="font-display text-h2 leading-none font-bold tabular-nums">
               {formatTimer(remaining)}
             </span>
             <Button size="sm" variant="secondary">
@@ -256,7 +256,7 @@ export function WorkScene({ t }: { t: number }) {
         {nudge ? (
           <motion.div
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="deco-bubble deco-dither-shadow absolute right-6 bottom-44 max-w-[16rem] bg-[var(--surface)] px-4 py-3 font-bold sm:right-10"
+            className="deco-bubble deco-dither-shadow absolute right-3 bottom-44 max-w-[13rem] bg-[var(--surface)] px-4 py-3 font-bold sm:right-0 sm:max-w-[16rem]"
             data-testid="nudge-bubble"
             exit={{ opacity: 0, scale: 0.96, y: 6 }}
             initial={{ opacity: 0, scale: 0.6, y: 16 }}
@@ -334,7 +334,7 @@ export function EndScene({ t }: { t: number }) {
             {done ? (
               <motion.div
                 animate={{ opacity: 1, scale: 1, rotate: -2 }}
-                className="deco-example-card deco-dither-shadow flex flex-wrap items-center gap-x-2 gap-y-2 justify-self-start bg-[var(--surface)] px-4 py-3 text-lg font-bold"
+                className="deco-example-card deco-dither-shadow flex flex-wrap items-center gap-x-2 gap-y-2 justify-self-start bg-[var(--surface)] px-4 py-3 text-body-l font-bold"
                 initial={{ opacity: 0, scale: 0.7, rotate: 4 }}
                 transition={POP}
               >
