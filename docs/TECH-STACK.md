@@ -65,6 +65,8 @@ This document lists every technology Dakoro uses, what each is for, and why it w
 
 **Eri, the mascot.** Eri (short for Yoruba "Ẹ̀rí ọkàn", conscience) is Dakoro's brand face; Buddy is the user's AI partner (a DiceBear avatar), never Eri. The model sheet is the landing sticker set (`eri-*` in the landing art manifest): a low plum bean with one short right-bent tuft, dark-plum oval eyes, a small curved smile and a honey-gold anchor charm. Eri appears on the landing page and brand kit in the painterly style, used sparingly as decoration (FAQ corner, footer, Get-the-link panel).
 
+**Landing navigation.** The logo and action controls float independently so they stay legible without covering the hero with a bar. A controlled HeroUI modal owns focus trapping, Escape, focus return and scroll locking. The menu uses a CSS clip-path reveal anchored to the trigger. Lenis pauses for the lifetime of the portal. Section links wait for the portal to detach before focusing and scrolling to the native fragment target. Reduced motion skips the reveal and pointer movement. The initial render shows the closed menu and the desktop CTA fallback without reading browser state.
+
 **No remote assets: landing scope.** The ban in 13 covers anything that phones home (avatar APIs, analytics, remote fonts). On the public landing page a click-to-load YouTube embed is allowed: no request of any kind goes to YouTube before the visitor clicks play (facade pattern — the iframe mounts only when the dialog opens), and the privacy page says so honestly. Fonts and art stay self-hosted everywhere; the rule is unchanged for the app itself.
 
 ## 5. State, data and validation
