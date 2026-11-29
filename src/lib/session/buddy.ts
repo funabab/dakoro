@@ -97,8 +97,8 @@ export function createBuddyReplies(options: {
         sentences += 1;
         if (sentences >= MAX_SENTENCES) full = true;
       }
-      if (speaksAloud) spoken?.speak(piece);
       captions?.generated(piece);
+      if (speaksAloud) spoken?.speak(piece);
       return true;
     }
 

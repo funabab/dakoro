@@ -1,11 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createFakeNano,
   createFakeNotifications,
   createFakePipManager,
+  createFakeSessionEnvironment,
   createFakeSpeechSession,
   createFakeTrustedClock,
 } from "./fakes";
 import type { SpeechSessionHandlers } from "./speech";
+
+const PLAN = { kind: "plan", goal: "lesson 4", plan: "read the chapter" } as const;
+
+function deferred() {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+async function flush(times = 8): Promise<void> {
+  for (let index = 0; index < times; index += 1) await Promise.resolve();
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -101,5 +117,88 @@ describe("the session fakes", () => {
     expect(notifications.closed).toEqual(["nudge"]);
     notifications.closeAll();
     expect(notifications.closed).toEqual(["nudge", "nudge", "time-up"]);
+  });
+
+  it("times streamed chunks and holds the reply open", async () => {
+    vi.useFakeTimers();
+    const hold = deferred();
+    const nano = createFakeNano({
+      stream: {
+        chunks: ["One. ", "Two. "],
+        firstChunkMs: 20,
+        chunkMs: 10,
+        hold: hold.promise,
+      },
+    });
+
+    const chunks: string[] = [];
+    const read = (async () => {
+      for await (const chunk of nano.stream({ schema: "buddy", prompt: "hi" })) {
+        chunks.push(chunk);
+      }
+    })();
+
+    await vi.advanceTimersByTimeAsync(19);
+    expect(chunks).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(chunks).toEqual(["One. "]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(chunks).toEqual(["One. ", "Two. "]);
+
+    let done = false;
+    void read.then(() => {
+      done = true;
+    });
+    await flush();
+    expect(done).toBe(false);
+    hold.resolve();
+    await read;
+    expect(done).toBe(true);
+  });
+
+  it("starts audio before a slow streamed reply finishes", async () => {
+    const environment = createFakeSessionEnvironment({
+      nano: {
+        buddy: "One. Two.",
+        stream: { chunks: ["One. ", "Two. "], firstChunkMs: 40, chunkMs: 40 },
+      },
+    });
+    const began = performance.now();
+    const reply = environment.buddy.reply(PLAN);
+    await vi.waitFor(() => expect(environment.voice.started.length).toBeGreaterThan(0));
+    const firstAudio = environment.voice.startedAt[0] ?? 0;
+    await reply;
+    const finished = performance.now();
+
+    expect(firstAudio - began).toBeLessThan(finished - began);
+    expect(environment.voice.started).toEqual(["One.", "Two."]);
+    expect(environment.captions.getSnapshot().text).toBe("One. Two.");
+  });
+
+  it("stops the streamed reply and its speech together", async () => {
+    const hold = deferred();
+    const environment = createFakeSessionEnvironment({
+      nano: {
+        buddy: "One. Two.",
+        stream: { chunks: ["One. ", "Two. "], holdAfter: 1, hold: hold.promise },
+      },
+      voice: { manual: true },
+    });
+
+    const reply = environment.buddy.reply(PLAN);
+    await flush();
+    expect(environment.voice.spoken).toEqual(["One."]);
+    environment.voice.playNext();
+    expect(environment.voice.started).toEqual(["One."]);
+    expect(environment.captions.getSnapshot().text).toBe("One.");
+
+    environment.buddy.cancel();
+    environment.voice.stop();
+    hold.resolve();
+    await expect(reply).rejects.toMatchObject({ name: "AbortError" });
+
+    expect(environment.voice.started).toEqual(["One."]);
+    expect(environment.voice.spoken).toEqual(["One."]);
+    expect(environment.captions.getSnapshot()).toEqual({ text: "", live: false });
   });
 });

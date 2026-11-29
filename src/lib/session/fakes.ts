@@ -41,7 +41,9 @@ export interface FakeNanoStreamOptions {
   readonly firstChunkMs?: number;
   /** Milliseconds between chunks. */
   readonly chunkMs?: number;
-  /** The stream stays open until this settles, so a test can watch it run. */
+  /** How many chunks are out before `hold` is awaited; defaults to all. */
+  readonly holdAfter?: number;
+  /** The stream pauses or stays open until this settles, for tests. */
   readonly hold?: Promise<void>;
 }
 
@@ -119,12 +121,16 @@ export function createFakeNano(options: FakeNanoOptions = {}): FakeNano {
       const answer = take(queues[request.schema]);
       const chunks = options.stream?.chunks ?? [answer];
       if (chunks.length === 0) return;
+      const holdAfter = options.stream?.holdAfter ?? chunks.length;
       await wait(options.stream?.firstChunkMs ?? 0);
       for (let index = 0; index < chunks.length; index += 1) {
+        if (request.signal?.aborted) return;
         if (index > 0) await wait(options.stream?.chunkMs ?? 0);
+        if (request.signal?.aborted) return;
         yield chunks[index] ?? "";
+        if (options.stream?.hold && index + 1 === holdAfter) await options.stream.hold;
       }
-      await options.stream?.hold;
+      if (options.stream?.hold && holdAfter > chunks.length) await options.stream.hold;
     },
     async ensureLoaded() {
       if (availability !== "available") throw new NanoUnavailableError(availability);
