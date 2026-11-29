@@ -216,8 +216,8 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
         awards,
       });
       const changes = pendingAwardChanges(computed, awards);
-      if (changes.length > 0) await store.writeAwards(changes);
-      const celebrated = changes
+      const applied = changes.length > 0 ? await store.writeAwards(changes) : [];
+      const celebrated = applied
         .map((change) =>
           celebrationFor({
             award: { id: change.award.id, title: change.award.title },
@@ -229,7 +229,7 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
       return {
         trigger,
         celebrated,
-        changed: changes.map((change) => change.award.id),
+        changed: applied.map((change) => change.award.id),
       } satisfies AwardEvaluation;
     },
 

@@ -94,6 +94,38 @@ describe("the progress API", () => {
     expect(store.activityEntries().filter((entry) => entry.kind === "award")).toHaveLength(4);
   });
 
+  it("earns a one-off award over a progress-only record, and celebrates it once", async () => {
+    const { store, api } = setup();
+    store.setNow(at(2026, 1, 4, 9, 30));
+    store.seedAward({
+      id: "try-them-all",
+      tier: null,
+      progress: 2,
+      earnedAt: null,
+      seenAt: null,
+    });
+    store.seedSession(sessionAt("2026-01-01", 25, { mode: "relaxed" }));
+    store.seedSession(sessionAt("2026-01-02", 25, { mode: "focused" }));
+    store.seedSession(sessionAt("2026-01-03", 25, { mode: "locked-in" }));
+
+    const first = await api.evaluateAwards({ kind: "app-open" });
+    expect(first.celebrated).toContainEqual({
+      awardId: "try-them-all",
+      title: "Try Them All",
+      tier: null,
+      change: "earned",
+    });
+    expect(store.awardRecord("try-them-all")).toMatchObject({
+      progress: 3,
+      earnedAt: at(2026, 1, 4, 9, 30),
+      seenAt: null,
+    });
+    expect(store.activityEntries().some((entry) => entry.id === "award-try-them-all")).toBe(true);
+
+    const second = await api.evaluateAwards({ kind: "app-open" });
+    expect(second.celebrated).toEqual([]);
+  });
+
   it("shows one unseen award at a time and marks them seen", async () => {
     const { store, api } = setup();
     store.setNow(at(2026, 1, 1, 9, 30));

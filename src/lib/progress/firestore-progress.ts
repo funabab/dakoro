@@ -363,9 +363,10 @@ export function createFirestoreProgressStore(
 
     async writeAwards(changes: readonly AwardChange[]) {
       const writes = changes.filter((change) => change.change !== null);
-      if (writes.length === 0) return;
+      if (writes.length === 0) return [];
       const ctx = await context();
       const { db, sdk, uid } = ctx;
+      let applied: AwardChange[] = [];
       await sdk.runTransaction(db, async (transaction) => {
         const plans: {
           change: AwardChange;
@@ -392,6 +393,7 @@ export function createFirestoreProgressStore(
           }
           plans.push({ change, awardRef, existing, activityRef, activityExists });
         }
+        const appliedNow: AwardChange[] = [];
         for (const plan of plans) {
           const { change, existing } = plan;
           const kind = change.change;
@@ -406,8 +408,12 @@ export function createFirestoreProgressStore(
           if (existing.exists()) {
             if (newRank < tierRank(existingTier)) continue;
             if (kind === "progress" && change.progress <= existingProgress) continue;
-            if (kind !== "progress" && newRank <= tierRank(existingTier)) continue;
+            // An earn only counts once, and an upgrade only moves forward.
+            // Neither gate may require a tier rank above zero: a one-off
+            // award (rank 0) earned over its own progress record is a new
+            // earn, not a sideways move.
             if (kind === "earned" && existingEarned) continue;
+            if (kind === "upgraded" && newRank <= tierRank(existingTier)) continue;
             transaction.update(plan.awardRef, {
               tier: change.tier,
               progress: Math.max(change.progress, existingProgress),
@@ -433,8 +439,11 @@ export function createFirestoreProgressStore(
               at: sdk.serverTimestamp(),
             });
           }
+          appliedNow.push(change);
         }
+        applied = appliedNow;
       });
+      return applied;
     },
 
     async markAwardsSeen(awardIds) {

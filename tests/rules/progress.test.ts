@@ -322,7 +322,10 @@ describe("the award rules (PRD 9.14)", () => {
 });
 
 describe("the progress store against the rules", () => {
-  async function seedFinishedSession(id = "s1"): Promise<void> {
+  async function seedFinishedSession(
+    id = "s1",
+    overrides: Record<string, unknown> = {},
+  ): Promise<void> {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
       const batch = writeBatch(db);
@@ -347,6 +350,7 @@ describe("the progress store against the rules", () => {
         startedAt: new Date("2026-11-20T09:00:00.000Z"),
         heartbeatAt: new Date("2026-11-20T09:25:00.000Z"),
         endedAt: new Date("2026-11-20T09:25:00.000Z"),
+        ...overrides,
       });
       await batch.commit();
     });
@@ -388,6 +392,38 @@ describe("the progress store against the rules", () => {
     expect(second.celebrated).toEqual([]);
     const after = await api.readActivity({ limit: 100 });
     expect(after.items.filter((item) => item.kind === "award")).toHaveLength(4);
+  });
+
+  it("earns a one-off award from a stored progress record, once", async () => {
+    await seedFinishedSession("s-relaxed", { mode: "relaxed" });
+    await seedFinishedSession("s-focused", { mode: "focused" });
+    await seedFinishedSession("s-locked", { mode: "locked-in" });
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "users/alice/awards/try-them-all"), {
+        id: "try-them-all",
+        tier: null,
+        progress: 2,
+        earnedAt: null,
+        seenAt: null,
+      });
+    });
+
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const api = createProgressApi({ store: storeFor(db), now: () => Date.now() });
+    const first = await api.evaluateAwards({ kind: "app-open" });
+    expect(first.celebrated).toContainEqual({
+      awardId: "try-them-all",
+      title: "Try Them All",
+      tier: null,
+      change: "earned",
+    });
+    const earned = await getDoc(doc(db, "users/alice/awards/try-them-all"));
+    expect(earned.get("progress")).toBe(3);
+    expect(earned.get("earnedAt")).toBeTruthy();
+    expect(earned.get("seenAt")).toBeNull();
+
+    const second = await api.evaluateAwards({ kind: "app-open" });
+    expect(second.celebrated).toEqual([]);
   });
 
   it("pages the log and marks unseen awards seen", async () => {

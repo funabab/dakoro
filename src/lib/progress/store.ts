@@ -31,8 +31,13 @@ export interface ProgressStore {
   readProfile(): Promise<ProgressProfile>;
   readRoutines(): Promise<RoutineFacts[]>;
   appendActivity(entries: readonly NewActivityEntry[]): Promise<void>;
-  /** Writes award records and their "earned/upgraded" activity entries together. */
-  writeAwards(changes: readonly AwardChange[]): Promise<void>;
+  /**
+   * Writes award records and their "earned/upgraded" activity entries
+   * together. Returns only the changes actually written: a change another
+   * device applied first is skipped and is not returned, so it is never
+   * celebrated a second time.
+   */
+  writeAwards(changes: readonly AwardChange[]): Promise<readonly AwardChange[]>;
   /** Marks earned awards seen; omitted ids mark every unseen one. */
   markAwardsSeen(awardIds?: readonly string[]): Promise<void>;
 }

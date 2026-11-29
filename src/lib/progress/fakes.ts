@@ -59,16 +59,23 @@ export function createFakeProgressStore(options: FakeProgressStoreOptions = {}):
     return options.now ? options.now() : clock.now;
   }
 
-  function storeAward(change: AwardChange): void {
+  function storeAward(change: AwardChange): boolean {
     const index = awards.findIndex((award) => award.id === change.award.id);
     const existing = index >= 0 ? awards[index] : undefined;
     const existingProgress = existing?.progress ?? 0;
     const existingRank = tierRank(existing?.tier ?? null);
-    if (change.change === null) return;
+    if (change.change === null) return false;
     if (existing) {
-      if (tierRank(change.tier) < existingRank) return;
-      if (change.change === "progress" && change.progress <= existingProgress) return;
-      if (change.change !== "progress" && tierRank(change.tier) <= existingRank) return;
+      if (tierRank(change.tier) < existingRank) return false;
+      if (change.change === "progress") {
+        if (change.progress <= existingProgress) return false;
+      } else if (change.change === "earned") {
+        // An earn is a new state, even for a one-off award whose tier rank is
+        // 0: a progress-only record must not swallow it.
+        if (existing.earnedAt !== null) return false;
+      } else if (tierRank(change.tier) <= existingRank) {
+        return false;
+      }
       awards[index] = {
         ...existing,
         tier: change.tier,
@@ -99,6 +106,7 @@ export function createFakeProgressStore(options: FakeProgressStoreOptions = {}):
         });
       }
     }
+    return true;
   }
 
   return {
@@ -175,7 +183,7 @@ export function createFakeProgressStore(options: FakeProgressStoreOptions = {}):
       }
     },
     async writeAwards(changes) {
-      for (const change of changes) storeAward(change);
+      return changes.filter((change) => storeAward(change));
     },
     async markAwardsSeen(awardIds) {
       const wanted = awardIds ? new Set(awardIds) : null;
