@@ -91,7 +91,7 @@ for (const viewport of [
     await expectNoOrphans(page, "landing");
 
     // The empty routines page and its one line.
-    await page.goto("/app?fakeChecks=all-ok");
+    await page.goto("/app?fakeChecks=all-ok&fakeSession=default");
     await page.getByRole("button", { name: "Continue as guest" }).click();
     await expect(page.locator("#buddy-title")).toBeVisible();
     await expectNoOrphans(page, "Buddy setup");
@@ -119,6 +119,44 @@ for (const viewport of [
     await expect(page.locator(".tooltip").last()).toBeVisible();
     await expectNoOrphans(page, "info tip");
     await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    // The session screens: intro with a tip open, share, watching, a nudge
+    // and the ended placeholder, on the session fakes.
+    await page
+      .getByRole("textbox", { name: "What are you trying to get done?" })
+      .fill("Pay the electricity bill and sort out the meter reading before Friday");
+    await page.waitForFunction(
+      () => (document.querySelector(".watch__names")?.children.length ?? 0) > 0,
+    );
+    // Focused mode nudges after a second off task, so the nudge copy is shown.
+    await page.getByRole("button", { name: "Mode: Relaxed" }).click();
+    await page.getByRole("menuitemradio", { name: /Focused/ }).click();
+    await page.locator(".composer").getByRole("button", { name: "Start session" }).click();
+    await expect(page.locator(".ses")).toBeVisible();
+    await expect(page.getByText(/What's your plan\?/)).toBeVisible();
+    await expectNoOrphans(page, "session intro");
+    await page.getByRole("button", { name: "About your plan" }).hover();
+    await expect(page.locator(".tooltip").last()).toBeVisible();
+    await expectNoOrphans(page, "session tip");
+    await page.getByRole("button", { name: "Skip" }).click();
+    await expect(page.getByRole("button", { name: "Share screen" })).toBeVisible();
+    await expectNoOrphans(page, "session share");
+    await page.getByRole("button", { name: "Share screen" }).click();
+    await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+    await expectNoOrphans(page, "session watching");
+    await page.evaluate(() => window.__sessionFake?.emitFrame("off-task"));
+    await page.waitForTimeout(1150);
+    await page.evaluate(() => window.__sessionFake?.emitFrame("off-task"));
+    await expect(page.getByText("Looks like you've drifted. Still on it?")).toBeVisible();
+    await expectNoOrphans(page, "session nudge");
+    await page.evaluate(() => window.__sessionFake?.emitFrame("on-task"));
+    await page.evaluate(() => window.__sessionFake?.emitShareStopped());
+    await expect(page.getByText("This session is saved.")).toBeVisible();
+    await expectNoOrphans(page, "session ended");
+    await page.getByRole("button", { name: "Back to dashboard" }).click();
+    await expect(page.locator("#dash-title")).toBeVisible();
 
     // The speech step's title and line.
     await page.goto("/app?fakeChecks=speech-only");
