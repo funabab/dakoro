@@ -17,19 +17,27 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    // Profile text as the app's Zod schema reads it: trimmed, non-empty and
+    // capped. The caps apply to the stored string; the client trims before it
+    // writes, and a value of only whitespace never passes (TECH-STACK 6).
+    function isProfileText(value, maxLength) {
+      return value is string
+        && value.size() > 0
+        && value.size() <= maxLength
+        && value.trim().size() > 0;
+    }
+
     // The name Buddy calls the user by, and Buddy's look, live on the account
     // record (PRD 9.1 step 5), so a returning account skips Buddy setup on a
     // new device. Buddy itself is always called Buddy.
     function isValidBuddy(buddy) {
       return buddy is map
-        && buddy.userName is string
-        && buddy.userName.size() > 0
+        && buddy.keys().hasOnly(['userName', 'avatar'])
+        && isProfileText(buddy.userName, 40)
         && buddy.avatar is map
         && buddy.avatar.keys().hasOnly(['style', 'seed'])
-        && buddy.avatar.style is string
-        && buddy.avatar.style.size() > 0
-        && buddy.avatar.seed is string
-        && buddy.avatar.seed.size() > 0;
+        && isProfileText(buddy.avatar.style, 64)
+        && isProfileText(buddy.avatar.seed, 64);
     }
 
     // The user's own record (PRD 9.2): created once at first sign-in, whether

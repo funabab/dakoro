@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { detectTimeZone, ensureUserRecord, readUserRecord } from "./user-record";
+import {
+  buddyProfileSchema,
+  detectTimeZone,
+  ensureUserRecord,
+  readUserRecord,
+} from "./user-record";
 
 const firestore = vi.hoisted(() => {
   const userRef = { path: "users/u1" };
@@ -56,6 +61,33 @@ describe("detectTimeZone", () => {
   });
 });
 
+describe("buddyProfileSchema", () => {
+  const avatar = { style: "bottts", seed: "dot" };
+
+  it("agrees with the rules on trimmed, non-empty, capped text", () => {
+    const parse = (userName: string) => buddyProfileSchema.safeParse({ userName, avatar });
+
+    expect(parse("Ada").success).toBe(true);
+    expect(parse("  Ada  ").success).toBe(true);
+    expect(parse("   ").success).toBe(false);
+    expect(parse("").success).toBe(false);
+    expect(parse("a".repeat(40)).success).toBe(true);
+    expect(parse("a".repeat(41)).success).toBe(false);
+    expect(
+      buddyProfileSchema.safeParse({
+        userName: "Ada",
+        avatar: { style: "s".repeat(64), seed: "d".repeat(64) },
+      }).success,
+    ).toBe(true);
+    expect(
+      buddyProfileSchema.safeParse({
+        userName: "Ada",
+        avatar: { style: "s".repeat(65), seed: "dot" },
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe("readUserRecord", () => {
   const record = {
     timeZone: "Africa/Lagos",
@@ -76,15 +108,30 @@ describe("readUserRecord", () => {
     await expect(readUserRecord("u1")).resolves.toBeNull();
   });
 
-  it("returns null when the record has no usable Buddy fields", async () => {
+  it("keeps the record when Buddy fields are unusable", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     firestore.getDoc.mockResolvedValue({
       exists: () => true,
       data: () => ({
         timeZone: "Africa/Lagos",
         createdAt: { seconds: 1 },
-        buddy: { userName: "", avatar: { style: "bottts", seed: "dot" } },
+        buddy: { userName: "   ", avatar: { style: "bottts", seed: "dot" } },
       }),
+    });
+
+    // A bad Buddy profile means Buddy setup again, not an unreadable account.
+    await expect(readUserRecord("u1")).resolves.toEqual({
+      timeZone: "Africa/Lagos",
+      createdAt: { seconds: 1 },
+    });
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it("returns null when the record itself is unreadable", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    firestore.getDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ timeZone: "", createdAt: { seconds: 1 } }),
     });
 
     await expect(readUserRecord("u1")).resolves.toBeNull();

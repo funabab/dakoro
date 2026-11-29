@@ -145,18 +145,49 @@ describe("the user record at users/{userId}", () => {
     const invalid = [
       { avatar: { style: "bottts", seed: "dot" } },
       { userName: "", avatar: { style: "bottts", seed: "dot" } },
+      { userName: "   ", avatar: { style: "bottts", seed: "dot" } },
       { userName: 42, avatar: { style: "bottts", seed: "dot" } },
       { userName: "Ada" },
       { userName: "Ada", avatar: { seed: "dot" } },
       { userName: "Ada", avatar: { style: "", seed: "dot" } },
+      { userName: "Ada", avatar: { style: "   ", seed: "dot" } },
+      { userName: "Ada", avatar: { style: "bottts", seed: "   " } },
       { userName: "Ada", avatar: { style: "bottts", seed: 7 } },
       { userName: "Ada", avatar: { style: "bottts", seed: "dot", extra: true } },
       { userName: "Ada", avatar: "bottts" },
+      { userName: "Ada", avatar: { style: "bottts", seed: "dot" }, extra: true },
       "Buddy",
     ];
     for (const buddy of invalid) {
       await assertFails(updateDoc(record, { buddy }));
     }
+  });
+
+  it("caps the name and the avatar text at the schema's limits", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    const avatar = (style: string, seed: string) => ({ style, seed });
+    await assertSucceeds(
+      updateDoc(record, {
+        buddy: { userName: "a".repeat(40), avatar: avatar("s".repeat(64), "d".repeat(64)) },
+      }),
+    );
+    await assertFails(
+      updateDoc(record, { buddy: { userName: "a".repeat(41), avatar: avatar("bottts", "dot") } }),
+    );
+    await assertFails(
+      updateDoc(record, { buddy: { userName: "Ada", avatar: avatar("s".repeat(65), "dot") } }),
+    );
+    await assertFails(
+      updateDoc(record, { buddy: { userName: "Ada", avatar: avatar("bottts", "d".repeat(65)) } }),
+    );
+
+    // The app trims before writing; surrounding spaces are the same value.
+    await assertSucceeds(
+      updateDoc(record, { buddy: { userName: "  Ada  ", avatar: avatar("bottts", "dot") } }),
+    );
   });
 
   it("rejects extra fields written with the Buddy profile", async () => {
