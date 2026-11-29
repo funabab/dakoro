@@ -25,6 +25,15 @@ declare global {
   var FIREBASE_APPCHECK_DEBUG_TOKEN: boolean | string | undefined;
 }
 
+/** Splits a validated `host:port` emulator address. */
+function emulatorAddress(address: string): { host: string; port: number } {
+  const separator = address.lastIndexOf(":");
+  return {
+    host: address.slice(0, separator),
+    port: Number(address.slice(separator + 1)),
+  };
+}
+
 let services: FirebaseServices | undefined;
 let dbPromise: Promise<Firestore> | undefined;
 /**
@@ -53,7 +62,9 @@ export function getFirebase(): FirebaseServices {
 
   const auth = getAuth(app);
   if (env.VITE_USE_EMULATORS) {
-    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+    connectAuthEmulator(auth, `http://${env.VITE_AUTH_EMULATOR_HOST}`, {
+      disableWarnings: true,
+    });
   }
 
   services = { app, auth };
@@ -84,7 +95,10 @@ export function getFirestoreDb(): Promise<Firestore> {
     const db = initializeFirestore(app, {
       localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
     });
-    if (env.VITE_USE_EMULATORS) connectFirestoreEmulator(db, "127.0.0.1", 8080);
+    if (env.VITE_USE_EMULATORS) {
+      const { host, port } = emulatorAddress(env.VITE_FIRESTORE_EMULATOR_HOST);
+      connectFirestoreEmulator(db, host, port);
+    }
     return db;
   })().catch((error: unknown) => {
     dbPromise = undefined;

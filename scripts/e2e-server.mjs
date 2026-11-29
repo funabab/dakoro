@@ -33,10 +33,12 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
+// Its own port, never the developer's :3000, shifted with the emulators when
+// this worktree sets an offset. Playwright sets reuseExistingServer: false, so
+// nothing older can be reused either.
+const port = Number(process.env.DAKORO_E2E_PORT ?? 3400);
 const server = await createServer({
-  // Its own port, never the developer's :3000. Playwright sets
-  // reuseExistingServer: false, so nothing older can be reused either.
-  server: { host: "127.0.0.1", port: 3400, strictPort: true },
+  server: { host: "127.0.0.1", port, strictPort: true },
 });
 await server.listen();
 server.printUrls();
