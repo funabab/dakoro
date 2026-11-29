@@ -32,15 +32,18 @@ function fakeDocument(): PipDocumentLike & { readonly appended: unknown[] } {
 
 interface FakePipWindow extends PipWindowLike {
   readonly document: PipDocumentLike & { readonly appended: unknown[] };
+  closed: boolean;
   emitPageHide(): void;
 }
 
 function fakeWindow(): FakePipWindow {
   let onHide: (() => void) | null = null;
   const document = fakeDocument();
-  return {
+  const win: FakePipWindow = {
     document,
+    closed: false,
     close() {
+      win.closed = true;
       onHide?.();
     },
     addEventListener(type, listener) {
@@ -53,6 +56,7 @@ function fakeWindow(): FakePipWindow {
       onHide?.();
     },
   };
+  return win;
 }
 
 function fakeSource(): PipSourceDocument {
@@ -110,6 +114,27 @@ describe("the PiP window manager", () => {
     expect(root.renders.at(-1)).toBe("Still Buddy");
   });
 
+  it("renders into a window that was opened before there was content", async () => {
+    const win = fakeWindow();
+    const root = fakeRoot();
+    const manager = createPipManager({
+      pip: { window: null, requestWindow: async () => win },
+      source: fakeSource(),
+      createRoot: () => root,
+    });
+
+    // The machine opens the window as soon as the session claims its slot;
+    // the sequence arrives later.
+    await expect(manager.open()).resolves.toBe(true);
+    expect(root.renders).toHaveLength(0);
+
+    manager.update(() => "Buddy");
+    expect(root.renders).toEqual(["Buddy"]);
+
+    await expect(manager.open(() => "Still Buddy")).resolves.toBe(true);
+    expect(root.renders.at(-1)).toBe("Still Buddy");
+  });
+
   it("detects the window closing and can reopen it", async () => {
     const win = fakeWindow();
     const roots: Array<PipRootLike & { unmounted: number }> = [];
@@ -156,6 +181,33 @@ describe("the PiP window manager", () => {
       createRoot: () => fakeRoot(),
     });
     await expect(rejected.open(() => "Buddy")).resolves.toBe(false);
+  });
+
+  it("does not adopt a window that arrives after dispose", async () => {
+    const win = fakeWindow();
+    let resolveWindow!: (value: PipWindowLike) => void;
+    const root = fakeRoot();
+    const manager = createPipManager({
+      pip: {
+        window: null,
+        requestWindow: () =>
+          new Promise<PipWindowLike>((resolve) => {
+            resolveWindow = resolve;
+          }),
+      },
+      source: fakeSource(),
+      createRoot: () => root,
+    });
+
+    const opening = manager.open(() => "Buddy");
+    manager.dispose();
+    resolveWindow(win);
+
+    await expect(opening).resolves.toBe(false);
+    expect(manager.isOpen()).toBe(false);
+    expect(root.unmounted).toBe(0);
+    expect(win.closed).toBe(true);
+    expect(win.document.appended).toHaveLength(0);
   });
 
   it("closes, unmounts and stops notifying after dispose", async () => {

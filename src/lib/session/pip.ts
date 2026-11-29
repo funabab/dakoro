@@ -117,6 +117,7 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
   let container: HTMLElement | null = null;
   let content: ((container: HTMLElement) => ReactNode) | null = null;
   let opening: Promise<boolean> | null = null;
+  let disposed = false;
 
   const onPageHide = (): void => {
     if (window) handleClosed(window);
@@ -136,18 +137,27 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
     for (const listener of closeListeners) listener();
   }
 
-  function renderInto(win: PipWindowLike): void {
-    if (!content) return;
+  /**
+   * The root is created as soon as the window exists, even before there is
+   * content to render (the machine auto-opens the window, then the sequence
+   * fills it). `update()` and a later `open(content)` need somewhere to render.
+   */
+  function ensureRoot(win: PipWindowLike): void {
+    if (root || container) return;
     const next = win.document.createElement("div");
     next.dataset.pipRoot = "";
     win.document.body.appendChild(next);
-    const nextRoot = rootFactory(next);
     container = next;
-    root = nextRoot;
-    nextRoot.render(content(next));
+    root = rootFactory(next);
+  }
+
+  function renderInto(win: PipWindowLike): void {
+    ensureRoot(win);
+    if (root && container && content) root.render(content(container));
   }
 
   async function open(nextContent?: PipContent): Promise<boolean> {
+    if (disposed) return false;
     if (nextContent) content = nextContent;
     if (window) {
       updateContent();
@@ -163,6 +173,16 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
           height: 480,
           disallowReturnToOpener: true,
         });
+        // `dispose()` may have run while the picker was open; a window that
+        // arrives after that must not be adopted or rendered.
+        if (disposed) {
+          try {
+            win.close();
+          } catch {
+            // Already gone.
+          }
+          return false;
+        }
         window = win;
         copyPageShell(sourceDocument(environment), win);
         win.addEventListener("pagehide", onPageHide);
@@ -180,6 +200,8 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
   }
 
   function updateContent(): void {
+    if (!window) return;
+    if (!root || !container) ensureRoot(window);
     if (!root || !container || !content) return;
     root.render(content(container));
   }
@@ -206,6 +228,7 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
       return () => closeListeners.delete(listener);
     },
     dispose() {
+      disposed = true;
       content = null;
       this.close();
       closeListeners.clear();
