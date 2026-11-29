@@ -499,16 +499,42 @@ test("@session-end the awards moment bursts confetti once, then releases it", as
   await reachWatchingWithClock(page, "awards");
   await page.clock.fastForward("25:00");
   await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
+
+  // Count the canvases added, not the module loads: a second burst would
+  // reuse the cached module, so one request alone proves nothing.
+  await page.evaluate(() => {
+    const tracked = window as unknown as { __awardCanvases?: number };
+    tracked.__awardCanvases = 0;
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof HTMLCanvasElement && node.classList.contains("award-confetti")) {
+            tracked.__awardCanvases = (tracked.__awardCanvases ?? 0) + 1;
+          }
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await page.getByRole("button", { name: "Done" }).click();
 
   await expect(page.getByText("3 new awards")).toBeVisible();
   await expect(page.getByText("First Anchor")).toBeVisible();
   await expect(page.locator("canvas.award-confetti")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { __awardCanvases?: number }).__awardCanvases ?? 0),
+    )
+    .toBe(1);
   expect(confettiRequests).toHaveLength(1);
 
-  // The burst finishes and everything it used is let go.
+  // The burst finishes and everything it used is let go, with no second one.
   await page.waitForTimeout(5000);
   await expect(page.locator("canvas.award-confetti")).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __awardCanvases?: number }).__awardCanvases ?? 0,
+    ),
+  ).toBe(1);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(
     page.getByText("This session is saved in this browser only. Sign in to keep it."),
