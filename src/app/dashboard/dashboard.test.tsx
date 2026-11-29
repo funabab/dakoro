@@ -272,6 +272,14 @@ describe("Dashboard composer growth", () => {
 });
 
 describe("Dashboard awards", () => {
+  it("reserves room under the page while the card shows, so it covers nothing", () => {
+    const { unmount } = render(<Dashboard data={{ ...EMPTY, awards: SAMPLE_AWARDS }} hour={19} />);
+    expect(document.querySelector(".dash")).toHaveAttribute("data-awards", "true");
+    unmount();
+    render(<Dashboard data={EMPTY} hour={19} />);
+    expect(document.querySelector(".dash")).not.toHaveAttribute("data-awards");
+  });
+
   it("shows one card for several awards, and dismisses it as seen", async () => {
     const user = userEvent.setup();
     const onAwardsSeen = vi.fn();

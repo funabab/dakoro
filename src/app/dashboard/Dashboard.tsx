@@ -128,7 +128,11 @@ export function Dashboard({
   }
 
   return (
-    <section aria-labelledby="dash-title" className="dash">
+    <section
+      aria-labelledby="dash-title"
+      className="dash"
+      data-awards={awards.length > 0 || undefined}
+    >
       <div className="dash__top">
         <span className="dash__mark">
           <img alt="Dakoro" className="app-mark-light" height={32} src={lockupLight} width={125} />

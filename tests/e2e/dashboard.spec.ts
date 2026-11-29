@@ -195,11 +195,24 @@ test("@dashboard the first visit asks for notifications once", async ({ page }) 
 });
 
 test("@dashboard the award card dismisses without covering the page", async ({ page }) => {
+  // Short enough that the dashboard scrolls, as it will with real data.
+  await page.setViewportSize({ width: 1280, height: 620 });
   await signInAndFinishBuddySetup(page, "&fakeAwards=many");
 
   const card = page.getByRole("status", { name: "New awards" });
   await expect(card).toBeVisible();
   await expect(card.getByText("3 new awards")).toBeVisible();
+
+  // Scrolled to the bottom, the reserved space keeps the last rows above the
+  // fixed card; nothing hides behind it, including a routine's Join button.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect
+    .poll(async () => {
+      const pair = await page.locator(".dash__pair").boundingBox();
+      const box = await card.boundingBox();
+      return pair && box ? pair.y + pair.height <= box.y : false;
+    })
+    .toBe(true);
 
   // The card is above the bottom edge and leaves the composer's Start button
   // and the routine Join buttons clickable.
