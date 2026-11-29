@@ -12,7 +12,9 @@
   "emulators": {
     "auth": { "port": 9099 },
     "firestore": { "port": 8080 },
-    "ui": { "enabled": true },
+    "ui": { "enabled": true, "port": 4000 },
+    "hub": { "port": 4400 },
+    "logging": { "port": 4500 },
     "singleProjectMode": true
   }
 }
