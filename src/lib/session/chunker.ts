@@ -99,9 +99,14 @@ function isAbbreviation(text: string, index: number): boolean {
   if (!before?.[1]) return false;
   const token = before[1].toLowerCase();
   const parts = token.split(".");
-  // U.S, e.g, Ph.D and a single initial (J. Smith) are not sentence ends.
-  if (parts.length > 1 && parts.every((part) => part.length === 1)) return true;
-  if (parts.at(-1)?.length === 1) return true;
+  // A dotted number (1.2.3, 3.14) is a number, not a sentence end.
+  if (parts.length > 1 && parts.every((part) => /^\p{N}+$/u.test(part))) return true;
+  // U.S, e.g and Ph.D are initialisms, and J. Smith starts with an initial.
+  if (parts.every((part) => part.length === 1) && /^\p{L}$/u.test(parts[0] ?? "")) {
+    return true;
+  }
+  const last = parts.at(-1) ?? "";
+  if (last.length === 1 && /^\p{L}$/u.test(last)) return true;
   if (parts.length > 1) return false;
   return ABBREVIATIONS.has(token);
 }

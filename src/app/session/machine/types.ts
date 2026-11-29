@@ -394,6 +394,8 @@ export interface SessionDeps {
   judge(input: JudgeInput): Promise<JudgeResult>;
   buddy: {
     reply(input: BuddyReplyInput): Promise<string>;
+    /** Stops a reply still streaming, for End, Skip or unmount (PRD 9.9). */
+    cancel(): void;
   };
   keyNames: {
     prepare(goal: string): void;
@@ -401,6 +403,10 @@ export interface SessionDeps {
   voice: {
     prepareNudgeLines(lines: readonly string[]): void | Promise<void>;
     speak(text: string): void;
+    /** A reply already spoken in streamed chunks; `speak()` ignores it once. */
+    markSpoken(text: string): void;
+    /** Stops the line playing and clears the queue without unloading. */
+    stop(): void;
   };
   notifications: {
     send(notification: SessionNotification): void;

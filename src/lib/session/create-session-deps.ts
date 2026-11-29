@@ -83,6 +83,8 @@ export interface CreateSessionDepsOptions {
   speechQuality?: SpeechQuality | (() => SpeechQuality | undefined);
   /** The spoken reply cap (PRD Appendix A, default 30). */
   spokenReplyLimitSeconds?: SessionSpeechOptions["limitSeconds"];
+  /** The "Buddy speaks aloud" setting, read for each reply (PRD 9.9). */
+  speaksAloud?: () => boolean;
   now?: () => number;
   newSessionId?: () => string;
   /**
@@ -193,7 +195,11 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
     readFrame: createFrameReader(nano).read,
   });
 
-  const buddy = createBuddyReplies({ nano });
+  const buddy = createBuddyReplies({
+    nano,
+    voice,
+    speaksAloud: options.speaksAloud ?? (() => true),
+  });
 
   return {
     now: options.now ?? (() => performance.now()),
@@ -247,6 +253,7 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
       basePersistence.dispose();
       keyNames.dispose();
       capture.dispose();
+      buddy.cancel();
       voice.unload();
       speech.dispose();
       pip.dispose();

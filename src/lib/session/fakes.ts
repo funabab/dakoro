@@ -371,31 +371,104 @@ export function createFakePipManager(options: FakePipManagerOptions = {}): FakeP
 
 export interface FakeSessionVoice extends SessionVoice {
   readonly prepared: string[][];
+  /** Every line requested, including each streamed chunk. */
   readonly spoken: string[];
+  /** Lines whose audio started, in order. */
+  readonly started: string[];
+  /** When each started line began, matching `started` by index. */
+  readonly startedAt: number[];
   readonly unloads: number;
+  readonly stops: number;
+  /** Starts the next queued line in manual mode. */
+  playNext(): void;
 }
 
-export function createFakeSessionVoice(): FakeSessionVoice {
+export interface FakeSessionVoiceOptions {
+  /**
+   * Lines wait for `playNext()` instead of starting on `speak()`, so a test
+   * can hold audio behind the text and prove captions never run ahead.
+   */
+  readonly manual?: boolean;
+}
+
+export function createFakeSessionVoice(options: FakeSessionVoiceOptions = {}): FakeSessionVoice {
   const prepared: string[][] = [];
   const spoken: string[] = [];
+  const started: string[] = [];
+  const startedAt: number[] = [];
+  const queue: string[] = [];
+  const startListeners = new Set<(text: string) => void>();
+  const endListeners = new Set<(text: string) => void>();
+  let streamedWhole: string | null = null;
   let unloads = 0;
+  let stops = 0;
   let loaded = false;
+
+  function settle(text: string): void {
+    for (const listener of endListeners) listener(text);
+  }
+
+  function startNext(): void {
+    const line = queue.shift();
+    if (line === undefined) return;
+    started.push(line);
+    startedAt.push(performance.now());
+    for (const listener of startListeners) listener(line);
+    settle(line);
+  }
+
   return {
     prepared,
     spoken,
+    started,
+    startedAt,
     get unloads() {
       return unloads;
+    },
+    get stops() {
+      return stops;
     },
     async prepareNudgeLines(lines) {
       prepared.push([...lines]);
       loaded = true;
     },
     speak(text) {
-      spoken.push(text);
+      const line = text.replace(/\s+/g, " ").trim();
+      if (line.length === 0) return;
+      if (streamedWhole !== null && line === streamedWhole) {
+        streamedWhole = null;
+        return;
+      }
+      spoken.push(line);
       loaded = true;
+      queue.push(line);
+      if (!options.manual) startNext();
+    },
+    markSpoken(text) {
+      const line = text.replace(/\s+/g, " ").trim();
+      streamedWhole = line.length > 0 ? line : null;
+    },
+    onLineStart(listener) {
+      startListeners.add(listener);
+      return () => startListeners.delete(listener);
+    },
+    onLineEnd(listener) {
+      endListeners.add(listener);
+      return () => endListeners.delete(listener);
+    },
+    stop() {
+      stops += 1;
+      queue.length = 0;
+      streamedWhole = null;
+      loaded = false;
+    },
+    playNext() {
+      startNext();
     },
     unload() {
       unloads += 1;
+      stops += 1;
+      queue.length = 0;
       loaded = false;
     },
     isLoaded: () => loaded,
@@ -534,6 +607,10 @@ export interface FakeSessionOptions {
   pip?: boolean | readonly boolean[];
   /** The quality onboarding settled on; absent means voice input is off. */
   speechQuality?: SpeechQuality | (() => SpeechQuality | undefined);
+  /** Hold each spoken line until the test calls `playNext()`. */
+  voice?: FakeSessionVoiceOptions;
+  /** Whether Buddy speaks aloud; defaults to true. */
+  speaksAloud?: boolean;
 }
 
 export interface FakeSessionEnvironment extends SessionEnvironment {
@@ -570,7 +647,7 @@ export function createFakeSessionEnvironment(
   const judge = createFakeJudge(options.judge);
   const persistence = createFakePersistence();
   const notifications = createFakeNotifications(options.notifications);
-  const voice = createFakeSessionVoice();
+  const voice = createFakeSessionVoice(options.voice);
   const pip = createFakePipManager({ open: options.pip });
   const speech = createFakeSpeechSession({ quality: options.speechQuality });
   const clock = createFakeTrustedClock({ now: options.now });
@@ -596,6 +673,7 @@ export function createFakeSessionEnvironment(
     clock,
     now: options.now,
     newSessionId: options.newSessionId,
+    speaksAloud: () => options.speaksAloud ?? true,
     onEvent: (event) => sink?.(event),
   });
 

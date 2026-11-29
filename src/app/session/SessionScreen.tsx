@@ -294,6 +294,13 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
   const quality: { current: SpeechQuality | undefined } = {
     current: fake ? (voiceInputOff ? undefined : "command") : undefined,
   };
+  const settings: SessionSettings = {
+    ...DEFAULT_SESSION_SETTINGS,
+    ...props.settings,
+    defaultDurationMinutes: setup.minutes,
+    defaultMode: setup.mode ?? "relaxed",
+    voiceInputAvailable: !voiceInputOff,
+  };
   const events = createEventQueue();
   let environment: SessionEnvironment;
   if (props.createEnvironment) {
@@ -310,16 +317,10 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
       },
       speechQuality: () => quality.current,
       spokenReplyLimitSeconds: config.spokenReplyLimitSeconds,
+      speaksAloud: () => settings.speaksAloud,
       onEvent: events.sink,
     });
   }
-  const settings: SessionSettings = {
-    ...DEFAULT_SESSION_SETTINGS,
-    ...props.settings,
-    defaultDurationMinutes: setup.minutes,
-    defaultMode: setup.mode ?? "relaxed",
-    voiceInputAvailable: !voiceInputOff,
-  };
   return {
     environment,
     events,
@@ -505,7 +506,15 @@ function SessionRunner({
     actor.send({ type: "SUBMIT_PLAN", plan: text }),
   );
 
-  const send = (event: SessionEvent) => actor.send(event);
+  const send = (event: SessionEvent) => {
+    // End and Skip stop the reply and the voice at the click, not when the
+    // screen finally unmounts (PRD 9.9).
+    if (event.type === "END" || event.type === "SKIP_PLAN") {
+      run.environment.buddy.cancel();
+      run.environment.voice.stop();
+    }
+    actor.send(event);
+  };
   const context = snapshot.context;
   const goal = context.goal || setup.goal;
   const keyNames = context.keyNames.length > 0 ? context.keyNames : setup.keyNames;

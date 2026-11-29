@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FALLBACK_REPLIES } from "~/app/session/machine/messages";
 import { createBuddyReplies } from "./buddy";
 import type { NanoGenerateRequest } from "./nano";
@@ -79,6 +79,75 @@ describe("Buddy's replies", () => {
       },
     });
     await expect(replies.reply(PLAN)).resolves.toBe("You started well.");
+  });
+
+  it("feeds each chunk to the voice before the whole reply exists", async () => {
+    const spoken: string[] = [];
+    let marked = "";
+    let release = (): void => undefined;
+    const rest = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const replies = createBuddyReplies({
+      nano: {
+        async *stream() {
+          yield "Nice plan. ";
+          await rest;
+          yield "Go get lesson 4.";
+        },
+      },
+      voice: { speak: (text) => spoken.push(text), markSpoken: (text) => (marked = text) },
+    });
+
+    const pending = replies.reply(PLAN);
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(spoken).toEqual(["Nice plan."]);
+
+    release();
+    await expect(pending).resolves.toBe("Nice plan. Go get lesson 4.");
+    expect(spoken).toEqual(["Nice plan.", "Go get lesson 4."]);
+    expect(marked).toBe("Nice plan. Go get lesson 4.");
+  });
+
+  it("says nothing when Buddy speaks aloud is off", async () => {
+    const spoken: string[] = [];
+    let marked = false;
+    const replies = createBuddyReplies({
+      nano: streaming("Nice plan. ", "Go get lesson 4."),
+      speaksAloud: () => false,
+      voice: {
+        speak: (text) => spoken.push(text),
+        markSpoken: () => {
+          marked = true;
+        },
+      },
+    });
+
+    await expect(replies.reply(PLAN)).resolves.toBe("Nice plan. Go get lesson 4.");
+    expect(spoken).toEqual([]);
+    expect(marked).toBe(false);
+  });
+
+  it("keeps the two-sentence and 300-character caps while streaming", async () => {
+    const third = vi.fn(() => "Third sentence.");
+    const replies = createBuddyReplies({
+      nano: {
+        async *stream() {
+          yield "One. Two. ";
+          yield third();
+        },
+      },
+    });
+    await expect(replies.reply(PLAN)).resolves.toBe("One. Two.");
+    expect(third).not.toHaveBeenCalled();
+  });
+
+  it("cuts an overlong sentence at a word, with an ellipsis", async () => {
+    const replies = createBuddyReplies({ nano: streaming("word ".repeat(100)) });
+    const reply = await replies.reply(PLAN);
+    expect(reply.length).toBeLessThanOrEqual(300);
+    expect(reply.endsWith("…")).toBe(true);
+    expect(reply).toBe(`${"word ".repeat(59).trimEnd()}…`);
   });
 
   it("starts the next reply cleanly and stops a cancelled one", async () => {

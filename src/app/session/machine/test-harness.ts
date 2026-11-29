@@ -44,6 +44,9 @@ export function createFakeSessionDeps(now: () => number) {
   const keyNamesPrepare = vi.fn((_goal: string): void => undefined);
   const prepareNudgeLines = vi.fn(async (_lines: readonly string[]): Promise<void> => undefined);
   const speak = vi.fn((_text: string): void => undefined);
+  const markSpoken = vi.fn((_text: string): void => undefined);
+  const stopVoice = vi.fn((): void => undefined);
+  const buddyCancel = vi.fn((): void => undefined);
   const notify = vi.fn((_notification: SessionNotification): void => undefined);
   const screenWatch = vi.fn(
     (send: (event: SessionScreenEvent) => void, _setup: ScreenSetup): void => {
@@ -73,9 +76,9 @@ export function createFakeSessionDeps(now: () => number) {
       abandon: persistenceAbandon,
     },
     judge,
-    buddy: { reply: buddyReply },
+    buddy: { reply: buddyReply, cancel: buddyCancel },
     keyNames: { prepare: keyNamesPrepare },
-    voice: { prepareNudgeLines, speak },
+    voice: { prepareNudgeLines, speak, markSpoken, stop: stopVoice },
     notifications: { send: notify },
     screen: {
       watch: screenWatch,
@@ -98,6 +101,7 @@ export function createFakeSessionDeps(now: () => number) {
     spies: {
       judge,
       buddyReply,
+      buddyCancel,
       persistenceStart,
       persistenceHeartbeat,
       persistenceFinish,
@@ -105,6 +109,8 @@ export function createFakeSessionDeps(now: () => number) {
       keyNamesPrepare,
       prepareNudgeLines,
       speak,
+      markSpoken,
+      stopVoice,
       notify,
       screenWatch,
       screenUnwatch,

@@ -194,4 +194,63 @@ describe("Buddy's session voice", () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(model.spoken).toHaveLength(2);
   });
+
+  it("stops the line and clears the queue without unloading", async () => {
+    const { context, voice } = setup();
+    voice.speak("First line.");
+    await settle();
+    voice.speak("Second line.");
+    voice.speak("Third line.");
+    voice.stop();
+    expect(context.sources[0]?.stops).toBe(1);
+    expect(voice.isLoaded()).toBe(true);
+
+    // A line after the stop still speaks: only the queue was cleared.
+    voice.speak("Fourth line.");
+    await settle();
+    expect(context.sources).toHaveLength(2);
+    expect(context.sources[1]?.starts).toBe(1);
+  });
+
+  it("reports each line when its audio starts and ends", async () => {
+    const { context, voice } = setup();
+    const started: string[] = [];
+    const ended: string[] = [];
+    voice.onLineStart((text) => started.push(text));
+    voice.onLineEnd((text) => ended.push(text));
+
+    voice.speak("First line.");
+    await settle();
+    expect(started).toEqual(["First line."]);
+    expect(ended).toEqual([]);
+    context.sources[0]?.finish();
+    await settle();
+    expect(ended).toEqual(["First line."]);
+  });
+
+  it("does not repeat a reply that was already spoken in chunks", async () => {
+    const { context, model, voice } = setup();
+    voice.speak("Nice plan.");
+    await settle();
+    context.sources[0]?.finish();
+    await settle();
+    voice.speak("Go get lesson 4.");
+    await settle();
+    context.sources[1]?.finish();
+    await settle();
+    voice.markSpoken("Nice plan. Go get lesson 4.");
+
+    // The machine's whole-line speak after the reply is the same words.
+    voice.speak("Nice plan. Go get lesson 4.");
+    await settle();
+    expect(context.sources).toHaveLength(2);
+    expect(model.spoken).toEqual(["Nice plan.", "Go get lesson 4."]);
+
+    // The guard is one-shot: a later new line with the same text is new.
+    voice.speak("Nice plan. Go get lesson 4.");
+    await settle();
+    context.sources[2]?.finish();
+    await settle();
+    expect(model.spoken).toHaveLength(3);
+  });
 });
