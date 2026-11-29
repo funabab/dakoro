@@ -19,18 +19,22 @@ async function signedInUid(page: Page): Promise<string> {
         const store = db
           .transaction("firebaseLocalStorage", "readonly")
           .objectStore("firebaseLocalStorage");
-        const entries = await new Promise<Array<{ fbase_key?: string; value?: string }>>(
+        const entries = await new Promise<Array<{ fbase_key?: string; value?: unknown }>>(
           (resolve, reject) => {
             const request = store.getAll();
             request.onsuccess = () =>
-              resolve(request.result as Array<{ fbase_key?: string; value?: string }>);
+              resolve(request.result as Array<{ fbase_key?: string; value?: unknown }>);
             request.onerror = () => reject(request.error);
           },
         );
         for (const entry of entries) {
           if (!entry.fbase_key?.includes(":authUser:")) continue;
-          const user = typeof entry.value === "string" ? JSON.parse(entry.value) : null;
-          if (typeof user?.uid === "string") return user.uid;
+          // The SDK stores the user as an object; older builds stored JSON
+          // text. Accept both so an upgrade doesn't break the spec.
+          const user = typeof entry.value === "string" ? JSON.parse(entry.value) : entry.value;
+          if (typeof (user as { uid?: unknown } | null)?.uid === "string") {
+            return (user as { uid: string }).uid;
+          }
         }
         return null;
       } finally {
@@ -83,9 +87,12 @@ async function appPaths(page: Page): Promise<string[]> {
  */
 test.describe("@auth", () => {
   test("a signed-out visit to an app URL lands on sign-in", async ({ page }) => {
-    await page.goto("/app/dashboard");
+    // The fake stands in for a browser that passes the Prompt API check;
+    // Chrome under Playwright has no LanguageModel, so the real check would
+    // (correctly) show the prompt step instead.
+    await page.goto("/app/dashboard?fakeChecks=all-ok");
 
-    await expect(page).toHaveURL(/\/app\/sign-in$/);
+    await expect(page).toHaveURL(/\/app\/sign-in\?fakeChecks=all-ok$/);
     await expect(page.getByRole("heading", { name: "Welcome to Dakoro" })).toBeVisible();
     // The gate redirect puts focus on the new screen's heading.
     await expect(page.locator("#sign-in-title")).toBeFocused();
@@ -182,20 +189,21 @@ test.describe("@auth", () => {
 
   test("gate redirects replace history so Back leaves the app", async ({ page }) => {
     await page.goto("/");
-    await page.goto("/app/dashboard");
-    await expect(page).toHaveURL(/\/app\/sign-in$/);
+    // Same reason as the first spec: the fake is the supported browser.
+    await page.goto("/app/dashboard?fakeChecks=all-ok");
+    await expect(page).toHaveURL(/\/app\/sign-in\?fakeChecks=all-ok$/);
 
     // Sign-in, Buddy setup and the dashboard are all replacements, not pushes.
     await page.getByRole("button", { name: "Continue as guest" }).click();
-    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup$/);
+    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=all-ok$/);
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page).toHaveURL(/\/app\/dashboard$/);
+    await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=all-ok$/);
 
-    // The brand goes to the dashboard itself, so it adds no second entry for
-    // Back to land on.
+    // The brand goes to the dashboard itself, keeping the query, so it adds
+    // no second entry for Back to land on.
     const historyLength = await page.evaluate(() => history.length);
     await page.getByRole("link", { name: "Dakoro home" }).click();
-    await expect(page).toHaveURL(/\/app\/dashboard$/);
+    await expect(page).toHaveURL(/\/app\/dashboard(\?fakeChecks=all-ok)?$/);
     expect(await page.evaluate(() => history.length)).toBe(historyLength);
 
     await page.goBack();
