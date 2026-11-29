@@ -419,3 +419,12 @@
     }
   }
 }
+
+/* Two buttons sharing the slot (the speech pack's "Try again" and "Skip"). */
+@layer components {
+  .dlc__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+}

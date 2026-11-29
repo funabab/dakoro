@@ -31,6 +31,8 @@ export interface TrailProgressProps {
   action?: ReactNode;
   /** Shown in the live line's place before the download starts. */
   idleNote?: ReactNode;
+  /** The live line for this step, when the default download wording doesn't fit. */
+  notes?: (phase: DownloadPhase, fraction: number) => string;
 }
 
 /**
@@ -53,13 +55,14 @@ export function TrailProgress({
   motion: motionOverride,
   action,
   idleNote,
+  notes = milestoneNote,
 }: TrailProgressProps) {
   const motion = useMotionPreference(motionOverride);
   const progress = useDisplayedProgress(phase === "done" ? 1 : fraction, motion);
   const percent = phase === "done" ? 100 : percentOf(fraction);
   const waiting = phase === "starting" || phase === "finishing";
   const layer = phase === "idle" || phase === "done" ? "action" : waiting ? "wait" : "number";
-  const note = milestoneNote(phase, fraction);
+  const note = notes(phase, fraction);
   return (
     <div className={`dl dl--${size}`} data-motion={motion} data-phase={phase}>
       <ProgressBar

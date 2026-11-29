@@ -9,14 +9,14 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useSyncExternalStore } from "react";
-import type { DownloadPhase } from "./download-progress/shared";
+import { type DownloadPhase, percentOf } from "./download-progress/shared";
 import { TrailProgress } from "./download-progress/TrailProgress";
 import { type FrameStepId, OnboardingFrame } from "./OnboardingFrame";
 
 const WIDE = "(min-width: 861px)";
 
 /** Phones get the compact size; everything wider gets the approved one. */
-function useWideStage() {
+export function useWideStage() {
   return useSyncExternalStore(
     (onChange) => {
       const query = window.matchMedia(WIDE);
@@ -30,10 +30,25 @@ function useWideStage() {
 
 type Fact = { icon: IconSvgElement; label: string };
 
+/** The voice model is small and the app fetches it, so Nano's "big one" lines don't fit. */
+function voiceNote(phase: DownloadPhase, fraction: number) {
+  if (phase === "idle") return "";
+  if (phase === "starting") return "Starting the download.";
+  if (phase === "finishing") return "Getting it ready.";
+  if (phase === "done") return "All set. It stays on this computer.";
+  return percentOf(fraction) < 50 ? "Off it goes. This one's quick." : "Nearly there.";
+}
+
 /** One title, one line of instruction, and the facts as icons with two or three words. */
 const MODELS: Record<
   "nano" | "voice",
-  { step: FrameStepId; title: string; why: string; facts: Fact[] }
+  {
+    step: FrameStepId;
+    title: string;
+    why: string;
+    facts: Fact[];
+    notes?: (phase: DownloadPhase, fraction: number) => string;
+  }
 > = {
   nano: {
     step: "nano-download",
@@ -53,6 +68,7 @@ const MODELS: Record<
       { icon: HardDriveIcon, label: "66 MB" },
       { icon: ComputerIcon, label: "On this computer" },
     ],
+    notes: voiceNote,
   },
 };
 
@@ -118,6 +134,7 @@ export function DownloadStep({
             </ul>
           }
           label={`${copy.title} download`}
+          notes={copy.notes}
           phase={isBefore ? "idle" : phase}
           size={size}
         />
