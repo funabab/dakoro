@@ -6,11 +6,10 @@ import { defineConfig } from "@playwright/test";
 // `pnpm test:e2e` starts the Auth and Firestore emulators around the run. The
 // server is always a fresh one on its own port: Playwright never reuses a
 // developer's `pnpm dev` on :3000, which would run with the real project's
-// config.
+// config. `DAKORO_EMULATOR_PORT_OFFSET` shifts both the emulators and this
+// server, so two worktrees can run the suite at once.
 const emulatorProject = process.env.GCLOUD_PROJECT ?? "demo-dakoro";
 const ci = process.env.CI === "true" || process.env.CI === "1";
-// A worktree can shift its emulators and this server (TECH-STACK 11); CI
-// leaves the offset unset and keeps 3,400.
 const serverPort = Number(process.env.DAKORO_E2E_PORT ?? 3400);
 const serverUrl = `http://127.0.0.1:${serverPort}`;
 const authEmulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
@@ -51,7 +50,7 @@ export default defineConfig({
     timeout: 120_000,
     // The app must use the same project id as the emulators, whatever the
     // developer's .env.local says, so fixtures can read what it wrote. Its
-    // emulator hosts follow the ports the emulator run exports.
+    // emulator hosts follow the ports `firebase emulators:exec` exported.
     env: {
       VITE_USE_EMULATORS: "true",
       VITE_FIREBASE_PROJECT_ID: emulatorProject,

@@ -41,10 +41,10 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
+// Its own port, never the developer's :3000, shifted with the emulators when
+// this worktree sets an offset. Playwright sets reuseExistingServer: false, so
+// nothing older can be reused either.
 const host = "127.0.0.1";
-// Its own port, never the developer's :3000; a worktree with shifted
-// emulators moves it too (TECH-STACK 11). Playwright sets
-// reuseExistingServer: false, so nothing older can be reused either.
 const port = Number(process.env.DAKORO_E2E_PORT ?? 3400);
 
 if (process.env.E2E_SERVE === "build") {
@@ -55,8 +55,6 @@ if (process.env.E2E_SERVE === "build") {
 } else {
   const { createServer } = await import("vite");
   const server = await createServer({
-    // Its own port, never the developer's :3000. Playwright sets
-    // reuseExistingServer: false, so nothing older can be reused either.
     server: { host, port, strictPort: true },
   });
   await server.listen();

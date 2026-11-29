@@ -13,6 +13,12 @@ const flag = (fallback: boolean) =>
     .enum(["true", "false"])
     .default(fallback ? "true" : "false")
     .transform((value) => value === "true");
+const hostPort = (fallback: string) =>
+  z
+    .string()
+    .trim()
+    .regex(/^[\w.-]+:\d{2,5}$/, "must be host:port")
+    .default(fallback);
 
 export const envSchema = z.object({
   // Firebase web config: public identifiers, not secrets.
@@ -28,8 +34,12 @@ export const envSchema = z.object({
   VITE_APPCHECK_PROVIDER: z.enum(["enterprise", "v3"]).default("enterprise"),
   VITE_APPCHECK_DEBUG: flag(false),
 
-  // Local development against the Firebase Emulator Suite.
+  // Local development against the Firebase Emulator Suite. The hosts are set
+  // by `pnpm test:e2e` when a worktree shifts its emulator ports; the defaults
+  // are the project's usual ports.
   VITE_USE_EMULATORS: flag(false),
+  VITE_AUTH_EMULATOR_HOST: hostPort("127.0.0.1:9099"),
+  VITE_FIRESTORE_EMULATOR_HOST: hostPort("127.0.0.1:8080"),
 
   // Build-time switch for the deterministic e2e fakes (?fakeChecks=,
   // ?fakeSession=, ...). Development and tests always have them; a
