@@ -222,10 +222,10 @@ jobs:
       # result, and a flaky shard's retry runs in its own job.
       fail-fast: false
       matrix:
-        # Three shards for ~15 spec files: each shard repeats ~35 s of setup,
+        # Four shards for ~15 spec files: each shard repeats ~45 s of setup,
         # so more shards would spend more time on setup than they save. The
         # measured shard times are in TECH-STACK 12.
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       # The relevance diff needs the PR's base, head and merge base, so pull
       # requests check out the full history. Pushes skip the detection (see
@@ -311,7 +311,7 @@ jobs:
           cp .env.example .env.local
           VITE_USE_EMULATORS=true VITE_FIREBASE_PROJECT_ID=demo-dakoro pnpm build
 
-      - name: Playwright (shard ${{ matrix.shard }}/3)
+      - name: Playwright (shard ${{ matrix.shard }}/4)
         if: steps.changes.outputs.e2e == 'true'
         # Serves the build with scripts/e2e-server.mjs (E2E_SERVE=build) and
         # starts the Auth and Firestore emulators around the run. The
@@ -323,7 +323,7 @@ jobs:
           VITE_FIREBASE_PROJECT_ID: demo-dakoro
         run: |
           pnpm exec firebase emulators:exec --only auth,firestore --project demo-dakoro \
-            "playwright test --shard=${{ matrix.shard }}/3"
+            "playwright test --shard=${{ matrix.shard }}/4"
 
       - name: Upload traces
         # Failed and retried tests only; enough to debug, cheap to keep.
