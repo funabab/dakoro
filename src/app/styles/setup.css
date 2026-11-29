@@ -24,6 +24,14 @@
     color: var(--muted);
   }
 
+  /* The one label inside a chip's menu or the duration popover. */
+  .setup-head {
+    padding: 8px 10px 2px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+
   .setup-chip__option {
     display: grid;
     flex: 1;

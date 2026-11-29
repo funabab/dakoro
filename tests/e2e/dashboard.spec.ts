@@ -51,7 +51,7 @@ for (const viewport of [
     await page.getByRole("menuitemradio", { name: /Focused/ }).click();
     await expect(page.getByRole("button", { name: "Mode: Focused" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Start session" }).click();
+    await page.locator(".composer").getByRole("button", { name: "Start session" }).click();
 
     // Setup hands the session screen exactly this; nothing pretends to run.
     await expect(page).toHaveURL(/\/app\/session/);
@@ -71,8 +71,18 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await signInAndFinishBuddySetup(page);
 
-    if (viewport.width <= 860) await page.getByRole("button", { name: "Menu" }).click();
-    await page.getByRole("button", { name: "Start session" }).click();
+    if (viewport.width <= 860) {
+      await page.getByRole("button", { name: "Menu" }).click();
+      await page
+        .getByRole("dialog", { name: "Menu" })
+        .getByRole("button", { name: "Start session" })
+        .click();
+    } else {
+      await page
+        .getByRole("complementary", { name: "App" })
+        .getByRole("button", { name: "Start session" })
+        .click();
+    }
 
     const dialog = page.getByRole("dialog", { name: "Start a session" });
     await expect(dialog).toBeVisible();
@@ -85,7 +95,9 @@ for (const viewport of [
     // The Watching-for row reserves its place: typing moves nothing.
     const watchingBefore = await boxOf(page, '[data-watching="true"]');
     const actionsBefore = await boxOf(page, ".setup-form__actions");
-    await dialog.getByRole("textbox").fill("Thesis chapter 3");
+    await dialog
+      .getByRole("textbox", { name: "What are we getting done?" })
+      .fill("Thesis chapter 3");
     await expect(dialog.getByText("Watching for")).toBeVisible();
     expectSameBox(watchingBefore, await boxOf(page, '[data-watching="true"]'), "watching row");
     expectSameBox(actionsBefore, await boxOf(page, ".setup-form__actions"), "actions");

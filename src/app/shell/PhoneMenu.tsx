@@ -2,6 +2,7 @@ import { Button, Drawer } from "@heroui/react";
 import { Menu01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
+import { OverlayTips } from "../OverlayTips";
 import { Sidebar, type SidebarProps } from "./Sidebar";
 
 /**
@@ -47,27 +48,29 @@ export function PhoneMenu(props: Omit<SidebarProps, "collapsed" | "onToggle">) {
           <Drawer.Content placement="left">
             <Drawer.Dialog aria-label="Menu" className="phone-menu__drawer">
               <Drawer.CloseTrigger />
-              <Sidebar
-                {...props}
-                collapsed={false}
-                onNavigate={(page) => {
-                  props.onNavigate?.(page);
-                  close();
-                  focusChosenPage();
-                }}
-                onSettings={() => {
-                  props.onSettings?.();
-                  close();
-                  focusChosenPage();
-                }}
-                onStart={() => {
-                  // The setup modal lives in the shell, outside the drawer, so
-                  // the drawer closes first and the modal takes focus.
-                  props.onStart?.();
-                  close();
-                }}
-                onSignOut={props.onSignOut}
-              />
+              <OverlayTips>
+                <Sidebar
+                  {...props}
+                  collapsed={false}
+                  onNavigate={(page) => {
+                    props.onNavigate?.(page);
+                    close();
+                    focusChosenPage();
+                  }}
+                  onSettings={() => {
+                    props.onSettings?.();
+                    close();
+                    focusChosenPage();
+                  }}
+                  onStart={() => {
+                    // The setup modal lives in the shell, outside the drawer, so
+                    // the drawer closes first and the modal takes focus.
+                    props.onStart?.();
+                    close();
+                  }}
+                  onSignOut={props.onSignOut}
+                />
+              </OverlayTips>
             </Drawer.Dialog>
           </Drawer.Content>
         </Drawer.Backdrop>

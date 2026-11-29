@@ -241,7 +241,7 @@ function expectSameBoxesAgain(
 const BUDDY_PARTS = {
   face: ".buddy-step__face",
   name: ".buddy-step__name",
-  styles: ".buddy-pick__styles",
+  styles: ".buddy-pick__rail",
   grid: ".buddy-pick__grid",
   actions: ".buddy-step__actions",
 } as const;
@@ -270,7 +270,7 @@ for (const viewport of [
 
     // A style chosen by its face, then a character from the loaded grid.
     await page.getByRole("radio", { name: "Robots" }).click();
-    await page.getByRole("option", { name: "Character 3" }).click();
+    await page.getByRole("option", { name: "Character 3", exact: true }).click();
     expectSameBoxesAgain(before, await buddyBoxes(page), "style and character");
 
     // Back to Eri: the first cell of every style.
@@ -285,7 +285,7 @@ for (const viewport of [
 
 test("@onboarding a DiceBear choice is saved and drawn after a reload", async ({ page }) => {
   await openBuddySetup(page);
-  await page.getByRole("option", { name: "Character 3" }).click();
+  await page.getByRole("option", { name: "Character 3", exact: true }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
   await expect(page.locator(".dash-hero .buddy-avatar")).toHaveAttribute("data-kind", "dicebear");
@@ -299,7 +299,7 @@ test("@onboarding Eri stays the default, and picking Eri back saves it", async (
   await openBuddySetup(page);
   // The setup starts on Eri.
   await expect(page.locator(".buddy-step__face")).toHaveAttribute("data-kind", "eri");
-  await page.getByRole("option", { name: "Character 2" }).click();
+  await page.getByRole("option", { name: "Character 2", exact: true }).click();
   await expect(page.locator(".buddy-step__face")).toHaveAttribute("data-kind", "dicebear");
   await page.getByRole("option", { name: "Eri" }).click();
   await expect(page.locator(".buddy-step__face")).toHaveAttribute("data-kind", "eri");

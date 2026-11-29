@@ -21,13 +21,23 @@
     min-width: 0;
   }
 
-  .info-tip {
+  /* A label with its own line-height would break the 1lh match: the whole
+     row uses one line box, the label's. */
+  .info-line > :not(.info-tip) {
+    line-height: inherit;
+  }
+
+  /* Specific enough for HeroUI's `.button--icon-only.button--sm` size rules. */
+  .info-line .info-tip {
     display: grid;
     flex: none;
     place-items: center;
+    /* The icon takes the row's type, so 1lh is exactly the label's line. */
+    font: inherit;
     width: 22px;
     min-width: 22px;
     height: 1lh;
+    min-height: 0;
     margin: 0;
     padding: 0;
     border-radius: var(--radius-control-pill);
@@ -39,7 +49,7 @@
     display: block;
   }
 
-  .info-tip:is(:hover, [data-hovered="true"], :focus-visible) {
+  .info-line .info-tip:is(:hover, [data-hovered="true"], :focus-visible) {
     color: var(--foreground);
   }
 

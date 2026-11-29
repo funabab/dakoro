@@ -4,6 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
 import type { SessionSetup } from "../dashboard/types";
 import { InfoTip } from "../InfoTip";
+import { OverlayTips } from "../OverlayTips";
 import { ChoiceRow, DurationPicker } from "./SetupControls";
 import {
   MODES,
@@ -50,7 +51,9 @@ export function SetupModal({ isOpen, onOpenChange, ...form }: SetupModalProps) {
           <Modal.Dialog aria-label="Start a session" className="setup-modal">
             <Modal.CloseTrigger />
             {/* Mounted with the dialog, so every opening starts from the defaults. */}
-            <SetupForm {...form} />
+            <OverlayTips>
+              <SetupForm {...form} />
+            </OverlayTips>
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

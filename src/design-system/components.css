@@ -1,4 +1,32 @@
 @layer components {
+  /*
+   * Overlays take their place from one scale (tokens.css). HeroUI puts every
+   * modal-level overlay on --z-index-overlay and leaves popovers and tooltips
+   * without a z-index, which let a tip open behind the modal it belonged to
+   * (owner bug, 2026-11-29).
+   */
+  :root {
+    --z-index-overlay: var(--z-modal);
+    --z-index-toast: var(--z-toast);
+  }
+
+  .drawer__backdrop {
+    z-index: var(--z-drawer);
+  }
+
+  .modal__backdrop,
+  .alert-dialog__backdrop {
+    z-index: var(--z-modal);
+  }
+
+  .popover {
+    z-index: var(--z-popover);
+  }
+
+  .tooltip {
+    z-index: var(--z-tooltip);
+  }
+
   .button {
     border: 2px solid transparent;
     border-radius: var(--radius-control-md);

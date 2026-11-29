@@ -125,6 +125,15 @@
     padding-inline: 12px;
   }
 
+  .again__title {
+    justify-content: flex-start;
+    margin-bottom: 2px;
+    padding-inline: 12px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+
   .again .again__row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
