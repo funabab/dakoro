@@ -249,14 +249,19 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
   };
 }
 
-/** The default API over Firestore, built once per app start. */
-let defaultApi: ProgressApi | null = null;
+/**
+ * The default API over Firestore. There is no singleton API: every call
+ * builds one from the latest options, so a `{ now }` passed later (the app
+ * start handing over the trusted clock) is never silently dropped for the
+ * rest of the session. The Firestore store itself is shared.
+ */
+let defaultStore: ProgressStore | null = null;
+let defaultOptions: Omit<ProgressApiOptions, "store"> = {};
 
 export function defaultProgressApi(options: Omit<ProgressApiOptions, "store"> = {}): ProgressApi {
-  if (!defaultApi) {
-    defaultApi = createProgressApi({ ...options, store: createFirestoreProgressStore() });
-  }
-  return defaultApi;
+  defaultOptions = { ...defaultOptions, ...options };
+  defaultStore ??= createFirestoreProgressStore();
+  return createProgressApi({ ...defaultOptions, store: defaultStore });
 }
 
 /** Turns a tier into the label the celebration shows. */
@@ -273,8 +278,9 @@ export function toActivityItems(entries: readonly StoredActivityEntry[]): Activi
 
 /*
  * The names the dashboard's data seams use (PRD 9.3). They share one default
- * API over Firestore; call `defaultProgressApi({ now: trustedClock.now })`
- * once at app start so "today" comes from the trusted clock.
+ * Firestore store, and each call takes the latest options. Call
+ * `defaultProgressApi({ now: trustedClock.now })` once at app start so every
+ * later "today" comes from the trusted clock (TECH-STACK 8.1).
  */
 export const readActivity = (page?: ActivityPage) => defaultProgressApi().readActivity(page);
 export const readCheckIns = (range?: CheckInRange) => defaultProgressApi().readCheckIns(range);
