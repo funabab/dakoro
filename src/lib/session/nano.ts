@@ -217,19 +217,25 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
     if (text.trim().length === 0) throw new Error("Gemini Nano returned an empty warm-up reply.");
   }
 
-  async function load(): Promise<void> {
+  async function warmUpGated(instance: NanoBackend): Promise<void> {
+    // The warm-up is a model call too, so it gets its own gate right before.
+    const availability = await instance.availability();
+    if (availability !== NANO_READY) throw new NanoUnavailableError(availability);
+    await warmUp(instance);
+  }
+
+  async function load(forceInitialize: boolean): Promise<void> {
     await enqueue(async () => {
       const instance = await backend();
       // The gate comes first: `initializeDeviceModel()` starts or awaits a
       // multi-GB download when the model is downloadable or downloading.
       const readiness = await instance.availability();
       if (readiness !== NANO_READY) throw new NanoUnavailableError(readiness);
-      await instance.initialize();
-      // The warm-up is a model call too, so it gets its own gate right before.
-      const afterInitialize = await instance.availability();
-      if (afterInitialize !== NANO_READY) throw new NanoUnavailableError(afterInitialize);
-      await warmUp(instance);
-      loaded = true;
+      if (forceInitialize || !loaded) {
+        await instance.initialize();
+        loaded = true;
+      }
+      await warmUpGated(instance);
     });
   }
 
@@ -251,8 +257,9 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
     },
 
     ensureLoaded() {
-      if (loaded) return Promise.resolve();
-      loading ??= load().finally(() => {
+      // Every setup entry warms Nano again: Chrome can unload it on its own,
+      // and a warm-up on a loaded model costs about 0.25 s (TECH-STACK 7.1).
+      loading ??= load(false).finally(() => {
         loading = null;
       });
       return loading;
@@ -261,7 +268,7 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
     async reload() {
       loaded = false;
       try {
-        await load();
+        await load(true);
         return true;
       } catch {
         return false;
