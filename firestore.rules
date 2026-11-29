@@ -17,12 +17,13 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
-    // Buddy's name and look live on the account record (PRD 9.1 step 5), so a
-    // returning account skips Buddy setup on a new device.
+    // The name Buddy calls the user by, and Buddy's look, live on the account
+    // record (PRD 9.1 step 5), so a returning account skips Buddy setup on a
+    // new device. Buddy itself is always called Buddy.
     function isValidBuddy(buddy) {
       return buddy is map
-        && buddy.name is string
-        && buddy.name.size() > 0
+        && buddy.userName is string
+        && buddy.userName.size() > 0
         && buddy.avatar is map
         && buddy.avatar.keys().hasOnly(['style', 'seed'])
         && buddy.avatar.style is string

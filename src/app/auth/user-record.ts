@@ -2,12 +2,13 @@ import { z } from "zod";
 import { getFirestoreDb } from "~/lib/firebase";
 
 /**
- * Buddy's name and look, stored on `users/{uid}` (PRD 9.1 step 5). The
- * approved Buddy setup writes these fields, so an account that has them has
- * already been through the step on any device.
+ * The name Buddy calls the user by, and Buddy's look, stored on `users/{uid}`
+ * (PRD 9.1 step 5). Buddy itself is always called Buddy. The approved Buddy
+ * setup writes these fields, so an account that has them has already been
+ * through the step on any device.
  */
 export const buddyProfileSchema = z.object({
-  name: z.string().trim().min(1),
+  userName: z.string().trim().min(1),
   avatar: z.object({
     style: z.string().trim().min(1),
     seed: z.string().trim().min(1),

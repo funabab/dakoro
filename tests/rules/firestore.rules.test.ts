@@ -124,14 +124,14 @@ describe("the user record at users/{userId}", () => {
     await assertFails(updateDoc(record, { createdAt: new Date("2026-01-01") }));
   });
 
-  it("lets the owner store Buddy's name and look", async () => {
+  it("lets the owner store the name Buddy calls the user and Buddy's look", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     const record = doc(db, "users/alice");
     await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
 
     await assertSucceeds(
       updateDoc(record, {
-        buddy: { name: "Buddy", avatar: { style: "bottts", seed: "dot" } },
+        buddy: { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
       }),
     );
     await assertSucceeds(getDoc(record));
@@ -144,14 +144,14 @@ describe("the user record at users/{userId}", () => {
 
     const invalid = [
       { avatar: { style: "bottts", seed: "dot" } },
-      { name: "", avatar: { style: "bottts", seed: "dot" } },
-      { name: 42, avatar: { style: "bottts", seed: "dot" } },
-      { name: "Buddy" },
-      { name: "Buddy", avatar: { seed: "dot" } },
-      { name: "Buddy", avatar: { style: "", seed: "dot" } },
-      { name: "Buddy", avatar: { style: "bottts", seed: 7 } },
-      { name: "Buddy", avatar: { style: "bottts", seed: "dot", extra: true } },
-      { name: "Buddy", avatar: "bottts" },
+      { userName: "", avatar: { style: "bottts", seed: "dot" } },
+      { userName: 42, avatar: { style: "bottts", seed: "dot" } },
+      { userName: "Ada" },
+      { userName: "Ada", avatar: { seed: "dot" } },
+      { userName: "Ada", avatar: { style: "", seed: "dot" } },
+      { userName: "Ada", avatar: { style: "bottts", seed: 7 } },
+      { userName: "Ada", avatar: { style: "bottts", seed: "dot", extra: true } },
+      { userName: "Ada", avatar: "bottts" },
       "Buddy",
     ];
     for (const buddy of invalid) {
@@ -166,7 +166,7 @@ describe("the user record at users/{userId}", () => {
 
     await assertFails(
       updateDoc(record, {
-        buddy: { name: "Buddy", avatar: { style: "bottts", seed: "dot" } },
+        buddy: { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
         theme: "dark",
       }),
     );

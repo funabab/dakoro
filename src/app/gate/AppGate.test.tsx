@@ -46,7 +46,7 @@ vi.mock("../auth/AuthProvider", async () => {
 // load, which the unit CI job doesn't have. Every render injects a loader.
 vi.mock("../auth/user-record", () => ({ readUserRecord: vi.fn() }));
 
-const BUDDY = { name: "Buddy", avatar: { style: "bottts", seed: "dot" } };
+const BUDDY = { userName: "Ada", avatar: { style: "bottts", seed: "dot" } };
 
 function account({ withBuddy = true }: { withBuddy?: boolean } = {}): UserRecord {
   return { timeZone: "Africa/Lagos", createdAt: null, ...(withBuddy ? { buddy: BUDDY } : {}) };

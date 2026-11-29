@@ -68,7 +68,8 @@ export interface GateInput {
  * Combines the device checks with the account record into the `missing` list
  * `resolveAppStep` consumes. Buddy setup is never taken from the device
  * checks, because it belongs to the account: it is missing unless
- * `users/{uid}` holds Buddy's name and look, whatever the device reports.
+ * `users/{uid}` holds the name Buddy calls the user by and Buddy's look,
+ * whatever the device reports.
  */
 export function missingOnboardingSteps({
   deviceMissing,

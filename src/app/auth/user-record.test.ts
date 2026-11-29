@@ -60,7 +60,7 @@ describe("readUserRecord", () => {
   const record = {
     timeZone: "Africa/Lagos",
     createdAt: { seconds: 1 },
-    buddy: { name: "Buddy", avatar: { style: "bottts", seed: "dot" } },
+    buddy: { userName: "Ada", avatar: { style: "bottts", seed: "dot" } },
   };
 
   it("returns the account record with its Buddy fields", async () => {
@@ -83,7 +83,7 @@ describe("readUserRecord", () => {
       data: () => ({
         timeZone: "Africa/Lagos",
         createdAt: { seconds: 1 },
-        buddy: { name: "", avatar: { style: "bottts", seed: "dot" } },
+        buddy: { userName: "", avatar: { style: "bottts", seed: "dot" } },
       }),
     });
 
