@@ -174,14 +174,16 @@ describe("the intro", () => {
 
     vi.useFakeTimers();
     try {
+      const baseline = vi.getTimerCount();
       fireEvent.click(screen.getByRole("button", { name: "Say it" }));
       expect(screen.getByText("Listening")).toBeVisible();
-      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      const during = vi.getTimerCount();
+      expect(during).toBeGreaterThan(baseline);
 
       act(() => environment.speech.emitListening(false));
 
       expect(screen.queryByText("Listening")).toBeNull();
-      expect(vi.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(during - 1);
     } finally {
       vi.useRealTimers();
     }
