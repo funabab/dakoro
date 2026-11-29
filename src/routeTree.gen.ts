@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as DesignSystemRouteImport } from './routes/design-system'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as PreviewOnboardingRouteImport } from './routes/preview.onboarding'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +41,11 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PreviewOnboardingRoute = PreviewOnboardingRouteImport.update({
+  id: '/preview/onboarding',
+  path: '/preview/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/preview/onboarding': typeof PreviewOnboardingRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/preview/onboarding': typeof PreviewOnboardingRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +70,33 @@ export interface FileRoutesById {
   '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/preview/onboarding': typeof PreviewOnboardingRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/app' | '/design-system' | '/privacy' | '/terms'
+  fullPaths:
+    | '/'
+    | '/app'
+    | '/design-system'
+    | '/privacy'
+    | '/terms'
+    | '/preview/onboarding'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/app' | '/design-system' | '/privacy' | '/terms'
-  id: '__root__' | '/' | '/app' | '/design-system' | '/privacy' | '/terms'
+  to:
+    | '/'
+    | '/app'
+    | '/design-system'
+    | '/privacy'
+    | '/terms'
+    | '/preview/onboarding'
+  id:
+    | '__root__'
+    | '/'
+    | '/app'
+    | '/design-system'
+    | '/privacy'
+    | '/terms'
+    | '/preview/onboarding'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -77,6 +105,7 @@ export interface RootRouteChildren {
   DesignSystemRoute: typeof DesignSystemRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  PreviewOnboardingRoute: typeof PreviewOnboardingRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -116,6 +145,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/preview/onboarding': {
+      id: '/preview/onboarding'
+      path: '/preview/onboarding'
+      fullPath: '/preview/onboarding'
+      preLoaderRoute: typeof PreviewOnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -125,6 +161,7 @@ const rootRouteChildren: RootRouteChildren = {
   DesignSystemRoute: DesignSystemRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  PreviewOnboardingRoute: PreviewOnboardingRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
