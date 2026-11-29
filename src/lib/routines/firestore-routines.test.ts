@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFakeFirestore } from "../../../tests/support/fake-firestore";
 import { changedEntryId, createdEntryId, missedEntryId, skipEntryId } from "./activity";
+import { createRoutineApi } from "./api";
 import {
   createFirestoreRoutineStore,
   routineData,
@@ -116,9 +117,10 @@ describe("the Firestore routines store", () => {
       kind: "routine-skipped",
       occurrenceAt: 1_796_000_400_000,
     });
-    expect(await store.skippedOccurrenceIds()).toEqual(new Set(["r1_1796000400000"]));
-    expect(await store.occurrenceMarks("r1")).toEqual([
+    expect(await store.skippedOccurrenceIds(["r1"])).toEqual(new Set(["r1_1796000400000"]));
+    expect(await store.occurrenceMarks(["r1"])).toEqual([
       {
+        routineId: "r1",
         kind: "routine-skipped",
         occurrenceId: "r1_1796000400000",
         occurrenceAt: 1_796_000_400_000,
@@ -177,6 +179,43 @@ describe("the Firestore routines store", () => {
     expect(await store.getLastVisit()).toBeNull();
     await store.touchLastVisit();
     expect(await store.getLastVisit()).toBe(NOW);
+  });
+
+  it("reads a year of marks once, not once per routine and over the whole log", async () => {
+    const { fake, store } = setup();
+    const api = createRoutineApi({
+      store,
+      now: () => NOW,
+      timeZone: "Europe/Berlin",
+      joinWindowMinutes: 10,
+    });
+    const live = Array.from({ length: 5 }, (_, index) => `live${index + 1}`);
+    const deleted = Array.from({ length: 9 }, (_, index) => `old${index + 1}`);
+    for (const id of [...live, ...deleted]) await store.create(id, content());
+    for (const id of deleted) await store.softDelete(id);
+
+    // A year of misses for every routine, live and deleted. Only the live ones
+    // are listed, so the read must be scoped to them.
+    for (const routineId of [...live, ...deleted]) {
+      for (let day = 0; day < 365; day++) {
+        const start = NOW - day * 86_400_000;
+        fake.seed(`users/alice/activity/miss_${routineId}_${start}`, {
+          kind: "routine-missed",
+          routineId,
+          routineName: "Morning reading",
+          occurrenceId: `${routineId}_${start}`,
+          occurrenceAt: start,
+          at: NOW,
+        });
+      }
+    }
+
+    fake.resetReads();
+    const listings = await api.listRoutineListings();
+    expect(listings).toHaveLength(5);
+    // The 14 routine documents plus one year of marks for the 5 live routines;
+    // the 9 deleted routines' marks are never read.
+    expect(fake.reads()).toBeLessThanOrEqual(2_000);
   });
 
   it("refuses to write a routine outside the stored shape", async () => {

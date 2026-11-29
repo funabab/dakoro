@@ -40,6 +40,8 @@ export interface RoutineActivityEntry extends RoutineActivityDraft {
 
 /** A skip or a miss already logged for one occurrence, without the rest of the entry. */
 export interface RoutineOccurrenceMark {
+  /** The routine the entry belongs to, so a shared query can group its marks. */
+  routineId: string;
   kind: "routine-skipped" | "routine-missed";
   occurrenceId: string;
   /** The occurrence's scheduled start, in milliseconds since the epoch. */

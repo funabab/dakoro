@@ -33,10 +33,10 @@ export interface RoutineStore {
   clearPin(id: string): Promise<void>;
   /** Creates each entry that doesn't exist yet; returns the ids it wrote. */
   logActivity(entries: readonly RoutineActivityDraft[]): Promise<string[]>;
-  /** The skips and misses logged against a routine, one per occurrence. */
-  occurrenceMarks(routineId: string): Promise<RoutineOccurrenceMark[]>;
-  /** The occurrence ids already logged as skipped. */
-  skippedOccurrenceIds(): Promise<ReadonlySet<string>>;
+  /** The skips and misses logged against these routines, one per occurrence. */
+  occurrenceMarks(routineIds: readonly string[]): Promise<RoutineOccurrenceMark[]>;
+  /** The occurrence ids already logged as skipped among these routines. */
+  skippedOccurrenceIds(routineIds: readonly string[]): Promise<ReadonlySet<string>>;
   /** Which of these occurrences a session was started for, any outcome. */
   joinedOccurrenceIds(ids: readonly string[]): Promise<ReadonlySet<string>>;
   /** The last visit's server time in milliseconds, or null on the first. */
@@ -123,7 +123,16 @@ function activityData(entry: RoutineActivityDraft, sdk: FirestoreSdk): Record<st
   };
 }
 
-const JOINED_CHUNK = 10;
+/** Firestore's limit on the values one `in` query may take. */
+const IN_CHUNK = 10;
+
+function inChunks(values: readonly string[]): string[][] {
+  const chunks: string[][] = [];
+  for (let index = 0; index < values.length; index += IN_CHUNK) {
+    chunks.push(values.slice(index, index + IN_CHUNK));
+  }
+  return chunks;
+}
 
 /** The default report for a routine the app can't read: skip it, say which. */
 function defaultUnreadableRoutine(id: string, error: Error): void {
@@ -248,34 +257,43 @@ export function createFirestoreRoutineStore(
       return written;
     },
 
-    async occurrenceMarks(routineId) {
+    async occurrenceMarks(routineIds) {
       const ctx = await context();
       const marks: RoutineOccurrenceMark[] = [];
-      for (const kind of ["routine-skipped", "routine-missed"] as const) {
+      for (const routineIdsChunk of inChunks(routineIds)) {
         const snapshot = await ctx.sdk.getDocs(
-          ctx.sdk.query(activityCollection(ctx), ctx.sdk.where("kind", "==", kind)),
+          ctx.sdk.query(activityCollection(ctx), ctx.sdk.where("routineId", "in", routineIdsChunk)),
         );
         for (const document of snapshot.docs) {
-          if (document.get("routineId") !== routineId) continue;
+          const kind = document.get("kind");
+          if (kind !== "routine-skipped" && kind !== "routine-missed") continue;
+          const routineId = document.get("routineId");
           const occurrenceId = document.get("occurrenceId");
           const occurrenceAt = document.get("occurrenceAt");
-          if (typeof occurrenceId === "string" && typeof occurrenceAt === "number") {
-            marks.push({ kind, occurrenceId, occurrenceAt });
+          if (
+            typeof routineId === "string" &&
+            typeof occurrenceId === "string" &&
+            typeof occurrenceAt === "number"
+          ) {
+            marks.push({ routineId, kind, occurrenceId, occurrenceAt });
           }
         }
       }
       return marks;
     },
 
-    async skippedOccurrenceIds() {
+    async skippedOccurrenceIds(routineIds) {
       const ctx = await context();
-      const snapshot = await ctx.sdk.getDocs(
-        ctx.sdk.query(activityCollection(ctx), ctx.sdk.where("kind", "==", "routine-skipped")),
-      );
       const ids = new Set<string>();
-      for (const document of snapshot.docs) {
-        const occurrenceId = document.get("occurrenceId");
-        if (typeof occurrenceId === "string") ids.add(occurrenceId);
+      for (const routineIdsChunk of inChunks(routineIds)) {
+        const snapshot = await ctx.sdk.getDocs(
+          ctx.sdk.query(activityCollection(ctx), ctx.sdk.where("routineId", "in", routineIdsChunk)),
+        );
+        for (const document of snapshot.docs) {
+          if (document.get("kind") !== "routine-skipped") continue;
+          const occurrenceId = document.get("occurrenceId");
+          if (typeof occurrenceId === "string") ids.add(occurrenceId);
+        }
       }
       return ids;
     },
@@ -283,8 +301,7 @@ export function createFirestoreRoutineStore(
     async joinedOccurrenceIds(ids) {
       const ctx = await context();
       const joined = new Set<string>();
-      for (let index = 0; index < ids.length; index += JOINED_CHUNK) {
-        const chunk = ids.slice(index, index + JOINED_CHUNK);
+      for (const chunk of inChunks(ids)) {
         if (chunk.length === 0) continue;
         const snapshot = await ctx.sdk.getDocs(
           ctx.sdk.query(

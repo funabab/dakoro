@@ -122,13 +122,14 @@ export function createFakeRoutineStore(options: FakeRoutineStoreOptions = {}): F
       return written;
     },
 
-    async occurrenceMarks(routineId) {
+    async occurrenceMarks(routineIds) {
       const marks: RoutineOccurrenceMark[] = [];
       for (const entry of activity) {
-        if (entry.routineId !== routineId) continue;
+        if (!routineIds.includes(entry.routineId)) continue;
         if (entry.kind !== "routine-skipped" && entry.kind !== "routine-missed") continue;
         if (entry.occurrenceId === null || entry.occurrenceAt === null) continue;
         marks.push({
+          routineId: entry.routineId,
           kind: entry.kind,
           occurrenceId: entry.occurrenceId,
           occurrenceAt: entry.occurrenceAt,
@@ -137,10 +138,15 @@ export function createFakeRoutineStore(options: FakeRoutineStoreOptions = {}): F
       return marks;
     },
 
-    async skippedOccurrenceIds() {
+    async skippedOccurrenceIds(routineIds) {
       return new Set(
         activity
-          .filter((entry) => entry.kind === "routine-skipped" && entry.occurrenceId !== null)
+          .filter(
+            (entry) =>
+              routineIds.includes(entry.routineId) &&
+              entry.kind === "routine-skipped" &&
+              entry.occurrenceId !== null,
+          )
           .map((entry) => entry.occurrenceId as string),
       );
     },

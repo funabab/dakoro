@@ -4,6 +4,7 @@ import {
   deletedEntryId,
   missedEntryId,
   type RoutineActivityDraft,
+  type RoutineOccurrenceMark,
   skipEntryId,
 } from "./activity";
 import type { RoutineStore } from "./firestore-routines";
@@ -191,12 +192,23 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
   const maxMinutes = options.maxSessionMinutes ?? DEFAULT_MAX_MINUTES;
   const newId = options.newId ?? defaultNewId;
 
-  /** The starts this routine's user has already skipped; they are never next. */
-  async function skippedStarts(routineId: string): Promise<ReadonlySet<number>> {
-    const marks = await options.store.occurrenceMarks(routineId);
+  function skippedStarts(marks: readonly RoutineOccurrenceMark[]): Set<number> {
     return new Set(
       marks.filter((mark) => mark.kind === "routine-skipped").map((mark) => mark.occurrenceAt),
     );
+  }
+
+  /** The marks of each routine, from one query shared by every listing. */
+  function marksByRoutine(
+    marks: readonly RoutineOccurrenceMark[],
+  ): ReadonlyMap<string, RoutineOccurrenceMark[]> {
+    const grouped = new Map<string, RoutineOccurrenceMark[]>();
+    for (const mark of marks) {
+      const routineMarks = grouped.get(mark.routineId);
+      if (routineMarks) routineMarks.push(mark);
+      else grouped.set(mark.routineId, [mark]);
+    }
+    return grouped;
   }
 
   /**
@@ -215,7 +227,7 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
       missedOccurrences(routine, { since, now: current, joinWindowMinutes }),
     );
     if (candidates.length === 0) return [];
-    const skipped = await options.store.skippedOccurrenceIds();
+    const skipped = await options.store.skippedOccurrenceIds(routines.map((routine) => routine.id));
     const joined = await options.store.joinedOccurrenceIds(
       candidates.map((occurrence) => occurrence.id),
     );
@@ -247,18 +259,19 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
     async listRoutineListings() {
       const current = now();
       const routines = (await options.store.list()).filter(isLive);
+      if (routines.length === 0) return [];
+      const marks = await options.store.occurrenceMarks(routines.map((routine) => routine.id));
+      const byRoutine = marksByRoutine(marks);
       const listings: RoutineListing[] = [];
       for (const routine of routines) {
-        const marks = await options.store.occurrenceMarks(routine.id);
-        const skipped = new Set(
-          marks.filter((mark) => mark.kind === "routine-skipped").map((mark) => mark.occurrenceAt),
-        );
+        const routineMarks = byRoutine.get(routine.id) ?? [];
+        const skipped = skippedStarts(routineMarks);
         const nextAt = nextStart(routine, current, joinWindowMinutes, skipped);
         // The most recent skip or miss before the next occurrence: the design
         // shows it as the line under "next" (RoutineListing.last).
         const before = nextAt ?? Number.POSITIVE_INFINITY;
         const lastMark =
-          marks
+          routineMarks
             .filter((mark) => mark.occurrenceAt < before)
             .sort((a, b) => b.occurrenceAt - a.occurrenceAt)[0] ?? null;
         listings.push({
@@ -361,7 +374,9 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
         .filter((occurrence) => occurrence.state !== "closed")
         .sort((a, b) => a.start - b.start);
       if (occurrences.length === 0) return [];
-      const skipped = await options.store.skippedOccurrenceIds();
+      const skipped = await options.store.skippedOccurrenceIds(
+        routines.map((routine) => routine.id),
+      );
       const joined = await options.store.joinedOccurrenceIds(occurrences.map((one) => one.id));
       return occurrences.filter(
         (occurrence) => !skipped.has(occurrence.id) && !joined.has(occurrence.id),
@@ -421,7 +436,8 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
     },
 
     async nextStart(routine) {
-      return nextStart(routine, now(), joinWindowMinutes, await skippedStarts(routine.id));
+      const marks = await options.store.occurrenceMarks([routine.id]);
+      return nextStart(routine, now(), joinWindowMinutes, skippedStarts(marks));
     },
 
     // The page turns a due occurrence into Join; the API exposes the same
