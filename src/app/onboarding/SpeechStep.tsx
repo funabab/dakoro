@@ -1,8 +1,7 @@
 import { Alert, Button } from "@heroui/react";
 import { useEffect, useRef, useState } from "react";
 import { setVoiceInputOff } from "~/lib/device/voice-input";
-import type { FrameStepId } from "./OnboardingFrame";
-import { OnboardingStepScreen } from "./OnboardingStepScreen";
+import { type FrameStepId, OnboardingFrame, StepColumn } from "./OnboardingFrame";
 
 type InstallPhase = "idle" | "installing" | "done" | "error";
 
@@ -35,6 +34,9 @@ export interface SpeechStepProps {
  * unsupported browser never reaches it and voice input stays off (the device
  * checks record that). Install and Skip both decide the voice-input flag for
  * the rest of the app, so the mic appears only when the pack is ready.
+ *
+ * Plain functional UI until its own design leaves review; it uses the shared
+ * step frame so the flow keeps one look.
  */
 export function SpeechStep({ onComplete, install, done }: SpeechStepProps) {
   const [phase, setPhase] = useState<InstallPhase>("idle");
@@ -81,50 +83,46 @@ export function SpeechStep({ onComplete, install, done }: SpeechStepProps) {
   const installing = phase === "installing";
 
   return (
-    <OnboardingStepScreen
-      actions={
-        phase === "done" ? (
-          <Button onPress={onComplete} variant="primary">
-            Continue
-          </Button>
-        ) : (
-          <>
-            <Button isPending={installing} onPress={startInstall} variant="primary">
-              {phase === "error" ? "Try again" : "Install the speech pack"}
+    <OnboardingFrame current="speech" done={done}>
+      <StepColumn
+        actions={
+          phase === "done" ? (
+            <Button onPress={onComplete} variant="primary">
+              Continue
             </Button>
-            <Button isDisabled={installing} onPress={skip} variant="secondary">
-              Skip voice input
-            </Button>
-          </>
-        )
-      }
-      description={
-        <p>
-          Voice input uses Chrome&apos;s English speech pack, so Dakoro downloads no speech model of
-          its own. Recognition happens on this computer; audio never leaves it.
+          ) : (
+            <>
+              <Button isPending={installing} onPress={startInstall} variant="primary">
+                {phase === "error" ? "Try again" : "Install the speech pack"}
+              </Button>
+              <Button isDisabled={installing} onPress={skip} variant="secondary">
+                Skip voice input
+              </Button>
+            </>
+          )
+        }
+        eri="point"
+        line="Chrome's English speech pack, so Dakoro downloads no speech model of its own. Recognition stays on this computer."
+        title="Set up voice input"
+        titleId="speech-title"
+      >
+        <p className="text-small text-muted" role="status">
+          {phase === "done"
+            ? "The speech pack is installed. Voice input is on."
+            : phase === "error"
+              ? "The speech pack isn't installed yet."
+              : "Chrome downloads the pack once; it may ask you to allow it."}
         </p>
-      }
-      done={done}
-      onContinue={onComplete}
-      step="speech"
-      title="Set up voice input"
-    >
-      <p className="text-small text-muted" role="status">
-        {phase === "done"
-          ? "The speech pack is installed. Voice input is on."
-          : phase === "error"
-            ? "The speech pack isn't installed yet."
-            : "Chrome downloads the pack once; it may ask you to allow it."}
-      </p>
-      {phase === "error" ? (
-        <Alert status="danger">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>The speech pack didn&apos;t install</Alert.Title>
-            <Alert.Description>{error}</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ) : null}
-    </OnboardingStepScreen>
+        {phase === "error" ? (
+          <Alert className="mt-3" status="danger">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Title>The speech pack didn&apos;t install</Alert.Title>
+              <Alert.Description>{error}</Alert.Description>
+            </Alert.Content>
+          </Alert>
+        ) : null}
+      </StepColumn>
+    </OnboardingFrame>
   );
 }
