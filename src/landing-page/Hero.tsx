@@ -8,7 +8,7 @@ import {
 } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HERO_ART, type HeroArtId } from "../landing/hero-art";
-import { FilmDialog, useFilmDialog, useHeroFrame } from "./FilmDialog";
+import { FilmDialog, useFilmDialog, useHeroFrame, useMediaQuery } from "./FilmDialog";
 import { PlayIcon } from "./icons";
 
 const HERO_ORDER: readonly HeroArtId[] = [
@@ -91,10 +91,10 @@ function Word({
  * window set into the headline. On scroll the section pins, the words part,
  * and the window's clip grows to full bleed, then the page releases.
  *
- * The window is ONE real button ("Play the Dakoro demo"). On fine pointers
- * the Eri play cursor shows over it; a static chip in the window's corner is
- * always visible for touch and keyboard. Reduced motion: no pin, no growth,
- * a still painting.
+ * The window is ONE real button ("Play the Dakoro demo"). On fine pointers a
+ * "Play demo" pill replaces the cursor over it, centred exactly on the
+ * pointer; a static chip in the window's corner is always visible for touch
+ * and keyboard. Reduced motion: no pin, no growth, a still painting.
  */
 export function Hero() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -102,12 +102,19 @@ export function Hero() {
   const desktopSlotRef = useRef<HTMLSpanElement>(null);
   const phoneSlotRef = useRef<HTMLSpanElement>(null);
   const mediaRef = useRef<HTMLButtonElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
 
   const dialog = useFilmDialog(mediaRef);
   const reduced = useReducedMotion() ?? false;
+  const finePointer = useMediaQuery("(hover: hover) and (pointer: fine)");
   const [measured, setMeasured] = useState(false);
+  const [pointerInside, setPointerInside] = useState(false);
   const [onScreen, setOnScreen] = useState(true);
   const index = useHeroFrame(HERO_ORDER.length, FRAME_MS, dialog.isOpen || !onScreen);
+  // Last pointer position, so scroll/resize can re-resolve the target under
+  // it: a fast scroll must never leave a stale pill behind.
+  const lastPointer = useRef({ x: 0, y: 0 });
+  const insideRef = useRef(false);
 
   const rect = useMotionValue<WindowRect>(NO_RECT);
   const stageSize = useMotionValue({ w: 0, h: 0 });
@@ -165,6 +172,32 @@ export function Hero() {
     };
   }, []);
 
+  // Re-resolve the hover target after scroll/resize from the last pointer
+  // position: the pill must never be visible outside the play region.
+  useEffect(() => {
+    let frame = 0;
+    const recheck = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!insideRef.current || dialog.isOpen) {
+          return;
+        }
+        const el = document.elementFromPoint(lastPointer.current.x, lastPointer.current.y);
+        if (!(el instanceof Element) || !el.closest(".hero-media")) {
+          insideRef.current = false;
+          setPointerInside(false);
+        }
+      });
+    };
+    window.addEventListener("scroll", recheck, { passive: true });
+    window.addEventListener("resize", recheck);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", recheck);
+      window.removeEventListener("resize", recheck);
+    };
+  }, [dialog.isOpen]);
+
   const grow = useTransform(scrollYProgress, (p) => (reduced ? 0 : growOf(p)));
   // Function-form transforms track every motion value they read.
   const clipPath = useTransform(() => {
@@ -214,8 +247,30 @@ export function Hero() {
   // A soft scrim arrives once the painting is big, so the chip stays legible.
   const scrimOpacity = useTransform(grow, [0.6, 1], [0, 1]);
 
+  const setInside = (v: boolean) => {
+    insideRef.current = v;
+    setPointerInside(v);
+  };
+
+  const movePill = (event: React.PointerEvent) => {
+    lastPointer.current = { x: event.clientX, y: event.clientY };
+    const pill = pillRef.current;
+    if (pill) {
+      // 1:1 with the pointer, centred on the hotspot: no offset, no easing.
+      pill.style.translate = `calc(${event.clientX}px - 50%) calc(${event.clientY}px - 50%)`;
+    }
+  };
+
+  const showPill = finePointer && pointerInside && !dialog.isOpen && !reduced;
+
   return (
-    <section aria-label="Introduction" className="hero" data-measured={measured} ref={sectionRef}>
+    <section
+      aria-label="Introduction"
+      className="hero"
+      data-measured={measured}
+      data-pointer-inside={showPill}
+      ref={sectionRef}
+    >
       <div className="hero-stage l-gridlines" ref={stageRef}>
         <motion.button
           aria-label="Play the Dakoro demo"
@@ -224,6 +279,14 @@ export function Hero() {
           onClick={() => {
             dialog.open();
           }}
+          onPointerEnter={(event) => {
+            movePill(event);
+            setInside(true);
+          }}
+          onPointerLeave={() => {
+            setInside(false);
+          }}
+          onPointerMove={movePill}
           ref={mediaRef}
           style={{ clipPath }}
           type="button"
@@ -299,6 +362,12 @@ export function Hero() {
         </div>
       </div>
 
+      <span aria-hidden="true" className="play-pill" data-visible={showPill} ref={pillRef}>
+        <span className="play-pill-inner">
+          <PlayIcon className="h-4 w-4" />
+          Play demo
+        </span>
+      </span>
       <FilmDialog dialog={dialog} />
     </section>
   );

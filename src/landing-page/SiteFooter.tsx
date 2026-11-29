@@ -31,7 +31,7 @@ function FooterEri() {
           <motion.span
             animate={{ opacity: 1, scale: 1, y: 0 }}
             aria-hidden="true"
-            className="deco-bubble deco-dither-shadow bubble-tail font-display absolute right-[55%] bottom-[96%] block w-max max-w-[16rem] bg-[var(--surface)] px-4 py-3 text-left text-lg leading-tight font-bold tracking-normal [--tail-x:calc(100%-36px)]"
+            className="deco-bubble deco-dither-shadow bubble-tail font-display pointer-events-none absolute right-[55%] bottom-[96%] block w-max max-w-[16rem] bg-[var(--surface)] px-4 py-3 text-left text-lg leading-tight font-bold tracking-normal [--tail-x:calc(100%-36px)]"
             exit={{ opacity: 0, scale: 0.9 }}
             initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7, y: 10 }}
             key={line}
@@ -47,7 +47,7 @@ function FooterEri() {
       </span>
       <button
         aria-label="Say hi to Eri"
-        className="group block h-full w-full cursor-pointer rounded-full focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)]"
+        className="group block h-full w-full cursor-pointer rounded-full [clip-path:inset(8%_12%_8%_10%)] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)]"
         onClick={() => {
           setLineIndex((i) => (i === null ? 0 : (i + 1) % ERI_LINES.length));
           setWiggle((w) => w + 1);
@@ -119,7 +119,7 @@ export function SiteFooter() {
           </ul>
         </div>
 
-        <div className="relative mt-[clamp(48px,8vw,120px)]">
+        <div className="relative mt-[clamp(96px,14vw,200px)]">
           <div className="t-wordmark relative inline-block select-none">
             <span aria-hidden="true">Dakoro</span>
             <FooterEri />

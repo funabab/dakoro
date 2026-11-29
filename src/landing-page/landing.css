@@ -593,7 +593,9 @@
 
   .nav-menu-external a[aria-disabled="true"] {
     color: var(--muted);
-    cursor: default;
+    cursor:
+      url("/cursors/cursor-default-28.png") 3 3,
+      default;
   }
 
   .nav-menu-eri {
@@ -605,26 +607,6 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    html:has(.l-nav:hover, .nav-menu-overlay:hover) .site-cursor {
-      visibility: hidden;
-    }
-
-    .nav-menu-overlay.modal__backdrop,
-    .nav-menu-overlay .nav-menu-external a[aria-disabled] {
-      cursor:
-        url("/cursors/cursor-default-48.png") 3 3,
-        auto;
-    }
-
-    html
-      body
-      :is(.l-nav, .nav-menu-overlay)
-      :is(a[href]:not([aria-disabled]), button:not(:disabled)) {
-      cursor:
-        url("/cursors/cursor-pointer-48.png") 6 3,
-        pointer;
-    }
-
     .nav-toggle:hover .nav-toggle-face {
       background: var(--peel-fill);
       color: light-dark(var(--foreground), var(--background));
@@ -1051,6 +1033,73 @@
     transition: opacity 160ms ease-out;
   }
 
+  .play-pill {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding-inline: 16px 20px;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-pill);
+    background: var(--accent);
+    color: var(--accent-foreground);
+    font-weight: 700;
+    font-size: 1rem;
+    white-space: nowrap;
+    box-shadow: 4px 4px 0 var(--print-ink);
+    pointer-events: none;
+    opacity: 0;
+    /* Position is written straight to `translate` on every pointermove (1:1, no lag). */
+    will-change: translate;
+  }
+
+  .play-pill-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    scale: 0.6;
+    transition: scale 200ms var(--l-spring);
+  }
+
+  .play-pill[data-visible="true"] {
+    opacity: 1;
+  }
+
+  .play-pill[data-visible="true"] .play-pill-inner {
+    scale: 1;
+  }
+
+  /*
+   * The corner chip is the play affordance on touch/coarse pointers (and
+   * for keyboard focus). On fine pointers the Play demo pill owns the
+   * window, so the chip stays out of the way — it returns for keyboard
+   * focus, and under reduced motion where the pill never shows.
+   */
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .hero-chip {
+      display: none;
+    }
+
+    .hero:has(.hero-media:focus-visible) .hero-chip {
+      display: inline-flex;
+    }
+  }
+
+  /*
+   * The pill replaces the system cursor only while it is actually showing:
+   * after a fast scroll the pointer can sit over the window with the pill
+   * gone, and then the system cursor must come back.
+   */
+  @media (hover: hover) and (pointer: fine) {
+    .hero[data-pointer-inside="true"] .hero-media {
+      cursor: none;
+    }
+  }
+
   /* Reduced motion: no pin, no growth; a still window in the headline. */
   @media (prefers-reduced-motion: reduce) {
     .hero {
@@ -1390,17 +1439,6 @@
         grabbing;
     }
 
-    .landing-root .hero-media {
-      cursor:
-        url("/cursors/cursor-play-34.png") 20 20,
-        pointer;
-      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
-      cursor:
-        image-set(url("/cursors/cursor-play-34.png") 1x, url("/cursors/cursor-play-68.png") 2x) 20
-        20,
-        pointer;
-    }
-
     @media (resolution >= 2dppx) {
       .landing-root {
         --cursor-interactive: url("/cursors/cursor-pointer-56.png") 5 5, pointer;
@@ -1441,12 +1479,6 @@
         cursor:
           url("/cursors/cursor-grabbing-56.png") 28 28,
           grabbing;
-      }
-
-      .landing-root .hero-media {
-        cursor:
-          url("/cursors/cursor-play-68.png") 40 40,
-          pointer;
       }
     }
   }
