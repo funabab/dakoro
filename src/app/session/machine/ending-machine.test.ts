@@ -683,6 +683,35 @@ describe("9.7 end of session", () => {
     expect(session.actor.getSnapshot().context.outcome).toBe("interrupted");
   });
 
+  it("keeps the heartbeat beating until the save has landed", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    let resolveSave: (() => void) | undefined;
+    session.spies.persistenceFinish.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    await beginSession(session, { place: "offline" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+    expect(session.actor.getSnapshot().matches("saving")).toBe(true);
+    const beatsBefore = session.spies.persistenceHeartbeat.mock.calls.length;
+
+    session.clock.increment(1 * MINUTE);
+    expect(session.spies.persistenceHeartbeat.mock.calls.length).toBe(beatsBefore + 1);
+    expect(session.actor.getSnapshot().matches("saving")).toBe(true);
+
+    resolveSave?.();
+    await settle();
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    const beatsAfter = session.spies.persistenceHeartbeat.mock.calls.length;
+    session.clock.increment(3 * MINUTE);
+    expect(session.spies.persistenceHeartbeat.mock.calls.length).toBe(beatsAfter);
+  });
+
   it("writes a heartbeat every minute and records Interrupted on a heartbeat timeout", async () => {
     const session = createTestSession({ settings: { autoOpenPip: false } });
     await beginSession(session, { mode: "relaxed" });

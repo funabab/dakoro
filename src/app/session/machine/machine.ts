@@ -1327,29 +1327,56 @@ export function createSessionMachine(deps: SessionDeps) {
         },
       },
       saving: {
+        // PRD 9.7: the heartbeat keeps the record fresh until the save has
+        // landed. A slow or offline save must not let another device mark
+        // the session Interrupted first.
+        type: "parallel",
         entry: "stopShare",
-        // The save may be slow or offline; surface a retry after the call
-        // timeout instead of waiting forever.
-        after: {
-          callTimeout: { actions: "saveTimedOut" },
-        },
-        invoke: {
-          src: "saveSession",
-          input: ({ context }) => toSessionRecord(context),
-          onDone: { target: "finished" },
-          onError: { actions: "saveFailed" },
-        },
-        on: {
-          NETWORK_ONLINE: {
-            guard: "saveFailed",
-            target: "saving",
-            reenter: true,
-            actions: "clearSaveError",
+        states: {
+          save: {
+            initial: "attempt",
+            states: {
+              attempt: {
+                // The save may be slow or offline; surface a retry after the
+                // call timeout instead of waiting forever.
+                after: {
+                  callTimeout: { actions: "saveTimedOut" },
+                },
+                invoke: {
+                  src: "saveSession",
+                  input: ({ context }) => toSessionRecord(context),
+                  onDone: { target: "#session.finished" },
+                  onError: { actions: "saveFailed" },
+                },
+                on: {
+                  NETWORK_ONLINE: {
+                    guard: "saveFailed",
+                    target: "attempt",
+                    reenter: true,
+                    actions: "clearSaveError",
+                  },
+                  RETRY_SAVE: {
+                    target: "attempt",
+                    reenter: true,
+                    actions: "clearSaveError",
+                  },
+                },
+              },
+            },
           },
-          RETRY_SAVE: {
-            target: "saving",
-            reenter: true,
-            actions: "clearSaveError",
+          heartbeat: {
+            initial: "beating",
+            states: {
+              beating: {
+                after: {
+                  heartbeat: {
+                    target: "beating",
+                    reenter: true,
+                    actions: "heartbeat",
+                  },
+                },
+              },
+            },
           },
         },
       },
