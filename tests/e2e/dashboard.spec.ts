@@ -119,8 +119,8 @@ for (const viewport of [
     await expect(page).toHaveURL(/\/app\/session/);
     await expect(page.getByRole("heading", { name: "Session with Buddy" })).toBeVisible();
     // The goal is the session's first value; the key names repeat it in lower
-    // case, so match the exact case of the typed goal.
-    await expect(page.getByText("Thesis chapter 3", { exact: true })).toBeVisible();
+    // case, so check the goal element's own text rather than a loose match.
+    await expect(page.locator("#session-goal")).toHaveText("Goal: Thesis chapter 3");
     // The session's facts say "30 min", not the modal's "30 minutes".
     await expect(page.getByText("30 min")).toBeVisible();
     await expect(page.getByText("Relaxed", { exact: true })).toBeVisible();
