@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
+import { SIDEBAR_VISIBLE_QUERY } from "./useSidebarState";
 
 /** A memory router with the shell's real destinations, for its links. */
 function renderInRouter(node: ReactNode) {
@@ -37,11 +38,23 @@ const googleUser = { kind: "google", name: "Ada Lovelace", email: "ada@example.c
 
 beforeEach(() => {
   window.localStorage.clear();
+  // These tests run at desktop width, where the rail and its shortcut show.
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    matches: query === SIDEBAR_VISIBLE_QUERY,
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }));
 });
 
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 describe("AppShell", () => {

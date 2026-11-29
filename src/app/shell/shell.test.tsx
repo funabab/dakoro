@@ -1,8 +1,27 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getModelStatus, setModelStatus, useModelStatus } from "../model-status";
 import { useOnline } from "./useOnline";
 import { useSidebarState } from "./useSidebarState";
+
+/** A matchMedia answer for every query, so width tests are explicit. */
+function mediaQuery(matches: boolean): (query: string) => MediaQueryList {
+  return (query) => ({
+    matches,
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  });
+}
+
+beforeEach(() => {
+  // The sidebar is on screen by default here; each width test overrides it.
+  vi.spyOn(window, "matchMedia").mockImplementation(mediaQuery(true));
+});
 
 afterEach(() => {
   cleanup();
@@ -58,6 +77,46 @@ describe("useSidebarState", () => {
     expect(result.current.collapsed).toBe(false);
     act(() => result.current.toggle());
     expect(result.current.collapsed).toBe(true);
+  });
+
+  it("ignores Cmd/Ctrl+B at phone width, where the sidebar is hidden", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(mediaQuery(false));
+    const { result } = renderHook(() => useSidebarState());
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true }));
+    });
+
+    expect(result.current.collapsed).toBe(false);
+    expect(window.localStorage.getItem("dakoro-sidebar")).toBeNull();
+  });
+
+  it("leaves Cmd/Ctrl+B to inputs, textareas and contenteditable fields", () => {
+    const { result } = renderHook(() => useSidebarState());
+    const input = document.createElement("input");
+    const textarea = document.createElement("textarea");
+    const editor = document.createElement("div");
+    editor.setAttribute("contenteditable", "true");
+    const insideEditor = document.createElement("span");
+    editor.append(insideEditor);
+    document.body.append(input, textarea, editor);
+
+    try {
+      for (const target of [input, textarea, insideEditor]) {
+        act(() => {
+          target.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }),
+          );
+        });
+      }
+    } finally {
+      input.remove();
+      textarea.remove();
+      editor.remove();
+    }
+
+    expect(result.current.collapsed).toBe(false);
+    expect(window.localStorage.getItem("dakoro-sidebar")).toBeNull();
   });
 });
 
