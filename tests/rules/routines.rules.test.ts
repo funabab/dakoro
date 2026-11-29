@@ -172,6 +172,8 @@ describe("routines (PRD 9.11)", () => {
   it("pins the occurrence in the window and clears it without an edit", async () => {
     const ref = await seedRoutine();
     await assertSucceeds(updateDoc(ref, { pinned, updatedAt: serverTimestamp() }));
+    // Clearing a pin must not double as an edit.
+    await assertFails(updateDoc(ref, { name: "Renamed", pinned: null }));
     await assertSucceeds(updateDoc(ref, { pinned: null }));
 
     // Clearing an already empty pin is not a write the app makes.
@@ -190,6 +192,8 @@ describe("routines (PRD 9.11)", () => {
 
   it("refuses a hard delete and edits after the soft delete", async () => {
     const ref = await seedRoutine();
+    // A soft delete may not double as an edit either.
+    await assertFails(updateDoc(ref, { name: "Renamed", deletedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(ref, { deletedAt: serverTimestamp() }));
     await assertSucceeds(getDoc(ref));
     await assertFails(updateDoc(ref, { name: "Again", updatedAt: serverTimestamp() }));

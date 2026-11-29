@@ -436,12 +436,14 @@ service cloud.firestore {
             resource.data.deletedAt == null
             && request.resource.data.deletedAt == request.time
             && request.resource.data.updatedAt == resource.data.updatedAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt'])
           )
           || (
             resource.data.pinned != null
             && request.resource.data.pinned == null
             && request.resource.data.updatedAt == resource.data.updatedAt
             && request.resource.data.deletedAt == resource.data.deletedAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned'])
           )
         );
       allow delete: if false;
