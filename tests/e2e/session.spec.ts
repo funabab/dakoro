@@ -121,12 +121,16 @@ test("@session asks before leaving a running session", async ({ page }) => {
 });
 
 test("@session a finished session is not restarted by Back", async ({ page }) => {
-  await startSession(page, { goal: "Pay the bill" });
+  await startSession(page, { scenario: "done", goal: "Pay the bill" });
   await page.getByRole("button", { name: "Skip" }).click();
   await page.getByRole("button", { name: "Share screen" }).click();
   await page.getByRole("button", { name: "End" }).click();
-  await expect(page.getByText("This session is saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Back to dashboard" }).click();
+  await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(
+    page.getByText("This session is saved in this browser only. Sign in to keep it."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Not now" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
 
   await page.goBack();
