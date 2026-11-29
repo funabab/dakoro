@@ -73,7 +73,7 @@ function MarqueeRow({
   tilt: number;
 }) {
   return (
-    <div className="marquee-band" style={{ rotate: `${tilt}deg` }}>
+    <div className="marquee-band" style={{ ["--marquee-tilt" as string]: `${tilt}deg` }}>
       <div className="marquee">
         <div
           className="marquee-track"
@@ -141,7 +141,7 @@ function WhoForEri() {
       </span>
       <button
         aria-label="Say hi to Eri"
-        className="block h-full w-full cursor-pointer rounded-full focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)]"
+        className="block h-full w-full rounded-full focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)]"
         onClick={() => {
           setLineIndex((i) => (i === null ? 0 : (i + 1) % ERI_LINES.length));
           setHops((h) => h + 1);
@@ -160,7 +160,7 @@ function WhoForEri() {
             className="eri-bob h-full w-full"
             height={eri.height}
             loading="lazy"
-            sizes="200px"
+            sizes="(min-width: 768px) 15vw, 56px"
             src={eri.src}
             srcSet={eri.webpSrcset}
             width={eri.width}
@@ -179,7 +179,7 @@ function WhoForEri() {
  */
 export function WhoFor() {
   return (
-    <section aria-labelledby="who-for-title" className="l-section relative">
+    <section aria-labelledby="who-for-title" className="l-section relative" data-band="who-for">
       <div className="l-container">
         <RiseText
           as="h2"

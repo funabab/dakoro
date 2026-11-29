@@ -172,18 +172,34 @@ export function Hero() {
     };
   }, []);
 
+  // 1:1 with the pointer, centred on the hotspot: no offset, no easing.
+  const positionPill = useCallback((x: number, y: number) => {
+    const pill = pillRef.current;
+    if (pill) {
+      pill.style.translate = `calc(${x}px - 50%) calc(${y}px - 50%)`;
+    }
+  }, []);
+
   // Re-resolve the hover target after scroll/resize from the last pointer
-  // position: the pill must never be visible outside the play region.
+  // position: the window grows and shrinks under a stationary pointer, so a
+  // scroll can move the pointer into the play region (show, centred on it)
+  // or fling it outside (hide — never a stale pill after a fast scroll).
   useEffect(() => {
     let frame = 0;
     const recheck = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (!insideRef.current || dialog.isOpen) {
+        if (dialog.isOpen) {
           return;
         }
-        const el = document.elementFromPoint(lastPointer.current.x, lastPointer.current.y);
-        if (!(el instanceof Element) || !el.closest(".hero-media")) {
+        const { x, y } = lastPointer.current;
+        const el = document.elementFromPoint(x, y);
+        const over = el instanceof Element && !!el.closest(".hero-media");
+        if (over && !insideRef.current) {
+          positionPill(x, y);
+          insideRef.current = true;
+          setPointerInside(true);
+        } else if (!over && insideRef.current) {
           insideRef.current = false;
           setPointerInside(false);
         }
@@ -196,7 +212,7 @@ export function Hero() {
       window.removeEventListener("scroll", recheck);
       window.removeEventListener("resize", recheck);
     };
-  }, [dialog.isOpen]);
+  }, [dialog.isOpen, positionPill]);
 
   const grow = useTransform(scrollYProgress, (p) => (reduced ? 0 : growOf(p)));
   // Function-form transforms track every motion value they read.
@@ -254,10 +270,16 @@ export function Hero() {
 
   const movePill = (event: React.PointerEvent) => {
     lastPointer.current = { x: event.clientX, y: event.clientY };
-    const pill = pillRef.current;
-    if (pill) {
-      // 1:1 with the pointer, centred on the hotspot: no offset, no easing.
-      pill.style.translate = `calc(${event.clientX}px - 50%) calc(${event.clientY}px - 50%)`;
+    positionPill(event.clientX, event.clientY);
+    // Self-heal a missed pointerenter (first input into an unfocused
+    // window can arrive as a bare pointermove): a move over the play
+    // region can only come from inside it, clip-path clips hit-testing.
+    if (
+      !insideRef.current &&
+      event.target instanceof Element &&
+      event.target.closest(".hero-media")
+    ) {
+      setInside(true);
     }
   };
 
@@ -374,8 +396,6 @@ export function Hero() {
 }
 
 /** Before hydration the window shows the first painting's blurred placeholder. */
-const slotPlaceholder: React.CSSProperties = {
-  backgroundImage: `url("${HERO_ART["hero-1-desk-night"].placeholder}")`,
-  backgroundSize: "cover",
-  backgroundPosition: "center",
+const slotPlaceholder = {
+  ["--slot-art" as string]: `url("${HERO_ART["hero-1-desk-night"].placeholder}")`,
 };

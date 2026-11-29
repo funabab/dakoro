@@ -440,9 +440,6 @@
 
   .nav-menu-external a[aria-disabled="true"] {
     color: var(--muted);
-    cursor:
-      url("/cursors/cursor-default-28.png") 3 3,
-      default;
   }
 
   .nav-menu-eri {

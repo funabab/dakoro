@@ -38,7 +38,13 @@ export function PrivacySection() {
   const artRotate = useTransform(scrollYProgress, [0, 1], reduced ? [6, 6] : [12, 3]);
 
   return (
-    <section aria-labelledby="privacy-title" className="l-section relative" id="privacy">
+    <section
+      aria-labelledby="privacy-title"
+      className="l-section relative"
+      data-band="privacy"
+      data-scheme="dark"
+      id="privacy"
+    >
       <div className="l-container relative" ref={ref}>
         <RiseText
           as="h2"

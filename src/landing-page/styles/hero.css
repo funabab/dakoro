@@ -48,6 +48,9 @@
     margin-inline: 0.06em;
     translate: 0 0.04em;
     border-radius: 0.14em;
+    background-image: var(--slot-art, none);
+    background-size: cover;
+    background-position: center;
   }
 
   /* Keyboard focus ring drawn around the window (the clipped button can't show its own). */

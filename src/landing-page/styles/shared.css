@@ -45,17 +45,17 @@
    * Illustrated cursors (owner-approved set, `public/cursors/`). One image
    * per mode with its hotspot — see `cursors.ts` (single source; the URL
    * rules below are written from it because plain CSS cannot import it).
-   * Small cursors at 28px with a 56px @2x in image-set, Eri play at 34px
-   * with 68px @2x. A shared hotspot cannot serve both densities exactly,
-   * so a >=2dppx override pins the exact 2x hotspot. System fallbacks
-   * always present. This lives in the utilities layer (after Tailwind and
-   * HeroUI) with a single global rule per mode, so no component — not
-   * Tailwind's cursor-pointer, not HeroUI's cursor tokens, not .l-icon-button
-   * — can fall back to the native pointer. Disabled controls resolve to
-   * the default arrow art via HeroUI's own --cursor-disabled token.
-   * Fine pointers only, so touch keeps the system cursor; kept under
-   * prefers-reduced-motion (still images, no motion). Scoped to
-   * .landing-root: /app keeps system cursors.
+   * Every cursor is 28px with a 56px @2x in image-set. A shared hotspot
+   * cannot serve both densities exactly, so a >=2dppx override pins the
+   * exact 2x hotspot. System fallbacks always present. This lives in the
+   * utilities layer (after Tailwind and HeroUI) with a single global rule
+   * per mode, so no component — not Tailwind's cursor-pointer, not
+   * HeroUI's cursor tokens — can fall back to the native pointer.
+   * Disabled controls resolve to the default arrow art via HeroUI's own
+   * --cursor-disabled token. Fine pointers only, so touch keeps the
+   * system cursor; still images, so motion-safe. Scoped to .landing-root
+   * plus the portaled landing overlays (menu, film): /app keeps system
+   * cursors.
    */
   @media (hover: hover) and (pointer: fine) {
     .landing-root {
@@ -92,6 +92,60 @@
     }
 
     .landing-root :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
+      cursor:
+        url("/cursors/cursor-default-28.png") 3 3,
+        default;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(
+          url("/cursors/cursor-default-28.png") 1x,
+          url("/cursors/cursor-default-56.png") 2x
+        )
+        3 3,
+        default;
+    }
+
+    /*
+     * Portaled landing overlays (menu, film) render under <body>, outside
+     * .landing-root, so they inherit neither its cursors nor its tokens.
+     * Same art, rooted at the overlay instead.
+     */
+    .nav-menu-overlay,
+    .film-backdrop {
+      --cursor-interactive: url("/cursors/cursor-pointer-28.png") 3 3, pointer;
+      --cursor-disabled: url("/cursors/cursor-default-28.png") 3 3, default;
+      cursor:
+        url("/cursors/cursor-default-28.png") 3 3,
+        default;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(
+          url("/cursors/cursor-default-28.png") 1x,
+          url("/cursors/cursor-default-56.png") 2x
+        )
+        3 3,
+        default;
+    }
+
+    .nav-menu-overlay
+      :is(a, button, summary, [role="button"]):not(:disabled, [aria-disabled="true"]),
+    .film-backdrop :is(a, button, summary, [role="button"]):not(:disabled, [aria-disabled="true"]) {
+      cursor:
+        url("/cursors/cursor-pointer-28.png") 3 3,
+        pointer;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(
+          url("/cursors/cursor-pointer-28.png") 1x,
+          url("/cursors/cursor-pointer-56.png") 2x
+        )
+        3 3,
+        pointer;
+    }
+
+    .nav-menu-overlay
+      :is(a, button, summary, [role="button"]):is(:disabled, [aria-disabled="true"]),
+    .film-backdrop :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
       cursor:
         url("/cursors/cursor-default-28.png") 3 3,
         default;
@@ -160,6 +214,32 @@
       }
 
       .landing-root :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
+        cursor:
+          url("/cursors/cursor-default-56.png") 5 5,
+          default;
+      }
+
+      .nav-menu-overlay,
+      .film-backdrop {
+        --cursor-interactive: url("/cursors/cursor-pointer-56.png") 5 5, pointer;
+        --cursor-disabled: url("/cursors/cursor-default-56.png") 5 5, default;
+        cursor:
+          url("/cursors/cursor-default-56.png") 5 5,
+          default;
+      }
+
+      .nav-menu-overlay
+        :is(a, button, summary, [role="button"]):not(:disabled, [aria-disabled="true"]),
+      .film-backdrop
+        :is(a, button, summary, [role="button"]):not(:disabled, [aria-disabled="true"]) {
+        cursor:
+          url("/cursors/cursor-pointer-56.png") 5 5,
+          pointer;
+      }
+
+      .nav-menu-overlay
+        :is(a, button, summary, [role="button"]):is(:disabled, [aria-disabled="true"]),
+      .film-backdrop :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
         cursor:
           url("/cursors/cursor-default-56.png") 5 5,
           default;

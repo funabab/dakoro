@@ -135,7 +135,7 @@ function EriStage({ openIndex }: { openIndex: number | null }) {
       </span>
       <button
         aria-label="Say hi to Eri"
-        className="relative order-1 block h-28 w-28 shrink-0 cursor-pointer rounded-3xl focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)] lg:order-2 lg:mt-6 lg:h-56 lg:w-56"
+        className="relative order-1 block h-28 w-28 shrink-0 rounded-3xl focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)] lg:order-2 lg:mt-6 lg:h-56 lg:w-56"
         onClick={() => {
           setExtra((e) => e + 1);
           setHops((h) => h + 1);

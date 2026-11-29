@@ -18,7 +18,6 @@ function pngSize(path: string): { width: number; height: number } {
 const EXPECTED: Record<CursorMode, { size1x: number; size2x: number }> = {
   default: { size1x: 28, size2x: 56 },
   link: { size1x: 28, size2x: 56 },
-  play: { size1x: 34, size2x: 68 },
   grab: { size1x: 28, size2x: 56 },
   grabbing: { size1x: 28, size2x: 56 },
   text: { size1x: 28, size2x: 56 },

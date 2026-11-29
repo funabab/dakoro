@@ -1,0 +1,99 @@
+@layer components {
+  /* ---------- Section colour bands ----------
+   * The page is no longer one flat paper tone: the who-for field is plum,
+   * privacy drops to night, and the page passes through dusk on the way
+   * into the footer. Each band section paints its own background; the
+   * hand-offs are soft melts (gradients laid across each section's own
+   * padding), so colour always scrolls with the content and no text ever
+   * sits mid-melt. Static paint only — no animation, nothing to gate on
+   * reduced motion. Colours are literal (not color-mix) so tests can pin
+   * their contrast; see bands.test.ts.
+   */
+
+  .landing-root {
+    --band-paper: var(--background);
+    --band-plum: #ebdde6;
+    --band-night: #1d1729;
+    --band-dusk: #453160;
+    /* Melt height: the section's own top/bottom padding, so a melt never
+       reaches content. */
+    --band-melt: var(--l-section);
+  }
+
+  .dark .landing-root,
+  [data-theme="dark"] .landing-root {
+    --band-plum: #302743;
+    --band-dusk: #342531;
+  }
+
+  /* Band sections paint themselves and stack their melts under the content
+     (negative z-index over the section's own background, below in-flow
+     content — needs the section to be a stacking context). */
+  [data-band] {
+    position: relative;
+    isolation: isolate;
+  }
+
+  [data-band="who-for"] {
+    background: var(--band-plum);
+    /* Melt in from the paper page above, and back out to paper below. */
+    --band-prev: var(--band-paper);
+    --band-next: var(--band-paper);
+  }
+
+  /* Privacy sits on night in both themes, so the section runs on the full
+     dark token set (opt-in scope added to tokens.css) and its text keeps
+     the dark theme's contrast on the night field. */
+  [data-band="privacy"] {
+    background: var(--band-night);
+    --band-prev: var(--band-paper);
+    --band-next: var(--band-paper);
+  }
+
+  [data-scheme="dark"] {
+    color-scheme: dark;
+  }
+
+  /* The CTA's full-bleed art covers its band; the dusk hand-off becomes
+     visible where the art ends: dusk melts into the footer's paper across
+     the footer's own top padding. */
+  [data-band="cta"] {
+    background: var(--band-dusk);
+  }
+
+  .band-melt-top {
+    isolation: isolate;
+  }
+
+  .band-melt-top::after {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    z-index: -1;
+    height: clamp(64px, 10vw, 140px);
+    pointer-events: none;
+    content: "";
+    background: linear-gradient(to bottom, var(--band-dusk), transparent);
+  }
+
+  [data-band]::before,
+  [data-band]::after {
+    position: absolute;
+    inset-inline: 0;
+    z-index: -1;
+    pointer-events: none;
+    content: "";
+  }
+
+  [data-band]::before {
+    top: 0;
+    height: var(--band-melt);
+    background: linear-gradient(to bottom, var(--band-prev, transparent), transparent);
+  }
+
+  [data-band]::after {
+    bottom: 0;
+    height: var(--band-melt);
+    background: linear-gradient(to top, var(--band-next, transparent), transparent);
+  }
+}
