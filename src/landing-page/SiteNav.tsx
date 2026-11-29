@@ -11,10 +11,9 @@ import {
 } from "react";
 import lockupDark from "../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../assets/brand/logo-lockup-light.svg";
-import { useThemeState } from "../design-system/theme";
 import { SECTION_ART } from "../landing/section-art";
 import { STICKER_ART } from "../landing/sticker-art";
-import { ArrowIcon, MoonIcon, SunIcon } from "./icons";
+import { ArrowIcon } from "./icons";
 import { LandingCta } from "./LandingCta";
 import { getNavScroll, INITIAL_NAV_SCROLL, NAV_SCROLL_LOCK_EVENT } from "./nav-scroll";
 
@@ -29,7 +28,7 @@ const NAV_LINKS = [
 type SectionHref = (typeof NAV_LINKS)[number]["href"];
 
 function Wordmark({ decorative = false }: { decorative?: boolean }) {
-  // Theme is chosen by the root class, independent of the OS theme.
+  // Both marks are rendered; the root class picks the one that shows.
   const marks = (
     <>
       <img alt="" className="nav-mark-light" height={56} src={lockupLight} width={219} />
@@ -44,23 +43,6 @@ function Wordmark({ decorative = false }: { decorative?: boolean }) {
     <a aria-label="Dakoro home" className="nav-wordmark" href="/">
       {marks}
     </a>
-  );
-}
-
-function ThemeSwitch() {
-  const state = useThemeState();
-  const dark = state?.resolvedTheme === "dark";
-  return (
-    <button
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="nav-theme"
-      disabled={!state}
-      onClick={() => state?.setTheme(dark ? "light" : "dark")}
-      type="button"
-    >
-      {dark ? <SunIcon className="size-5" /> : <MoonIcon className="size-5" />}
-      <span>{dark ? "Light mode" : "Dark mode"}</span>
-    </button>
   );
 }
 
@@ -267,7 +249,6 @@ function NavMenu({
             </nav>
             <PreviewArt active={preview ?? current ?? "#how"} />
             <div className="nav-menu-foot">
-              <ThemeSwitch />
               <div className="nav-menu-external">
                 <a href="https://github.com/funabab/dakoro">GitHub</a>
                 <a
