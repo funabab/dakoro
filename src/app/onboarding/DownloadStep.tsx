@@ -137,7 +137,7 @@ export function DownloadStep({
         data-phase={failed ? "error" : undefined}
         data-size={size}
       >
-        <h1 className="dlc__title" data-part="title" id={titleId}>
+        <h1 className="dlc__title" data-part="title" id={titleId} tabIndex={-1}>
           {copy.title}
         </h1>
         <p className="dlc__hint" data-part="hint">

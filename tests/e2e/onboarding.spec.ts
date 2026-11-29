@@ -96,6 +96,54 @@ test("a stopped download keeps its composition and offers Try again", async ({ p
   expectSameBoxes(before, await partBoxes(page), "error");
 });
 
+test("every onboarding step focuses the heading it lands on", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app?fakeChecks=slowDownloads");
+  await page.getByRole("button", { name: "Continue as guest" }).click();
+
+  // The gate redirect lands on a mounted screen, so the screen itself has to
+  // make its heading focusable for the focus move to land. These are the real
+  // screens and their real headings, not the gate test's stubs.
+  await expect(page).toHaveURL(/\/app\/onboarding\/nano-download\?fakeChecks=slowDownloads$/);
+  await expect(page.locator("#nano-title")).toBeFocused();
+
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await expect(page).toHaveURL(/\/app\/onboarding\/voice-download\?fakeChecks=slowDownloads$/);
+  await expect(page.locator("#voice-title")).toBeFocused();
+
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await expect(page).toHaveURL(/\/app\/onboarding\/speech\?fakeChecks=slowDownloads$/);
+  await expect(page.locator("#speech-title")).toBeFocused();
+
+  await page.getByRole("button", { name: "Skip voice input" }).click();
+  await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=slowDownloads$/);
+  await expect(page.locator("#buddy-setup-title")).toBeFocused();
+
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=slowDownloads$/);
+  await expect(page.locator("#dash-title")).toBeFocused();
+});
+
+test("the Prompt API step focuses its heading", async ({ page }) => {
+  await page.goto("/app?fakeChecks=no-prompt-api");
+
+  await expect(page).toHaveURL(/\/app\/onboarding\/prompt-api\?fakeChecks=no-prompt-api$/);
+  await expect(page.locator("#prompt-api-title")).toBeFocused();
+});
+
+test("the cannot-run step focuses its heading", async ({ page }) => {
+  await page.goto("/app?fakeChecks=cannot-run");
+
+  await expect(page).toHaveURL(/\/app\/onboarding\/prompt-api\?fakeChecks=cannot-run$/);
+  await expect(page.locator("#cannot-run-title")).toBeFocused();
+});
+
 test("a browser without the Prompt API gets the switches", async ({ page }) => {
   await page.goto("/app?fakeChecks=no-prompt-api");
 

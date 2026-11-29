@@ -47,7 +47,8 @@ export function OnboardingFrame({
         </span>
         {current ? <StepTracker current={current} done={done} /> : null}
       </header>
-      <main className="app-frame__main" id="main">
+      {/* Focusable so the gate can fall back to it when a screen has no h1. */}
+      <main className="app-frame__main" id="main" tabIndex={-1}>
         {children}
       </main>
     </div>

@@ -137,6 +137,14 @@ describe("CannotRunNanoStep", () => {
 });
 
 describe("ModelDownloadStep: Gemini Nano", () => {
+  it("keeps the frame's main focusable for the gate's fallback", () => {
+    const fake = createFakePromptApi({ needsDownload: true });
+
+    render(<ModelDownloadStep download={fake.download} model="nano" onComplete={vi.fn()} />);
+
+    expect(document.getElementById("main")).toHaveAttribute("tabindex", "-1");
+  });
+
   it("downloads on the click, shows progress, and continues when done", async () => {
     const user = userEvent.setup();
     const fake = createFakePromptApi({ needsDownload: true });
