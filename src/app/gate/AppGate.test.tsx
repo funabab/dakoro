@@ -308,6 +308,13 @@ describe("AppGateProvider", () => {
 });
 
 describe("AppGate", () => {
+  it("keeps the query string across gate redirects", async () => {
+    const { paths } = renderGateRouter({ initialPath: "/app?fakeChecks=all-ok" });
+
+    await screen.findByRole("heading", { name: "Sign in screen" });
+    expect(paths.at(-1)).toBe("/app/sign-in?fakeChecks=all-ok");
+  });
+
   it("moves focus to the new screen's heading after a gate redirect", async () => {
     renderGateRouter();
 

@@ -183,10 +183,12 @@ export function AppGate() {
     if (!expected || pathname === expected) return;
     const target = appPathTarget(expected);
     redirected.current = true;
+    // `search: true` keeps the query string, so a development `?fakeChecks=`
+    // survives the gate's redirects and every screen sees the same scenario.
     if (target.to === "/app/onboarding/$step") {
-      void navigate({ ...target, replace: true });
+      void navigate({ ...target, replace: true, search: true });
     } else {
-      void navigate({ to: target.to, replace: true });
+      void navigate({ to: target.to, replace: true, search: true });
     }
   }, [expected, pathname, navigate]);
 
