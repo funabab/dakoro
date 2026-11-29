@@ -13,6 +13,11 @@ const PARTS = {
 type Box = { x: number; y: number; width: number; height: number };
 type Boxes = Record<keyof typeof PARTS, Box>;
 
+/** Release a `holdAtStart` fake download once the phase under test is measured. */
+async function releaseFakeDownload(page: Page) {
+  await page.evaluate(() => window.__fakeDownload?.release());
+}
+
 async function partBoxes(page: Page): Promise<Boxes> {
   return page.evaluate((selectors: Record<string, string>) => {
     const boxes: Record<string, Box> = {};
@@ -64,8 +69,11 @@ for (const viewport of VIEWPORTS) {
     await page.getByRole("button", { name: "Download" }).click();
 
     // Starting: the spinner owns the slot and Chrome has reported no number.
+    // The fake holds this phase until the test releases it, so a loaded run
+    // cannot skip past it between two polls.
     await expect(page.locator(".dl__wait[data-on]")).toBeVisible();
     const starting = await partBoxes(page);
+    await releaseFakeDownload(page);
 
     // Downloading: the number replaces the spinner in the same box.
     await expect(bar).toHaveAttribute("aria-valuenow", /.+/);
@@ -108,6 +116,7 @@ test("every onboarding step focuses the heading it lands on", async ({ page }) =
   await expect(page.locator("#nano-title")).toBeFocused();
 
   await page.getByRole("button", { name: "Download" }).click();
+  await releaseFakeDownload(page);
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
   await page.getByRole("button", { name: "Continue" }).click();
 

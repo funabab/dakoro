@@ -33,8 +33,10 @@ const FAKE_CHECK_OPTIONS: Record<FakeCheckScenario, FakeDeviceChecksOptions> = {
   "needs-nano": { promptApi: { needsDownload: true } },
   // Playwright measures the download composition while it moves: four reports
   // a quarter apart, 600ms each, so every phase (and its fades) stays observable.
+  // The first phase is held until the spec releases it, so a busy run cannot
+  // race past `starting`.
   slowDownloads: {
-    promptApi: { needsDownload: true, download: { stepMs: 600 } },
+    promptApi: { needsDownload: true, download: { stepMs: 600, holdAtStart: true } },
     voiceModel: { ready: false, download: { stepMs: 600 } },
     speech: { status: "missing" },
   },
