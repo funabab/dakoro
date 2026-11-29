@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  createPromptApiAdapter,
+  downloadNano,
   NANO_CREATE_OPTIONS,
   type NanoAvailability,
+  type NanoCreateOptions,
+  type NanoDownloadMonitor,
   type NanoLanguageModel,
+  type NanoSession,
   nanoNeedsDownload,
   type PromptApiEnvironment,
   promptApiStatus,
@@ -15,6 +20,14 @@ function languageModel(availability: NanoAvailability | Error | DOMException): N
       return availability;
     }),
     create: vi.fn(async () => ({ destroy: vi.fn() })),
+  };
+}
+
+function monitorEmitting(fractions: readonly number[]): NanoDownloadMonitor {
+  return {
+    addEventListener: (_type, listener) => {
+      for (const fraction of fractions) listener({ loaded: fraction });
+    },
   };
 }
 
@@ -88,5 +101,140 @@ describe("nanoNeedsDownload", () => {
     const model = languageModel("downloadable");
     await nanoNeedsDownload({ LanguageModel: model });
     expect(model.availability).toHaveBeenCalledWith(NANO_CREATE_OPTIONS);
+  });
+});
+
+describe("downloadNano", () => {
+  it("downloads with a monotonic fraction, then destroys the session", async () => {
+    const destroy = vi.fn();
+    const create = vi.fn(async (options?: NanoCreateOptions) => {
+      options?.monitor?.(monitorEmitting([0, 0, 0.4, 0.4, 0.9, 1, 2, -1]));
+      return { destroy };
+    });
+    const model: NanoLanguageModel = { availability: vi.fn(), create };
+    const seen: number[] = [];
+
+    await downloadNano((fraction) => seen.push(fraction), undefined, { LanguageModel: model });
+
+    expect(seen).toEqual([0, 0.4, 0.9, 0.99, 1]);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedInputs: NANO_CREATE_OPTIONS.expectedInputs,
+        expectedOutputs: NANO_CREATE_OPTIONS.expectedOutputs,
+        monitor: expect.any(Function),
+      }),
+    );
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
+  it("stays at 0 then jumps when the monitor only moves at the end", async () => {
+    const model: NanoLanguageModel = {
+      availability: vi.fn(),
+      create: vi.fn(async (options?: NanoCreateOptions) => {
+        options?.monitor?.(monitorEmitting([0, 0, 0, 0, 0.95]));
+        return { destroy: vi.fn() };
+      }),
+    };
+    const seen: number[] = [];
+
+    await downloadNano((fraction) => seen.push(fraction), undefined, { LanguageModel: model });
+
+    expect(seen).toEqual([0, 0.95, 1]);
+  });
+
+  it("passes the abort signal to Chrome", async () => {
+    const controller = new AbortController();
+    const create = vi.fn(async () => ({ destroy: vi.fn() }));
+    const model: NanoLanguageModel = { availability: vi.fn(), create };
+
+    await downloadNano(vi.fn(), controller.signal, { LanguageModel: model });
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ signal: controller.signal }));
+  });
+
+  it("does nothing when the signal is already aborted", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    controller.abort(reason);
+    const create = vi.fn(async () => ({ destroy: vi.fn() }));
+    const model: NanoLanguageModel = { availability: vi.fn(), create };
+
+    await expect(downloadNano(vi.fn(), controller.signal, { LanguageModel: model })).rejects.toBe(
+      reason,
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("surfaces the caller's reason when Chrome aborts the create", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    const model: NanoLanguageModel = {
+      availability: vi.fn(),
+      create: vi.fn(
+        (options?: NanoCreateOptions) =>
+          new Promise<NanoSession>((_resolve, reject) => {
+            options?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("Aborted", "AbortError")),
+            );
+          }),
+      ),
+    };
+
+    const download = downloadNano(vi.fn(), controller.signal, { LanguageModel: model });
+    controller.abort(reason);
+
+    await expect(download).rejects.toBe(reason);
+  });
+
+  it("destroys a session that resolves after an abort", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    const destroy = vi.fn();
+    let release: (() => void) | undefined;
+    const model: NanoLanguageModel = {
+      availability: vi.fn(),
+      create: vi.fn(
+        () =>
+          new Promise<NanoSession>((resolve) => {
+            release = () => resolve({ destroy });
+          }),
+      ),
+    };
+
+    const download = downloadNano(vi.fn(), controller.signal, { LanguageModel: model });
+    controller.abort(reason);
+    release?.();
+
+    await expect(download).rejects.toBe(reason);
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
+  it("propagates an error from Chrome and does not claim success", async () => {
+    const failure = new Error("disk full");
+    const model: NanoLanguageModel = {
+      availability: vi.fn(),
+      create: vi.fn(async (options?: NanoCreateOptions) => {
+        options?.monitor?.(monitorEmitting([0.3]));
+        throw failure;
+      }),
+    };
+    const seen: number[] = [];
+
+    await expect(
+      downloadNano((fraction) => seen.push(fraction), undefined, { LanguageModel: model }),
+    ).rejects.toBe(failure);
+    expect(seen).toEqual([0.3]);
+  });
+
+  it("fails clearly without the Prompt API", async () => {
+    await expect(downloadNano(vi.fn())).rejects.toThrow(/Prompt API is not available/);
+  });
+
+  it("is what the adapter's download() calls", async () => {
+    const create = vi.fn(async () => ({ destroy: vi.fn() }));
+    const model: NanoLanguageModel = { availability: vi.fn(), create };
+    const adapter = createPromptApiAdapter({ LanguageModel: model });
+    await adapter.download(vi.fn());
+    expect(create).toHaveBeenCalledOnce();
   });
 });

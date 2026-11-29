@@ -1,4 +1,6 @@
 import type { PromptApiStatus } from "~/app/onboarding/steps";
+import { abortReason, throwIfAborted } from "./abort";
+import { createProgressReporter } from "./progress";
 
 /**
  * Chrome's Prompt API, used on the device only for the onboarding checks
@@ -63,6 +65,12 @@ export interface PromptApiAdapter {
   status(): Promise<PromptApiStatus>;
   /** True when Chrome reports the Nano weights are `downloadable` or `downloading`. */
   needsDownload(): Promise<boolean>;
+  /**
+   * Download (or join an already running download of) the Nano weights.
+   * `onProgress` gets 0–1; a click's user activation must still be live when
+   * this is called (TECH-STACK 14).
+   */
+  download(onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<void>;
 }
 
 function languageModelFrom(environment: PromptApiEnvironment): NanoLanguageModel | undefined {
@@ -137,6 +145,55 @@ export function nanoNeedsDownload(
   return readNeedsDownload(environment);
 }
 
+/**
+ * Download (or join) Chrome's Gemini Nano weights.
+ *
+ * Chrome requires user activation when this starts a download, so call it
+ * straight from the click (TECH-STACK 14). This is the only place the Prompt
+ * API creates a session, and the session is destroyed before resolving: the
+ * app loads Nano for inference through Firebase AI Logic.
+ *
+ * On reload, Chrome manages the download. If it kept going, `availability()`
+ * reports `downloading` and calling this again only re-attaches the progress
+ * monitor. Chrome's docs do not promise either behaviour; see TECH-STACK.
+ */
+export async function downloadNano(
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+  environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
+): Promise<void> {
+  throwIfAborted(signal);
+
+  const languageModel = languageModelFrom(environment);
+  if (!languageModel) {
+    throw new Error("Chrome's Prompt API is not available, so Gemini Nano can't download.");
+  }
+
+  const reporter = createProgressReporter(onProgress);
+  let session: NanoSession | undefined;
+
+  try {
+    session = await languageModel.create({
+      ...NANO_CREATE_OPTIONS,
+      signal,
+      monitor(monitor) {
+        // Chrome's `loaded` is the 0–1 fraction of the download.
+        monitor.addEventListener("downloadprogress", (event) => reporter.report(event.loaded));
+      },
+    });
+    throwIfAborted(signal);
+  } catch (error) {
+    // Chrome may reject the create() promise with its own AbortError. Surface
+    // the caller's reason consistently.
+    if (signal?.aborted) throw abortReason(signal);
+    throw error;
+  } finally {
+    session?.destroy();
+  }
+
+  reporter.finish();
+}
+
 /** The adapter shape `createDeviceChecks()` and the fakes share. */
 export function createPromptApiAdapter(
   environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
@@ -144,5 +201,6 @@ export function createPromptApiAdapter(
   return {
     status: () => readStatus(environment),
     needsDownload: () => readNeedsDownload(environment),
+    download: (onProgress, signal) => downloadNano(onProgress, signal, environment),
   };
 }
