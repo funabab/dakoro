@@ -54,12 +54,10 @@
 
   /* ---------- Start session ---------- */
 
-  .side__start-wrap,
-  .side__disabled-wrap {
+  .side__start-wrap {
     display: block;
   }
 
-  .side__disabled-wrap:focus-visible,
   .side__start-wrap:focus-visible {
     border-radius: var(--radius-control-md);
     outline: var(--border-width) solid var(--focus);

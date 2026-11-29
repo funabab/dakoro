@@ -16,8 +16,8 @@ function readStored(): boolean | null {
  * remembered per device (localStorage, not the account: it's about this
  * screen's width, not the person), and Cmd/Ctrl+B toggles it.
  */
-export function useSidebarState(initial?: boolean) {
-  const [collapsed, setCollapsed] = useState(() => initial ?? readStored() ?? false);
+export function useSidebarState() {
+  const [collapsed, setCollapsed] = useState(() => readStored() ?? false);
   const toggle = useCallback(() => {
     setCollapsed((value) => {
       try {
