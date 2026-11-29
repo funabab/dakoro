@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as DesignSystemRouteImport } from './routes/design-system'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppSplatRouteImport } from './routes/app.$'
 import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
 import { Route as AppSignInRouteImport } from './routes/app.sign-in'
@@ -43,6 +44,11 @@ const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppSplatRoute = AppSplatRouteImport.update({
   id: '/$',
@@ -74,17 +80,18 @@ export interface FileRoutesByFullPath {
   '/app/$': typeof AppSplatRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/sign-in': typeof AppSignInRoute
+  '/app/': typeof AppIndexRoute
   '/app/onboarding/$step': typeof AppOnboardingStepRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/app': typeof AppRouteWithChildren
   '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/app/$': typeof AppSplatRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/sign-in': typeof AppSignInRoute
+  '/app': typeof AppIndexRoute
   '/app/onboarding/$step': typeof AppOnboardingStepRoute
 }
 export interface FileRoutesById {
@@ -97,6 +104,7 @@ export interface FileRoutesById {
   '/app/$': typeof AppSplatRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/sign-in': typeof AppSignInRoute
+  '/app/': typeof AppIndexRoute
   '/app/onboarding/$step': typeof AppOnboardingStepRoute
 }
 export interface FileRouteTypes {
@@ -110,17 +118,18 @@ export interface FileRouteTypes {
     | '/app/$'
     | '/app/dashboard'
     | '/app/sign-in'
+    | '/app/'
     | '/app/onboarding/$step'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/app'
     | '/design-system'
     | '/privacy'
     | '/terms'
     | '/app/$'
     | '/app/dashboard'
     | '/app/sign-in'
+    | '/app'
     | '/app/onboarding/$step'
   id:
     | '__root__'
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/app/$'
     | '/app/dashboard'
     | '/app/sign-in'
+    | '/app/'
     | '/app/onboarding/$step'
   fileRoutesById: FileRoutesById
 }
@@ -180,6 +190,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/': {
+      id: '/app/'
+      path: '/'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/$': {
       id: '/app/$'
       path: '/$'
@@ -215,6 +232,7 @@ interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppSignInRoute: typeof AppSignInRoute
+  AppIndexRoute: typeof AppIndexRoute
   AppOnboardingStepRoute: typeof AppOnboardingStepRoute
 }
 
@@ -222,6 +240,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppSignInRoute: AppSignInRoute,
+  AppIndexRoute: AppIndexRoute,
   AppOnboardingStepRoute: AppOnboardingStepRoute,
 }
 
