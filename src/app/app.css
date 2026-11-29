@@ -1,0 +1,178 @@
+/**
+ * The app's HeroUI component subset, per route like the landing page
+ * (TECH-STACK 4): only the components the /app screens use are imported,
+ * after the same reference prelude so nothing inherits the landing's set.
+ */
+@import "tailwindcss" reference;
+@import "@heroui/styles/themes/default" reference;
+@import "@heroui/styles/utilities" reference;
+@import "@heroui/styles/variants" reference;
+@import "@heroui/styles/components/description.css" layer(components);
+@import "@heroui/styles/components/label.css" layer(components);
+@import "@heroui/styles/components/alert.css" layer(components);
+@import "@heroui/styles/components/avatar.css" layer(components);
+@import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/dropdown.css" layer(components);
+@import "@heroui/styles/components/link.css" layer(components);
+@import "@heroui/styles/components/menu.css" layer(components);
+@import "@heroui/styles/components/menu-item.css" layer(components);
+@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/progress-bar.css" layer(components);
+@import "@heroui/styles/components/spinner.css" layer(components);
+
+/* Our design-system overrides ride with the HeroUI set (same layer, right
+   after it), exactly as landing.css does. */
+@import "../design-system/components.css";
+
+@layer components {
+  :root {
+    /* The app is calmer and more compact than the landing page (TECH-STACK 4):
+       a narrower measure, a shorter bar and smaller block rhythm. */
+    --a-gutter: clamp(16px, 3vw, 32px);
+    --a-max: 1120px;
+    --a-bar-h: 60px;
+    --a-screen-max: 34rem;
+    --a-block: clamp(16px, 2.5vw, 24px);
+  }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+  }
+
+  .app-shell--fullscreen {
+    background: var(--background);
+  }
+
+  .app-bar {
+    border-bottom: var(--border-width) solid var(--border);
+    background: var(--background);
+  }
+
+  .app-bar__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    max-width: calc(var(--a-max) + 2 * var(--a-gutter));
+    min-height: var(--a-bar-h);
+    margin-inline: auto;
+    padding: 6px var(--a-gutter);
+  }
+
+  .app-brand {
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius-control-sm);
+  }
+
+  .app-brand img {
+    width: auto;
+    height: 30px;
+  }
+
+  .app-brand__dark,
+  .dark .app-brand__light {
+    display: none;
+  }
+
+  .dark .app-brand__dark {
+    display: block;
+  }
+
+  .app-bar__tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
+  }
+
+  .app-model-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .app-main {
+    flex: 1;
+    padding-block: clamp(24px, 4vw, 48px) clamp(32px, 6vw, 64px);
+  }
+
+  .app-container {
+    width: 100%;
+    max-width: calc(var(--a-max) + 2 * var(--a-gutter));
+    margin-inline: auto;
+    padding-inline: var(--a-gutter);
+  }
+
+  .app-fullscreen {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    width: 100%;
+    padding: clamp(24px, 6vw, 64px) var(--a-gutter);
+  }
+
+  .app-screen {
+    display: flex;
+    flex-direction: column;
+    gap: var(--a-block);
+    width: 100%;
+    max-width: var(--a-max);
+  }
+
+  .app-screen--narrow {
+    max-width: var(--a-screen-max);
+    margin-inline: auto;
+  }
+
+  .app-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .app-splash {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    text-align: center;
+  }
+
+  .app-offline {
+    border-bottom: var(--border-width) solid var(--warning);
+    background: var(--warning-soft);
+    color: var(--warning-soft-foreground);
+  }
+
+  .app-offline__inner {
+    width: 100%;
+    max-width: calc(var(--a-max) + 2 * var(--a-gutter));
+    margin-inline: auto;
+    padding: 8px var(--a-gutter);
+  }
+
+  /* The user menu trigger: an Avatar with a quiet, compact hit area. */
+  .app-user {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: var(--radius-control-pill);
+    outline: none;
+  }
+
+  .app-user:focus-visible {
+    outline: var(--border-width) solid var(--focus);
+    outline-offset: var(--ring-offset-width);
+  }
+
+  .app-user__label {
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+    color: var(--muted);
+  }
+}
