@@ -6,6 +6,8 @@
  * machine runs in Node with fakes.
  */
 
+import type { MusicPreset } from "../music/presets";
+
 /** Where the task is (PRD 9.4). */
 export type SessionPlace = "on-screen" | "offline";
 
@@ -125,6 +127,8 @@ export interface SessionSettings {
   voiceInputAvailable: boolean;
   /** Kept here so a settings change can be shown to leave it untouched. */
   buddyVoice: string;
+  /** Which of the three calming tracks plays (PRD 9.15); Breath by default. */
+  musicTrack: MusicPreset;
 }
 
 /** The saved setup a routine occurrence provides (PRD 9.11). */

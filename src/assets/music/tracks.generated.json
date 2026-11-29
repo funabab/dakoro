@@ -1,0 +1,26 @@
+{
+  "overlap": 6,
+  "tracks": {
+    "plucks": {
+      "seed": 11,
+      "seconds": 250.08,
+      "bytes": 2265189,
+      "lufs": -20.1,
+      "peak": -6.7
+    },
+    "breath": {
+      "seed": 23,
+      "seconds": 248.31,
+      "bytes": 2512821,
+      "lufs": -20,
+      "peak": -10
+    },
+    "keys": {
+      "seed": 37,
+      "seconds": 246.74,
+      "bytes": 2021853,
+      "lufs": -20,
+      "peak": -6.8
+    }
+  }
+}

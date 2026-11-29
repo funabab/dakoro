@@ -44,6 +44,7 @@ import type {
   SessionInput,
   SessionSettings,
 } from "./machine/types";
+import { useSessionMusic } from "./music/useSessionMusic";
 import { EndAction, ShareActions, StartActions, WatchActions } from "./parts/Actions";
 import { Composer } from "./parts/Composer";
 import { ShareGuide } from "./parts/Extras";
@@ -157,35 +158,6 @@ function useNow(active: boolean, now: () => number) {
     return () => clearInterval(timer);
   }, [active, now]);
   return value;
-}
-
-/** The music control's state. No royalty-free track is in the repo yet. */
-const CALMING_TRACK: string | null = null;
-
-function useCalmingMusic() {
-  const [music, setMusic] = useState<MusicState>({ on: false, volume: 40 });
-  const audio = useRef<HTMLAudioElement | null>(null);
-  useEffect(() => {
-    const element = audio.current;
-    if (!element) return;
-    element.volume = music.volume / 100;
-    if (music.on) {
-      void element.play().catch(() => undefined);
-    } else {
-      element.pause();
-    }
-  }, [music.on, music.volume]);
-  useEffect(() => {
-    if (!CALMING_TRACK) return;
-    const element = new Audio(CALMING_TRACK);
-    element.loop = true;
-    audio.current = element;
-    return () => {
-      element.pause();
-      audio.current = null;
-    };
-  }, []);
-  return [music, setMusic] as const;
 }
 
 /**
@@ -432,7 +404,8 @@ function SessionRunner({
   const online = useOnline();
   const model = useModelStatus();
   const modelLoading = forceLoading ?? run.fake?.modelLoading ?? model === "loading";
-  const [music, setMusic] = useCalmingMusic();
+  const [music, setMusic] = useState<MusicState>({ on: false, volume: 40 });
+  useSessionMusic(music, run.settings.musicTrack);
   const [started, setStarted] = useState(false);
   const [voiceReady, setVoiceReady] = useState(
     run.fake || run.external ? !run.voiceInputOff : false,
