@@ -2,6 +2,7 @@ import type { OnboardingChecks, OnboardingStepId } from "~/app/onboarding/steps"
 import { createPromptApiAdapter, type PromptApiAdapter, type PromptApiCheck } from "./prompt-api";
 import { createSpeechAdapter, type SpeechAdapter } from "./speech";
 import { createVoiceModelAdapter, type VoiceModelAdapter } from "./voice";
+import { setVoiceInputOff } from "./voice-input";
 
 export interface DeviceCheckAdapters {
   promptApi?: PromptApiAdapter;
@@ -29,6 +30,13 @@ export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): Onboardi
     async promptApi() {
       return (await promptApi.check()).status;
     },
+
+    // The screens call these straight from a click, so Chrome's transient
+    // activation is still live when a download or install starts (TECH-STACK
+    // 7.2). Each adapter owns the error messages the screens show.
+    downloadNano: (onProgress, signal) => promptApi.download(onProgress, signal),
+    downloadVoiceModel: (onProgress, signal) => voiceModel.download(onProgress, signal),
+    installSpeechPack: () => speech.install(),
 
     async missingSteps(): Promise<OnboardingStepId[]> {
       let check: PromptApiCheck;
@@ -60,9 +68,14 @@ export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): Onboardi
       // The check also settles the quality that the install and the
       // recognition session use.
       try {
-        if ((await speech.check()).status === "missing") steps.push("speech");
+        const speechStatus = (await speech.check()).status;
+        if (speechStatus === "missing") steps.push("speech");
+        // `ready` is the only state in which the mic can work. A missing pack
+        // stays off until the speech screen installs it and clears the flag.
+        setVoiceInputOff(speechStatus !== "ready");
       } catch {
-        // Leave the optional speech step out.
+        // Leave the optional speech step out and keep voice input off.
+        setVoiceInputOff(true);
       }
 
       return steps;

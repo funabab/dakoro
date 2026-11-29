@@ -25,12 +25,28 @@ function OnboardingRoute() {
         <PromptApiStep onRetry={gate.retryChecks} status={gate.promptApi} />
       ) : null;
     case "nano-download":
-      return <NanoDownloadStep onComplete={() => gate.completeStep("nano-download")} />;
+      return (
+        <NanoDownloadStep
+          download={gate.device.downloadNano}
+          downloading={gate.promptApi?.kind === "ok" && gate.promptApi.downloading}
+          onComplete={() => gate.completeStep("nano-download")}
+        />
+      );
     case "voice-download":
-      return <VoiceDownloadStep onComplete={() => gate.completeStep("voice-download")} />;
+      return (
+        <VoiceDownloadStep
+          download={gate.device.downloadVoiceModel}
+          onComplete={() => gate.completeStep("voice-download")}
+        />
+      );
     case "speech":
-      return <SpeechStep onComplete={() => gate.completeStep("speech")} />;
+      return (
+        <SpeechStep
+          install={gate.device.installSpeechPack}
+          onComplete={() => gate.completeStep("speech")}
+        />
+      );
     case "buddy-setup":
-      return <BuddySetupStep onComplete={() => gate.completeStep("buddy-setup")} />;
+      return <BuddySetupStep onSave={gate.saveBuddy} />;
   }
 }

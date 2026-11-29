@@ -84,7 +84,7 @@ export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePro
 
   return {
     async check() {
-      const status = options.status ?? { kind: "ok" };
+      const status = options.status ?? { kind: "ok", downloading: false };
       return {
         // `availability()` can only be `downloadable`/`downloading` when the
         // model can run, and a successful download makes the weights
@@ -98,7 +98,7 @@ export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePro
       // Match the real adapter's order: an aborted caller gets its reason
       // before any other failure, then a missing API rejects at once.
       if (signal?.aborted) throw abortReason(signal);
-      if ((options.status ?? { kind: "ok" }).kind === "unsupported") {
+      if ((options.status ?? { kind: "ok", downloading: false }).kind === "unsupported") {
         throw new Error(PROMPT_API_MISSING_MESSAGE);
       }
       downloads += 1;

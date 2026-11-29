@@ -190,6 +190,32 @@ describe("the user record at users/{userId}", () => {
     );
   });
 
+  it("counts characters like the app's Zod schema, including emoji", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    const avatar = (style: string, seed: string) => ({ style, seed });
+    // 40 emoji are 40 characters here, exactly as `[...name].length` counts
+    // them in `buddy-profile.ts`, even though JS string length would say 80.
+    await assertSucceeds(
+      updateDoc(record, {
+        buddy: {
+          userName: "😀".repeat(40),
+          avatar: avatar("😀".repeat(64), "😀".repeat(64)),
+        },
+      }),
+    );
+    await assertFails(
+      updateDoc(record, { buddy: { userName: "😀".repeat(41), avatar: avatar("bottts", "dot") } }),
+    );
+    await assertFails(
+      updateDoc(record, {
+        buddy: { userName: "Ada", avatar: avatar("😀".repeat(65), "dot") },
+      }),
+    );
+  });
+
   it("rejects extra fields written with the Buddy profile", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     const record = doc(db, "users/alice");

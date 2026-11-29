@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDeviceChecks } from "./device-checks";
 import {
   createFakeDeviceChecks,
@@ -7,6 +7,7 @@ import {
   createFakeVoiceModel,
 } from "./fakes";
 import type { PromptApiAdapter } from "./prompt-api";
+import { isVoiceInputOff, setVoiceInputOff } from "./voice-input";
 
 function checks(options: Parameters<typeof createFakeDeviceChecks>[0] = {}) {
   return createFakeDeviceChecks(options);
@@ -75,7 +76,7 @@ describe("createDeviceChecks", () => {
 
   it("reads Nano availability once for both answers", async () => {
     const check = vi.fn(async () => ({
-      status: { kind: "ok" } as const,
+      status: { kind: "ok", downloading: false } as const,
       needsDownload: true,
     }));
     const device = createDeviceChecks({
@@ -140,5 +141,38 @@ describe("createDeviceChecks", () => {
   it("works with the real adapters in a browser without the APIs", async () => {
     // jsdom has neither LanguageModel, Cache API nor SpeechRecognition.
     await expect(createDeviceChecks().missingSteps()).resolves.toEqual(["prompt-api"]);
+  });
+});
+
+describe("the voice input flag", () => {
+  afterEach(() => setVoiceInputOff(false));
+
+  it("turns voice input off when the browser has no on-device pack", async () => {
+    setVoiceInputOff(false);
+    await checks({ speech: { status: "unsupported" } }).missingSteps();
+    expect(isVoiceInputOff()).toBe(true);
+  });
+
+  it("leaves voice input on when the pack is ready", async () => {
+    setVoiceInputOff(true);
+    await checks({ speech: { status: "ready" } }).missingSteps();
+    expect(isVoiceInputOff()).toBe(false);
+  });
+
+  it("turns voice input off when the speech check fails", async () => {
+    setVoiceInputOff(false);
+    const speech = {
+      check: async () => {
+        throw new Error("speech broke");
+      },
+      quality: () => undefined,
+      install: vi.fn(),
+    };
+    await createDeviceChecks({
+      promptApi: createFakePromptApi(),
+      voiceModel: createFakeVoiceModel(),
+      speech,
+    }).missingSteps();
+    expect(isVoiceInputOff()).toBe(true);
   });
 });

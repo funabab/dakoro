@@ -46,9 +46,9 @@ describe("createPromptApiAdapter", () => {
   });
 
   it.each([
-    ["available", { kind: "ok" }, false],
-    ["downloadable", { kind: "ok" }, true],
-    ["downloading", { kind: "ok" }, true],
+    ["available", { kind: "ok", downloading: false }, false],
+    ["downloadable", { kind: "ok", downloading: false }, true],
+    ["downloading", { kind: "ok", downloading: true }, true],
     ["unavailable", { kind: "cannot-run", reasons: [] }, false],
   ] as const)("reports %s with needsDownload %s", async (availability, status, needsDownload) => {
     await expect(
@@ -82,7 +82,7 @@ describe("createPromptApiAdapter", () => {
     const adapter = createPromptApiAdapter({ LanguageModel: model });
 
     await expect(adapter.check()).resolves.toEqual({
-      status: { kind: "ok" },
+      status: { kind: "ok", downloading: false },
       needsDownload: true,
     });
     expect(model.availability).toHaveBeenCalledOnce();

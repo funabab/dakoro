@@ -4,6 +4,7 @@ import {
   detectTimeZone,
   ensureUserRecord,
   readUserRecord,
+  saveBuddyProfile,
 } from "./user-record";
 
 const firestore = vi.hoisted(() => {
@@ -16,6 +17,7 @@ const firestore = vi.hoisted(() => {
     serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
     get: vi.fn(),
     set: vi.fn(),
+    updateDoc: vi.fn(),
     getDoc: vi.fn(),
     getDocFromCache: vi.fn(),
   };
@@ -27,6 +29,7 @@ vi.mock("firebase/firestore", () => ({
   getDocFromCache: firestore.getDocFromCache,
   runTransaction: firestore.runTransaction,
   serverTimestamp: firestore.serverTimestamp,
+  updateDoc: firestore.updateDoc,
 }));
 vi.mock("~/lib/firebase", () => ({ getFirestoreDb: () => Promise.resolve(firestore.db) }));
 
@@ -90,6 +93,28 @@ describe("buddyProfileSchema", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("counts code points like the rules, so emoji fit the same caps", () => {
+    // Built from a code point: src must not contain raw emoji (Emoji.test).
+    const emoji = String.fromCodePoint(0x1f600);
+    const parse = (userName: string) =>
+      buddyProfileSchema.safeParse({ userName, avatar: { style: "bottts", seed: "dot" } });
+
+    expect(parse(emoji.repeat(40)).success).toBe(true);
+    expect(parse(emoji.repeat(41)).success).toBe(false);
+    expect(
+      buddyProfileSchema.safeParse({
+        userName: "Ada",
+        avatar: { style: emoji.repeat(64), seed: emoji.repeat(64) },
+      }).success,
+    ).toBe(true);
+    expect(
+      buddyProfileSchema.safeParse({
+        userName: "Ada",
+        avatar: { style: emoji.repeat(65), seed: "dot" },
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe("readUserRecord", () => {
@@ -143,7 +168,7 @@ describe("readUserRecord", () => {
   });
 
   it("falls back to the persistent cache when the network read fails", async () => {
-    const offline = new Error("offline");
+    const offline = Object.assign(new Error("offline"), { code: "unavailable" });
     firestore.getDoc.mockRejectedValue(offline);
     firestore.getDocFromCache.mockResolvedValue({
       exists: () => true,
@@ -154,13 +179,62 @@ describe("readUserRecord", () => {
     await expect(readUserRecord("u1")).resolves.toEqual(record);
   });
 
+  it("falls back on a timeout as well", async () => {
+    const timeout = Object.assign(new Error("timed out"), { code: "deadline-exceeded" });
+    firestore.getDoc.mockRejectedValue(timeout);
+    firestore.getDocFromCache.mockResolvedValue({
+      exists: () => true,
+      data: () => record,
+    });
+
+    await expect(readUserRecord("u1")).resolves.toEqual(record);
+  });
+
+  it("keeps a permission error instead of falling back to stale data", async () => {
+    const denied = Object.assign(new Error("denied"), { code: "permission-denied" });
+    firestore.getDoc.mockRejectedValue(denied);
+
+    await expect(readUserRecord("u1")).rejects.toBe(denied);
+    expect(firestore.getDocFromCache).not.toHaveBeenCalled();
+  });
+
   it("keeps the error when neither the network nor the cache has the record", async () => {
-    const offline = new Error("offline");
+    const offline = Object.assign(new Error("offline"), { code: "unavailable" });
     firestore.getDoc.mockRejectedValue(offline);
     firestore.getDocFromCache.mockRejectedValue(new Error("no cached document"));
 
     // A first-time user has no cached copy: the gate still offers a retry.
     await expect(readUserRecord("u1")).rejects.toBe(offline);
+  });
+});
+
+describe("saveBuddyProfile", () => {
+  it("writes the trimmed profile to the account record", async () => {
+    await saveBuddyProfile("u1", {
+      userName: "  Ada  ",
+      avatar: { style: "bottts-neutral", seed: "friend" },
+    });
+
+    expect(firestore.doc).toHaveBeenCalledWith(firestore.db, "users", "u1");
+    expect(firestore.updateDoc).toHaveBeenCalledWith(firestore.userRef, {
+      buddy: { userName: "Ada", avatar: { style: "bottts-neutral", seed: "friend" } },
+    });
+  });
+
+  it("never writes a profile the rules would reject", async () => {
+    await expect(
+      saveBuddyProfile("u1", { userName: "   ", avatar: { style: "bottts", seed: "dot" } }),
+    ).rejects.toThrow();
+    expect(firestore.updateDoc).not.toHaveBeenCalled();
+  });
+
+  it("passes a failed write through to the screen", async () => {
+    const failure = new Error("offline");
+    firestore.updateDoc.mockRejectedValueOnce(failure);
+
+    await expect(
+      saveBuddyProfile("u1", { userName: "Ada", avatar: { style: "bottts", seed: "dot" } }),
+    ).rejects.toBe(failure);
   });
 });
 

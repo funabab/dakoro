@@ -67,7 +67,7 @@ describe("createFakePromptApi", () => {
     const seen: number[] = [];
 
     await expect(fake.check()).resolves.toEqual({
-      status: { kind: "ok" },
+      status: { kind: "ok", downloading: false },
       needsDownload: true,
     });
     await fake.download((fraction) => seen.push(fraction));
@@ -94,7 +94,7 @@ describe("createFakePromptApi", () => {
     await fake.download(vi.fn());
 
     await expect(fake.check()).resolves.toEqual({
-      status: { kind: "ok" },
+      status: { kind: "ok", downloading: false },
       needsDownload: false,
     });
   });

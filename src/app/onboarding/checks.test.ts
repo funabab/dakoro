@@ -9,7 +9,7 @@ import {
 describe("fake onboarding checks", () => {
   it("reports everything ready for all-ok", async () => {
     const checks = createFakeChecks("all-ok");
-    await expect(checks.promptApi()).resolves.toEqual({ kind: "ok" });
+    await expect(checks.promptApi()).resolves.toEqual({ kind: "ok", downloading: false });
     await expect(checks.missingSteps()).resolves.toEqual([]);
   });
 
@@ -29,8 +29,18 @@ describe("fake onboarding checks", () => {
 
   it("reports the Nano download as missing", async () => {
     const checks = createFakeChecks("needs-nano");
-    await expect(checks.promptApi()).resolves.toEqual({ kind: "ok" });
+    await expect(checks.promptApi()).resolves.toEqual({ kind: "ok", downloading: false });
     await expect(checks.missingSteps()).resolves.toEqual(["nano-download"]);
+  });
+
+  it("runs the actions the screens use, so the fake flow really finishes", async () => {
+    const checks = createFakeChecks("needs-nano");
+    const seen: number[] = [];
+
+    await checks.downloadNano((fraction) => seen.push(fraction));
+
+    expect(seen.at(-1)).toBe(1);
+    await expect(checks.missingSteps()).resolves.toEqual([]);
   });
 });
 

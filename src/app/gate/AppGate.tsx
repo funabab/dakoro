@@ -10,14 +10,17 @@ import {
   useState,
 } from "react";
 import { type AuthContextValue, useAuth } from "../auth/AuthProvider";
-import { readUserRecord, type UserRecord } from "../auth/user-record";
+import type { BuddyProfile } from "../auth/buddy-profile";
+import { readUserRecord, saveBuddyProfile, type UserRecord } from "../auth/user-record";
 import { getOnboardingChecks } from "../onboarding/checks";
 import {
   type AppStep,
   appPathTarget,
   appStepPath,
+  BUDDY_SETUP_STEP,
   missingOnboardingSteps,
   type OnboardingChecks,
+  type OnboardingDeviceActions,
   type OnboardingStepId,
   type PromptApiStatus,
   resolveAppStep,
@@ -46,8 +49,12 @@ export interface AppGateValue {
   /** The resolved screen, or null while the splash or an error is showing. */
   step: AppStep | null;
   promptApi: PromptApiStatus | null;
+  /** The device actions the onboarding screens run. */
+  device: OnboardingDeviceActions;
   /** Marks a step done for this session; the device checks own the real state. */
   completeStep(step: OnboardingStepId): void;
+  /** Writes Buddy's profile to `users/{uid}` and completes the step. */
+  saveBuddy(profile: BuddyProfile): Promise<void>;
   retryChecks(): void;
 }
 
@@ -65,6 +72,8 @@ export interface AppGateProviderProps {
   checks?: OnboardingChecks;
   /** Reads `users/{uid}`; tests inject a fake. */
   readAccount?: (uid: string) => Promise<UserRecord | null>;
+  /** Writes Buddy's profile to `users/{uid}`; tests inject a fake. */
+  writeAccount?: (uid: string, profile: BuddyProfile) => Promise<void>;
   children: ReactNode;
 }
 
@@ -79,11 +88,13 @@ export interface AppGateProviderProps {
 export function AppGateProvider({
   checks: injectedChecks,
   readAccount,
+  writeAccount,
   children,
 }: AppGateProviderProps) {
   const auth = useAuth();
   const [checks] = useState(() => injectedChecks ?? getOnboardingChecks());
   const [loadAccount] = useState(() => readAccount ?? readUserRecord);
+  const [storeAccount] = useState(() => writeAccount ?? saveBuddyProfile);
   const [state, setState] = useState<ChecksState>({ status: "loading" });
   const [completed, setCompleted] = useState<CompletedSteps>({ uid: null, steps: NO_STEPS });
   const [attempt, setAttempt] = useState(0);
@@ -136,6 +147,15 @@ export function AppGateProvider({
     setAttempt((count) => count + 1);
   }, []);
 
+  const saveBuddy = useCallback(
+    async (profile: BuddyProfile) => {
+      if (!uid) throw new Error("Buddy setup needs a signed-in account.");
+      await storeAccount(uid, profile);
+      completeStep(BUDDY_SETUP_STEP);
+    },
+    [uid, storeAccount, completeStep],
+  );
+
   // A ready state from another uid is loading: the effect below re-runs for the
   // new account, and its answers (Buddy setup in particular) are the only ones
   // that may move the URL.
@@ -152,7 +172,9 @@ export function AppGateProvider({
         checks: state,
         step,
         promptApi: ready ? ready.promptApi : null,
+        device: checks,
         completeStep,
+        saveBuddy,
         retryChecks,
       }}
     >

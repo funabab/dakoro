@@ -9,6 +9,7 @@ import {
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import type { UserRecord } from "../auth/user-record";
 import type { OnboardingChecks, OnboardingStepId } from "../onboarding/steps";
 import { AppGate, AppGateProvider, useAppGate } from "./AppGate";
@@ -44,7 +45,10 @@ vi.mock("../auth/AuthProvider", async () => {
 });
 // The real reader pulls in Firebase and parses the environment at module
 // load, which the unit CI job doesn't have. Every render injects a loader.
-vi.mock("../auth/user-record", () => ({ readUserRecord: vi.fn() }));
+vi.mock("../auth/user-record", () => ({
+  readUserRecord: vi.fn(),
+  saveBuddyProfile: vi.fn(),
+}));
 
 const BUDDY = { userName: "Ada", avatar: { style: "bottts", seed: "dot" } };
 
@@ -71,6 +75,12 @@ function Probe() {
       <button onClick={() => gate.completeStep("buddy-setup")} type="button">
         Complete buddy
       </button>
+      <button
+        onClick={() => void gate.saveBuddy(DEFAULT_BUDDY_PROFILE).catch(() => undefined)}
+        type="button"
+      >
+        Save Buddy
+      </button>
       <button onClick={gate.retryChecks} type="button">
         Retry
       </button>
@@ -80,21 +90,26 @@ function Probe() {
 
 function checks(overrides: Partial<OnboardingChecks> = {}): OnboardingChecks {
   return {
-    promptApi: async () => ({ kind: "ok" }),
+    promptApi: async () => ({ kind: "ok", downloading: false }),
     missingSteps: async () => [],
+    downloadNano: async () => undefined,
+    downloadVoiceModel: async () => undefined,
+    installSpeechPack: async () => true,
     ...overrides,
   };
 }
 
 function renderGate({
   readAccount = async () => account(),
+  writeAccount = async () => undefined,
   stepChecks = checks(),
 }: {
   readAccount?: (uid: string) => Promise<UserRecord | null>;
+  writeAccount?: (uid: string, profile: typeof DEFAULT_BUDDY_PROFILE) => Promise<void>;
   stepChecks?: OnboardingChecks;
 } = {}) {
   return render(
-    <AppGateProvider checks={stepChecks} readAccount={readAccount}>
+    <AppGateProvider checks={stepChecks} readAccount={readAccount} writeAccount={writeAccount}>
       <Probe />
     </AppGateProvider>,
   );
@@ -207,7 +222,7 @@ describe("AppGateProvider", () => {
     const promptApi = vi
       .fn<OnboardingChecks["promptApi"]>()
       .mockRejectedValueOnce(new Error("boom"))
-      .mockResolvedValue({ kind: "ok" });
+      .mockResolvedValue({ kind: "ok", downloading: false });
 
     renderGate({ stepChecks: checks({ promptApi }) });
 
@@ -232,6 +247,44 @@ describe("AppGateProvider", () => {
   it("shows Buddy setup when the account has no Buddy fields, even if the device reports nothing", async () => {
     signInAs("alice");
     renderGate({ readAccount: async () => account({ withBuddy: false }) });
+
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+  });
+
+  it("writes Buddy's profile to the account before completing the step", async () => {
+    const writeAccount = vi.fn(async () => undefined);
+    signInAs("alice");
+    renderGate({
+      readAccount: async () => account({ withBuddy: false }),
+      writeAccount,
+    });
+
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Save Buddy" }).click();
+      await Promise.resolve();
+    });
+
+    expect(writeAccount).toHaveBeenCalledWith("alice", DEFAULT_BUDDY_PROFILE);
+    await expectStep('{"kind":"dashboard"}');
+  });
+
+  it("keeps the step open when the Buddy write fails", async () => {
+    signInAs("alice");
+    renderGate({
+      readAccount: async () => account({ withBuddy: false }),
+      writeAccount: async () => {
+        throw new Error("offline");
+      },
+    });
+
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Save Buddy" }).click();
+      await Promise.resolve();
+    });
 
     await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
   });
