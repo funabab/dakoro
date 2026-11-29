@@ -25,7 +25,7 @@ interface FakeCollectionRef {
 interface FakeQuery {
   readonly kind: "query";
   readonly collection: FakeCollectionRef;
-  readonly filters: ReadonlyArray<{ field: string; value: unknown }>;
+  readonly filters: ReadonlyArray<{ field: string; operator: string; value: unknown }>;
 }
 
 export interface FakeSnapshot {
@@ -76,6 +76,10 @@ export interface FakeFirestore {
   loseNextCommit(): void;
   /** How many times a document's snapshot listeners fired. */
   notifications(path: string): number;
+  /** Documents returned by `getDocs`, plus one per existing `getDoc`. */
+  reads(): number;
+  /** Starts counting reads again. */
+  resetReads(): void;
 }
 
 export function createFakeFirestore(options: { now?: () => number } = {}): FakeFirestore {
@@ -84,6 +88,7 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
   const listeners = new Map<string, Set<(snapshot: FakeSnapshot) => void>>();
   const notified = new Map<string, number>();
   let loseCommit = false;
+  let readCount = 0;
 
   function snapshot(path: string): FakeSnapshot {
     const data = docs.get(path);
@@ -166,14 +171,28 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
     };
   }
 
-  function getDocs(query: FakeQuery) {
-    const prefix = `${query.collection.path}/`;
+  function matches(
+    data: DocumentData,
+    filter: { field: string; operator: string; value: unknown },
+  ) {
+    const value = data[filter.field];
+    if (filter.operator === "in") {
+      return Array.isArray(filter.value) && filter.value.includes(value);
+    }
+    return value === filter.value;
+  }
+
+  function getDocs(target: FakeQuery | FakeCollectionRef) {
+    const collection = target.kind === "query" ? target.collection : target;
+    const filters = target.kind === "query" ? target.filters : [];
+    const prefix = `${collection.path}/`;
     const matching: FakeSnapshot[] = [];
     for (const [path, data] of docs) {
       if (!path.startsWith(prefix)) continue;
-      if (query.filters.some((filter) => data[filter.field] !== filter.value)) continue;
+      if (filters.some((filter) => !matches(data, filter))) continue;
       matching.push(snapshot(path));
     }
+    readCount += matching.length;
     return {
       docs: matching,
       size: matching.length,
@@ -208,8 +227,19 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
       collection,
       filters,
     }),
-    where: (field: string, _operator: string, value: unknown) => ({ field, value }),
-    getDocs: async (query: FakeQuery) => getDocs(query),
+    where: (field: string, operator: string, value: unknown) => ({ field, operator, value }),
+    getDocs: async (target: FakeQuery | FakeCollectionRef) => getDocs(target),
+    getDoc: async (ref: FakeDocumentRef) => {
+      const value = snapshot(ref.path);
+      if (value.exists()) readCount += 1;
+      return value;
+    },
+    setDoc: async (ref: FakeDocumentRef, data: DocumentData) => {
+      apply([{ kind: "set", path: ref.path, data }]);
+    },
+    updateDoc: async (ref: FakeDocumentRef, data: DocumentData) => {
+      apply([{ kind: "update", path: ref.path, data }]);
+    },
     runTransaction,
     onSnapshot,
     serverTimestamp: () => SERVER_TIMESTAMP,
@@ -232,5 +262,9 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
       loseCommit = true;
     },
     notifications: (path) => notified.get(path) ?? 0,
+    reads: () => readCount,
+    resetReads() {
+      readCount = 0;
+    },
   };
 }
