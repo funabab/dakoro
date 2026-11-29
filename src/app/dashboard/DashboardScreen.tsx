@@ -3,6 +3,12 @@ import { useEffect, useState } from "react";
 import { env } from "~/config/runtime";
 import { useAuth } from "../auth/AuthProvider";
 import { ERI_AVATAR } from "../auth/buddy-profile";
+import {
+  type AwardEngine,
+  createDefaultAwardEngine,
+  createFakeAwardEngine,
+  SAMPLE_AWARDS,
+} from "../awards/engine";
 import { buddyAvatarFromProfile } from "../buddy/avatar";
 import { useAppGate } from "../gate/AppGate";
 import { useModelStatus } from "../model-status";
@@ -26,6 +32,16 @@ function localToday(now: Date) {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
+/** `?fakeAwards=one|many` for screenshots and the e2e (development only). */
+function devAwards(): AwardEngine | null {
+  if (!import.meta.env.DEV) return null;
+  const value = new URLSearchParams(window.location.search).get("fakeAwards");
+  if (value === null) return null;
+  return createFakeAwardEngine({
+    unseen: value === "many" ? SAMPLE_AWARDS : SAMPLE_AWARDS.slice(0, 1),
+  });
+}
+
 /**
  * The dashboard (PRD 9.3): the composer, Again, upcoming routine
  * occurrences, check-ins and recent activity. The account's Buddy profile
@@ -33,16 +49,17 @@ function localToday(now: Date) {
  * typed reads in `data.ts`, which answer with nothing until the session,
  * routine and activity stores exist.
  */
-export function DashboardScreen() {
+export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
   const { buddy } = useAppGate();
   const auth = useAuth();
   const online = useOnline();
   const model = useModelStatus();
   const navigate = useNavigate();
   const { start, busy } = useStartSession();
+  const [engine] = useState(() => awards ?? devAwards() ?? createDefaultAwardEngine());
   const [now] = useState(() => new Date());
   const today = localToday(now);
-  const { snapshot } = useDashboardData(auth.user?.uid ?? null, today);
+  const { snapshot } = useDashboardData(auth.user?.uid ?? null, today, engine);
   const [notifications, setNotifications] = useState<NotificationChoice>(notificationChoice);
   const [asking, setAsking] = useState(false);
 
@@ -73,7 +90,7 @@ export function DashboardScreen() {
     // A browser without the Notifications API gets no notice: there is
     // nothing it could turn on (PRD 9.3).
     notifications: notificationsSupported() ? notifications : "granted",
-    award: snapshot.award,
+    awards: snapshot.awards,
   };
 
   async function enableNotifications() {
@@ -92,6 +109,10 @@ export function DashboardScreen() {
       onEnableNotifications={() => void enableNotifications()}
       onNewRoutine={() => void navigate({ to: "/app/routines", search: true })}
       onSeeActivity={() => void navigate({ to: "/app/activity", search: true })}
+      onAwardsSeen={(list) => {
+        void engine.markSeen(list.map((award) => award.id ?? award.title));
+      }}
+      onOpenAchievements={() => void navigate({ to: "/app/achievements", search: true })}
       maxMinutes={env.VITE_MAX_SESSION_MINUTES}
       onStart={start}
     />

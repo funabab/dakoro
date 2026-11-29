@@ -1,4 +1,5 @@
 import type { IconSvgElement } from "@hugeicons/react";
+import type { EarnedAward } from "../awards/AwardBadge";
 import type { BuddyAvatarChoice } from "../buddy/avatar";
 import type { NotificationChoice } from "../notifications";
 
@@ -71,6 +72,6 @@ export interface DashboardData {
   recent: readonly RecentSession[];
   /** The browser's notification permission, for the dashboard's notice. */
   notifications: NotificationChoice;
-  /** An award earned outside a session, celebrated on arrival (PRD 9.3). */
-  award?: { title: string; detail: string };
+  /** Awards earned outside a session, celebrated on arrival (PRD 9.3). */
+  awards: readonly EarnedAward[];
 }

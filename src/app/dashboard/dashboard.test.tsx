@@ -2,6 +2,7 @@ import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SAMPLE_AWARDS } from "../awards/engine";
 import { Dashboard } from "./Dashboard";
 import type { DashboardData, Occurrence, RecentSession } from "./types";
 
@@ -21,6 +22,7 @@ const EMPTY: DashboardData = {
   activity: [],
   recent: [],
   notifications: "off",
+  awards: [],
 };
 
 const RECENT: RecentSession[] = [
@@ -266,5 +268,49 @@ describe("Dashboard composer growth", () => {
     expect(field).toHaveAttribute("rows", "1");
     fireEvent.change(field, { target: { value: "One\nTwo\nThree" } });
     expect(field).toHaveValue("One\nTwo\nThree");
+  });
+});
+
+describe("Dashboard awards", () => {
+  it("shows one card for several awards, and dismisses it as seen", async () => {
+    const user = userEvent.setup();
+    const onAwardsSeen = vi.fn();
+    render(
+      <Dashboard
+        data={{ ...EMPTY, awards: SAMPLE_AWARDS }}
+        hour={19}
+        onAwardsSeen={onAwardsSeen}
+      />,
+    );
+    expect(screen.getByRole("status", { name: "New awards" })).toBeVisible();
+    expect(screen.getByText("3 new awards")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onAwardsSeen).toHaveBeenCalledWith(SAMPLE_AWARDS);
+    expect(screen.queryByRole("status", { name: "New awards" })).toBeNull();
+  });
+
+  it("steps through every award in one dialog and Done goes to Achievements", async () => {
+    const user = userEvent.setup();
+    const onOpenAchievements = vi.fn();
+    render(
+      <Dashboard
+        data={{ ...EMPTY, awards: SAMPLE_AWARDS }}
+        hour={19}
+        onOpenAchievements={onOpenAchievements}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "See the new awards" }));
+    const dialog = await screen.findByRole("dialog", { name: "New awards" });
+    expect(within(dialog).getByText("First Anchor")).toBeVisible();
+    expect(within(dialog).getByText("1 of 3")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    expect(within(dialog).getByText("Game Plan")).toBeVisible();
+    expect(within(dialog).getByText("2 of 3")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    expect(within(dialog).getByText("Screen Time, Well Spent")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(onOpenAchievements).toHaveBeenCalledTimes(1);
   });
 });
