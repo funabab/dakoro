@@ -173,6 +173,23 @@ describe("the session fakes", () => {
     expect(voice.spoken).toEqual(["Still there?", "You've got this.", "You've got this."]);
   });
 
+  it("keeps a streamed whole behind a busy line from settling early", () => {
+    const voice = createFakeSessionVoice({ manual: true });
+    const ended: string[] = [];
+    voice.onLineEnd((text) => ended.push(text));
+
+    // The earlier line is still queued when the one-chunk reply arrives.
+    voice.speak("Shall we start?");
+    voice.speak("Nice plan.", { dedupe: false });
+    voice.markSpoken("Nice plan.");
+    voice.speak("Nice plan.");
+
+    // The whole line is the same words, not a duplicate to settle: the caption
+    // must wait for the chunk's audio (PRD 9.9), same as the real voice.
+    expect(ended).toEqual([]);
+    expect(voice.spoken).toEqual(["Shall we start?", "Nice plan."]);
+  });
+
   it("starts audio before a slow streamed reply finishes", async () => {
     const environment = createFakeSessionEnvironment({
       nano: {

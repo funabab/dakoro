@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createCaptionStore } from "./captions";
 import {
   createSessionVoice,
   type VoiceAudioContextLike,
@@ -256,6 +257,33 @@ describe("Buddy's session voice", () => {
     context.sources[0]?.finish();
     await settle();
     expect(ended).toEqual(["First line."]);
+  });
+
+  it("waits for a one-sentence reply's audio before its caption", async () => {
+    const { context, voice } = setup();
+    const captions = createCaptionStore();
+    voice.onLineStart((line) => captions.playing(line));
+    voice.onLineEnd((line) => captions.settled(line));
+
+    // An earlier line is still being spoken when the one-chunk reply arrives.
+    voice.speak("Shall we start?");
+    await settle();
+    captions.begin(true);
+    captions.generated("Nice plan.");
+    voice.speak("Nice plan.", { dedupe: false });
+    captions.finish();
+    voice.markSpoken("Nice plan.");
+
+    // The machine speaks the whole reply after it streamed. The words are the
+    // same, but the chunk is still queued behind the earlier line: its caption
+    // must stay hidden until its own audio starts (PRD 9.9).
+    voice.speak("Nice plan.");
+    await settle();
+    expect(captions.getSnapshot()).toEqual({ text: "", live: true });
+
+    context.sources[0]?.finish();
+    await settle();
+    expect(captions.getSnapshot()).toEqual({ text: "Nice plan.", live: false });
   });
 
   it("does not repeat a reply that was already spoken in chunks", async () => {

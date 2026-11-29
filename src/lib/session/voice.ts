@@ -279,16 +279,19 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
     speak(text, options) {
       const line = normaliseLine(text);
       if (line.length === 0) return;
+      if (streamedWhole !== null && line === streamedWhole) {
+        // The reply was already spoken chunk by chunk (PRD 9.9); the whole
+        // line the machine sends afterwards is the same words, not a new one.
+        // Check this before the duplicate guard: when the voice is still busy
+        // the last chunk may be queued, and settling it here would reveal the
+        // caption before its audio starts.
+        streamedWhole = null;
+        return;
+      }
       if (options?.dedupe !== false && (line === playing || queue.includes(line))) {
         // The word will not be said again, but a caption may be holding it
         // until its line settles: settle it now so captions never stick.
         emitEnd(line);
-        return;
-      }
-      if (streamedWhole !== null && line === streamedWhole) {
-        // The reply was already spoken chunk by chunk (PRD 9.9); the whole
-        // line the machine sends afterwards is the same words, not a new one.
-        streamedWhole = null;
         return;
       }
       queue.push(line);
