@@ -8,6 +8,8 @@ import {
   inEnding,
   inLifecycle,
   inLifecycleChild,
+  inSetupBlocked,
+  inSetupStep,
   settle,
   type TestSession,
 } from "./test-harness";
@@ -694,19 +696,38 @@ describe("9.7 end of session", () => {
     expect(session.actor.getSnapshot().context.outcome).toBe("interrupted");
   });
 
-  it("frees the slot after a tab is gone for four minutes", async () => {
-    const session = createTestSession();
+  it("marks a session Interrupted and frees the slot four minutes after its last heartbeat", async () => {
+    // The tab that keeps running: its last heartbeat landed one minute in.
+    const session = createTestSession({ settings: { autoOpenPip: false } });
     await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(1 * MINUTE);
+    const lastHeartbeatAt = session.clock.now();
+    const startedAt = session.actor.getSnapshot().context.startedAt ?? 0;
 
-    expect(isHeartbeatStale(0, 0, 4 * MINUTE, session.config)).toBe(true);
-    expect(session.actor.getSnapshot().context.sessionId).not.toBeNull();
+    // Four minutes after that heartbeat, another device checks the record.
+    const now = lastHeartbeatAt + 4 * MINUTE;
+    const stale = isHeartbeatStale(lastHeartbeatAt, startedAt, now, session.config);
+    expect(stale).toBe(true);
 
-    const next = createTestSession({ anotherSessionActive: false });
-    next.actor.send({ type: "SET_GOAL", goal: "A fresh start" });
-    next.actor.send({ type: "SET_PLACE", place: "offline" });
-    next.actor.send({ type: "START" });
+    // The stale record marks the session Interrupted...
+    session.actor.send({ type: "HEARTBEAT_TIMEOUT" });
     await settle();
-    expect(inLifecycleChild(next.actor, "intro", "greeting")).toBe(true);
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("interrupted");
+    expect(finishRecord(session).outcome).toBe("interrupted");
+
+    // ...and frees the one-session slot for the other device.
+    const other = createTestSession({ anotherSessionActive: true });
+    other.actor.send({ type: "SET_GOAL", goal: "A fresh start" });
+    other.actor.send({ type: "SET_PLACE", place: "offline" });
+    other.actor.send({ type: "START" });
+    expect(inSetupBlocked(other.actor, "inProgress")).toBe(true);
+
+    other.actor.send({ type: "SESSION_SLOT_CHANGED", anotherSessionActive: !stale });
+    expect(inSetupStep(other.actor, "goal")).toBe(true);
+    other.actor.send({ type: "START" });
+    await settle();
+    expect(inLifecycleChild(other.actor, "intro", "greeting")).toBe(true);
   });
 
   it("asks Did you finish when the network is off at the end and saves when it returns", async () => {
