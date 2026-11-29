@@ -1,0 +1,231 @@
+import { DEFAULT_MODEL, type LoadProgress } from "phonon-tts";
+import { describe, expect, it, vi } from "vitest";
+import {
+  type CacheLike,
+  type CacheStorageLike,
+  createVoiceModelAdapter,
+  downloadVoiceModel,
+  isVoiceModelReady,
+  VOICE_LOAD_OPTIONS,
+  type VoiceModelLoader,
+} from "./voice";
+
+// Pinned by phonon-tts 0.7.1; the readiness check reads this commit's URLs.
+const SHA = "92741c5b07d085ff840e26fea8ce43110b87852f";
+const HUB_API = `https://huggingface.co/api/models/gradium/phonon-31m-en/revision/${SHA}`;
+const fileUrl = (name: string) =>
+  `https://huggingface.co/gradium/phonon-31m-en/resolve/${SHA}/${name}`;
+
+const hubInfo = {
+  sha: SHA,
+  siblings: [
+    { rfilename: "config.json" },
+    { rfilename: "tokenizer.json" },
+    { rfilename: "model.q8.gguf" },
+    { rfilename: "model.safetensors" },
+    { rfilename: "default-voice.safetensors" },
+  ],
+};
+
+const cachedFiles: Record<string, unknown> = {
+  [fileUrl("config.json")]: true,
+  [fileUrl("tokenizer.json")]: true,
+  [fileUrl("model.q8.gguf")]: true,
+  [fileUrl("default-voice.safetensors")]: true,
+};
+
+function emptyCache(): CacheLike {
+  return {
+    match: async () => undefined,
+    keys: async () => [],
+  };
+}
+
+function fakeCache(entries: Record<string, unknown>): CacheLike {
+  return {
+    async match(request) {
+      if (!(request in entries)) return undefined;
+      const value = entries[request];
+      return {
+        json: async () => {
+          if (value instanceof Error) throw value;
+          return value;
+        },
+      };
+    },
+    async keys() {
+      return Object.keys(entries).map((url) => ({ url }));
+    },
+  };
+}
+
+function fakeStorage(
+  cache: CacheLike,
+  options: { name?: string; keys?: () => Promise<readonly string[]> } = {},
+): CacheStorageLike {
+  const name = options.name ?? "phonon-tts-v1";
+  return {
+    keys: options.keys ?? (async () => [name]),
+    open: async (opened) => (opened === name ? cache : emptyCache()),
+  };
+}
+
+describe("isVoiceModelReady", () => {
+  it("uses the pinned default model", () => {
+    expect(DEFAULT_MODEL).toContain(SHA);
+  });
+
+  it("is false without the Cache API", async () => {
+    await expect(isVoiceModelReady({ caches: undefined })).resolves.toBe(false);
+  });
+
+  it("is false for an empty cache", async () => {
+    await expect(isVoiceModelReady({ caches: fakeStorage(fakeCache({})) })).resolves.toBe(false);
+  });
+
+  it("is true when the Hub answer and every required file are cached", async () => {
+    const cache = fakeCache({ [HUB_API]: hubInfo, ...cachedFiles });
+    await expect(isVoiceModelReady({ caches: fakeStorage(cache) })).resolves.toBe(true);
+  });
+
+  it("is false when one required file is missing", async () => {
+    const { [fileUrl("model.q8.gguf")]: _missing, ...partial } = cachedFiles;
+    const cache = fakeCache({ [HUB_API]: hubInfo, ...partial });
+    await expect(isVoiceModelReady({ caches: fakeStorage(cache) })).resolves.toBe(false);
+  });
+
+  it("uses model.safetensors when the repo has no q8 file", async () => {
+    const info = {
+      sha: SHA,
+      siblings: [
+        { rfilename: "config.json" },
+        { rfilename: "tokenizer.json" },
+        { rfilename: "model.safetensors" },
+        { rfilename: "default-voice.safetensors" },
+      ],
+    };
+    const cache = fakeCache({
+      [HUB_API]: info,
+      ...cachedFiles,
+      [fileUrl("model.safetensors")]: true,
+    });
+    await expect(isVoiceModelReady({ caches: fakeStorage(cache) })).resolves.toBe(true);
+  });
+
+  it("finds the files when the cached Hub answer is gone", async () => {
+    const cache = fakeCache(cachedFiles);
+    await expect(isVoiceModelReady({ caches: fakeStorage(cache) })).resolves.toBe(true);
+  });
+
+  it("ignores caches that are not phonon-tts's", async () => {
+    const cache = fakeCache(cachedFiles);
+    await expect(
+      isVoiceModelReady({ caches: fakeStorage(cache, { name: "some-other-cache" }) }),
+    ).resolves.toBe(false);
+  });
+
+  it("is false when the Hub answer is corrupt and the files are gone", async () => {
+    const cache = fakeCache({ [HUB_API]: new Error("not json") });
+    await expect(isVoiceModelReady({ caches: fakeStorage(cache) })).resolves.toBe(false);
+  });
+
+  it("is false when storage is blocked", async () => {
+    const storage = fakeStorage(fakeCache({}), {
+      keys: async () => {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+    await expect(isVoiceModelReady({ caches: storage })).resolves.toBe(false);
+  });
+});
+
+describe("VOICE_LOAD_OPTIONS", () => {
+  it("pins the single-thread CPU build", () => {
+    expect(VOICE_LOAD_OPTIONS).toEqual({ lang: "en", threads: 1, device: "cpu" });
+  });
+});
+
+function progress(file: string, loaded: number, total: number | null): LoadProgress {
+  return { file, loaded, total, cached: false };
+}
+
+describe("downloadVoiceModel", () => {
+  it("reports progress, then disposes the worker", async () => {
+    const dispose = vi.fn();
+    const events = [
+      progress("weights", 0, 1000),
+      progress("weights", 500, 1000),
+      progress("weights", 1000, 1000),
+    ];
+    const load: VoiceModelLoader = vi.fn(async (options) => {
+      for (const event of events) options.onProgress?.(event);
+      return { dispose };
+    });
+    const seen: number[] = [];
+
+    await downloadVoiceModel((fraction) => seen.push(fraction), undefined, { load });
+
+    expect(seen).toEqual([0, 0.5, 0.99, 1]);
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledWith(expect.objectContaining({ lang: "en" }));
+  });
+
+  it("stays at 0 then jumps when the weights length is unknown", async () => {
+    const load: VoiceModelLoader = async (options) => {
+      options.onProgress?.(progress("weights", 0, null));
+      options.onProgress?.(progress("weights", 40_000, null));
+      return { dispose: vi.fn() };
+    };
+    const seen: number[] = [];
+
+    await downloadVoiceModel((fraction) => seen.push(fraction), undefined, { load });
+
+    expect(seen).toEqual([1]);
+  });
+
+  it("propagates a load error", async () => {
+    const failure = new Error("Hugging Face is down");
+    const load: VoiceModelLoader = async () => {
+      throw failure;
+    };
+
+    await expect(downloadVoiceModel(vi.fn(), undefined, { load })).rejects.toBe(failure);
+  });
+
+  it("does not load when the signal is already aborted", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    controller.abort(reason);
+    const load = vi.fn<VoiceModelLoader>();
+
+    await expect(downloadVoiceModel(vi.fn(), controller.signal, { load })).rejects.toBe(reason);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("rejects at once on abort and disposes a late worker", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    const dispose = vi.fn();
+    let release: (() => void) | undefined;
+    const load = vi.fn<VoiceModelLoader>(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ dispose });
+        }),
+    );
+
+    const download = downloadVoiceModel(vi.fn(), controller.signal, { load });
+    controller.abort(reason);
+    await expect(download).rejects.toBe(reason);
+
+    release?.();
+    await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce());
+  });
+
+  it("is what the adapter's download() calls", async () => {
+    const load = vi.fn<VoiceModelLoader>(async () => ({ dispose: vi.fn() }));
+    const adapter = createVoiceModelAdapter({ load });
+    await adapter.download(vi.fn());
+    expect(load).toHaveBeenCalledOnce();
+  });
+});
