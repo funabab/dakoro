@@ -730,61 +730,6 @@
     transition: opacity 160ms ease-out;
   }
 
-  .hero[data-pointer-inside="true"] .hero-chip {
-    opacity: 0;
-  }
-
-  /*
-   * The pill replaces the system cursor only while it is actually showing:
-   * after a fast scroll the pointer can sit over the window with the pill
-   * gone, and then the system cursor must come back.
-   */
-  @media (hover: hover) and (pointer: fine) {
-    .hero[data-pointer-inside="true"] .hero-media {
-      cursor: none;
-    }
-  }
-
-  .play-pill {
-    position: fixed;
-    top: 0;
-    left: 0;
-    z-index: 60;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    height: 48px;
-    padding-inline: 16px 20px;
-    border: 2px solid var(--print-ink);
-    border-radius: var(--radius-control-pill);
-    background: var(--accent);
-    color: var(--accent-foreground);
-    font-weight: 700;
-    font-size: 1rem;
-    white-space: nowrap;
-    box-shadow: 4px 4px 0 var(--print-ink);
-    pointer-events: none;
-    opacity: 0;
-    /* Position is written straight to `translate` on every pointermove (1:1, no lag). */
-    will-change: translate;
-  }
-
-  .play-pill-inner {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    scale: 0.6;
-    transition: scale 200ms var(--l-spring);
-  }
-
-  .play-pill[data-visible="true"] {
-    opacity: 1;
-  }
-
-  .play-pill[data-visible="true"] .play-pill-inner {
-    scale: 1;
-  }
-
   /* Reduced motion: no pin, no growth; a still window in the headline. */
   @media (prefers-reduced-motion: reduce) {
     .hero {
@@ -1021,97 +966,172 @@
       rotate: 0deg;
     }
   }
+}
 
-  /* ---------- Site cursor ---------- */
-
-  .site-cursor {
-    position: fixed;
-    inset: 0;
-    z-index: 200;
-    pointer-events: none;
-    opacity: 0;
-  }
-
-  .site-cursor[data-visible="true"] {
-    opacity: 1;
-  }
-
-  .site-cursor-dot,
-  .site-cursor-ring,
-  .site-cursor-label {
-    position: fixed;
-    top: 0;
-    left: 0;
-    will-change: translate;
-  }
-
-  .site-cursor-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: var(--radius-control-pill);
-    background: var(--accent);
-    box-shadow: 0 0 0 1.5px var(--background);
-  }
-
-  .site-cursor-ring {
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-control-pill);
-    border: 2px solid var(--accent);
-    opacity: 0.75;
-    transition:
-      scale 220ms var(--l-spring),
-      background-color 160ms ease-out,
-      opacity 160ms ease-out;
-  }
-
-  .site-cursor[data-kind="hover"] .site-cursor-ring {
-    scale: 1.55;
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
-  .site-cursor[data-kind="label"] .site-cursor-dot,
-  .site-cursor[data-kind="label"] .site-cursor-ring {
-    opacity: 0;
-  }
-
-  .site-cursor-label {
-    display: inline-flex;
-    align-items: center;
-    height: 40px;
-    padding-inline: 14px 16px;
-    border: 2px solid var(--print-ink);
-    border-radius: var(--radius-control-pill);
-    background: var(--accent);
-    color: var(--accent-foreground);
-    font-size: 1rem;
-    font-weight: 700;
-    white-space: nowrap;
-    box-shadow: 3px 3px 0 var(--print-ink);
-  }
-
+@layer utilities {
   /*
-   * The system cursor goes away exactly when the custom one renders
-   * (html.has-site-cursor). Text fields keep their I-beam: the component
-   * hides itself and drops the class over them. The hero window owns its
-   * own cursor rules (pill or pointer), so it is excluded here.
+   * Illustrated cursors (owner-approved set, `public/cursors/`). One image
+   * per mode with its hotspot — see `cursors.ts` (single source; the URL
+   * rules below are written from it because plain CSS cannot import it).
+   * Small cursors at 28px with a 56px @2x in image-set, Eri play at 34px
+   * with 68px @2x. A shared hotspot cannot serve both densities exactly,
+   * so a >=2dppx override pins the exact 2x hotspot. System fallbacks
+   * always present. This lives in the utilities layer (after Tailwind and
+   * HeroUI) with a single global rule per mode, so no component — not
+   * Tailwind's cursor-pointer, not HeroUI's cursor tokens, not .l-icon-button
+   * — can fall back to the native pointer. Disabled controls resolve to
+   * the default arrow art via HeroUI's own --cursor-disabled token.
+   * Fine pointers only, so touch keeps the system cursor; kept under
+   * prefers-reduced-motion (still images, no motion). Scoped to
+   * .landing-root: /app keeps system cursors.
    */
-  html.has-site-cursor body {
-    cursor: none;
-  }
+  @media (hover: hover) and (pointer: fine) {
+    .landing-root {
+      --cursor-interactive: url("/cursors/cursor-pointer-28.png") 3 3, pointer;
+      --cursor-disabled: url("/cursors/cursor-default-28.png") 3 3, default;
+      cursor:
+        url("/cursors/cursor-default-28.png") 3 3,
+        default;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(
+          url("/cursors/cursor-default-28.png") 1x,
+          url("/cursors/cursor-default-56.png") 2x
+        )
+        3 3,
+        default;
+    }
 
-  html.has-site-cursor
-    body
-    :is(a, button, summary, [role="button"]):not(.hero-media, .hero-media *) {
-    cursor: none;
-  }
+    .landing-root
+      :is(a, button, summary, [role="button"]):not(:disabled, [aria-disabled="true"]):not(
+        .hero-media
+      ) {
+      cursor:
+        url("/cursors/cursor-pointer-28.png") 3 3,
+        pointer;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(
+          url("/cursors/cursor-pointer-28.png") 1x,
+          url("/cursors/cursor-pointer-56.png") 2x
+        )
+        3 3,
+        pointer;
+    }
 
-  @media (hover: none), (prefers-reduced-motion: reduce) {
-    .site-cursor {
-      display: none;
+    .landing-root :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
+      cursor:
+        url("/cursors/cursor-default-28.png") 3 3,
+        default;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(
+          url("/cursors/cursor-default-28.png") 1x,
+          url("/cursors/cursor-default-56.png") 2x
+        )
+        3 3,
+        default;
+    }
+
+    .landing-root :is(input, textarea, select) {
+      cursor:
+        url("/cursors/cursor-text-28.png") 14 14,
+        text;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(url("/cursors/cursor-text-28.png") 1x, url("/cursors/cursor-text-56.png") 2x) 14
+        14,
+        text;
+    }
+
+    .landing-root .marquee {
+      cursor:
+        url("/cursors/cursor-grab-28.png") 14 14,
+        grab;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(url("/cursors/cursor-grab-28.png") 1x, url("/cursors/cursor-grab-56.png") 2x) 14
+        14,
+        grab;
+    }
+
+    .landing-root .marquee:active {
+      cursor:
+        url("/cursors/cursor-grabbing-28.png") 14 14,
+        grabbing;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(
+          url("/cursors/cursor-grabbing-28.png") 1x,
+          url("/cursors/cursor-grabbing-56.png") 2x
+        )
+        14 14,
+        grabbing;
+    }
+
+    .landing-root .hero-media {
+      cursor:
+        url("/cursors/cursor-play-34.png") 20 20,
+        pointer;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: plain url() above is the fallback for browsers without image-set() in cursor */
+      cursor:
+        image-set(url("/cursors/cursor-play-34.png") 1x, url("/cursors/cursor-play-68.png") 2x) 20
+        20,
+        pointer;
+    }
+
+    @media (resolution >= 2dppx) {
+      .landing-root {
+        --cursor-interactive: url("/cursors/cursor-pointer-56.png") 5 5, pointer;
+        --cursor-disabled: url("/cursors/cursor-default-56.png") 5 5, default;
+        cursor:
+          url("/cursors/cursor-default-56.png") 5 5,
+          default;
+      }
+
+      .landing-root
+        :is(a, button, summary, [role="button"]):not(:disabled, [aria-disabled="true"]):not(
+          .hero-media
+        ) {
+        cursor:
+          url("/cursors/cursor-pointer-56.png") 5 5,
+          pointer;
+      }
+
+      .landing-root :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
+        cursor:
+          url("/cursors/cursor-default-56.png") 5 5,
+          default;
+      }
+
+      .landing-root :is(input, textarea, select) {
+        cursor:
+          url("/cursors/cursor-text-56.png") 28 28,
+          text;
+      }
+
+      .landing-root .marquee {
+        cursor:
+          url("/cursors/cursor-grab-56.png") 28 28,
+          grab;
+      }
+
+      .landing-root .marquee:active {
+        cursor:
+          url("/cursors/cursor-grabbing-56.png") 28 28,
+          grabbing;
+      }
+
+      .landing-root .hero-media {
+        cursor:
+          url("/cursors/cursor-play-68.png") 40 40,
+          pointer;
+      }
     }
   }
+}
 
+@layer components {
   /* Lenis smooth scroll (landing only, no-preference only: see useSmoothScroll). */
   html.lenis,
   html.lenis body {

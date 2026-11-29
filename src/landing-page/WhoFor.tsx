@@ -142,7 +142,6 @@ function WhoForEri() {
       <button
         aria-label="Say hi to Eri"
         className="block h-full w-full cursor-pointer rounded-full focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus)]"
-        data-cursor-label="Hi!"
         onClick={() => {
           setLineIndex((i) => (i === null ? 0 : (i + 1) % ERI_LINES.length));
           setHops((h) => h + 1);

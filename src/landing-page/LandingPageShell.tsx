@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import "../landing-page/landing.css";
-import { SiteCursor } from "./SiteCursor";
 import { SiteFooter } from "./SiteFooter";
 import { SiteNav } from "./SiteNav";
 import { useSmoothScroll } from "./useSmoothScroll";
@@ -12,8 +11,7 @@ import { useSmoothScroll } from "./useSmoothScroll";
 export function LandingPageShell({ title, children }: { title: string; children: ReactNode }) {
   useSmoothScroll();
   return (
-    <>
-      <SiteCursor />
+    <div className="landing-root">
       <a
         className="focus:rounded-control-md sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[60] focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:font-bold focus:text-[var(--accent-foreground)]"
         href="#main"
@@ -30,6 +28,6 @@ export function LandingPageShell({ title, children }: { title: string; children:
         </article>
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }
