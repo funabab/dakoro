@@ -7,10 +7,14 @@ const mocks = vi.hoisted(() => ({
   signInWithPopup: vi.fn(),
   signInAnonymously: vi.fn(),
   signOut: vi.fn(),
+  clearFirestoreAccountCache: vi.fn(async () => undefined),
 }));
 
 vi.mock("firebase/auth", () => mocks);
-vi.mock("~/lib/firebase", () => ({ getFirebase: () => ({ auth: { name: "test-auth" } }) }));
+vi.mock("~/lib/firebase", () => ({
+  getFirebase: () => ({ auth: { name: "test-auth" } }),
+  clearFirestoreAccountCache: mocks.clearFirestoreAccountCache,
+}));
 
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockClear();
@@ -40,6 +44,25 @@ describe("signOutAccount", () => {
   it("signs the current account out", async () => {
     await signOutAccount();
     expect(mocks.signOut).toHaveBeenCalledWith({ name: "test-auth" });
+  });
+
+  it("clears the account's cached records after signing out", async () => {
+    await signOutAccount();
+
+    expect(mocks.clearFirestoreAccountCache).toHaveBeenCalledTimes(1);
+    expect(mocks.clearFirestoreAccountCache.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mocks.signOut.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("keeps the sign-out even when the cache clear fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.clearFirestoreAccountCache.mockRejectedValueOnce(new Error("blocked"));
+
+    await expect(signOutAccount()).resolves.toBeUndefined();
+    expect(mocks.signOut).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 });
 
