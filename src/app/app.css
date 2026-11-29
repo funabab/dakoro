@@ -29,6 +29,7 @@
 @import "@heroui/styles/components/spinner.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
 @import "@heroui/styles/components/textfield.css" layer(components);
+@import "@heroui/styles/components/textarea.css" layer(components);
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/avatar.css" layer(components);
 @import "@heroui/styles/components/drawer.css" layer(components);
@@ -49,4 +50,6 @@
 @import "./styles/sidebar.css";
 @import "./styles/phone-menu.css";
 @import "./styles/dashboard.css";
+@import "./styles/composer.css";
+@import "./styles/upcoming.css";
 @import "./styles/dashboard-lists.css";

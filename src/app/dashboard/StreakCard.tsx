@@ -2,7 +2,7 @@ import { Card } from "@heroui/react";
 import { Emoji } from "../../design-system/Emoji";
 import { EriEmpty } from "./EriEmpty";
 
-const WEEKS = 18;
+const WEEKS = 20;
 const DAY_MS = 86_400_000;
 
 /** Monday-first weekday index (0 to 6) of a UTC date. */
@@ -55,7 +55,7 @@ export function StreakCard({
   const days = checkIns.filter((count) => count > 0).length;
   const empty = sessions === 0;
   return (
-    <Card className="dash-streak">
+    <Card className="dash-streak" id="check-ins" tabIndex={-1}>
       <Card.Header className="dash-card__head">
         <Card.Title>Check-ins</Card.Title>
         {empty ? null : (
@@ -68,7 +68,7 @@ export function StreakCard({
       <Card.Content>
         {empty ? (
           <EriEmpty pose="sleep" title="Your first square is waiting">
-            Finish a session and today lights up. A day with one keeps your streak going.
+            Finish a session and today lights up.
           </EriEmpty>
         ) : (
           <p className="dash-streak__hint">
