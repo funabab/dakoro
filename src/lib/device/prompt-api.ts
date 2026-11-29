@@ -132,35 +132,6 @@ async function readCheck(environment: PromptApiEnvironment): Promise<PromptApiCh
 }
 
 /**
- * The device check for step 1 of onboarding (PRD 9.1): is the Prompt API here,
- * and can this device run Gemini Nano? It never triggers a download: Chrome's
- * `availability()` is documented not to.
- */
-export async function promptApiStatus(
-  environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
-): Promise<PromptApiStatus> {
-  return (await readCheck(environment)).status;
-}
-
-/**
- * Both answers from a single `availability()` read, for the gate: two reads
- * could otherwise disagree, for example `downloading` becoming `available`
- * between them, and the second is an extra round-trip on every app open.
- */
-export function checkPromptApi(
-  environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
-): Promise<PromptApiCheck> {
-  return readCheck(environment);
-}
-
-/** Whether step 2 has work to do, from its own read. Prefer `checkPromptApi()` for both. */
-export async function nanoNeedsDownload(
-  environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
-): Promise<boolean> {
-  return (await readCheck(environment)).needsDownload;
-}
-
-/**
  * Download (or join) Chrome's Gemini Nano weights.
  *
  * Chrome requires user activation when this starts a download, so call it
