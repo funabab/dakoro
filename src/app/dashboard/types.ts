@@ -69,6 +69,4 @@ export interface DashboardData {
   /** Recently completed sessions, newest first, to do again. */
   recent: readonly RecentSession[];
   notifications: "granted" | "off";
-  /** An award earned outside a session, celebrated on arrival (PRD 9.3). */
-  award?: { title: string; detail: string };
 }

@@ -21,7 +21,7 @@ const GOOGLE_USER: ShellUser = { kind: "google", name: "Tola Adeyemi", email: "t
  * The app shell with a static dashboard:
  * `?screen=shell&state=full|empty` plus `user=guest|google`,
  * `model=loading|ready`, `net=offline`, `collapsed=1|0`, `page=…`,
- * `notify=off`, `award=1`, `session=active`, `max=<minutes>`,
+ * `notify=off`, `session=active`, `max=<minutes>`,
  * `buddy=<DiceBear style>` (Eri otherwise), `example=<0–7>` to fix the
  * placeholder, and `modal=open|typed|offline-task` for the setup modal.
  * Activity: `page=activity` plus `filter=…`, `open=<id>`.
@@ -93,10 +93,6 @@ export function ShellPreview({ search }: { search: Search }) {
               ? { kind: "dicebear", style, seed: seedAt(style, 3) }
               : data.buddyAvatar,
             notifications: search.notify === "off" ? "off" : data.notifications,
-            award:
-              search.award === "1"
-                ? { title: "Anchored went up to silver", detail: "25 sessions completed" }
-                : undefined,
           }}
           hour={19}
           busy={busy}

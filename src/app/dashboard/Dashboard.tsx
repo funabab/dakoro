@@ -1,10 +1,5 @@
 import { Alert, Button } from "@heroui/react";
-import {
-  Activity01Icon,
-  ArrowRight01Icon,
-  Award01Icon,
-  CalendarCheckIn01Icon,
-} from "@hugeicons/core-free-icons";
+import { Activity01Icon, CalendarCheckIn01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type RefObject, useRef, useState } from "react";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
@@ -116,21 +111,6 @@ export function Dashboard({
         </nav>
       </div>
 
-      {data.award ? (
-        <Alert className="dash__notice" status="warning">
-          <Alert.Indicator>
-            <HugeiconsIcon icon={Award01Icon} size={20} strokeWidth={1.9} />
-          </Alert.Indicator>
-          <Alert.Content>
-            <Alert.Title>{data.award.title}</Alert.Title>
-            <Alert.Description>{data.award.detail}</Alert.Description>
-          </Alert.Content>
-          <Button size="sm" variant="secondary">
-            See it
-            <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={2} />
-          </Button>
-        </Alert>
-      ) : null}
       {data.notifications === "off" ? (
         <Alert className="dash__notice" status="accent">
           <Alert.Indicator />
