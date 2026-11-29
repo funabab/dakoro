@@ -1,6 +1,5 @@
-import { doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { z } from "zod";
-import { getFirebase } from "~/lib/firebase";
+import { getFirestoreDb } from "~/lib/firebase";
 
 /**
  * Buddy's name and look, stored on `users/{uid}` (PRD 9.1 step 5). The
@@ -53,7 +52,10 @@ export function detectTimeZone(): string {
  * record only records the zone at first sign-in, as PRD 9.2 requires.
  */
 export async function ensureUserRecord(uid: string, timeZone = detectTimeZone()): Promise<void> {
-  const { db } = getFirebase();
+  const [{ doc, runTransaction, serverTimestamp }, db] = await Promise.all([
+    import("firebase/firestore"),
+    getFirestoreDb(),
+  ]);
   const user = doc(db, "users", uid);
 
   await runTransaction(db, async (transaction) => {
@@ -69,7 +71,7 @@ export async function ensureUserRecord(uid: string, timeZone = detectTimeZone())
  * yet; only a failed read throws, and the gate offers a retry.
  */
 export async function readUserRecord(uid: string): Promise<UserRecord | null> {
-  const { db } = getFirebase();
+  const [{ doc, getDoc }, db] = await Promise.all([import("firebase/firestore"), getFirestoreDb()]);
   const snapshot = await getDoc(doc(db, "users", uid));
   if (!snapshot.exists()) return null;
 

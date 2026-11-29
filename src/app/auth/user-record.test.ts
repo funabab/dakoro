@@ -21,7 +21,7 @@ vi.mock("firebase/firestore", () => ({
   runTransaction: firestore.runTransaction,
   serverTimestamp: firestore.serverTimestamp,
 }));
-vi.mock("~/lib/firebase", () => ({ getFirebase: () => ({ db: firestore.db }) }));
+vi.mock("~/lib/firebase", () => ({ getFirestoreDb: () => Promise.resolve(firestore.db) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
