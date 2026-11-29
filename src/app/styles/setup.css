@@ -274,8 +274,13 @@
       display: none;
     }
 
+    /* Tight enough that the three chips and their (i) share one line at 390. */
     .composer .setup-chip {
-      padding-inline: 12px;
+      padding-inline: 10px;
+    }
+
+    .composer .composer__tools {
+      gap: 4px;
     }
 
     .modal__dialog.setup-modal {

@@ -23,9 +23,6 @@
   }
 
   .page__title {
-    display: flex;
-    align-items: center;
-    gap: 4px;
     font: 800 clamp(1.75rem, 1.5rem + 0.8vw, 2.25rem) / 1.05 var(--font-display);
     letter-spacing: -0.03em;
   }
@@ -52,14 +49,51 @@
 
   /* ---------- Info tips: a quiet (i) after a label ---------- */
 
+  /*
+   * Alignment (owner): a label and its (i) are one row, centred on each
+   * other. Whatever holds a tip directly becomes that row; the button is a
+   * square as tall as the label's own line and carries no offsets, so the
+   * icon's centre is the text's centre at every label size.
+   */
+  :is(span, strong, p, li):has(> .info-tip) {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  :is(h1, h2, h3):has(> .info-tip) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  h1.app-title:has(> .info-tip) {
+    justify-content: center;
+  }
+
   .button.info-tip {
-    width: 24px;
-    min-width: 24px;
-    height: 24px;
-    margin-left: 2px;
+    flex: none;
+    width: 1lh;
+    min-width: 0;
+    height: 1lh;
+    max-height: 28px;
+    margin: 0;
+    padding: 0;
     border-radius: var(--radius-control-pill);
     color: var(--muted);
-    vertical-align: -6px;
+    font-weight: 400;
+  }
+
+  .button.info-tip svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* A finger needs more than the icon: the tap area reaches past the box. */
+  .button.info-tip::after {
+    position: absolute;
+    inset: -8px;
+    content: "";
   }
 
   .button.info-tip:is(:hover, [data-hovered="true"], :focus-visible, [aria-expanded="true"]) {
@@ -77,11 +111,6 @@
     position: absolute;
     top: 0;
     left: 100%;
-  }
-
-  .buddy-step__label {
-    display: inline-flex;
-    align-items: center;
   }
 
   /* The screen-sized layer tips open in (see InfoTip). */

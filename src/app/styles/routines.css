@@ -155,19 +155,9 @@
 
   .routine-form__label[data-tip] {
     justify-content: flex-start;
-    align-items: center;
-    gap: 0;
-  }
-
-  .routine-form .setup-row__label,
-  .set-row__label {
-    display: inline-flex;
-    align-items: center;
   }
 
   .routine-created__add {
-    display: inline-flex;
-    align-items: center;
     margin-top: 12px;
     color: var(--muted);
     font-size: var(--text-small);
