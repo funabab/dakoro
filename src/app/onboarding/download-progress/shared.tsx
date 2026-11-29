@@ -20,7 +20,7 @@ export type DownloadPhase = "idle" | "starting" | "downloading" | "finishing" | 
 
 export type MotionPreference = "full" | "reduced";
 
-/** Two sizes on offer for the owner to pick from (round 3). */
+/** `m` is the approved size (owner, round 3); `s` is its compact form for phones. */
 export type ProgressSize = "s" | "m";
 
 export function useMotionPreference(override?: MotionPreference): MotionPreference {

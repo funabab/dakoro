@@ -9,13 +9,13 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useSyncExternalStore } from "react";
-import type { DownloadPhase, ProgressSize } from "./download-progress/shared";
+import type { DownloadPhase } from "./download-progress/shared";
 import { TrailProgress } from "./download-progress/TrailProgress";
 import { type FrameStepId, OnboardingFrame } from "./OnboardingFrame";
 
 const WIDE = "(min-width: 861px)";
 
-/** Phones always get the small size. */
+/** Phones get the compact size; everything wider gets the approved one. */
 function useWideStage() {
   return useSyncExternalStore(
     (onChange) => {
@@ -66,8 +66,6 @@ export function DownloadStep({
   model = "nano",
   phase,
   fraction,
-  size = "m",
-  layout = "1",
   done = [],
   onDownload,
   onContinue,
@@ -75,14 +73,11 @@ export function DownloadStep({
   model?: "nano" | "voice";
   phase: "before" | DownloadPhase;
   fraction: number;
-  size?: ProgressSize;
-  /** `1`: one centred column. `2`: copy left, trail right (desktop only). */
-  layout?: "1" | "2";
   done?: readonly FrameStepId[];
   onDownload?: () => void;
   onContinue?: () => void;
 }) {
-  const wide = useWideStage();
+  const size = useWideStage() ? "m" : "s";
   const copy = MODELS[model];
   const isDone = phase === "done";
   const isBefore = phase === "before" || phase === "idle";
@@ -90,12 +85,7 @@ export function DownloadStep({
   const titleId = `${model}-title`;
   return (
     <OnboardingFrame current={copy.step} done={isDone ? [...done, copy.step] : done}>
-      <section
-        aria-labelledby={titleId}
-        className="dlc"
-        data-layout={layout}
-        data-size={wide ? size : "s"}
-      >
+      <section aria-labelledby={titleId} className="dlc" data-size={size}>
         <h1 className="dlc__title" data-part="title" id={titleId}>
           {copy.title}
         </h1>
@@ -129,7 +119,7 @@ export function DownloadStep({
           }
           label={`${copy.title} download`}
           phase={isBefore ? "idle" : phase}
-          size={wide ? size : "s"}
+          size={size}
         />
       </section>
     </OnboardingFrame>

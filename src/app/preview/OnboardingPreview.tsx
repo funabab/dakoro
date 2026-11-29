@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { SignInScreen } from "../auth/SignInScreen";
 import { CannotRunNanoStep } from "../onboarding/CannotRunNanoStep";
 import { DownloadStep } from "../onboarding/DownloadStep";
-import type { DownloadPhase, ProgressSize } from "../onboarding/download-progress/shared";
+import type { DownloadPhase } from "../onboarding/download-progress/shared";
 import { PromptApiMissingStep } from "../onboarding/PromptApiMissingStep";
 import { ShellPreview } from "./ShellPreview";
 import { NANO_RUN, useDownloadSimulation, VOICE_RUN } from "./useDownloadSimulation";
@@ -24,8 +24,7 @@ export const PREVIEW_STATES: Record<string, readonly string[]> = {
 
 /**
  * Dev-only design slice: `/preview/onboarding?screen=…&state=…`
- * (`&size=s|m` and `&layout=1|2` on the download screens, `&chrome=0`
- * hides the switcher for screenshots). Static: no Firebase, no real checks.
+ * (`&chrome=0` hides the switcher for screenshots). Static: no Firebase, no real checks.
  */
 export default function OnboardingPreview() {
   // TanStack parses `state=42` and `chrome=0` as numbers: read everything as text.
@@ -35,23 +34,17 @@ export default function OnboardingPreview() {
   );
   const screen = search.screen && search.screen in PREVIEW_STATES ? search.screen : "sign-in";
   const state = search.state ?? PREVIEW_STATES[screen]?.[0];
-  const size: ProgressSize = search.size === "s" ? "s" : "m";
-  const layout = search.layout === "2" ? "2" : "1";
   return (
     <>
       {screen === "shell" ? (
         <ShellPreview key={JSON.stringify(search)} search={search} />
       ) : (
-        <Screen layout={layout} screen={screen} size={size} state={state} />
+        <Screen screen={screen} state={state} />
       )}
-      {search.chrome === "0" ? null : (
-        <PreviewBar layout={layout} screen={screen} size={size} state={state} />
-      )}
+      {search.chrome === "0" ? null : <PreviewBar screen={screen} state={state} />}
     </>
   );
 }
-
-type Layout = "1" | "2";
 
 function initialSimState(state: string | undefined): { fraction: number; phase: DownloadPhase } {
   if (state === "starting" || state === "finishing" || state === "done") {
@@ -64,17 +57,7 @@ function initialSimState(state: string | undefined): { fraction: number; phase: 
   return { fraction: 0, phase: "starting" };
 }
 
-function Screen({
-  screen,
-  state,
-  size,
-  layout,
-}: {
-  screen: string;
-  state?: string;
-  size: ProgressSize;
-  layout: Layout;
-}) {
+function Screen({ screen, state }: { screen: string; state?: string }) {
   switch (screen) {
     case "prompt-api":
       return <PromptApiMissingStep checking={state === "checking"} />;
@@ -86,15 +69,7 @@ function Screen({
       );
     case "nano":
     case "voice":
-      return (
-        <DownloadPreview
-          key={`${screen}-${state}`}
-          layout={layout}
-          model={screen}
-          size={size}
-          state={state}
-        />
-      );
+      return <DownloadPreview key={`${screen}-${state}`} model={screen} state={state} />;
     default:
       return (
         <SignInScreen
@@ -110,17 +85,7 @@ function Screen({
   }
 }
 
-function DownloadPreview({
-  model,
-  state,
-  size,
-  layout,
-}: {
-  model: "nano" | "voice";
-  state?: string;
-  size: ProgressSize;
-  layout: Layout;
-}) {
+function DownloadPreview({ model, state }: { model: "nano" | "voice"; state?: string }) {
   const sim = useDownloadSimulation(initialSimState(state));
   const run = model === "voice" ? VOICE_RUN : NANO_RUN;
   const { play } = sim;
@@ -130,27 +95,14 @@ function DownloadPreview({
   return (
     <DownloadStep
       fraction={sim.fraction}
-      layout={layout}
       model={model}
       onDownload={() => play(run)}
       phase={state === "before" && sim.runId === 0 ? "before" : sim.phase}
-      size={size}
     />
   );
 }
 
-function PreviewBar({
-  screen,
-  state,
-  size,
-  layout,
-}: {
-  screen: string;
-  state?: string;
-  size: ProgressSize;
-  layout: Layout;
-}) {
-  const download = screen === "nano" || screen === "voice";
+function PreviewBar({ screen, state }: { screen: string; state?: string }) {
   return (
     <nav aria-label="Preview states" className="preview-bar">
       <span className="preview-bar__tag">Preview</span>
@@ -169,38 +121,12 @@ function PreviewBar({
         <Link
           aria-current={name === state ? "page" : undefined}
           key={name}
-          search={{ screen, state: name, ...(download ? { size, layout } : {}) }}
+          search={{ screen, state: name }}
           to="/preview/onboarding"
         >
           {name}
         </Link>
       ))}
-      {download ? (
-        <>
-          <span className="preview-bar__tag">Size</span>
-          {(["s", "m"] as const).map((name) => (
-            <Link
-              aria-current={name === size ? "page" : undefined}
-              key={name}
-              search={{ screen, state, size: name, layout }}
-              to="/preview/onboarding"
-            >
-              {name.toUpperCase()}
-            </Link>
-          ))}
-          <span className="preview-bar__tag">Layout</span>
-          {(["1", "2"] as const).map((name) => (
-            <Link
-              aria-current={name === layout ? "page" : undefined}
-              key={name}
-              search={{ screen, state, size, layout: name }}
-              to="/preview/onboarding"
-            >
-              {name}
-            </Link>
-          ))}
-        </>
-      ) : null}
     </nav>
   );
 }
