@@ -33,6 +33,21 @@ test("the paper menu traps focus, locks scroll, and restores focus on close or E
   await expect(trigger).toBeFocused();
 });
 
+test("follows the system scheme and clears the old toggle's choice", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(() => {
+    localStorage.setItem("heroui-theme", "dark");
+  });
+  await page.goto("/");
+
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate(() => localStorage.getItem("heroui-theme"))).toBeNull();
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveAttribute("data-theme", "dark");
+});
+
 test("a section link closes the menu, scrolls, and focuses its destination", async ({ page }) => {
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Open menu" });
@@ -78,7 +93,7 @@ test.describe("phone navigation", () => {
     viewport: { width: 390, height: 844 },
   });
 
-  test("keeps the phone CTA and theme controls within the menu", async ({ page }) => {
+  test("keeps the phone CTA and close control within the menu", async ({ page }) => {
     await page.goto("/");
     await expect(
       page.getByRole("banner").getByRole("button", { name: "Get the link" }),
@@ -86,9 +101,7 @@ test.describe("phone navigation", () => {
     await page.getByRole("button", { name: "Open menu" }).tap();
     const menu = page.getByRole("dialog", { name: "Menu", exact: true });
     await expect(menu.getByRole("button", { name: "Close menu" })).toBeInViewport();
-    await menu.getByRole("button", { name: "Switch to dark mode" }).tap();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(menu.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
+    await expect(menu.getByRole("button", { name: /switch to (light|dark) mode/i })).toHaveCount(0);
     await menu.getByRole("button", { name: "Get the link" }).tap();
     const copy = page.getByRole("dialog", { name: "Get the link" }).getByRole("button", {
       name: "Copy link",

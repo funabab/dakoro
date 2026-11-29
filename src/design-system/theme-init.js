@@ -1,19 +1,26 @@
-// Runs synchronously from the document head before React can mount useTheme.
+// Runs synchronously from the document head before React can mount ThemeProvider.
 (() => {
-  let theme;
+  // The landing nav's removed toggle wrote this key. Clear it so a returning
+  // visitor follows the system instead of a choice they can no longer change.
+  const LEGACY_KEY = "heroui-theme";
+  const STORAGE_KEY = "dakoro-theme";
+  let choice = "system";
   try {
-    theme = localStorage.getItem("heroui-theme");
-    if (theme !== null && theme !== "light" && theme !== "dark" && theme !== "system") {
-      // HeroUI accepts custom theme names. Dakoro supports only these three.
-      localStorage.removeItem("heroui-theme");
+    localStorage.removeItem(LEGACY_KEY);
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored === "light" || stored === "dark" || stored === "system") {
+      choice = stored;
+    } else if (stored !== null) {
+      // Dakoro supports only these three values.
+      localStorage.removeItem(STORAGE_KEY);
     }
   } catch {
     // Follow the system when storage is unavailable.
   }
 
   const resolved =
-    theme === "light" || theme === "dark"
-      ? theme
+    choice === "light" || choice === "dark"
+      ? choice
       : window.matchMedia?.("(prefers-color-scheme: dark)").matches
         ? "dark"
         : "light";

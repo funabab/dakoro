@@ -1,11 +1,11 @@
 import { runInNewContext } from "node:vm";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ThemeProvider, ThemeToggle } from "./theme";
+import { THEME_STORAGE_KEY, ThemeProvider, ThemeToggle, useThemeSetting } from "./theme";
 import themeInitScript from "./theme-init.js?raw";
 
-const key = "heroui-theme";
+const legacyKey = "heroui-theme";
 const prefersDark = "(prefers-color-scheme: dark)";
 
 function mockSystemTheme(initiallyDark: boolean) {
@@ -37,6 +37,26 @@ function expectTheme(theme: "light" | "dark") {
   expect(document.documentElement).not.toHaveClass("system");
 }
 
+function ResolvedThemeProbe() {
+  const setting = useThemeSetting();
+  return <p>{setting?.resolvedTheme ?? "unknown"}</p>;
+}
+
+function ThemeProbe() {
+  const setting = useThemeSetting();
+  return (
+    <div>
+      <p data-testid="choice">{setting?.theme}</p>
+      <p data-testid="resolved">{setting?.resolvedTheme ?? "unknown"}</p>
+      {(["light", "dark", "system"] as const).map((choice) => (
+        <button key={choice} onClick={() => setting?.setTheme(choice)} type="button">
+          Set {choice}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -52,26 +72,52 @@ describe("theme in the document head", () => {
     ["system", true, "dark"],
     ["system", false, "light"],
     [null, true, "dark"],
+    [null, false, "light"],
     ["obsolete-theme", true, "dark"],
     ["obsolete-theme", false, "light"],
     ["", true, "dark"],
   ] as const)("resolves %s with system dark=%s to %s", (stored, systemDark, expected) => {
     mockSystemTheme(systemDark);
     document.documentElement.classList.add("keep", expected === "dark" ? "light" : "dark");
-    if (stored !== null) localStorage.setItem(key, stored);
+    if (stored !== null) localStorage.setItem(THEME_STORAGE_KEY, stored);
 
     runHeadScript();
 
     expectTheme(expected);
     expect(document.documentElement).toHaveClass("keep");
     const valid = stored === "light" || stored === "dark" || stored === "system";
-    expect(localStorage.getItem(key)).toBe(valid ? stored : null);
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(valid ? stored : null);
+  });
+
+  it("clears the old toggle's choice and follows the system", () => {
+    mockSystemTheme(false);
+    localStorage.setItem(legacyKey, "dark");
+
+    runHeadScript();
+
+    expectTheme("light");
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+  });
+
+  it("clears the old choice even when a saved choice exists", () => {
+    mockSystemTheme(false);
+    localStorage.setItem(legacyKey, "dark");
+    localStorage.setItem(THEME_STORAGE_KEY, "light");
+
+    runHeadScript();
+
+    expectTheme("light");
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
   });
 
   it("follows the system when storage is blocked", () => {
     mockSystemTheme(true);
     const storage = {
       getItem: () => {
+        throw new DOMException("Storage is blocked", "SecurityError");
+      },
+      removeItem: () => {
         throw new DOMException("Storage is blocked", "SecurityError");
       },
     };
@@ -82,11 +128,85 @@ describe("theme in the document head", () => {
   });
 });
 
-describe("ThemeToggle", () => {
-  it("persists Light, Dark and System and follows system changes", async () => {
+describe("ThemeProvider", () => {
+  it("applies the system theme and follows live changes", async () => {
+    const setSystem = mockSystemTheme(false);
+
+    render(
+      <ThemeProvider>
+        <ResolvedThemeProbe />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText("light")).toBeInTheDocument();
+    expectTheme("light");
+
+    act(() => setSystem(true));
+    await waitFor(() => expectTheme("dark"));
+    expect(screen.getByText("dark")).toBeInTheDocument();
+  });
+
+  it("ignores and clears the old toggle's stored choice", () => {
+    mockSystemTheme(false);
+    localStorage.setItem(legacyKey, "dark");
+
+    render(
+      <ThemeProvider>
+        <ResolvedThemeProbe />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("light")).toBeInTheDocument();
+    expectTheme("light");
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+  });
+
+  it("removes an unrecognised saved choice", () => {
+    mockSystemTheme(true);
+    localStorage.setItem(THEME_STORAGE_KEY, "brutalism");
+
+    render(
+      <ThemeProvider>
+        <ResolvedThemeProbe />
+      </ThemeProvider>,
+    );
+
+    expectTheme("dark");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  });
+
+  it("persists each choice and returns to the system", async () => {
     const setSystem = mockSystemTheme(false);
     const user = userEvent.setup();
-    runHeadScript();
+
+    render(
+      <ThemeProvider>
+        <ThemeProbe />
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId("choice")).toHaveTextContent("system");
+    expect(screen.getByTestId("resolved")).toHaveTextContent("light");
+
+    for (const [choice, resolved] of [
+      ["dark", "dark"],
+      ["light", "light"],
+      ["system", "light"],
+    ] as const) {
+      await user.click(screen.getByRole("button", { name: `Set ${choice}` }));
+      expect(screen.getByTestId("choice")).toHaveTextContent(choice);
+      expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(choice);
+      expectTheme(resolved);
+    }
+
+    act(() => setSystem(true));
+    await waitFor(() => expectTheme("dark"));
+    expect(screen.getByTestId("resolved")).toHaveTextContent("dark");
+  });
+});
+
+describe("ThemeToggle", () => {
+  it("shows the saved selection and changes it", async () => {
+    const user = userEvent.setup();
+    mockSystemTheme(false);
 
     render(
       <ThemeProvider>
@@ -97,27 +217,16 @@ describe("ThemeToggle", () => {
     expect(trigger).toHaveTextContent("System");
     expectTheme("light");
 
-    for (const [choice, resolved] of [
-      ["Dark", "dark"],
-      ["Light", "light"],
-      ["System", "light"],
-    ] as const) {
-      await user.click(trigger);
-      await user.click(await screen.findByRole("option", { name: choice }));
-      expect(trigger).toHaveTextContent(choice);
-      expect(localStorage.getItem(key)).toBe(choice.toLowerCase());
-      expectTheme(resolved);
-    }
-
-    setSystem(true);
-    await waitFor(() => expectTheme("dark"));
-    expect(trigger).toHaveTextContent("System");
+    await user.click(trigger);
+    await user.click(await screen.findByRole("option", { name: "Dark" }));
+    expect(trigger).toHaveTextContent("Dark");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+    expectTheme("dark");
   });
 
-  it("shows the stored selection on mount", () => {
+  it("shows the saved selection on mount", () => {
     mockSystemTheme(true);
-    localStorage.setItem(key, "light");
-    runHeadScript();
+    localStorage.setItem(THEME_STORAGE_KEY, "light");
 
     render(
       <ThemeProvider>
