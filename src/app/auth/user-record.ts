@@ -1,3 +1,4 @@
+import type { DocumentData, DocumentSnapshot } from "firebase/firestore";
 import { z } from "zod";
 import { getFirestoreDb } from "~/lib/firebase";
 
@@ -74,11 +75,26 @@ export async function ensureUserRecord(uid: string, timeZone = detectTimeZone())
  * unreadable record returns null, which means the account has no Buddy fields
  * yet. A bad Buddy profile only drops the profile: the rest of the record is
  * still usable, so the user lands on Buddy setup instead of the error screen.
- * Only a failed read throws, and the gate offers a retry.
+ *
+ * A failed network read falls back to the persistent cache, so a returning
+ * account still reaches the dashboard offline (PRD 9.18). Only a read that has
+ * no cached copy either throws, and the gate offers a retry.
  */
 export async function readUserRecord(uid: string): Promise<UserRecord | null> {
-  const [{ doc, getDoc }, db] = await Promise.all([import("firebase/firestore"), getFirestoreDb()]);
-  const snapshot = await getDoc(doc(db, "users", uid));
+  const [{ doc, getDoc, getDocFromCache }, db] = await Promise.all([
+    import("firebase/firestore"),
+    getFirestoreDb(),
+  ]);
+  const user = doc(db, "users", uid);
+
+  let snapshot: DocumentSnapshot<DocumentData, DocumentData>;
+  try {
+    snapshot = await getDoc(user);
+  } catch (error) {
+    const cached = await getDocFromCache(user).catch(() => null);
+    if (!cached) throw error;
+    snapshot = cached;
+  }
   if (!snapshot.exists()) return null;
 
   const data = snapshot.data();

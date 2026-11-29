@@ -17,12 +17,14 @@ const firestore = vi.hoisted(() => {
     get: vi.fn(),
     set: vi.fn(),
     getDoc: vi.fn(),
+    getDocFromCache: vi.fn(),
   };
 });
 
 vi.mock("firebase/firestore", () => ({
   doc: firestore.doc,
   getDoc: firestore.getDoc,
+  getDocFromCache: firestore.getDocFromCache,
   runTransaction: firestore.runTransaction,
   serverTimestamp: firestore.serverTimestamp,
 }));
@@ -30,6 +32,8 @@ vi.mock("~/lib/firebase", () => ({ getFirestoreDb: () => Promise.resolve(firesto
 
 beforeEach(() => {
   vi.clearAllMocks();
+  firestore.getDoc.mockReset();
+  firestore.getDocFromCache.mockReset();
   firestore.runTransaction.mockImplementation(
     async (_db: unknown, update: (tx: unknown) => Promise<void>) =>
       update({ get: firestore.get, set: firestore.set }),
@@ -136,6 +140,27 @@ describe("readUserRecord", () => {
 
     await expect(readUserRecord("u1")).resolves.toBeNull();
     expect(warn).toHaveBeenCalled();
+  });
+
+  it("falls back to the persistent cache when the network read fails", async () => {
+    const offline = new Error("offline");
+    firestore.getDoc.mockRejectedValue(offline);
+    firestore.getDocFromCache.mockResolvedValue({
+      exists: () => true,
+      data: () => record,
+    });
+
+    // A returning account still reaches the dashboard offline (PRD 9.18).
+    await expect(readUserRecord("u1")).resolves.toEqual(record);
+  });
+
+  it("keeps the error when neither the network nor the cache has the record", async () => {
+    const offline = new Error("offline");
+    firestore.getDoc.mockRejectedValue(offline);
+    firestore.getDocFromCache.mockRejectedValue(new Error("no cached document"));
+
+    // A first-time user has no cached copy: the gate still offers a retry.
+    await expect(readUserRecord("u1")).rejects.toBe(offline);
   });
 });
 

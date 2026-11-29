@@ -58,12 +58,23 @@ export function getFirebase(): FirebaseServices {
  * The Firestore client, on the one app instance. Loaded on demand because the
  * first sign-in is what needs it (the user record); the sign-in screen itself
  * only needs Authentication.
+ *
+ * The cache is persistent and shared by every tab, so a returning account's
+ * `users/{uid}` is still readable offline (PRD 9.18). `initializeFirestore`
+ * must set the cache before the client is used, hence one call here.
  */
 export function getFirestoreDb(): Promise<Firestore> {
   const { app } = getFirebase();
   dbPromise ??= (async () => {
-    const { connectFirestoreEmulator, getFirestore } = await import("firebase/firestore");
-    const db = getFirestore(app);
+    const {
+      connectFirestoreEmulator,
+      initializeFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
+    } = await import("firebase/firestore");
+    const db = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    });
     if (env.VITE_USE_EMULATORS) connectFirestoreEmulator(db, "127.0.0.1", 8080);
     return db;
   })().catch((error: unknown) => {
