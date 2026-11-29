@@ -1,0 +1,213 @@
+import type { Firestore } from "firebase/firestore";
+import type { SessionRecord, SessionStartRecord } from "~/app/session/machine/types";
+import {
+  isRecordStale,
+  isSlotFree,
+  type SessionRecordStore,
+  SessionSlotTakenError,
+  type SessionStartOptions,
+  type SlotSnapshot,
+} from "./persistence";
+
+/**
+ * The real store for session records (PRD 9.7, TECH-STACK 8.1). Paths:
+ *
+ * - `users/{uid}/sessions/{sessionId}`: one record per session. The start
+ *   document holds only the setup; the finish adds the outcome. The activity
+ *   log, the plan and the "What got in the way?" answer never reach Firestore.
+ * - `users/{uid}/sessionState/current`: the one-session slot. `start` claims it
+ *   in a transaction together with the record, every heartbeat refreshes both,
+ *   and `finish` deletes it. The rules also refuse a claim while the previous
+ *   slot's heartbeat is fresh, so two tabs cannot both win.
+ *
+ * All functions are imported dynamically: Firestore loads on the first signed
+ * in session, not at app start (TECH-STACK 6).
+ */
+
+type FirestoreSdk = typeof import("firebase/firestore");
+
+export interface FirestoreSessionStoreOptions {
+  /** Defaults to `getFirestoreDb()`. */
+  getDb?: () => Promise<Firestore>;
+  /** Defaults to the current signed-in user. */
+  getUserId?: () => Promise<string | null> | string | null;
+}
+
+interface Resolved {
+  db: Firestore;
+  uid: string;
+  sdk: FirestoreSdk;
+}
+
+function unauthenticated(): Error {
+  return Object.assign(new Error("Sign in to record a session."), { code: "unauthenticated" });
+}
+
+/** The start document, without the server times (the store adds those). */
+export function sessionStartData(record: SessionStartRecord): Record<string, unknown> {
+  return {
+    id: record.id,
+    goal: record.goal,
+    keyNames: [...record.keyNames],
+    place: record.place,
+    mode: record.mode,
+    durationMinutes: record.durationMinutes,
+    routineOccurrenceId: record.routineOccurrenceId,
+    planGiven: record.planGiven,
+    status: "active",
+  };
+}
+
+/**
+ * The finish update. It deliberately leaves out the activity log, the plan,
+ * the "What got in the way?" answer and anything from the screen (PRD 9.7).
+ */
+export function sessionFinishData(record: SessionRecord): Record<string, unknown> {
+  return {
+    status: "finished",
+    outcome: record.outcome,
+    verdict: record.verdict,
+    summary: record.summary,
+    completionSource: record.completionSource,
+    extensionsMinutes: [...record.extensionsMinutes],
+    offTaskNudges: record.offTaskNudges,
+    idleNudges: record.idleNudges,
+    technicalIssue: record.technicalIssue,
+  };
+}
+
+export function createFirestoreSessionStore(
+  options: FirestoreSessionStoreOptions = {},
+): SessionRecordStore {
+  let resolved: Promise<Resolved> | null = null;
+
+  async function resolve(): Promise<Resolved> {
+    const db = options.getDb ? await options.getDb() : await defaultDb();
+    const uid = options.getUserId ? await options.getUserId() : await defaultUserId();
+    if (!uid) throw unauthenticated();
+    const sdk = await import("firebase/firestore");
+    return { db, uid, sdk };
+  }
+
+  async function defaultDb(): Promise<Firestore> {
+    const { getFirestoreDb } = await import("~/lib/firebase");
+    return getFirestoreDb();
+  }
+
+  async function defaultUserId(): Promise<string | null> {
+    const { getFirebase } = await import("~/lib/firebase");
+    return getFirebase().auth.currentUser?.uid ?? null;
+  }
+
+  async function context(): Promise<Resolved> {
+    if (!resolved) {
+      resolved = resolve().catch((error: unknown) => {
+        resolved = null;
+        throw error;
+      });
+    }
+    return resolved;
+  }
+
+  function paths({ db, uid, sdk }: Resolved, sessionId: string) {
+    return {
+      session: sdk.doc(db, "users", uid, "sessions", sessionId),
+      slot: sdk.doc(db, "users", uid, "sessionState", "current"),
+    };
+  }
+
+  function slotOf(snapshot: { exists(): boolean; data(): unknown }): SlotSnapshot | null {
+    return snapshot.exists() ? (snapshot.data() as SlotSnapshot) : null;
+  }
+
+  return {
+    async start(record, startOptions: SessionStartOptions) {
+      const ctx = await context();
+      const { db, sdk } = ctx;
+      const { session, slot } = paths(ctx, record.id);
+      await sdk.runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(slot);
+        if (!isSlotFree(slotOf(snapshot), startOptions.now, startOptions.heartbeatTimeoutMs)) {
+          throw new SessionSlotTakenError();
+        }
+        transaction.set(session, {
+          ...sessionStartData(record),
+          startedAt: sdk.serverTimestamp(),
+          heartbeatAt: sdk.serverTimestamp(),
+        });
+        transaction.set(slot, {
+          sessionId: record.id,
+          heartbeatAt: sdk.serverTimestamp(),
+        });
+      });
+    },
+
+    async heartbeat(sessionId) {
+      const ctx = await context();
+      const { db, sdk } = ctx;
+      const { session, slot } = paths(ctx, sessionId);
+      await sdk.runTransaction(db, async (transaction) => {
+        const slotSnapshot = await transaction.get(slot);
+        transaction.update(session, { heartbeatAt: sdk.serverTimestamp() });
+        if (slotSnapshot.exists() && slotSnapshot.get("sessionId") === sessionId) {
+          transaction.update(slot, { heartbeatAt: sdk.serverTimestamp() });
+        }
+      });
+    },
+
+    async finish(record) {
+      const ctx = await context();
+      const { db, sdk } = ctx;
+      const { session, slot } = paths(ctx, record.id);
+      await sdk.runTransaction(db, async (transaction) => {
+        const sessionSnapshot = await transaction.get(session);
+        const slotSnapshot = await transaction.get(slot);
+        if (!sessionSnapshot.exists()) throw new Error("This session record no longer exists.");
+        // A retry after an unknown response: the record is already saved and
+        // only the slot may still need releasing.
+        if (sessionSnapshot.get("status") !== "finished") {
+          transaction.update(session, {
+            ...sessionFinishData(record),
+            endedAt: sdk.serverTimestamp(),
+          });
+        }
+        if (slotSnapshot.exists() && slotSnapshot.get("sessionId") === record.id) {
+          transaction.delete(slot);
+        }
+      });
+    },
+
+    async settleStale(options: SessionStartOptions) {
+      const ctx = await context();
+      const { db, sdk } = ctx;
+      const sessions = sdk.collection(db, "users", ctx.uid, "sessions");
+      const snapshot = await sdk.getDocs(sdk.query(sessions, sdk.where("status", "==", "active")));
+      const settled: string[] = [];
+      for (const record of snapshot.docs) {
+        if (!isRecordStale(record.get("heartbeatAt"), options.now, options.heartbeatTimeoutMs)) {
+          continue;
+        }
+        try {
+          const won = await sdk.runTransaction(db, async (transaction) => {
+            const fresh = await transaction.get(record.ref);
+            if (!fresh.exists() || fresh.get("status") !== "active") return false;
+            if (!isRecordStale(fresh.get("heartbeatAt"), options.now, options.heartbeatTimeoutMs)) {
+              return false;
+            }
+            transaction.update(record.ref, {
+              status: "finished",
+              outcome: "interrupted",
+              endedAt: sdk.serverTimestamp(),
+            });
+            return true;
+          });
+          if (won) settled.push(record.id);
+        } catch {
+          // Another device settled it first, or the trusted clock is ahead of
+          // the server by more than the rules allow. Leave it for next time.
+        }
+      }
+      return settled;
+    },
+  };
+}

@@ -1,0 +1,250 @@
+import { readFileSync } from "node:fs";
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+let testEnv: RulesTestEnvironment;
+
+type RulesDb = ReturnType<ReturnType<RulesTestEnvironment["authenticatedContext"]>["firestore"]>;
+
+beforeAll(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId: "demo-dakoro",
+    firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 },
+  });
+});
+
+beforeEach(async () => {
+  await testEnv.clearFirestore();
+});
+
+afterAll(async () => {
+  await testEnv.cleanup();
+});
+
+const SLOT = "users/alice/sessionState/current";
+
+const START = {
+  goal: "finish lesson 4",
+  keyNames: ["lesson 4"],
+  place: "on-screen",
+  mode: "focused",
+  durationMinutes: 25,
+  routineOccurrenceId: null,
+  planGiven: true,
+  status: "active",
+  startedAt: serverTimestamp(),
+  heartbeatAt: serverTimestamp(),
+};
+
+const FINISH = {
+  status: "finished",
+  outcome: "completed",
+  verdict: "done",
+  summary: "Worked through lesson 4.",
+  completionSource: "buddy",
+  extensionsMinutes: [2],
+  offTaskNudges: 1,
+  idleNudges: 0,
+  technicalIssue: null,
+  endedAt: serverTimestamp(),
+};
+
+async function start(
+  db: RulesDb,
+  options: {
+    readonly id?: string;
+    readonly userId?: string;
+    readonly session?: Record<string, unknown>;
+    readonly slotId?: string | null;
+  } = {},
+) {
+  const id = options.id ?? "s1";
+  const userId = options.userId ?? "alice";
+  const batch = writeBatch(db);
+  batch.set(doc(db, `users/${userId}/sessions/${id}`), {
+    ...START,
+    ...options.session,
+    id,
+  });
+  const slotId = options.slotId === undefined ? id : options.slotId;
+  if (slotId !== null) {
+    batch.set(doc(db, `users/${userId}/sessionState/current`), {
+      sessionId: slotId,
+      heartbeatAt: serverTimestamp(),
+    });
+  }
+  return batch.commit();
+}
+
+async function finish(
+  db: RulesDb,
+  session: Record<string, unknown> = {},
+  options: { readonly id?: string; readonly deleteSlot?: boolean } = {},
+) {
+  const id = options.id ?? "s1";
+  const batch = writeBatch(db);
+  batch.update(doc(db, `users/alice/sessions/${id}`), { ...FINISH, ...session });
+  if (options.deleteSlot ?? true) batch.delete(doc(db, SLOT));
+  return batch.commit();
+}
+
+async function makeStale(path: string, field: string): Promise<void> {
+  const old = new Date(Date.now() - 4 * 60 * 1000);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), path), { [field]: old }, { merge: true });
+  });
+}
+
+describe("session records", () => {
+  it("creates the record and claims the slot in one transaction", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertSucceeds(start(db));
+
+    const stored = await getDoc(doc(db, "users/alice/sessions/s1"));
+    expect(stored.data()).toMatchObject({
+      id: "s1",
+      goal: "finish lesson 4",
+      status: "active",
+      place: "on-screen",
+      mode: "focused",
+    });
+    expect(stored.data()).not.toHaveProperty("plan");
+    expect(stored.data()).not.toHaveProperty("log");
+  });
+
+  it("refuses a second claim while the slot's heartbeat is fresh", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db, { id: "s1" });
+    await assertFails(start(db, { id: "s2" }));
+  });
+
+  it("takes over a slot whose heartbeat is stale", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db, { id: "s1" });
+    await makeStale(SLOT, "heartbeatAt");
+
+    await assertSucceeds(start(db, { id: "s2" }));
+    await assertSucceeds(getDoc(doc(db, "users/alice/sessionState/current")));
+  });
+
+  it("requires the slot claim in the same write", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertFails(setDoc(doc(db, "users/alice/sessions/s1"), { ...START, id: "s1" }));
+  });
+
+  it("rejects a client clock for the start times", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertFails(start(db, { session: { startedAt: new Date("2026-01-01") } }));
+    await assertFails(start(db, { session: { heartbeatAt: new Date("2026-01-01") } }));
+    await assertFails(
+      start(db, { session: { startedAt: new Date("2026-01-01"), heartbeatAt: serverTimestamp() } }),
+    );
+  });
+
+  it("rejects the fields PRD 9.7 never stores", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    for (const extra of [
+      { log: [{ kind: "start" }] },
+      { plan: "read the chapter" },
+      { whatGotInTheWay: "a phone call" },
+      { screenshots: ["data:image/jpeg;base64,AAAA"] },
+      { activityLog: [] },
+    ]) {
+      await assertFails(start(db, { id: `s-${Object.keys(extra)[0]}`, session: extra }));
+    }
+  });
+
+  it("refreshes the heartbeat on the record and the slot with server time", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db);
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, "users/alice/sessions/s1"), { heartbeatAt: serverTimestamp() });
+    batch.update(doc(db, SLOT), { heartbeatAt: serverTimestamp() });
+    await assertSucceeds(batch.commit());
+
+    await assertFails(
+      updateDoc(doc(db, "users/alice/sessions/s1"), { heartbeatAt: new Date("2026-01-01") }),
+    );
+    await assertFails(
+      updateDoc(doc(db, "users/alice/sessions/s1"), {
+        heartbeatAt: serverTimestamp(),
+        goal: "something else",
+      }),
+    );
+  });
+
+  it("finishes with server time, releases the slot and stores no log or plan", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db);
+    await assertSucceeds(finish(db));
+
+    const stored = await getDoc(doc(db, "users/alice/sessions/s1"));
+    expect(stored.data()).toMatchObject({
+      status: "finished",
+      outcome: "completed",
+      verdict: "done",
+      summary: "Worked through lesson 4.",
+      completionSource: "buddy",
+    });
+    expect(stored.data()).not.toHaveProperty("log");
+    expect(stored.data()).not.toHaveProperty("plan");
+
+    // The released slot lets the next session start.
+    await assertSucceeds(start(db, { id: "s2" }));
+  });
+
+  it("rejects a claimed but unfinished finish, a client endedAt and extra fields", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db);
+
+    await assertFails(finish(db, { endedAt: new Date("2026-01-01") }));
+    await assertFails(finish(db, { log: [{ kind: "end" }] }));
+    await assertFails(finish(db, { plan: "a plan" }));
+    await assertFails(finish(db, { whatGotInTheWay: "a call" }));
+    await assertFails(finish(db, { goal: "changed after the fact" }));
+    await assertFails(finish(db, { status: "active" }));
+  });
+
+  it("only marks a stale active record Interrupted", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db);
+
+    await assertFails(
+      updateDoc(doc(db, "users/alice/sessions/s1"), {
+        status: "finished",
+        outcome: "interrupted",
+        endedAt: serverTimestamp(),
+      }),
+    );
+
+    await makeStale("users/alice/sessions/s1", "heartbeatAt");
+    await assertSucceeds(
+      updateDoc(doc(db, "users/alice/sessions/s1"), {
+        status: "finished",
+        outcome: "interrupted",
+        endedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it("keeps the record and the slot owner-only", async () => {
+    const alice = testEnv.authenticatedContext("alice").firestore();
+    await start(alice);
+
+    const bob = testEnv.authenticatedContext("bob").firestore();
+    await assertFails(getDoc(doc(bob, "users/alice/sessions/s1")));
+    await assertFails(getDoc(doc(bob, SLOT)));
+    await assertFails(setDoc(doc(bob, "users/alice/sessions/s9"), { ...START, id: "s9" }));
+
+    const signedOut = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(signedOut, "users/alice/sessions/s1")));
+    await assertFails(getDoc(doc(signedOut, SLOT)));
+  });
+});

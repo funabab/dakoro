@@ -18,6 +18,11 @@ export {
   type FakeSessionEnvironment,
   type FakeSessionOptions,
 } from "./fakes";
+export {
+  createFirestoreSessionStore,
+  sessionFinishData,
+  sessionStartData,
+} from "./firestore-sessions";
 export { createFrameReader, type FrameReader, type FrameReading } from "./frame-reader";
 export { createFirebaseJudgeModel, createJudge, type JudgeAdapter } from "./judge";
 export { cleanKeyNames, createKeyNamesAdapter, type KeyNamesAdapter } from "./key-names";
@@ -40,6 +45,16 @@ export {
   type SessionNotifications,
 } from "./notifications";
 export {
+  createSessionPersistence,
+  isRecordStale,
+  isSlotFree,
+  type SessionPersistence,
+  type SessionRecordStore,
+  SessionSlotTakenError,
+  type SessionStartOptions,
+  type SlotSnapshot,
+} from "./persistence";
+export {
   createPipManager,
   type DocumentPictureInPictureLike,
   type PipContent,
@@ -59,3 +74,10 @@ export {
   WHOLE_SCREEN_CONSTRAINTS,
 } from "./screen";
 export { createScreenWatcher, type ScreenWatcher } from "./screen-watcher";
+export {
+  createTrustedClock,
+  type TrustedClock,
+  type TrustedClockOptions,
+  type TrustedTimeFetch,
+  type TrustedTimeResponse,
+} from "./trusted-time";

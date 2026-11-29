@@ -13,8 +13,128 @@ service cloud.firestore {
       return 30;
     }
 
+    // A session record whose last heartbeat is older than this is Interrupted
+    // (PRD 9.7). Rules can't read settings, so this repeats
+    // VITE_HEARTBEAT_TIMEOUT_SECONDS (seconds) as milliseconds. Change both and
+    // push; deploys redeploy the rules. A unit test fails if the defaults disagree.
+    function heartbeatTimeoutMs() {
+      return 180000;
+    }
+
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
+    }
+
+    // A stored timestamp that is old enough for its holder to be considered gone.
+    function isStale(heartbeatAt) {
+      return heartbeatAt is timestamp
+        && heartbeatAt.toMillis() + heartbeatTimeoutMs() <= request.time.toMillis();
+    }
+
+    function isText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function isOptionalText(value, maxLength) {
+      return value == null || isText(value, maxLength);
+    }
+
+    function isSessionId(value) {
+      return isText(value, 128);
+    }
+
+    function isStartRecord(data) {
+      return data.keys().hasOnly([
+          'id', 'goal', 'keyNames', 'place', 'mode', 'durationMinutes',
+          'routineOccurrenceId', 'planGiven', 'status', 'startedAt',
+          'heartbeatAt'
+        ])
+        && data.id is string
+        && isText(data.goal, 2000)
+        && data.keyNames is list
+        && data.keyNames.size() <= 5
+        && (data.place == 'on-screen' || data.place == 'offline')
+        && (
+          (data.place == 'on-screen'
+            && (data.mode == 'relaxed' || data.mode == 'focused' || data.mode == 'locked-in'))
+          || (data.place == 'offline' && data.mode == null)
+        )
+        && data.durationMinutes is int
+        && data.durationMinutes >= 1
+        && data.durationMinutes <= 1440
+        && (data.routineOccurrenceId == null || isSessionId(data.routineOccurrenceId))
+        && data.planGiven is bool
+        && data.status == 'active'
+        && data.startedAt == request.time
+        && data.heartbeatAt == request.time;
+    }
+
+    function isOutcome(value) {
+      return value == 'completed' || value == 'not-completed'
+        || value == 'interrupted' || value == 'technical-issue';
+    }
+
+    function isVerdict(value) {
+      return value == null || value == 'done' || value == 'unclear' || value == 'not-done';
+    }
+
+    function isCompletionSource(value) {
+      return value == null || value == 'buddy' || value == 'user';
+    }
+
+    // The only end-flow fields a finished record may add. The activity log,
+    // the plan, the "What got in the way?" answer and screenshots are not here
+    // and so can never be stored (PRD 9.7).
+    function isFinishUpdate() {
+      return resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'endedAt', 'outcome', 'verdict', 'summary',
+          'completionSource', 'extensionsMinutes', 'offTaskNudges',
+          'idleNudges', 'technicalIssue'
+        ])
+        && request.resource.data.status == 'finished'
+        && request.resource.data.endedAt == request.time
+        && isOutcome(request.resource.data.outcome)
+        && isVerdict(request.resource.data.verdict)
+        && isOptionalText(request.resource.data.summary, 2000)
+        && isCompletionSource(request.resource.data.completionSource)
+        && request.resource.data.extensionsMinutes is list
+        && request.resource.data.extensionsMinutes.size() <= 200
+        && request.resource.data.offTaskNudges is int
+        && request.resource.data.offTaskNudges >= 0
+        && request.resource.data.idleNudges is int
+        && request.resource.data.idleNudges >= 0
+        && isOptionalText(request.resource.data.technicalIssue, 500);
+    }
+
+    function isHeartbeatUpdate() {
+      return resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heartbeatAt'])
+        && request.resource.data.heartbeatAt == request.time;
+    }
+
+    // The stale record rule (PRD 9.7) runs on the first device that notices.
+    // It may only settle a record whose own heartbeat is already stale.
+    function isStaleInterrupt() {
+      return resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'outcome', 'endedAt'
+        ])
+        && request.resource.data.status == 'finished'
+        && request.resource.data.outcome == 'interrupted'
+        && request.resource.data.endedAt == request.time
+        && isStale(resource.data.heartbeatAt);
+    }
+
+    // The start transaction writes the record and the slot together; the
+    // claim only counts if the slot's post-write heartbeat is this request.
+    function claimsSlot(userId, sessionId) {
+      return getAfter(
+          /databases/$(database)/documents/users/$(userId)/sessionState/current
+        ).data.sessionId == sessionId
+        && getAfter(
+          /databases/$(database)/documents/users/$(userId)/sessionState/current
+        ).data.heartbeatAt == request.time;
     }
 
     // Profile text as the app's Zod schema reads it: trimmed, non-empty and
@@ -62,12 +182,55 @@ service cloud.firestore {
         && (!('buddy' in request.resource.data) || isValidBuddy(request.resource.data.buddy));
     }
 
+    // One claim of the one-session slot (PRD 9.7). The start transaction
+    // creates or refreshes it, every heartbeat refreshes it, and finishing
+    // deletes it. A different session may only take it over once the stored
+    // heartbeat is stale, so two tabs cannot both claim a live slot.
+    match /users/{userId}/sessionState/current {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
+        && isSessionId(request.resource.data.sessionId)
+        && request.resource.data.heartbeatAt == request.time;
+      allow update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
+        && isSessionId(request.resource.data.sessionId)
+        && request.resource.data.heartbeatAt == request.time
+        && (
+          request.resource.data.sessionId == resource.data.sessionId
+          || (resource.data.sessionId is string && resource.data.sessionId == '')
+          || isStale(resource.data.heartbeatAt)
+        );
+      // Finishing releases the slot. Only the owner can reach it at all.
+      allow delete: if isOwner(userId);
+    }
+
+    // One record per session (PRD 9.7). The start document holds only the
+    // setup; finishing adds the outcome. The key set is closed, so the
+    // activity log, the plan, the answer to "What got in the way?" and any
+    // screenshot path are rejected by the rules. Every stored time must be
+    // exactly request.time (TECH-STACK 8.1).
+    match /users/{userId}/sessions/{sessionId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isStartRecord(request.resource.data)
+        && request.resource.data.id == sessionId
+        && claimsSlot(userId, sessionId);
+      allow update: if isOwner(userId)
+        && (isHeartbeatUpdate() || isFinishUpdate() || isStaleInterrupt());
+      allow delete: if false;
+    }
+
     // Everything under the user record lives in one or more subcollections.
     // The first path segment is required, so this rule never overlaps with
     // the profile record above (a recursive wildcard alone also matches the
     // record itself, which would bypass its stricter create and update rules).
+    // Sessions and the slot have their own matches above; letting this rule
+    // cover them would make their closed key sets and time checks moot.
     match /users/{userId}/{document}/{rest=**} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if isOwner(userId)
+        && document != 'sessions'
+        && document != 'sessionState';
     }
   }
 }
