@@ -56,16 +56,15 @@ function deferred<T>() {
 }
 
 describe("the screen watcher", () => {
-  it("passes the current setup and changed flag to the machine", async () => {
+  it("passes the setup captured at watch time and the changed flag to the machine", async () => {
     const fake = fakeCapture();
     const readFrame = vi.fn(async () => ({ verdict: "on-task" as const }));
     const watcher = createScreenWatcher({
       capture: fake.capture,
       readFrame,
-      setup: () => ({ goal: "lesson 4", keyNames: ["lesson 4"] }),
     });
     const events: SessionScreenEvent[] = [];
-    watcher.watch((event) => events.push(event));
+    watcher.watch((event) => events.push(event), { goal: "lesson 4", keyNames: ["lesson 4"] });
 
     fake.emit(FRAME);
     await Promise.resolve();
@@ -89,9 +88,8 @@ describe("the screen watcher", () => {
     const watcher = createScreenWatcher({
       capture: fake.capture,
       readFrame,
-      setup: () => ({ goal: "g", keyNames: [] }),
     });
-    watcher.watch(() => undefined);
+    watcher.watch(() => undefined, { goal: "g", keyNames: [] });
 
     fake.emit(FRAME);
     fake.emit({ ...FRAME, changed: false });
@@ -112,10 +110,9 @@ describe("the screen watcher", () => {
     const watcher = createScreenWatcher({
       capture: fake.capture,
       readFrame,
-      setup: () => ({ goal: "g", keyNames: [] }),
     });
     const events: SessionScreenEvent[] = [];
-    watcher.watch((event) => events.push(event));
+    watcher.watch((event) => events.push(event), { goal: "lesson 4", keyNames: ["lesson 4"] });
 
     fake.emit(FRAME);
     fake.emit(FRAME);
@@ -136,10 +133,9 @@ describe("the screen watcher", () => {
       readFrame: async () => {
         throw new Error("temporary");
       },
-      setup: () => ({ goal: "g", keyNames: [] }),
     });
     const events: SessionScreenEvent[] = [];
-    watcher.watch((event) => events.push(event));
+    watcher.watch((event) => events.push(event), { goal: "lesson 4", keyNames: ["lesson 4"] });
 
     fake.emit(FRAME);
     await Promise.resolve();
@@ -154,10 +150,9 @@ describe("the screen watcher", () => {
     const watcher = createScreenWatcher({
       capture: fake.capture,
       readFrame,
-      setup: () => ({ goal: "g", keyNames: [] }),
     });
     const events: SessionScreenEvent[] = [];
-    watcher.watch((event) => events.push(event));
+    watcher.watch((event) => events.push(event), { goal: "lesson 4", keyNames: ["lesson 4"] });
     fake.emit(FRAME);
     await Promise.resolve();
 
@@ -182,10 +177,9 @@ describe("the screen watcher", () => {
     const watcher = createScreenWatcher({
       capture: fake.capture,
       readFrame: async () => ({ verdict: "on-task" }),
-      setup: () => ({ goal: "g", keyNames: [] }),
     });
     const events: SessionScreenEvent[] = [];
-    watcher.watch((event) => events.push(event));
+    watcher.watch((event) => events.push(event), { goal: "lesson 4", keyNames: ["lesson 4"] });
     watcher.unwatch();
     fake.emit(FRAME);
     await Promise.resolve();

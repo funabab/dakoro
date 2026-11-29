@@ -12,7 +12,6 @@ import {
   createFakeNano,
   createFakePersistence,
   createFakeScreenCapture,
-  createFakeSessionEnvironment,
 } from "./fakes";
 
 afterEach(() => {
@@ -56,6 +55,10 @@ describe("createSessionDeps", () => {
       goal: "finish lesson 4",
       keyNames: ["lesson 4"],
     });
+    expect(environment.setup.get()).toEqual({
+      goal: "finish lesson 4",
+      keyNames: ["lesson 4"],
+    });
 
     await expect(environment.share.request()).resolves.toEqual({
       kind: "started",
@@ -70,9 +73,21 @@ describe("createSessionDeps", () => {
     expect(nano.reloads).toBe(1);
   });
 
-  it("runs a whole session through the machine with fakes", async () => {
-    const environment = createFakeSessionEnvironment({
-      judge: { verdict: "done", summary: "Finished the lesson." },
+  it("runs a whole session through the machine with the real watcher", async () => {
+    const nano = createFakeNano({
+      frame: ['{"verdict":"off-task"}', '{"verdict":"on-task"}'],
+    });
+    const capture = createFakeScreenCapture();
+    const judge = createFakeJudge({ verdict: "done", summary: "Finished the lesson." });
+    const persistence = createFakePersistence();
+    let sendToActor: ((event: SessionEvent) => void) | null = null;
+    const environment = createSessionDeps({
+      config: CONFIG,
+      persistence,
+      nano,
+      judge,
+      screen: capture,
+      onEvent: (event) => sendToActor?.(event),
     });
     const actor = createActor(createSessionMachine(environment), {
       input: {
@@ -80,10 +95,12 @@ describe("createSessionDeps", () => {
         settings: DEFAULT_SESSION_SETTINGS,
       },
     });
-    environment.connect((event) => actor.send(event));
+    sendToActor = (event) => actor.send(event);
     actor.start();
 
     actor.send({ type: "SET_GOAL", goal: "finish lesson 4" });
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await settle();
     actor.send({ type: "SET_PLACE", place: "on-screen" });
     actor.send({ type: "SET_DURATION", minutes: 25 });
     actor.send({ type: "SET_MODE", mode: "relaxed" });
@@ -91,25 +108,45 @@ describe("createSessionDeps", () => {
     await settle();
     actor.send({ type: "SKIP_PLAN" });
     await settle();
+
+    await environment.share.request();
     actor.send({ type: "SHARE_STARTED", surface: "monitor" });
     await settle();
-
-    environment.emitFrame("off-task");
-    await settle();
-    environment.emitFrame("on-task");
-    await settle();
+    capture.emitFrame({
+      data: "abc",
+      mimeType: "image/jpeg",
+      width: 1024,
+      height: 576,
+      changed: true,
+      at: 0,
+    });
+    await settle(30);
+    capture.emitFrame({
+      data: "abc",
+      mimeType: "image/jpeg",
+      width: 1024,
+      height: 576,
+      changed: true,
+      at: 1000,
+    });
+    await settle(30);
 
     actor.send({ type: "END" });
     await settle(30);
 
-    expect(environment.persistenceRecords.starts).toHaveLength(1);
-    expect(environment.persistenceRecords.finishes).toHaveLength(1);
-    expect(environment.persistenceRecords.finishes[0]).toMatchObject({
+    expect(persistence.starts).toHaveLength(1);
+    expect(persistence.finishes).toHaveLength(1);
+    expect(persistence.finishes[0]).toMatchObject({
       goal: "finish lesson 4",
       outcome: "completed",
       verdict: "done",
       summary: "Finished the lesson.",
     });
-    expect(environment.judgeInputs[0]?.log.some((entry) => entry.kind === "on-task")).toBe(true);
+    expect(judge.inputs[0]?.log.some((entry) => entry.kind === "on-task")).toBe(true);
+
+    const frameReads = nano.calls.filter((call) => call.schema === "frame");
+    expect(frameReads).not.toHaveLength(0);
+    expect(frameReads[0]?.prompt).toContain("<goal>finish lesson 4</goal>");
+    expect(frameReads[0]?.prompt).toContain("<key-name>focus</key-name>");
   });
 });

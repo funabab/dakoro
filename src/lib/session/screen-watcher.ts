@@ -1,4 +1,9 @@
-import type { FrameVerdict, SessionDeps, SessionScreenEvent } from "~/app/session/machine/types";
+import type {
+  FrameVerdict,
+  ScreenSetup,
+  SessionDeps,
+  SessionScreenEvent,
+} from "~/app/session/machine/types";
 import type { FrameReader } from "./frame-reader";
 import { modelLostReason } from "./nano";
 import type { CapturedFrame, ScreenCapture } from "./screen";
@@ -6,8 +11,6 @@ import type { CapturedFrame, ScreenCapture } from "./screen";
 export interface ScreenWatcherOptions {
   capture: ScreenCapture;
   readFrame: FrameReader["read"];
-  /** The goal and key names of the session that is currently watching. */
-  setup: () => { readonly goal: string; readonly keyNames: readonly string[] };
 }
 
 export type ScreenWatcher = Pick<
@@ -26,8 +29,9 @@ export type ScreenWatcher = Pick<
  * owns the reload attempt and either resumes or ends with a technical issue.
  */
 export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatcher {
-  const { capture, readFrame, setup } = options;
+  const { capture, readFrame } = options;
   let send: ((event: SessionScreenEvent) => void) | null = null;
+  let setup: ScreenSetup | null = null;
   let inFlight: Promise<void> | null = null;
   let waiting: CapturedFrame | null = null;
   let settling = false;
@@ -45,10 +49,10 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
   function startRead(frame: CapturedFrame): void {
     const run = (async () => {
       try {
-        const current = setup();
+        if (setup === null) return;
         const reading = await readFrame({
-          goal: current.goal,
-          keyNames: current.keyNames,
+          goal: setup.goal,
+          keyNames: setup.keyNames,
           image: { mimeType: frame.mimeType, data: frame.data },
         });
         deliverFrame(reading.verdict, frame.changed, reading.note);
@@ -88,8 +92,9 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
   }
 
   return {
-    watch(callback) {
+    watch(callback, nextSetup) {
       send = callback;
+      setup = nextSetup;
       settling = false;
       modelLost = false;
       waiting = null;
@@ -98,6 +103,7 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
 
     unwatch() {
       send = null;
+      setup = null;
       waiting = null;
       capture.unwatch();
     },
