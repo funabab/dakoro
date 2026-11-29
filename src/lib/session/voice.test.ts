@@ -156,6 +156,36 @@ describe("Buddy's session voice", () => {
     expect(context.sources).toHaveLength(1);
   });
 
+  it("settles a dropped duplicate so a waiting caption cannot stick", async () => {
+    const { context, voice } = setup();
+    const ended: string[] = [];
+    voice.onLineEnd((text) => ended.push(text));
+
+    voice.speak("First line.");
+    await settle();
+    voice.speak("Second line.");
+    voice.speak("Second line.");
+    expect(ended).toEqual(["Second line."]);
+
+    context.sources[0]?.finish();
+    await settle();
+    expect(context.sources).toHaveLength(2);
+  });
+
+  it("says identical streamed chunks twice when dedupe is off", async () => {
+    const { context, model, voice } = setup();
+    voice.speak("You've got this.", { dedupe: false });
+    await settle();
+    voice.speak("You've got this.", { dedupe: false });
+    await settle();
+    expect(context.sources).toHaveLength(1);
+
+    context.sources[0]?.finish();
+    await settle();
+    expect(context.sources).toHaveLength(2);
+    expect(model.spoken).toEqual(["You've got this.", "You've got this."]);
+  });
+
   it("synthesises a line that was not pre-rendered", async () => {
     const { model, context, voice } = setup();
     voice.speak("Well done. You finished your session.");

@@ -52,11 +52,20 @@ export interface SessionVoiceOptions {
   createAudioContext?: () => VoiceAudioContextLike | null;
 }
 
+/** How one `speak()` request should treat a line already playing or queued. */
+export interface VoiceSpeakOptions {
+  /**
+   * Defaults to true: a repeated nudge is not restarted. A streamed reply
+   * passes false, because two identical chunks are two things Buddy said.
+   */
+  dedupe?: boolean;
+}
+
 export interface SessionVoice {
   /** Prepare the fixed nudge lines before sharing; never rejects. */
   prepareNudgeLines(lines: readonly string[]): Promise<void>;
   /** Speak one line. A failed load or synthesis is quiet; a session goes on. */
-  speak(text: string): void;
+  speak(text: string, options?: VoiceSpeakOptions): void;
   /**
    * A line that has already been spoken as streamed chunks (PRD 9.9). The
    * machine's usual `speak()` of the whole reply is then ignored once: the
@@ -267,9 +276,15 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
         }
       }
     },
-    speak(text) {
+    speak(text, options) {
       const line = normaliseLine(text);
-      if (line.length === 0 || line === playing || queue.includes(line)) return;
+      if (line.length === 0) return;
+      if (options?.dedupe !== false && (line === playing || queue.includes(line))) {
+        // The word will not be said again, but a caption may be holding it
+        // until its line settles: settle it now so captions never stick.
+        emitEnd(line);
+        return;
+      }
       if (streamedWhole !== null && line === streamedWhole) {
         // The reply was already spoken chunk by chunk (PRD 9.9); the whole
         // line the machine sends afterwards is the same words, not a new one.

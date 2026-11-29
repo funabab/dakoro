@@ -110,6 +110,23 @@ describe("Buddy's replies", () => {
     expect(marked).toBe("Nice plan. Go get lesson 4.");
   });
 
+  it("gives the voice every streamed chunk, even a repeated one", async () => {
+    const calls: Array<[string, unknown]> = [];
+    const replies = createBuddyReplies({
+      nano: streaming("You've got this. ", "You've got this. "),
+      voice: {
+        speak: (text, options) => calls.push([text, options]),
+        markSpoken: () => undefined,
+      },
+    });
+
+    await replies.reply(PLAN);
+    expect(calls).toEqual([
+      ["You've got this.", { dedupe: false }],
+      ["You've got this.", { dedupe: false }],
+    ]);
+  });
+
   it("says nothing when Buddy speaks aloud is off", async () => {
     const spoken: string[] = [];
     let marked = false;

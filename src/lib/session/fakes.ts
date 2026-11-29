@@ -463,9 +463,15 @@ export function createFakeSessionVoice(options: FakeSessionVoiceOptions = {}): F
       prepared.push([...lines]);
       loaded = true;
     },
-    speak(text) {
+    speak(text, speakOptions) {
       const line = text.replace(/\s+/g, " ").trim();
       if (line.length === 0) return;
+      if (speakOptions?.dedupe !== false && queue.includes(line)) {
+        // Like the real voice: the duplicate is not spoken, but its line
+        // settles so a caption waiting on it cannot stick.
+        settle(line);
+        return;
+      }
       if (streamedWhole !== null && line === streamedWhole) {
         streamedWhole = null;
         return;

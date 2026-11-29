@@ -105,7 +105,9 @@ export function createBuddyReplies(options: {
         if (sentences >= MAX_SENTENCES) full = true;
       }
       captions?.generated(piece);
-      if (speaksAloud) spoken?.speak(piece);
+      // Chunks are a sequence: two identical sentences are said twice. Only
+      // nudges and whole lines are deduped.
+      if (speaksAloud) spoken?.speak(piece, { dedupe: false });
       return true;
     }
 

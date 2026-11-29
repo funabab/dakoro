@@ -4,6 +4,7 @@ import {
   createFakeNotifications,
   createFakePipManager,
   createFakeSessionEnvironment,
+  createFakeSessionVoice,
   createFakeSpeechSession,
   createFakeTrustedClock,
 } from "./fakes";
@@ -154,6 +155,22 @@ describe("the session fakes", () => {
     hold.resolve();
     await read;
     expect(done).toBe(true);
+  });
+
+  it("dedupes a repeated line like the real voice and settles it", () => {
+    const voice = createFakeSessionVoice({ manual: true });
+    const ended: string[] = [];
+    voice.onLineEnd((text) => ended.push(text));
+
+    voice.speak("Still there?");
+    voice.speak("Still there?");
+    expect(voice.spoken).toEqual(["Still there?"]);
+    expect(ended).toEqual(["Still there?"]);
+
+    // A streamed chunk turns dedupe off, so two identical sentences are two.
+    voice.speak("You've got this.", { dedupe: false });
+    voice.speak("You've got this.", { dedupe: false });
+    expect(voice.spoken).toEqual(["Still there?", "You've got this.", "You've got this."]);
   });
 
   it("starts audio before a slow streamed reply finishes", async () => {
