@@ -591,6 +591,23 @@ describe("9.5 offline sessions", () => {
     expect(session.actor.getSnapshot().context.question).toBe("did-finish");
   });
 
+  it("records the worked time, not the time spent in the end flow", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    await beginSession(session, { place: "offline" });
+
+    session.clock.increment(10 * MINUTE);
+    session.actor.send({ type: "END" });
+    await settle();
+    // Ten minutes worked, then five minutes answering the end prompt.
+    session.clock.increment(5 * MINUTE);
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+
+    expect(session.spies.persistenceFinish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ outcome: "completed", workedMinutes: 10 }),
+    );
+  });
+
   it("sends one Time's up notification only when the user is not looking", async () => {
     const unattended = createTestSession({
       settings: { autoOpenPip: false },

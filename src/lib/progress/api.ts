@@ -1,0 +1,293 @@
+import { type ActivityDraft, activityItem, sessionActivity } from "./activity";
+import { AWARDS, awardById, nextTarget } from "./catalog";
+import { isIsoDay, resolveTimeZone, todayIn } from "./dates";
+import { type AwardChangeKind, computeAwards, pendingAwardChanges } from "./evaluate";
+import { createFirestoreProgressStore } from "./firestore-progress";
+import type { NewActivityEntry, ProgressStore } from "./store";
+import {
+  checkInSummary,
+  countCompletedDays,
+  currentStreak,
+  doneToday,
+  longestStreak,
+} from "./streak";
+import type {
+  ActivityItem,
+  ActivityPage,
+  ActivityPageResult,
+  AwardCelebration,
+  AwardEvaluation,
+  AwardRecord,
+  AwardTrigger,
+  AwardView,
+  CheckInRange,
+  CheckInSummary,
+  ProgressProfile,
+  ProgressSession,
+  StoredActivityEntry,
+  StreakSummary,
+  UnseenAward,
+} from "./types";
+import { TIER_LABEL, tierRank } from "./types";
+
+/**
+ * The typed progress API the dashboard and the session end call (PRD 9.3,
+ * 9.12-9.14). It reads through a `ProgressStore` and does every calculation
+ * itself, so the UI never counts sessions or streaks.
+ *
+ * `now` must be the app's trusted clock (`createTrustedClock().now`,
+ * TECH-STACK 8.1). It only decides which day "today" is; every stored time
+ * comes from the server. When the caller already knows today (the dashboard
+ * has it), pass `today` to `readCheckIns` and the device clock is not read.
+ */
+
+export interface ProgressApiOptions {
+  store?: ProgressStore;
+  /** The trusted clock's now, in milliseconds. Defaults to `Date.now`. */
+  now?: () => number;
+  /** `VITE_AWARD_MIN_SESSION_MINUTES`, 10 by default (PRD B.1). */
+  minSessionMinutes?: number;
+  /** Ids for entries that are not deterministic (extensions, routine edits). */
+  newId?: () => string;
+}
+
+export interface ProgressApi {
+  readActivity(page?: ActivityPage): Promise<ActivityPageResult>;
+  readCheckIns(range?: CheckInRange): Promise<CheckInSummary>;
+  readStreak(): Promise<StreakSummary>;
+  readAwards(): Promise<AwardView[]>;
+  readUnseenAward(): Promise<UnseenAward | null>;
+  evaluateAwards(trigger: AwardTrigger): Promise<AwardEvaluation>;
+  markAwardsSeen(awardIds?: readonly string[]): Promise<void>;
+  /** Logs one finished session once, after its record is saved. */
+  recordSessionActivity(sessionId: string, extra?: { routineId?: string | null }): Promise<void>;
+  /** Appends anything else, such as extensions and routine events. */
+  appendActivity(entries: readonly ActivityDraft[]): Promise<void>;
+}
+
+const DEFAULT_CHECK_IN_DAYS = 126;
+const MAX_CHECK_IN_DAYS = 365;
+const DEFAULT_ACTIVITY_LIMIT = 25;
+const MAX_ACTIVITY_LIMIT = 100;
+
+function fallbackId(): string {
+  const random = globalThis.crypto?.randomUUID?.();
+  if (random) return random;
+  return `entry-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
+function awardView(awardId: string, record: AwardRecord | undefined): AwardView {
+  const award = awardById(awardId);
+  if (!award) throw new Error(`Unknown award: ${awardId}`);
+  const progress = record?.progress ?? 0;
+  const tier = record?.tier ?? null;
+  const earned = record?.earnedAt != null;
+  return {
+    id: award.id,
+    title: award.title,
+    set: award.set,
+    tier,
+    rank: tierRank(tier),
+    earned,
+    progress,
+    target: nextTarget(award, progress),
+    unit: award.unit ?? null,
+    steps: award.steps ?? null,
+    unseen: earned && record?.seenAt === null,
+  };
+}
+
+function celebrationFor(change: {
+  award: { id: string; title: string };
+  tier: AwardRecord["tier"];
+  change: AwardChangeKind | null;
+}): AwardCelebration | null {
+  if (change.change !== "earned" && change.change !== "upgraded") return null;
+  return {
+    awardId: change.award.id,
+    title: change.award.title,
+    tier: change.tier,
+    change: change.change,
+  };
+}
+
+export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi {
+  if (!options.store) {
+    throw new Error("createProgressApi needs a store; use defaultProgressApi() for Firestore.");
+  }
+  const store = options.store;
+  const now = options.now ?? (() => Date.now());
+  const minSessionMinutes = options.minSessionMinutes ?? 10;
+  const newId = options.newId ?? fallbackId;
+
+  async function readProfile(): Promise<ProgressProfile> {
+    return store.readProfile();
+  }
+
+  async function readSessions(): Promise<ProgressSession[]> {
+    return store.readSessions();
+  }
+
+  async function recordSession(
+    sessionId: string,
+    extra: { routineId?: string | null } = {},
+  ): Promise<void> {
+    const session = await store.readSession(sessionId);
+    if (!session) return;
+    const entry = sessionActivity(session, { routineId: extra.routineId ?? null });
+    await store.appendActivity([{ ...entry, id: entry.id ?? `session-${sessionId}` }]);
+  }
+
+  return {
+    async readActivity(page = {}) {
+      const limit = clamp(page.limit ?? DEFAULT_ACTIVITY_LIMIT, 1, MAX_ACTIVITY_LIMIT);
+      const result = await store.readActivityPage({ before: page.before, limit });
+      return {
+        items: result.items,
+        nextBefore: result.nextBefore,
+      } satisfies ActivityPageResult;
+    },
+
+    async readCheckIns(range = {}) {
+      const [sessions, profile] = await Promise.all([readSessions(), readProfile()]);
+      const zone = resolveTimeZone(profile.timeZone);
+      const today = range.today && isIsoDay(range.today) ? range.today : todayIn(now(), zone);
+      const days = clamp(range.days ?? DEFAULT_CHECK_IN_DAYS, 0, MAX_CHECK_IN_DAYS);
+      return checkInSummary(sessions, zone, today, days);
+    },
+
+    async readStreak() {
+      const [sessions, profile] = await Promise.all([readSessions(), readProfile()]);
+      const zone = resolveTimeZone(profile.timeZone);
+      const today = todayIn(now(), zone);
+      const counts = countCompletedDays(sessions, zone);
+      return {
+        current: currentStreak(counts, today),
+        longest: longestStreak(counts),
+        doneToday: doneToday(counts, today),
+        today,
+      } satisfies StreakSummary;
+    },
+
+    async readAwards() {
+      const records = await store.readAwards();
+      const byId = new Map(records.map((record) => [record.id, record]));
+      return AWARDS.map((award) => awardView(award.id, byId.get(award.id)));
+    },
+
+    async readUnseenAward() {
+      const records = await store.readAwards();
+      const unseen = records
+        .filter((record) => record.earnedAt !== null && record.seenAt === null)
+        .sort((a, b) => (a.earnedAt ?? 0) - (b.earnedAt ?? 0));
+      const first = unseen[0];
+      if (!first) return null;
+      return {
+        awardId: first.id,
+        title: awardById(first.id)?.title ?? "Achievement",
+        tier: first.tier,
+        earnedAt: first.earnedAt as number,
+      } satisfies UnseenAward;
+    },
+
+    async evaluateAwards(trigger) {
+      // A session trigger also makes sure its own log entry exists. The
+      // write is idempotent, so a retry or a second evaluation is harmless.
+      if (trigger.kind === "session") {
+        await recordSession(trigger.sessionId, { routineId: trigger.routineId ?? null });
+      }
+      const [sessions, activity, routines, profile, awards] = await Promise.all([
+        readSessions(),
+        store.readActivity(),
+        store.readRoutines(),
+        readProfile(),
+        store.readAwards(),
+      ]);
+      const computed = computeAwards({
+        sessions,
+        activity,
+        routines,
+        profile,
+        minSessionMinutes,
+        awards,
+      });
+      const changes = pendingAwardChanges(computed, awards);
+      const applied = changes.length > 0 ? await store.writeAwards(changes) : [];
+      const celebrated = applied
+        .map((change) =>
+          celebrationFor({
+            award: { id: change.award.id, title: change.award.title },
+            tier: change.tier,
+            change: change.change,
+          }),
+        )
+        .filter((value): value is AwardCelebration => value !== null);
+      return {
+        trigger,
+        celebrated,
+        changed: applied.map((change) => change.award.id),
+      } satisfies AwardEvaluation;
+    },
+
+    async markAwardsSeen(awardIds) {
+      await store.markAwardsSeen(awardIds);
+    },
+
+    recordSessionActivity: recordSession,
+
+    async appendActivity(entries) {
+      const filled: NewActivityEntry[] = entries.map((entry) => ({
+        ...entry,
+        id: entry.id ?? newId(),
+      }));
+      if (filled.length > 0) await store.appendActivity(filled);
+    },
+  };
+}
+
+/**
+ * The default API over Firestore. There is no singleton API: every call
+ * builds one from the latest options, so a `{ now }` passed later (the app
+ * start handing over the trusted clock) is never silently dropped for the
+ * rest of the session. The Firestore store itself is shared.
+ */
+let defaultStore: ProgressStore | null = null;
+let defaultOptions: Omit<ProgressApiOptions, "store"> = {};
+
+export function defaultProgressApi(options: Omit<ProgressApiOptions, "store"> = {}): ProgressApi {
+  defaultOptions = { ...defaultOptions, ...options };
+  defaultStore ??= createFirestoreProgressStore();
+  return createProgressApi({ ...defaultOptions, store: defaultStore });
+}
+
+/** Turns a tier into the label the celebration shows. */
+export function celebrationLabel(celebration: AwardCelebration): string {
+  return celebration.tier
+    ? `${celebration.title} · ${TIER_LABEL[celebration.tier]}`
+    : celebration.title;
+}
+
+/** The row the activity list shows, for a store that returns raw entries. */
+export function toActivityItems(entries: readonly StoredActivityEntry[]): ActivityItem[] {
+  return entries.map(activityItem);
+}
+
+/*
+ * The names the dashboard's data seams use (PRD 9.3). They share one default
+ * Firestore store, and each call takes the latest options. Call
+ * `defaultProgressApi({ now: trustedClock.now })` once at app start so every
+ * later "today" comes from the trusted clock (TECH-STACK 8.1).
+ */
+export const readActivity = (page?: ActivityPage) => defaultProgressApi().readActivity(page);
+export const readCheckIns = (range?: CheckInRange) => defaultProgressApi().readCheckIns(range);
+export const readStreak = () => defaultProgressApi().readStreak();
+export const readAwards = () => defaultProgressApi().readAwards();
+export const readUnseenAward = () => defaultProgressApi().readUnseenAward();
+export const evaluateAwards = (trigger: AwardTrigger) =>
+  defaultProgressApi().evaluateAwards(trigger);
+export const markAwardsSeen = (awardIds?: readonly string[]) =>
+  defaultProgressApi().markAwardsSeen(awardIds);

@@ -210,6 +210,7 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
         summary: null,
         completionSource: null,
         extensionsMinutes: [],
+        workedMinutes: 0,
         offTaskNudges: 0,
         idleNudges: 0,
         technicalIssue: null,

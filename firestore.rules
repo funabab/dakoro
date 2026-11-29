@@ -123,13 +123,16 @@ service cloud.firestore {
 
     // The only end-flow fields a finished record may add. The activity log,
     // the plan, the "What got in the way?" answer and screenshots are not here
-    // and so can never be stored (PRD 9.7).
+    // and so can never be stored (PRD 9.7). `workedMinutes` is the timed part
+    // the machine measured with its monotonic clock; it can never exceed the
+    // server elapsed time between startedAt and endedAt (plus the 5-second
+    // rounding tolerance), so the end flow's time cannot be claimed.
     function isFinishUpdate() {
       return resource.data.status == 'active'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'endedAt', 'outcome', 'verdict', 'summary',
-          'completionSource', 'extensionsMinutes', 'offTaskNudges',
-          'idleNudges', 'technicalIssue'
+          'completionSource', 'extensionsMinutes', 'workedMinutes',
+          'offTaskNudges', 'idleNudges', 'technicalIssue'
         ])
         && request.resource.data.status == 'finished'
         && request.resource.data.endedAt == request.time
@@ -138,6 +141,12 @@ service cloud.firestore {
         && isOptionalText(request.resource.data.summary, 2000)
         && isCompletionSource(request.resource.data.completionSource)
         && isMinuteList(request.resource.data.extensionsMinutes)
+        && request.resource.data.workedMinutes is int
+        && request.resource.data.workedMinutes >= 0
+        && request.resource.data.workedMinutes <= 1440
+        && request.resource.data.workedMinutes * 60000
+          <= request.resource.data.endedAt.toMillis()
+            - resource.data.startedAt.toMillis() + 5000
         && request.resource.data.offTaskNudges is int
         && request.resource.data.offTaskNudges >= 0
         && request.resource.data.idleNudges is int
@@ -314,30 +323,200 @@ service cloud.firestore {
         && (data.pinned == null || isPinnedOccurrence(data.pinned));
     }
 
-    // One activity entry (PRD 9.12). The log is permanent: entries are
-    // created, never changed or deleted. Skipped and missed entries carry the
-    // occurrence they belong to, name a live routine, and happened at a time
-    // the event allows: a skip only before its start, a miss only after its
-    // join window. The other three kinds never carry an occurrence. Every
-    // entry's time is exactly request.time (TECH-STACK 8.1).
-    function isRoutineActivityEntry(userId, data) {
+    // ------------------------------------------------------------------
+    // The activity log (PRD 9.12, TECH-STACK 8.2). One closed shape per kind;
+    // entries are append-only and `at` must be exactly the server's time.
+    // ------------------------------------------------------------------
+
+    function tierRank(tier) {
+      return tier == 'diamond' ? 4
+        : tier == 'gold' ? 3
+        : tier == 'silver' ? 2
+        : tier == 'bronze' ? 1
+        : 0;
+    }
+
+    function isTier(value) {
+      return value == 'bronze' || value == 'silver'
+        || value == 'gold' || value == 'diamond';
+    }
+
+    // The award catalog (PRD Appendix B, src/lib/progress/catalog.ts). The
+    // rules cannot re-run the engine, but they can refuse an id or a tier the
+    // product does not have. Keep in step with the catalog; the progress
+    // rules tests pin the ids and thresholds.
+    function isTieredAward(awardId) {
+      return awardId == 'anchored' || awardId == 'deep-water'
+        || awardId == 'buddy-noticed' || awardId == 'double-shift'
+        || awardId == 'on-a-roll' || awardId == 'show-up'
+        || awardId == 'weekend-warrior' || awardId == 'right-on-time'
+        || awardId == 'never-miss' || awardId == 'routine-builder'
+        || awardId == 'locked-in' || awardId == 'unbroken'
+        || awardId == 'back-on-track' || awardId == 'second-wind'
+        || awardId == 'hands-on' || awardId == 'badge-collector';
+    }
+
+    function isKnownAwardId(awardId) {
+      return isTieredAward(awardId)
+        || awardId == 'first-anchor' || awardId == 'meet-buddy'
+        || awardId == 'game-plan' || awardId == 'screen-time'
+        || awardId == 'off-the-grid' || awardId == 'creature-of-habit'
+        || awardId == 'safe-harbour' || awardId == 'try-them-all'
+        || awardId == 'early-bird' || awardId == 'night-owl'
+        || awardId == 'long-haul' || awardId == 'marathon';
+    }
+
+    // The progress a tier needs, from the same catalog. One-off awards have
+    // no tiers and never reach this function.
+    function tierFloor(awardId, tier) {
+      return (awardId == 'anchored' || awardId == 'deep-water')
+          ? (tier == 'bronze' ? 5 : tier == 'silver' ? 25 : tier == 'gold' ? 100 : 500)
+        : awardId == 'buddy-noticed'
+          ? (tier == 'bronze' ? 10 : tier == 'silver' ? 50 : tier == 'gold' ? 200 : 500)
+        : awardId == 'double-shift'
+          ? (tier == 'bronze' ? 2 : tier == 'silver' ? 3 : tier == 'gold' ? 4 : 5)
+        : awardId == 'on-a-roll'
+          ? (tier == 'bronze' ? 3 : tier == 'silver' ? 7 : tier == 'gold' ? 30 : 100)
+        : awardId == 'show-up'
+          ? (tier == 'bronze' ? 10 : tier == 'silver' ? 50 : tier == 'gold' ? 150 : 365)
+        : awardId == 'weekend-warrior'
+          ? (tier == 'bronze' ? 1 : tier == 'silver' ? 4 : tier == 'gold' ? 12 : 26)
+        : awardId == 'right-on-time' || awardId == 'locked-in'
+            || awardId == 'back-on-track' || awardId == 'hands-on'
+          ? (tier == 'bronze' ? 5 : tier == 'silver' ? 25 : tier == 'gold' ? 100 : 250)
+        : awardId == 'never-miss'
+          ? (tier == 'bronze' ? 5 : tier == 'silver' ? 10 : tier == 'gold' ? 25 : 50)
+        : awardId == 'routine-builder'
+          ? (tier == 'bronze' ? 2 : tier == 'silver' ? 3 : tier == 'gold' ? 5 : 8)
+        : awardId == 'unbroken' || awardId == 'second-wind'
+          ? (tier == 'bronze' ? 1 : tier == 'silver' ? 10 : tier == 'gold' ? 50 : 100)
+        : (tier == 'bronze' ? 5 : tier == 'silver' ? 15 : tier == 'gold' ? 25 : 27);
+    }
+
+    function isAwardTierPossible(awardId, tier, progress) {
+      return tier == null
+        || (isTieredAward(awardId) && progress >= tierFloor(awardId, tier));
+    }
+
+    // An award entry is earned once, or upgraded when the tier goes up. A
+    // one-off award never has a tier; a tiered one always names one.
+    function isAwardTierShape(awardId, tier) {
+      return isTieredAward(awardId) ? isTier(tier) : tier == null;
+    }
+
+    function isPlaceMode(place, mode) {
+      return (
+        (place == 'on-screen'
+          && (mode == 'relaxed' || mode == 'focused' || mode == 'locked-in'))
+        || (place == 'offline' && mode == null)
+      );
+    }
+
+    function isCount(value) {
+      return value is int && value >= 0 && value <= 100000;
+    }
+
+    // Each kind keeps its own closed key set. Grouping the four session kinds
+    // into one branch (and the five routine kinds into another) keeps the
+    // expression count well under the 1,000-per-request limit while still
+    // rejecting a field from another kind.
+    // A session entry may only describe a session record that exists, is
+    // finished and carries the same outcome. The save happens before the log
+    // entry, so the real writer always satisfies this; a hand-written entry
+    // for a session that never happened is refused. A user can still forge
+    // the session record itself if they want to cheat themselves.
+    function finishedSessionMatches(userId, sessionId, outcome) {
+      return exists(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        )
+        && get(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        ).data.status == 'finished'
+        && get(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        ).data.outcome == outcome;
+    }
+
+    function isSessionActivity(userId, data) {
       return data.keys().hasOnly([
-          'kind', 'routineId', 'routineName', 'occurrenceId',
-          'occurrenceAt', 'at'
+          'kind', 'at', 'sessionId', 'outcome', 'place', 'mode', 'minutes',
+          'completionSource', 'verdict', 'planGiven', 'offTaskNudges',
+          'idleNudges', 'extensionsCount', 'startedAt', 'issue', 'routineId',
+          'routineOccurrenceId'
+        ])
+        && (
+          data.kind == 'session-completed'
+          || data.kind == 'session-not-completed'
+          || data.kind == 'session-interrupted'
+          || data.kind == 'session-technical-issue'
+        )
+        && (
+          (data.kind == 'session-completed' && data.outcome == 'completed')
+          || (data.kind == 'session-not-completed' && data.outcome == 'not-completed')
+          || (data.kind == 'session-interrupted' && data.outcome == 'interrupted')
+          || (data.kind == 'session-technical-issue' && data.outcome == 'technical-issue')
+        )
+        && isSessionId(data.sessionId)
+        && finishedSessionMatches(userId, data.sessionId, data.outcome)
+        && isPlaceMode(data.place, data.mode)
+        && data.minutes is int
+        && data.minutes >= 0
+        && data.minutes <= 1440
+        && (
+          data.completionSource == null
+          || data.completionSource == 'buddy'
+          || data.completionSource == 'user'
+        )
+        && isVerdict(data.verdict)
+        && data.planGiven is bool
+        && isCount(data.offTaskNudges)
+        && isCount(data.idleNudges)
+        && data.extensionsCount is int
+        && data.extensionsCount >= 0
+        && data.extensionsCount <= 47
+        && data.startedAt is int
+        && data.startedAt >= 0
+        && isOptionalText(data.issue, 500)
+        && (data.routineId == null || isSessionId(data.routineId))
+        && (
+          data.routineOccurrenceId == null
+          || isSessionId(data.routineOccurrenceId)
+        );
+    }
+
+    function isExtensionActivity(data) {
+      return data.keys().hasOnly(['kind', 'at', 'sessionId', 'minutes'])
+        && data.kind == 'session-extended'
+        && isSessionId(data.sessionId)
+        && data.minutes is int
+        && data.minutes >= 1
+        && data.minutes <= 60;
+    }
+
+    // Missed and skipped entries carry the occurrence and name a live
+    // routine; a skip must come before its start and a miss only after its
+    // join window. The routine's own created/changed/deleted entries leave
+    // the occurrence null.
+    function isRoutineActivity(userId, data) {
+      return data.keys().hasOnly([
+          'kind', 'at', 'routineId', 'routineName', 'occurrenceId',
+          'occurrenceAt'
         ])
         && data.keys().hasAll(['occurrenceId', 'occurrenceAt'])
         && (
-          data.kind == 'routine-created'
+          data.kind == 'routine-missed'
+          || data.kind == 'routine-skipped'
+          || data.kind == 'routine-created'
           || data.kind == 'routine-changed'
           || data.kind == 'routine-deleted'
-          || data.kind == 'routine-skipped'
-          || data.kind == 'routine-missed'
         )
         && isText(data.routineId, 128)
         && isProfileText(data.routineName, 40)
         && (data.occurrenceId == null || isText(data.occurrenceId, 128))
-        && (data.occurrenceAt == null || (data.occurrenceAt is int && data.occurrenceAt >= 0))
-        && data.at is timestamp
+        && (
+          data.occurrenceAt == null
+          || (data.occurrenceAt is int && data.occurrenceAt >= 0)
+        )
         && (
           (
             (data.kind == 'routine-skipped' || data.kind == 'routine-missed')
@@ -359,6 +538,86 @@ service cloud.firestore {
         && (
           data.kind != 'routine-missed'
           || data.occurrenceAt + routineJoinWindowMs() <= request.time.toMillis()
+        );
+    }
+
+    function isAwardActivity(data) {
+      return data.keys().hasOnly(['kind', 'at', 'awardId', 'tier', 'change'])
+        && data.kind == 'award'
+        && isKnownAwardId(data.awardId)
+        && isAwardTierShape(data.awardId, data.tier)
+        && (
+          data.change == 'earned'
+          || (isTieredAward(data.awardId) && data.change == 'upgraded')
+        );
+    }
+
+    // Every kind is closed above; only the time is checked here, so one
+    // function and one match keep the activity log in a single place.
+    function isActivityEntry(userId, data) {
+      return data.at == request.time
+        && (
+          isSessionActivity(userId, data)
+          || isExtensionActivity(data)
+          || isRoutineActivity(userId, data)
+          || isAwardActivity(data)
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // Award records (PRD 9.14, TECH-STACK 8.2). A record never moves down,
+    // never loses its first earned time, and can only become unseen again
+    // when its tier actually goes up.
+    // ------------------------------------------------------------------
+
+    function isAwardDoc(awardId, data) {
+      return data.id is string
+        && data.id == awardId
+        && isKnownAwardId(awardId)
+        && data.keys().hasOnly(['id', 'tier', 'progress', 'earnedAt', 'seenAt'])
+        && isAwardTierPossible(awardId, data.tier, data.progress)
+        && data.progress is int
+        && data.progress >= 0
+        && data.progress <= 1000000
+        && (data.earnedAt == null || data.earnedAt is timestamp)
+        && (data.seenAt == null || data.seenAt is timestamp);
+    }
+
+    function isValidNewAward(awardId, data) {
+      return isAwardDoc(awardId, data)
+        && (data.earnedAt == null || data.earnedAt == request.time)
+        && (data.tier == null || data.earnedAt == request.time)
+        && data.seenAt == null;
+    }
+
+    function isValidAwardUpdate(awardId, data, previous) {
+      return isAwardDoc(awardId, data)
+        && data.id == previous.id
+        && tierRank(data.tier) >= tierRank(previous.tier)
+        && data.progress >= previous.progress
+        && (
+          data.earnedAt == previous.earnedAt
+          || (previous.earnedAt == null && data.earnedAt == request.time)
+        )
+        && (
+          data.seenAt == previous.seenAt
+          || (previous.seenAt == null && data.seenAt == request.time)
+          || (
+            data.seenAt == null
+            && tierRank(data.tier) > tierRank(previous.tier)
+          )
+        )
+        // A tier always has a moment it was earned, and a first earn is
+        // unseen so it can be celebrated on the dashboard.
+        && (data.tier == null || data.earnedAt != null)
+        && (
+          tierRank(data.tier) == tierRank(previous.tier)
+          || data.earnedAt != null
+        )
+        && (
+          previous.earnedAt != null
+          || data.earnedAt == null
+          || data.seenAt == null
         );
     }
 
@@ -481,14 +740,29 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Routine activity entries (PRD 9.12). Permanent: created once, never
-    // updated or deleted, and stamped with the server's time.
+    // The activity log (PRD 9.12). Entries are permanent: create only, and
+    // every time must be exactly the server's. There is no update or delete,
+    // so the log cannot be cleared; deleting the account is the only way to
+    // remove it, which keeps streaks and awards honest. Sessions, extensions,
+    // awards and the five routine kinds all pass through one rule.
     match /users/{userId}/activity/{entryId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
-        && isRoutineActivityEntry(userId, request.resource.data)
-        && request.resource.data.at == request.time;
+        && isActivityEntry(userId, request.resource.data);
       allow update, delete: if false;
+    }
+
+    // Award records (PRD 9.14). They only move forward: a tier or a progress
+    // value can never go down, the first earned time stays, and a record only
+    // becomes unseen again when its tier goes up, so an upgrade is celebrated
+    // once. Deleting is the only way to lose an award, and it is denied.
+    match /users/{userId}/awards/{awardId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidNewAward(awardId, request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidAwardUpdate(awardId, request.resource.data, resource.data);
+      allow delete: if false;
     }
 
     // When the app last looked for missed occurrences (PRD 9.11). Only the
@@ -505,16 +779,17 @@ service cloud.firestore {
     // The first path segment is required, so this rule never overlaps with
     // the profile record above (a recursive wildcard alone also matches the
     // record itself, which would bypass its stricter create and update rules).
-    // Sessions, the slot, routines, activity and the routine state have their
-    // own matches above; letting this rule cover them would make their closed
-    // key sets and time checks moot.
+    // Sessions, the slot, routines, the activity log, awards and the routine
+    // state have their own matches above; letting this rule cover them would
+    // make their closed key sets and time checks moot.
     match /users/{userId}/{document}/{rest=**} {
       allow read, write: if isOwner(userId)
         && document != 'sessions'
         && document != 'sessionState'
         && document != 'routines'
         && document != 'activity'
-        && document != 'routineState';
+        && document != 'routineState'
+        && document != 'awards';
     }
   }
 }

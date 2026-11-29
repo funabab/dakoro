@@ -18,12 +18,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 let testEnv: RulesTestEnvironment;
 
+const [emulatorHost, emulatorPort] = (
+  process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080"
+).split(":");
+
 type RulesDb = ReturnType<ReturnType<RulesTestEnvironment["authenticatedContext"]>["firestore"]>;
 
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
-    projectId: "demo-dakoro",
-    firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 },
+    projectId: process.env.GCLOUD_PROJECT || "demo-dakoro",
+    firestore: {
+      rules: readFileSync("firestore.rules", "utf8"),
+      host: emulatorHost,
+      port: Number(emulatorPort),
+    },
   });
 });
 
@@ -57,6 +65,7 @@ const FINISH = {
   summary: "Worked through lesson 4.",
   completionSource: "buddy",
   extensionsMinutes: [2],
+  workedMinutes: 0,
   offTaskNudges: 1,
   idleNudges: 0,
   technicalIssue: null,
@@ -270,6 +279,32 @@ describe("session records", () => {
 
     // The released slot lets the next session start.
     await assertSucceeds(start(db, { id: "s2" }));
+  });
+
+  it("stores the worked time and refuses more than the server elapsed", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await start(db);
+    await assertSucceeds(finish(db, { workedMinutes: 0 }));
+    const saved = await getDoc(doc(db, "users/alice/sessions/s1"));
+    expect(saved.get("workedMinutes")).toBe(0);
+
+    // An active record old enough to have worked 25 minutes, seeded past the
+    // rules because a start always stamps the current server time.
+    const startedAt = new Date(Date.now() - 30 * 60 * 1000);
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "users/alice/sessions/s-old"), {
+        ...START,
+        id: "s-old",
+        planGiven: false,
+        status: "active",
+        startedAt,
+        heartbeatAt: new Date(),
+      });
+    });
+
+    await assertFails(finish(db, { workedMinutes: 31 }, { id: "s-old", deleteSlot: false }));
+    await assertFails(finish(db, { workedMinutes: -1 }, { id: "s-old", deleteSlot: false }));
+    await assertSucceeds(finish(db, { workedMinutes: 25 }, { id: "s-old", deleteSlot: false }));
   });
 
   it("rejects a claimed but unfinished finish, a client endedAt and extra fields", async () => {
