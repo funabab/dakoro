@@ -79,6 +79,11 @@ export function SignInScreen({
                 </>
               )}
             </Button>
+            {pending ? (
+              <p aria-live="polite" className="app-note">
+                Can't see it? The Google window may be behind this one.
+              </p>
+            ) : null}
             <div aria-hidden="true" className="sign-in__or">
               <Separator />
               <span>or</span>

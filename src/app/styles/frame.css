@@ -155,6 +155,12 @@
     color: var(--background);
   }
 
+  /* The current step, finished: keep the accent, show the tick. */
+  .app-steps__item[data-state="current"][data-done] .app-steps__dot {
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+  }
+
   .app-steps__label {
     color: var(--muted);
     font-size: var(--text-caption);
@@ -284,8 +290,8 @@
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas:
         "head"
-        "stage"
         "body"
+        "stage"
         "actions";
       grid-template-rows: auto;
       align-content: start;

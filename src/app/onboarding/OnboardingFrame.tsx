@@ -66,6 +66,7 @@ function StepTracker({ current, done }: { current: FrameStepId; done: readonly F
             <li
               aria-current={isCurrent ? "step" : undefined}
               className="app-steps__item"
+              data-done={isDone || undefined}
               data-state={isCurrent ? "current" : isDone ? "done" : "todo"}
               key={item.id}
             >

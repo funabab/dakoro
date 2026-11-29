@@ -40,7 +40,9 @@
 
   .dl:is([data-phase="idle"], [data-phase="starting"], [data-phase="finishing"]) .dl__output {
     color: var(--muted);
-    font-size: var(--text-h3);
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: 0;
   }
 
   .dl[data-phase="done"] .dl__output {

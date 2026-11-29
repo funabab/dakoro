@@ -80,7 +80,9 @@ function TrailArt({ progress, phase, motion, size }: ConceptArtProps) {
     const eri = eriRef.current;
     if (!path || !eri) return;
     const length = path.getTotalLength();
-    const point = path.getPointAtLength(Math.min(1, p) * length);
+    // Eri stops just short of the anchor, so the anchor stays visible.
+    const stop = Math.max(0, length - (compact ? 22 : 34));
+    const point = path.getPointAtLength(Math.min(1, p) * stop);
     eri.style.translate = `${point.x - eriSize / 2}px ${point.y - eriSize * 0.9}px`;
   };
   useMotionValueEvent(progress, "change", (p) => {

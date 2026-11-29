@@ -116,7 +116,7 @@ export function milestoneNote(phase: DownloadPhase, fraction: number) {
   if (phase === "idle") return "Ready when you are.";
   if (phase === "starting") return "Asking Chrome to start the download.";
   if (phase === "finishing") return "Chrome is unpacking it. Nearly ready.";
-  if (phase === "done") return "All set. Buddy can see your screen now, right here.";
+  if (phase === "done") return "All set, and it stays on this computer.";
   const percent = percentOf(fraction);
   if (percent < 25) return "Off it goes. It's a big one, so get comfy.";
   if (percent < 50) return "A quarter in. Good moment for a stretch.";

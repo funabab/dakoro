@@ -12,7 +12,7 @@ import { BrushstrokeProgress } from "./download-progress/BrushstrokeProgress";
 import { JarProgress } from "./download-progress/JarProgress";
 import type { DownloadPhase, DownloadProgressProps } from "./download-progress/shared";
 import { TrailProgress } from "./download-progress/TrailProgress";
-import { OnboardingFrame, StepLayout } from "./OnboardingFrame";
+import { type FrameStepId, OnboardingFrame, StepLayout } from "./OnboardingFrame";
 import { StageCard } from "./StageCard";
 
 export type ProgressConcept = "brush" | "trail" | "jar";
@@ -57,7 +57,7 @@ export function NanoDownloadStep({
   phase: "before" | DownloadPhase;
   fraction: number;
   concept: ProgressConcept;
-  done?: readonly ("voice-download" | "speech" | "buddy-setup")[];
+  done?: readonly FrameStepId[];
   onDownload?: () => void;
   onContinue?: () => void;
 }) {
@@ -75,7 +75,7 @@ export function NanoDownloadStep({
           : undefined;
 
   return (
-    <OnboardingFrame current="nano-download" done={done}>
+    <OnboardingFrame current="nano-download" done={isDone ? [...done, "nano-download"] : done}>
       <StepLayout
         actions={
           isBefore ? (
