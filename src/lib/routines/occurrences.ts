@@ -49,8 +49,11 @@ const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 /** The zone's offset from UTC is at most 14 hours; two days is safely wider. */
 const WALL_MARGIN_MS = 2 * DAY_MS;
-/** A runaway range (a routine left alone for years) is capped, oldest kept. */
+/** A runaway range (a routine left alone for years) is capped. */
 const MAX_OCCURRENCES = 1000;
+
+/** Which end of a long range survives the cap. */
+export type OccurrenceCap = "oldest" | "newest";
 /** A yearly routine is at most 366 days away; a leap year needs the extra. */
 const NEXT_START_HORIZON_MS = 400 * DAY_MS;
 /**
@@ -144,12 +147,15 @@ function instantAt(wall: Date, timeZone: string): number {
 /**
  * The rule's starts between two instants. The range is widened by two days on
  * each side in wall-clock terms before converting back, so a zone's offset can
- * never hide an occurrence at the edge.
+ * never hide an occurrence at the edge. When a long range exceeds `limit`, the
+ * newest starts survive so the nearest upcoming occurrences are the ones a
+ * window shows; `nextStart` asks for the oldest instead.
  */
 export function ruleStarts(
   schedule: StoredSchedule,
   range: OccurrenceRange,
   limit = MAX_OCCURRENCES,
+  keep: OccurrenceCap = "newest",
 ): number[] {
   const fromWall = wallAt(range.from, schedule.timeZone).getTime() - WALL_MARGIN_MS;
   const toWall = wallAt(range.to, schedule.timeZone).getTime() + WALL_MARGIN_MS;
@@ -158,25 +164,33 @@ export function ruleStarts(
     .map((wall) => instantAt(wall, schedule.timeZone))
     .filter((start) => start >= range.from && start <= range.to)
     .sort((a, b) => a - b);
-  return starts.length > limit ? starts.slice(0, limit) : starts;
+  if (starts.length <= limit) return starts;
+  return keep === "newest" ? starts.slice(-limit) : starts.slice(0, limit);
 }
 
 /**
  * Every occurrence start in a range, rule and pinned occurrence together. Rule
  * occurrences count from the routine's creation (or its last edit); the pinned
  * occurrence is the one already in its window when the edit landed, so it
- * survives the new rule until its window closes (PRD 9.11).
+ * survives the new rule until its window closes (PRD 9.11). A long range keeps
+ * its newest starts; `limit` is infinite for catch-up, which must not drop a
+ * miss it hasn't logged.
  */
 export function occurrenceStarts(
   routine: Routine,
   range: OccurrenceRange,
   options: OccurrenceOptions,
+  limit = MAX_OCCURRENCES,
 ): number[] {
   const windowMs = options.joinWindowMinutes * MINUTE_MS;
-  const starts = ruleStarts(routine.schedule, {
-    from: Math.max(range.from, activeFrom(routine)),
-    to: range.to,
-  });
+  const starts = ruleStarts(
+    routine.schedule,
+    {
+      from: Math.max(range.from, activeFrom(routine)),
+      to: range.to,
+    },
+    limit,
+  );
   const pinned = routine.pinned;
   // The pinned occurrence appears until its join window closes, even if the
   // new rule no longer includes that day.
@@ -265,6 +279,7 @@ export function nextStart(
     routine.schedule,
     { from: Math.max(now - windowMs, active), to: now },
     8,
+    "oldest",
   ).filter((start) => start + windowMs > now && !skipped.has(start));
   const due = recent.at(-1);
   if (due !== undefined) return due;
@@ -276,6 +291,7 @@ export function nextStart(
       routine.schedule,
       { from, to: from + NEXT_START_HORIZON_MS },
       1,
+      "oldest",
     )[0];
     if (candidate === undefined) return null;
     if (!skipped.has(candidate)) return candidate;
@@ -317,7 +333,7 @@ export function missedOccurrences(routine: Routine, options: MissedOptions): Rou
       ? activeFrom(routine)
       : Math.max(activeFrom(routine), since - MISSED_LOOKBACK_MS);
   if (from > options.now) return [];
-  return occurrenceStarts(routine, { from, to: options.now }, options)
+  return occurrenceStarts(routine, { from, to: options.now }, options, Number.POSITIVE_INFINITY)
     .filter(
       (start) =>
         start + windowMs <= options.now &&

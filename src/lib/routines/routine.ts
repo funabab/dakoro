@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { SessionMode, SessionPlace } from "~/app/session/machine/types";
 import {
+  choicesFromRule,
   type Schedule,
   type StoredSchedule,
   scheduleSchema,
@@ -70,6 +71,11 @@ export interface RoutineSaveInput {
 
 const sessionPlace = z.enum(["on-screen", "offline"]);
 const sessionMode = z.enum(["relaxed", "focused", "locked-in"]);
+/** The short title lists and messages use; the UI reads the same constant. */
+export const ROUTINE_NAME_MAX = 40;
+const routineName = z.string().trim().min(1).max(ROUTINE_NAME_MAX);
+/** The editor may send a blank name, which the API fills from the goal. */
+const routineNameInput = z.string().trim().max(ROUTINE_NAME_MAX);
 const keyNamesSchema = z.array(z.string().trim().min(1).max(40)).max(5);
 const minutesSchema = z.number().int().min(1).max(1440);
 
@@ -90,7 +96,7 @@ export const pinnedOccurrenceSchema = z
   .object({
     occurrenceId: z.string().min(1).max(128),
     start: z.number().int().nonnegative(),
-    name: z.string().trim().min(1).max(40),
+    name: routineName,
     goal: z.string().trim().min(1).max(2000),
     where: sessionPlace,
     mode: sessionMode.nullable(),
@@ -103,7 +109,7 @@ export const pinnedOccurrenceSchema = z
 export const routineSchema = z
   .object({
     id: z.string().min(1).max(128),
-    name: z.string().trim().min(1).max(40),
+    name: routineName,
     goal: z.string().trim().min(1).max(2000),
     where: sessionPlace,
     mode: sessionMode.nullable(),
@@ -120,7 +126,7 @@ export const routineSchema = z
 /** The fields the store writes; the id and the server times are the store's. */
 export const routineContentSchema = z
   .object({
-    name: z.string().trim().min(1).max(40),
+    name: routineName,
     goal: z.string().trim().min(1).max(2000),
     where: sessionPlace,
     mode: sessionMode.nullable(),
@@ -134,7 +140,7 @@ export const routineContentSchema = z
 /** What the editor fills in. A blank name becomes one made from the goal. */
 export const routineSaveInputSchema = z
   .object({
-    name: z.string().trim().max(40).optional(),
+    name: routineNameInput.optional(),
     goal: z.string().trim().min(1).max(2000),
     where: sessionPlace,
     minutes: minutesSchema,
@@ -155,8 +161,47 @@ export const routineSaveInputSchema = z
     }
   });
 
-/** Long enough for a name, short enough for "You missed …" in the activity log. */
-export const ROUTINE_NAME_MAX = 40;
+/**
+ * The design branch's editor shape (`RoutineDraft` in
+ * `src/app/routines/types.ts`): it says "device" where the stored routine says
+ * "on-screen", and it always carries a mode. These two adapters keep the UI
+ * lane from duplicating either mapping.
+ */
+export interface DesignRoutineDraft {
+  name: string;
+  goal: string;
+  where: "device" | "offline";
+  minutes: number;
+  mode: SessionMode;
+  schedule: Schedule;
+}
+
+/** The editor's draft as `saveRoutine` takes it. */
+export function fromDesignDraft(draft: DesignRoutineDraft): RoutineSaveInput {
+  return {
+    name: draft.name,
+    goal: draft.goal,
+    where: draft.where === "device" ? "on-screen" : "offline",
+    minutes: draft.minutes,
+    mode: draft.where === "device" ? draft.mode : null,
+    schedule: draft.schedule,
+  };
+}
+
+/** A stored routine as the editor opens it; the schedule becomes its choices. */
+export function toDesignDraft(routine: Routine): DesignRoutineDraft {
+  if (routine.where === "on-screen" && routine.mode === null) {
+    throw new Error("An on-screen routine needs a mode.");
+  }
+  return {
+    name: routine.name,
+    goal: routine.goal,
+    where: routine.where === "on-screen" ? "device" : "offline",
+    minutes: routine.minutes,
+    mode: routine.mode ?? "focused",
+    schedule: choicesFromRule(routine.schedule),
+  };
+}
 
 /**
  * A short name made from the goal, used until the user types one: the first

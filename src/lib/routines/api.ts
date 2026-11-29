@@ -13,6 +13,8 @@ import {
   missedOccurrences,
   nextStart,
   occurrenceAt,
+  occurrenceId,
+  occurrenceStarts,
   occurrencesIn,
   type RoutineOccurrence,
 } from "./occurrences";
@@ -116,6 +118,16 @@ export class RoutineDeletedError extends Error {
   constructor(id: string) {
     super(`Routine ${id} has been deleted.`);
     this.name = "RoutineDeletedError";
+  }
+}
+
+/** A skip for an occurrence the routine never had, or an id that doesn't match it. */
+export class OccurrenceNotScheduledError extends Error {
+  readonly code = "occurrence-not-scheduled";
+
+  constructor(start: number) {
+    super(`This routine has no occurrence at ${new Date(start).toISOString()}.`);
+    this.name = "OccurrenceNotScheduledError";
   }
 }
 
@@ -357,13 +369,25 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
     },
 
     async skip(occurrence) {
-      if (!canSkip(occurrence.start, now())) throw new SkipNotAllowedError();
+      const routine = await options.store.get(occurrence.routineId);
+      if (routine === null) throw new RoutineNotFoundError(occurrence.routineId);
+      if (!isLive(routine)) throw new RoutineDeletedError(occurrence.routineId);
+      const current = now();
+      if (!canSkip(occurrence.start, current)) throw new SkipNotAllowedError();
+      const scheduled = occurrenceStarts(
+        routine,
+        { from: occurrence.start, to: occurrence.start },
+        { now: current, joinWindowMinutes },
+      ).includes(occurrence.start);
+      if (!scheduled || occurrence.id !== occurrenceId(routine.id, occurrence.start)) {
+        throw new OccurrenceNotScheduledError(occurrence.start);
+      }
       await options.store.logActivity([
         {
           id: skipEntryId(occurrence.routineId, occurrence.start),
           kind: "routine-skipped",
           routineId: occurrence.routineId,
-          routineName: occurrence.name,
+          routineName: routine.name,
           occurrenceId: occurrence.id,
           occurrenceAt: occurrence.start,
         },

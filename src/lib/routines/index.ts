@@ -9,6 +9,7 @@ export {
 } from "./activity";
 export {
   createRoutineApi,
+  OccurrenceNotScheduledError,
   type RoutineApi,
   type RoutineApiOptions,
   RoutineDeletedError,
@@ -62,6 +63,8 @@ export {
 } from "./occurrences";
 export {
   activeFrom,
+  type DesignRoutineDraft,
+  fromDesignDraft,
   isLive,
   nameFromGoal,
   type PinnedOccurrence,
@@ -74,6 +77,7 @@ export {
   routineSaveInputSchema,
   routineSchema,
   routineSetup,
+  toDesignDraft,
 } from "./routine";
 export {
   ALL_DAYS,

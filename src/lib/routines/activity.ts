@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ROUTINE_NAME_MAX } from "./routine";
 
 /**
  * Activity entries for routines (PRD 9.12): created, changed, deleted, skipped
@@ -46,7 +47,7 @@ export interface RoutineOccurrenceMark {
 }
 
 const routineId = z.string().min(1).max(128);
-const routineName = z.string().trim().min(1).max(40);
+const routineName = z.string().trim().min(1).max(ROUTINE_NAME_MAX);
 const occurrencePart = {
   occurrenceId: routineId.nullable(),
   occurrenceAt: z.number().int().nonnegative().nullable(),

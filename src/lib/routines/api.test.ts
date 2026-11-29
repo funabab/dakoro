@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { RoutineTooLongError, SkipNotAllowedError } from "./api";
+import {
+  OccurrenceNotScheduledError,
+  RoutineDeletedError,
+  RoutineNotFoundError,
+  RoutineTooLongError,
+  SkipNotAllowedError,
+} from "./api";
 import { createFakeRoutineApi, type FakeRoutineApiOptions } from "./fakes";
 import type { RoutineSaveInput } from "./routine";
 import { ALL_DAYS, type Schedule } from "./schedule";
@@ -139,6 +145,7 @@ describe("the first occurrence and the join window (PRD 9.11 acceptance)", () =>
     expect(store.activity.find((entry) => entry.kind === "routine-skipped")).toMatchObject({
       occurrenceId: first.id,
       occurrenceAt: MONDAY_9,
+      routineName: "Read one chapter",
     });
 
     const upcoming = await api.upcoming({
@@ -418,5 +425,50 @@ describe("the routines page's next and last (PRD 9.11)", () => {
       occurrenceId: `routine-1_${MONDAY_9}`,
       start: MONDAY_9,
     });
+  });
+});
+
+describe("validating a skip (PRD 9.11)", () => {
+  it("refuses a routine that is missing or deleted", async () => {
+    const { api, store } = setup(at("2026-11-30T07:55:00Z"));
+    const saved = await api.saveRoutine(draft({ name: "Morning reading" }));
+    const occurrence = {
+      id: `routine-1_${MONDAY_9}`,
+      routineId: saved.id,
+      name: saved.name,
+      start: MONDAY_9,
+    };
+
+    await expect(api.skip({ ...occurrence, routineId: "missing" })).rejects.toBeInstanceOf(
+      RoutineNotFoundError,
+    );
+    await api.deleteRoutine(saved.id);
+    await expect(api.skip(occurrence)).rejects.toBeInstanceOf(RoutineDeletedError);
+    expect(store.activity.filter((entry) => entry.kind === "routine-skipped")).toHaveLength(0);
+  });
+
+  it("refuses a start the routine never had, or an id that doesn't match", async () => {
+    const { api, store } = setup(at("2026-11-30T07:55:00Z"));
+    const saved = await api.saveRoutine(draft({ name: "Morning reading" }));
+    const notAnOccurrence = MONDAY_9 + 30 * MINUTE;
+
+    await expect(
+      api.skip({
+        id: `routine-1_${notAnOccurrence}`,
+        routineId: saved.id,
+        name: saved.name,
+        start: notAnOccurrence,
+      }),
+    ).rejects.toBeInstanceOf(OccurrenceNotScheduledError);
+
+    await expect(
+      api.skip({
+        id: "routine-1_0",
+        routineId: saved.id,
+        name: saved.name,
+        start: MONDAY_9,
+      }),
+    ).rejects.toBeInstanceOf(OccurrenceNotScheduledError);
+    expect(store.activity.filter((entry) => entry.kind === "routine-skipped")).toHaveLength(0);
   });
 });
