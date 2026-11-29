@@ -75,9 +75,24 @@ export {
 } from "./screen";
 export { createScreenWatcher, type ScreenWatcher } from "./screen-watcher";
 export {
+  createSpeechSession,
+  type SessionSpeechOptions,
+  type SpeechRecognitionLike,
+  type SpeechSession,
+  type SpeechSessionError,
+  type SpeechSessionHandlers,
+} from "./speech";
+export {
   createTrustedClock,
   type TrustedClock,
   type TrustedClockOptions,
   type TrustedTimeFetch,
   type TrustedTimeResponse,
 } from "./trusted-time";
+export {
+  createSessionVoice,
+  type SessionVoice,
+  type SessionVoiceOptions,
+  type VoiceAudioContextLike,
+  type VoiceModelLike,
+} from "./voice";

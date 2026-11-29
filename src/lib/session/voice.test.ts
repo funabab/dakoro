@@ -1,0 +1,161 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createSessionVoice,
+  type VoiceAudioContextLike,
+  type VoiceBufferLike,
+  type VoiceModelLike,
+  type VoiceSourceLike,
+} from "./voice";
+
+class FakeModel implements VoiceModelLike {
+  sampleRate = 24_000;
+  readonly spoken: string[] = [];
+  disposed = 0;
+  fail = false;
+
+  async synth(text: string): Promise<Float32Array> {
+    if (this.fail) throw new Error("synth failed");
+    this.spoken.push(text);
+    return new Float32Array([0.1, 0.2, 0.3]);
+  }
+
+  dispose(): void {
+    this.disposed += 1;
+  }
+}
+
+class FakeSource implements VoiceSourceLike {
+  buffer: VoiceBufferLike | null = null;
+  connected = false;
+  starts = 0;
+  stops = 0;
+  onended: (() => void) | null = null;
+
+  connect(): void {
+    this.connected = true;
+  }
+  start(): void {
+    this.starts += 1;
+  }
+  stop(): void {
+    this.stops += 1;
+  }
+  finish(): void {
+    this.onended?.();
+  }
+}
+
+class FakeContext implements VoiceAudioContextLike {
+  state = "running";
+  destination = "speakers";
+  readonly sources: FakeSource[] = [];
+  readonly copied: number[] = [];
+  closed = 0;
+
+  resume(): Promise<void> {
+    this.state = "running";
+    return Promise.resolve();
+  }
+  createBuffer(_channels: number, length: number): VoiceBufferLike {
+    const copied = this.copied;
+    return {
+      copyToChannel(samples) {
+        copied.push(samples.length);
+      },
+      length,
+    } as VoiceBufferLike;
+  }
+  createBufferSource(): VoiceSourceLike {
+    const source = new FakeSource();
+    this.sources.push(source);
+    return source;
+  }
+  close(): Promise<void> {
+    this.closed += 1;
+    return Promise.resolve();
+  }
+}
+
+function setup() {
+  const model = new FakeModel();
+  const context = new FakeContext();
+  const load = vi.fn(async () => model);
+  const voice = createSessionVoice({ load, createAudioContext: () => context });
+  return { model, context, load, voice };
+}
+
+async function settle(): Promise<void> {
+  for (let index = 0; index < 8; index += 1) await Promise.resolve();
+}
+
+describe("Buddy's session voice", () => {
+  it("pre-renders each nudge line once before sharing", async () => {
+    const { model, load, voice } = setup();
+    await voice.prepareNudgeLines(["Still there?", "Looks like you've drifted.", "Still there?"]);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(model.spoken).toEqual(["Still there?", "Looks like you've drifted."]);
+    expect(voice.isLoaded()).toBe(true);
+
+    voice.speak("Still there?");
+    await settle();
+    expect(model.spoken).toHaveLength(2);
+  });
+
+  it("speaks one line at a time and never restarts the same line", async () => {
+    const { model, context, voice } = setup();
+    await voice.prepareNudgeLines(["Still there?"]);
+
+    voice.speak("Still there?");
+    await settle();
+    voice.speak("Still there?");
+    await settle();
+    expect(context.sources).toHaveLength(1);
+    expect(context.sources[0]?.starts).toBe(1);
+    expect(context.copied).toEqual([3]);
+
+    context.sources[0]?.finish();
+    voice.speak("Still there?");
+    await settle();
+    expect(context.sources).toHaveLength(2);
+    expect(model.spoken).toHaveLength(1);
+  });
+
+  it("synthesises a line that was not pre-rendered", async () => {
+    const { model, context, voice } = setup();
+    voice.speak("Well done. You finished your session.");
+    await settle();
+    expect(model.spoken).toEqual(["Well done. You finished your session."]);
+    expect(context.sources).toHaveLength(1);
+  });
+
+  it("stays quiet when the voice model fails, and retries on the next line", async () => {
+    const { model, voice } = setup();
+    model.fail = true;
+    await expect(voice.prepareNudgeLines(["Still there?"])).resolves.toBeUndefined();
+    voice.speak("Still there?");
+    await settle();
+    expect(voice.isLoaded()).toBe(true);
+    expect(model.disposed).toBe(0);
+
+    model.fail = false;
+    voice.speak("Still there?");
+    await settle();
+    expect(model.spoken).toEqual(["Still there?"]);
+  });
+
+  it("unloads the model and context, and loads again for a later line", async () => {
+    const { model, context, load, voice } = setup();
+    await voice.prepareNudgeLines(["Still there?"]);
+    voice.speak("Still there?");
+    await settle();
+    voice.unload();
+    expect(model.disposed).toBe(1);
+    expect(context.closed).toBe(1);
+    expect(voice.isLoaded()).toBe(false);
+
+    voice.speak("Still there?");
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(model.spoken).toHaveLength(2);
+  });
+});
