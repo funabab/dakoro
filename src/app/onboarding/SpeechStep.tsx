@@ -1,6 +1,6 @@
 import { Alert, Button } from "@heroui/react";
 import { useEffect, useRef, useState } from "react";
-import { setVoiceInputOff } from "~/lib/device/voice-input";
+import { setVoiceInputOff, skipVoiceInput, turnVoiceInputOn } from "~/lib/device/voice-input";
 import { type FrameStepId, OnboardingFrame, StepColumn } from "./OnboardingFrame";
 
 type InstallPhase = "idle" | "installing" | "done" | "error";
@@ -33,7 +33,9 @@ export interface SpeechStepProps {
  * PRD 9.1 step 4. The step only appears when a pack can be installed; an
  * unsupported browser never reaches it and voice input stays off (the device
  * checks record that). Install and Skip both decide the voice-input flag for
- * the rest of the app, so the mic appears only when the pack is ready.
+ * the rest of the app, so the mic appears only when the pack is ready. A Skip
+ * is remembered on this device, so the step does not ask again on the next
+ * open (Settings will offer to turn voice input back on).
  *
  * Plain functional UI until its own design leaves review; it uses the shared
  * step frame so the flow keeps one look.
@@ -66,7 +68,7 @@ export function SpeechStep({ onComplete, install, done }: SpeechStepProps) {
           setPhase("error");
           return;
         }
-        setVoiceInputOff(false);
+        turnVoiceInputOn();
         setPhase("done");
       },
       (reason: unknown) => {
@@ -78,7 +80,7 @@ export function SpeechStep({ onComplete, install, done }: SpeechStepProps) {
   }
 
   function skip() {
-    setVoiceInputOff(true);
+    skipVoiceInput();
     onComplete();
   }
 

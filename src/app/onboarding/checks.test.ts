@@ -32,6 +32,11 @@ describe("fake onboarding checks", () => {
     await expect(checks.missingSteps()).resolves.toEqual(["nano-download"]);
   });
 
+  it("reports only the speech pack as missing", async () => {
+    const checks = createFakeChecks("speech-only");
+    await expect(checks.missingSteps()).resolves.toEqual(["speech"]);
+  });
+
   it("runs the actions the screens use, so the fake flow really finishes", async () => {
     const checks = createFakeChecks("needs-nano");
     const seen: number[] = [];
@@ -56,7 +61,7 @@ describe("fakeCheckScenarioFromSearch", () => {
   });
 
   it("recognises every scenario", () => {
-    for (const scenario of ["all-ok", "no-prompt-api", "cannot-run", "needs-nano"]) {
+    for (const scenario of ["all-ok", "no-prompt-api", "cannot-run", "needs-nano", "speech-only"]) {
       expect(isFakeCheckScenario(scenario)).toBe(true);
     }
     expect(isFakeCheckScenario("all_ok")).toBe(false);

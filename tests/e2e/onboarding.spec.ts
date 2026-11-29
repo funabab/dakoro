@@ -144,6 +144,30 @@ test("the cannot-run step focuses its heading", async ({ page }) => {
   await expect(page.locator("#cannot-run-title")).toBeFocused();
 });
 
+test("a skipped speech step stays away after a reload", async ({ page }) => {
+  await page.goto("/app?fakeChecks=speech-only");
+  await page.getByRole("button", { name: "Continue as guest" }).click();
+
+  await expect(page).toHaveURL(/\/app\/onboarding\/speech\?fakeChecks=speech-only$/);
+  await expect(page.locator("#speech-title")).toBeFocused();
+  await page.getByRole("button", { name: "Skip voice input" }).click();
+
+  await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=speech-only$/);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=speech-only$/);
+
+  // The fakes start over on every load, but the user's Skip is this device's
+  // choice (PRD 9.1 step 4), so the step must not ask again.
+  await page.reload();
+  await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=speech-only$/);
+  await expect(
+    page.getByRole("heading", { name: "What are we getting done today?" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up voice input" })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("dakoro.voice-input"))).toBe("off");
+  expect(await page.evaluate(() => localStorage.getItem("dakoro.voice-input-choice"))).toBe("off");
+});
+
 test("a browser without the Prompt API gets the switches", async ({ page }) => {
   await page.goto("/app?fakeChecks=no-prompt-api");
 

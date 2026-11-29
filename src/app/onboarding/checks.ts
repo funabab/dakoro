@@ -14,6 +14,7 @@ export const FAKE_CHECK_SCENARIOS = [
   "needs-nano",
   "slowDownloads",
   "errorMidDownload",
+  "speech-only",
 ] as const;
 
 export type FakeCheckScenario = (typeof FAKE_CHECK_SCENARIOS)[number];
@@ -41,6 +42,12 @@ const FAKE_CHECK_OPTIONS: Record<FakeCheckScenario, FakeDeviceChecksOptions> = {
   errorMidDownload: {
     promptApi: { needsDownload: true, download: { steps: [0.2, 0.4], errorAfter: 2 } },
     voiceModel: { ready: false, download: { steps: [0.3, 0.6], errorAfter: 2 } },
+    speech: { status: "missing" },
+  },
+  // Only the speech pack is missing, so a reload can show whether a Skip is
+  // remembered without the per-load fakes bringing the downloads back.
+  "speech-only": {
+    voiceModel: { ready: true },
     speech: { status: "missing" },
   },
 };

@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakePromptApi, createFakeSpeech, createFakeVoiceModel } from "~/lib/device/fakes";
 import { VOICE_NOT_CACHED_MESSAGE, VOICE_SAVE_FAILED_MESSAGE } from "~/lib/device/voice";
-import { isVoiceInputOff, setVoiceInputOff } from "~/lib/device/voice-input";
+import {
+  isVoiceInputOff,
+  isVoiceInputSkipped,
+  skipVoiceInput,
+  turnVoiceInputOn,
+} from "~/lib/device/voice-input";
 import { type BuddyProfile, DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import { BuddySetupStep } from "./BuddySetupStep";
 import { CannotRunNanoStep, isClearlyUnsupportedPlatform } from "./CannotRunNanoStep";
@@ -25,12 +30,12 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  setVoiceInputOff(false);
+  turnVoiceInputOn();
 });
 
 afterEach(() => {
   cleanup();
-  setVoiceInputOff(false);
+  turnVoiceInputOn();
 });
 
 describe("PromptApiMissingStep", () => {
@@ -289,7 +294,7 @@ describe("SpeechStep", () => {
     const user = userEvent.setup();
     const fake = createFakeSpeech({ status: "missing" });
     const onComplete = vi.fn();
-    setVoiceInputOff(true);
+    skipVoiceInput();
 
     render(<SpeechStep install={fake.install} onComplete={onComplete} />);
     await user.click(screen.getByRole("button", { name: "Install the speech pack" }));
@@ -297,6 +302,7 @@ describe("SpeechStep", () => {
     expect(await screen.findByText(/speech pack is installed/)).toBeInTheDocument();
     expect(fake.installs).toBe(1);
     expect(isVoiceInputOff()).toBe(false);
+    expect(isVoiceInputSkipped()).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(onComplete).toHaveBeenCalledOnce();
@@ -313,6 +319,7 @@ describe("SpeechStep", () => {
     expect(onComplete).toHaveBeenCalledOnce();
     expect(fake.installs).toBe(0);
     expect(isVoiceInputOff()).toBe(true);
+    expect(isVoiceInputSkipped()).toBe(true);
   });
 
   it("shows Chrome's refusal and lets the user try again", async () => {
@@ -328,6 +335,8 @@ describe("SpeechStep", () => {
     expect(await screen.findByText("Needs a click")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
     expect(isVoiceInputOff()).toBe(true);
+    // A failed install is not the user's Skip, so the step can come back.
+    expect(isVoiceInputSkipped()).toBe(false);
   });
 });
 
