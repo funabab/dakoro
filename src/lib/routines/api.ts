@@ -1,0 +1,329 @@
+import {
+  changedEntryId,
+  createdEntryId,
+  deletedEntryId,
+  missedEntryId,
+  type RoutineActivityDraft,
+  skipEntryId,
+} from "./activity";
+import type { RoutineStore } from "./firestore-routines";
+import {
+  canJoin,
+  canSkip,
+  missedOccurrences,
+  nextStart,
+  occurrencesIn,
+  type RoutineOccurrence,
+} from "./occurrences";
+import {
+  isLive,
+  nameFromGoal,
+  type PinnedOccurrence,
+  type Routine,
+  type RoutineContent,
+  type RoutineSaveInput,
+  routineSaveInputSchema,
+} from "./routine";
+import { ruleFromChoices } from "./schedule";
+
+/**
+ * The small typed API the routines page and the dashboard call (PRD 9.11).
+ * It owns the rules that are more than storage: filling a blank name from the
+ * goal, turning the editor's choices into the stored rule, pinning an
+ * occurrence that is already in its join window, refusing a skip after the
+ * start, and logging each missed occurrence exactly once when the app opens.
+ *
+ * Time comes from the trusted clock (`now`), never the device's, and the zone
+ * is the user's recorded one (TECH-STACK 8.1). A caller therefore does nothing
+ * while offline: without a trusted time no time is recorded (PRD 9.18).
+ */
+
+export interface RoutineApiOptions {
+  store: RoutineStore;
+  /** The trusted clock's now, in milliseconds. */
+  now: () => number;
+  /** The user's recorded IANA zone (PRD 9.2). */
+  timeZone: string;
+  /** `VITE_JOIN_WINDOW_MINUTES` (PRD Appendix A). */
+  joinWindowMinutes: number;
+  /** `VITE_MAX_SESSION_MINUTES`; 180 by default. */
+  maxSessionMinutes?: number;
+  /** Tests and previews pin ids; the app uses a random UUID. */
+  newId?: () => string;
+}
+
+export interface RoutineApi {
+  listRoutines(): Promise<Routine[]>;
+  /** Creates a routine, or edits the one with `routineId`. */
+  saveRoutine(input: RoutineSaveInput, routineId?: string): Promise<Routine>;
+  deleteRoutine(routineId: string): Promise<void>;
+  /** Occurrences in a range, without the skipped, joined or closed ones. */
+  upcoming(range: { from: number; to: number }): Promise<RoutineOccurrence[]>;
+  /** Logs the skip; refused once the occurrence has started (PRD 9.11). */
+  skip(occurrence: Pick<RoutineOccurrence, "id" | "routineId" | "name" | "start">): Promise<void>;
+  /**
+   * Logs every occurrence whose join window closed since the last visit and
+   * that wasn't joined or skipped, then records this visit (PRD 9.11).
+   */
+  catchUpMissed(): Promise<RoutineOccurrence[]>;
+  /** The routine's next start, or null when it has none left. */
+  nextStart(routine: Routine): number | null;
+  /** True while the occurrence can be joined (PRD 9.11). */
+  canJoin(occurrence: RoutineOccurrence, at?: number): boolean;
+}
+
+/** PRD 9.11: an occurrence can't be skipped once its start time has passed. */
+export class SkipNotAllowedError extends Error {
+  readonly code = "skip-not-allowed";
+
+  constructor() {
+    super("This occurrence has already started.");
+    this.name = "SkipNotAllowedError";
+  }
+}
+
+export class RoutineNotFoundError extends Error {
+  readonly code = "routine-not-found";
+
+  constructor(id: string) {
+    super(`Routine ${id} does not exist.`);
+    this.name = "RoutineNotFoundError";
+  }
+}
+
+export class RoutineDeletedError extends Error {
+  readonly code = "routine-deleted";
+
+  constructor(id: string) {
+    super(`Routine ${id} has been deleted.`);
+    this.name = "RoutineDeletedError";
+  }
+}
+
+export class RoutineTooLongError extends Error {
+  readonly code = "routine-too-long";
+
+  constructor(minutes: number, max: number) {
+    super(`A routine is at most ${max} minutes; ${minutes} was given.`);
+    this.name = "RoutineTooLongError";
+  }
+}
+
+const DEFAULT_MAX_MINUTES = 180;
+
+function defaultNewId(): string {
+  const uuid = globalThis.crypto?.randomUUID;
+  if (typeof uuid === "function") return uuid.call(globalThis.crypto);
+  return `routine_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** The occurrence in its join window now, from either the rule or the pin. */
+function dueOccurrence(routine: Routine, now: number, joinWindowMinutes: number) {
+  const windowMs = joinWindowMinutes * 60_000;
+  return occurrencesIn(routine, { from: now - windowMs, to: now }, { now, joinWindowMinutes }).find(
+    (occurrence) => occurrence.state === "due",
+  );
+}
+
+function pinnedFrom(occurrence: RoutineOccurrence): PinnedOccurrence {
+  return {
+    occurrenceId: occurrence.id,
+    start: occurrence.start,
+    name: occurrence.name,
+    goal: occurrence.goal,
+    where: occurrence.where,
+    mode: occurrence.mode,
+    minutes: occurrence.minutes,
+    keyNames: [...occurrence.keyNames],
+  };
+}
+
+function eventEntry(
+  kind: RoutineActivityDraft["kind"],
+  id: string,
+  routineId: string,
+  name: string,
+): RoutineActivityDraft {
+  return {
+    id,
+    kind,
+    routineId,
+    routineName: name,
+    occurrenceId: null,
+    occurrenceAt: null,
+  };
+}
+
+export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
+  const now = options.now;
+  const joinWindowMinutes = options.joinWindowMinutes;
+  const maxMinutes = options.maxSessionMinutes ?? DEFAULT_MAX_MINUTES;
+  const newId = options.newId ?? defaultNewId;
+
+  function nextStartOf(routine: Routine): number | null {
+    return nextStart(routine, now(), joinWindowMinutes);
+  }
+
+  return {
+    async listRoutines() {
+      return (await options.store.list()).filter(isLive);
+    },
+
+    async saveRoutine(input, routineId) {
+      const parsed = routineSaveInputSchema.parse(input);
+      if (parsed.minutes > maxMinutes) {
+        throw new RoutineTooLongError(parsed.minutes, maxMinutes);
+      }
+
+      const existing = routineId ? await options.store.get(routineId) : null;
+      if (routineId && existing === null) throw new RoutineNotFoundError(routineId);
+      if (existing?.deletedAt != null) throw new RoutineDeletedError(existing.id);
+
+      const name = parsed.name?.trim() || nameFromGoal(parsed.goal);
+      if (!name) throw new Error("A routine needs a goal to make a name from.");
+      const mode = parsed.where === "offline" ? null : parsed.mode;
+      const keyNames = parsed.where === "offline" ? [] : [...(parsed.keyNames ?? [])];
+      const content: RoutineContent = {
+        name,
+        goal: parsed.goal,
+        where: parsed.where,
+        mode: mode ?? null,
+        minutes: parsed.minutes,
+        keyNames,
+        schedule: {
+          rule: ruleFromChoices(parsed.schedule),
+          start: parsed.schedule.start,
+          time: parsed.schedule.time,
+          timeZone: options.timeZone,
+        },
+        pinned: null,
+      };
+
+      if (existing) {
+        const due = dueOccurrence(existing, now(), joinWindowMinutes);
+        // An occurrence already in its join window keeps the setup it had,
+        // because edits apply from the next occurrence (PRD 9.11).
+        content.pinned = due ? pinnedFrom(due) : null;
+        await options.store.update(existing.id, content);
+        await options.store.logActivity([
+          eventEntry("routine-changed", changedEntryId(existing.id, now()), existing.id, name),
+        ]);
+        // Read back so the caller gets the server's updatedAt, not the clock's.
+        return (await options.store.get(existing.id)) ?? { ...existing, ...content };
+      }
+
+      const id = routineId ?? newId();
+      await options.store.create(id, content);
+      await options.store.logActivity([
+        eventEntry("routine-created", createdEntryId(id), id, name),
+      ]);
+      return (
+        (await options.store.get(id)) ?? {
+          ...content,
+          id,
+          createdAt: now(),
+          updatedAt: null,
+          deletedAt: null,
+        }
+      );
+    },
+
+    async deleteRoutine(routineId) {
+      const routine = await options.store.get(routineId);
+      if (routine === null || routine.deletedAt !== null) return;
+      await options.store.softDelete(routineId);
+      await options.store.logActivity([
+        eventEntry("routine-deleted", deletedEntryId(routineId), routineId, routine.name),
+      ]);
+    },
+
+    async upcoming(range) {
+      const current = now();
+      const routines = (await options.store.list()).filter(isLive);
+      const occurrences = routines
+        .flatMap((routine) => occurrencesIn(routine, range, { now: current, joinWindowMinutes }))
+        .filter((occurrence) => occurrence.state !== "closed")
+        .sort((a, b) => a.start - b.start);
+      if (occurrences.length === 0) return [];
+      const skipped = await options.store.skippedOccurrenceIds();
+      const joined = await options.store.joinedOccurrenceIds(occurrences.map((one) => one.id));
+      return occurrences.filter(
+        (occurrence) => !skipped.has(occurrence.id) && !joined.has(occurrence.id),
+      );
+    },
+
+    async skip(occurrence) {
+      if (!canSkip(occurrence.start, now())) throw new SkipNotAllowedError();
+      await options.store.logActivity([
+        {
+          id: skipEntryId(occurrence.routineId, occurrence.start),
+          kind: "routine-skipped",
+          routineId: occurrence.routineId,
+          routineName: occurrence.name,
+          occurrenceId: occurrence.id,
+          occurrenceAt: occurrence.start,
+        },
+      ]);
+    },
+
+    async catchUpMissed() {
+      const current = now();
+      const routines = (await options.store.list()).filter(isLive);
+      const since = await options.store.getLastVisit();
+      const candidates = routines.flatMap((routine) =>
+        missedOccurrences(routine, { since, now: current, joinWindowMinutes }),
+      );
+
+      let logged: RoutineOccurrence[] = [];
+      if (candidates.length > 0) {
+        const skipped = await options.store.skippedOccurrenceIds();
+        const joined = await options.store.joinedOccurrenceIds(
+          candidates.map((occurrence) => occurrence.id),
+        );
+        logged = candidates.filter(
+          (occurrence) => !skipped.has(occurrence.id) && !joined.has(occurrence.id),
+        );
+        await options.store.logActivity(
+          logged.map((occurrence) => ({
+            id: missedEntryId(occurrence.routineId, occurrence.start),
+            kind: "routine-missed" as const,
+            routineId: occurrence.routineId,
+            routineName: occurrence.name,
+            occurrenceId: occurrence.id,
+            occurrenceAt: occurrence.start,
+          })),
+        );
+      }
+
+      // Record the visit only after the misses are written, so a failed write
+      // is retried on the next open. Entries are idempotent by id.
+      await options.store.touchLastVisit();
+
+      // A pin only lives until its window closes; clearing it is housekeeping,
+      // never an edit, so it leaves updatedAt alone. A failure here leaves the
+      // stale pin for the next open and never fails the catch-up.
+      const windowMs = joinWindowMinutes * 60_000;
+      for (const routine of routines) {
+        if (routine.pinned && routine.pinned.start + windowMs <= current) {
+          try {
+            await options.store.clearPin(routine.id);
+          } catch {
+            // Best effort; the pin is ignored once its window has closed.
+          }
+        }
+      }
+
+      return logged;
+    },
+
+    nextStart(routine) {
+      return nextStartOf(routine);
+    },
+
+    // The page turns a due occurrence into Join; the API exposes the same
+    // check so the button and the session agree.
+    canJoin(occurrence, at) {
+      return canJoin(occurrence, at ?? now());
+    },
+  };
+}

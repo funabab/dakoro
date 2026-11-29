@@ -1,0 +1,298 @@
+import { describe, expect, it } from "vitest";
+import { RoutineTooLongError, SkipNotAllowedError } from "./api";
+import { createFakeRoutineApi, type FakeRoutineApiOptions } from "./fakes";
+import type { RoutineSaveInput } from "./routine";
+import { ALL_DAYS, type Schedule } from "./schedule";
+
+const MINUTE = 60_000;
+const at = (iso: string) => Date.parse(iso);
+
+/** Monday 30 November 2026, 09:00 in Berlin (08:00 UTC). */
+const MONDAY_9 = at("2026-11-30T08:00:00Z");
+
+const daily: Schedule = {
+  start: "2026-11-30",
+  time: "09:00",
+  unit: "day",
+  every: 1,
+  days: ALL_DAYS,
+  monthBy: "date",
+  end: { kind: "never" },
+};
+
+function draft(overrides: Partial<RoutineSaveInput> = {}): RoutineSaveInput {
+  return {
+    goal: "Read one chapter",
+    where: "on-screen",
+    mode: "focused",
+    minutes: 25,
+    keyNames: ["book"],
+    schedule: daily,
+    ...overrides,
+  };
+}
+
+function setup(start = at("2026-11-30T07:55:00Z"), options: Partial<FakeRoutineApiOptions> = {}) {
+  let now = start;
+  const api = createFakeRoutineApi({
+    now: () => now,
+    newId: (() => {
+      let next = 1;
+      return () => `routine-${next++}`;
+    })(),
+    ...options,
+  });
+  return {
+    api,
+    store: api.store,
+    setNow(value: number) {
+      now = value;
+    },
+    advance(ms: number) {
+      now += ms;
+    },
+  };
+}
+
+describe("saving a routine (PRD 9.11)", () => {
+  it("fills a blank name from the goal and stores the rule and the recorded zone", async () => {
+    const { api, store } = setup();
+    const saved = await api.saveRoutine(draft());
+
+    expect(saved.id).toBe("routine-1");
+    expect(saved.name).toBe("Read one chapter");
+    expect(saved.schedule).toEqual({
+      rule: "FREQ=DAILY",
+      start: "2026-11-30",
+      time: "09:00",
+      timeZone: "Europe/Berlin",
+    });
+    expect(saved.createdAt).toBe(at("2026-11-30T07:55:00Z"));
+    expect(saved.updatedAt).toBeNull();
+    expect(saved.deletedAt).toBeNull();
+    expect(store.activity).toMatchObject([
+      { kind: "routine-created", routineId: "routine-1", routineName: "Read one chapter" },
+    ]);
+  });
+
+  it("keeps a typed name, and an offline routine without mode or key names", async () => {
+    const { api } = setup();
+    const saved = await api.saveRoutine(
+      draft({ name: "Evening pages", where: "offline", mode: "focused", keyNames: ["book"] }),
+    );
+    expect(saved.name).toBe("Evening pages");
+    expect(saved.mode).toBeNull();
+    expect(saved.keyNames).toEqual([]);
+  });
+
+  it("refuses a routine longer than the developer setting", async () => {
+    const { api } = setup(at("2026-11-30T07:55:00Z"), { maxSessionMinutes: 60 });
+    await expect(api.saveRoutine(draft({ minutes: 61 }))).rejects.toBeInstanceOf(
+      RoutineTooLongError,
+    );
+  });
+});
+
+describe("the first occurrence and the join window (PRD 9.11 acceptance)", () => {
+  it("shows tomorrow's occurrence for a routine created at 9:05 for daily 9:00", async () => {
+    const { api } = setup(at("2026-11-30T08:05:00Z"));
+    const saved = await api.saveRoutine(draft());
+    expect(api.nextStart(saved)).toBe(at("2026-12-01T08:00:00Z"));
+    const upcoming = await api.upcoming({
+      from: at("2026-11-30T08:05:00Z"),
+      to: at("2026-12-01T12:00:00Z"),
+    });
+    expect(upcoming.map((occurrence) => occurrence.start)).toEqual([at("2026-12-01T08:00:00Z")]);
+    expect((await api.catchUpMissed()).map((occurrence) => occurrence.start)).toEqual([]);
+  });
+
+  it("cannot skip once the start has passed, and cannot join before it", async () => {
+    const { api, setNow } = setup();
+    await api.saveRoutine(draft());
+    const [first] = await api.upcoming({
+      from: at("2026-11-30T07:55:00Z"),
+      to: at("2026-11-30T09:00:00Z"),
+    });
+    expect(first).toBeDefined();
+    if (!first) return;
+
+    expect(api.canJoin(first, MONDAY_9 - 1)).toBe(false);
+    expect(api.canJoin(first, MONDAY_9)).toBe(true);
+
+    setNow(MONDAY_9 + MINUTE);
+    await expect(api.skip(first)).rejects.toBeInstanceOf(SkipNotAllowedError);
+    expect(api.canJoin(first, MONDAY_9 + 10 * MINUTE)).toBe(false);
+  });
+
+  it("logs a skip once, before the start, and drops the occurrence from upcoming", async () => {
+    const { api, store } = setup(at("2026-11-30T07:55:00Z"));
+    await api.saveRoutine(draft());
+    const [first] = await api.upcoming({
+      from: at("2026-11-30T07:55:00Z"),
+      to: at("2026-12-01T12:00:00Z"),
+    });
+    if (!first) throw new Error("expected an occurrence");
+
+    await api.skip(first);
+    await api.skip(first);
+    expect(store.activity.filter((entry) => entry.kind === "routine-skipped")).toHaveLength(1);
+    expect(store.activity.find((entry) => entry.kind === "routine-skipped")).toMatchObject({
+      occurrenceId: first.id,
+      occurrenceAt: MONDAY_9,
+    });
+
+    const upcoming = await api.upcoming({
+      from: at("2026-11-30T07:55:00Z"),
+      to: at("2026-12-01T12:00:00Z"),
+    });
+    expect(upcoming.map((occurrence) => occurrence.start)).not.toContain(MONDAY_9);
+  });
+
+  it("hides an occurrence that was joined", async () => {
+    const { api, store } = setup(at("2026-11-30T07:55:00Z"));
+    await api.saveRoutine(draft());
+    const [first] = await api.upcoming({
+      from: at("2026-11-30T07:55:00Z"),
+      to: at("2026-11-30T09:00:00Z"),
+    });
+    if (!first) throw new Error("expected an occurrence");
+    store.joined.add(first.id);
+    expect(
+      await api.upcoming({
+        from: at("2026-11-30T07:55:00Z"),
+        to: at("2026-11-30T09:00:00Z"),
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("editing (PRD 9.11)", () => {
+  it("pins the occurrence in the window and applies the edit from the next one", async () => {
+    const { api, store, setNow } = setup(at("2026-11-30T07:55:00Z"));
+    const created = await api.saveRoutine(draft({ name: "Morning reading" }));
+
+    setNow(at("2026-11-30T08:05:00Z"));
+    const edited = await api.saveRoutine(draft({ name: "New reading", minutes: 45 }), created.id);
+    expect(edited.name).toBe("New reading");
+    expect(edited.updatedAt).toBe(at("2026-11-30T08:05:00Z"));
+    expect(edited.pinned).toMatchObject({ name: "Morning reading", minutes: 25 });
+
+    const upcoming = await api.upcoming({
+      from: at("2026-11-30T08:05:00Z"),
+      to: at("2026-12-01T12:00:00Z"),
+    });
+    expect(upcoming[0]).toMatchObject({
+      name: "Morning reading",
+      minutes: 25,
+      state: "due",
+      start: MONDAY_9,
+    });
+    expect(upcoming[1]).toMatchObject({
+      name: "New reading",
+      minutes: 45,
+      start: at("2026-12-01T08:00:00Z"),
+    });
+
+    // One "changed" entry, not a fresh "created".
+    expect(store.activity.filter((entry) => entry.kind === "routine-changed")).toHaveLength(1);
+  });
+
+  it("drops the pin when the window has closed and the new rule has no due occurrence", async () => {
+    const { api, setNow } = setup(at("2026-11-30T07:55:00Z"));
+    const created = await api.saveRoutine(draft({ name: "Morning reading" }));
+    setNow(at("2026-11-30T08:20:00Z"));
+    const edited = await api.saveRoutine(draft({ name: "New reading" }), created.id);
+    expect(edited.pinned).toBeNull();
+  });
+});
+
+describe("deleting (PRD 9.11)", () => {
+  it("soft-deletes, keeps the entries and removes upcoming occurrences", async () => {
+    const { api, store } = setup();
+    const saved = await api.saveRoutine(draft());
+    await api.deleteRoutine(saved.id);
+    await api.deleteRoutine(saved.id);
+
+    expect(await api.listRoutines()).toEqual([]);
+    expect(store.routines.get(saved.id)?.deletedAt).toBe(at("2026-11-30T07:55:00Z"));
+    expect(store.activity.filter((entry) => entry.kind === "routine-deleted")).toHaveLength(1);
+    expect(
+      await api.upcoming({ from: at("2026-11-30T07:55:00Z"), to: at("2026-12-08T00:00:00Z") }),
+    ).toEqual([]);
+  });
+});
+
+describe("catching up missed occurrences (PRD 9.11 acceptance)", () => {
+  it("logs the three misses after three days away, once each", async () => {
+    const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z")); // 06:55 Berlin
+    await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-26", time: "07:00" } }));
+
+    // The last visit was after the 26th's window had closed.
+    store.lastVisit = at("2026-11-26T12:00:00Z");
+    setNow(at("2026-11-29T12:00:00Z"));
+
+    const missed = await api.catchUpMissed();
+    expect(missed.map((occurrence) => occurrence.start)).toEqual([
+      at("2026-11-27T06:00:00Z"),
+      at("2026-11-28T06:00:00Z"),
+      at("2026-11-29T06:00:00Z"),
+    ]);
+    expect(missed.map((occurrence) => occurrence.name)).toEqual([
+      "Read one chapter",
+      "Read one chapter",
+      "Read one chapter",
+    ]);
+    expect(store.activity.filter((entry) => entry.kind === "routine-missed")).toHaveLength(3);
+    expect(store.lastVisit).toBe(at("2026-11-29T12:00:00Z"));
+
+    expect(await api.catchUpMissed()).toEqual([]);
+    expect(store.activity.filter((entry) => entry.kind === "routine-missed")).toHaveLength(3);
+  });
+
+  it("does not miss a skipped or joined occurrence", async () => {
+    const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
+    await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-26", time: "07:00" } }));
+    store.lastVisit = at("2026-11-26T12:00:00Z");
+
+    // Skip the 27th the day before, and mark the 28th as joined.
+    setNow(at("2026-11-26T12:00:00Z"));
+    const skippedStart = at("2026-11-27T06:00:00Z");
+    await api.skip({
+      id: `routine-1_${skippedStart}`,
+      routineId: "routine-1",
+      name: "Read one chapter",
+      start: skippedStart,
+    });
+    store.joined.add(`routine-1_${at("2026-11-28T06:00:00Z")}`); // the 28th
+
+    setNow(at("2026-11-29T12:00:00Z"));
+    const missed = await api.catchUpMissed();
+    expect(missed.map((occurrence) => occurrence.start)).toEqual([at("2026-11-29T06:00:00Z")]);
+  });
+
+  it("logs the pinned occurrence as missed and clears the expired pin", async () => {
+    const { api, store, setNow } = setup(at("2026-11-30T07:55:00Z"));
+    const created = await api.saveRoutine(draft({ name: "Morning reading" }));
+    setNow(at("2026-11-30T08:05:00Z"));
+    await api.saveRoutine(draft({ name: "New reading", minutes: 45 }), created.id);
+    expect(store.routines.get(created.id)?.pinned?.name).toBe("Morning reading");
+
+    setNow(at("2026-11-30T08:20:00Z"));
+    const missed = await api.catchUpMissed();
+    expect(missed.map((occurrence) => occurrence.name)).toEqual(["Morning reading"]);
+    expect(store.routines.get(created.id)?.pinned).toBeNull();
+    expect(store.lastVisit).toBe(at("2026-11-30T08:20:00Z"));
+  });
+
+  it("counts from the routine's creation on a first visit", async () => {
+    const { api, setNow } = setup(at("2026-11-27T05:55:00Z"));
+    await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-27", time: "07:00" } }));
+    setNow(at("2026-11-29T12:00:00Z"));
+    const missed = await api.catchUpMissed();
+    expect(missed.map((occurrence) => occurrence.start)).toEqual([
+      at("2026-11-27T06:00:00Z"),
+      at("2026-11-28T06:00:00Z"),
+      at("2026-11-29T06:00:00Z"),
+    ]);
+  });
+});
