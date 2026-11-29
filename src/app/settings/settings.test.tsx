@@ -46,7 +46,7 @@ describe("settings (PRD 9.15)", () => {
     ).toBe(true);
   });
 
-  it("gives each model Download or Remove to match its status", () => {
+  it("offers Download only for a model that is missing, and never Remove", () => {
     render(
       <ModelsSection
         {...settings}
@@ -57,7 +57,9 @@ describe("settings (PRD 9.15)", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("button", { name: "Remove Gemini Nano" })).toBeTruthy();
+    expect(screen.getByText(/On this computer/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Gemini Nano/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /remove/i })).toBeNull();
     expect(screen.getByRole("button", { name: "Download Phonon" })).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Try downloading Chrome's speech pack" }),

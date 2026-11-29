@@ -111,27 +111,21 @@ const MODEL_STATUS: Record<ModelState["status"], string> = {
 };
 
 /**
- * When the models load and unload, and each on-device model in this
- * browser with Download or Remove (PRD 9.15). The button keeps one width
- * and one place through every state, so a download finishing moves nothing.
+ * When the models load and unload, and the status of each on-device model
+ * in this browser (PRD 9.15). A model that is missing has Download; one
+ * that is here has no button, because a page can't remove Gemini Nano or
+ * Chrome's speech pack and the browser manages that storage. The button's
+ * place is kept in every state, so a download finishing moves nothing.
  */
 export function ModelsSection({
   settings,
   onChange,
   models,
-  confirmRemove,
   onDownload,
-  onRemove,
 }: SectionProps & {
   models: readonly ModelState[];
-  /** Open the Remove confirmation for this model at once (previews). */
-  confirmRemove?: ModelState["id"];
   onDownload?: (model: ModelState) => void;
-  onRemove?: (model: ModelState) => void;
 }) {
-  const [removing, setRemoving] = useState<ModelState | undefined>(
-    models.find((model) => model.id === confirmRemove),
-  );
   const unloads = settings.modelUnloading === "after-unused";
   return (
     <SettingGroup icon={CpuIcon} id="models" title="Models and storage">
@@ -201,52 +195,37 @@ export function ModelsSection({
             </span>
           }
         >
-          {model.status === "ready" ? (
-            <Button
-              aria-label={`Remove ${model.name}`}
-              className="set-fixed"
-              onPress={() => setRemoving(model)}
-              variant="ghost"
-            >
-              Remove
-            </Button>
-          ) : model.status === "downloading" ? (
-            <Button
-              aria-label={`Downloading ${model.name}`}
-              className="set-fixed"
-              isDisabled
-              variant="secondary"
-            >
-              <Spinner color="current" size="sm" />
-            </Button>
-          ) : (
-            <Button
-              aria-label={`${model.status === "failed" ? "Try downloading" : "Download"} ${model.name}`}
-              className="set-fixed"
-              onPress={() => onDownload?.(model)}
-              variant="secondary"
-            >
-              {model.status === "failed" ? "Try again" : "Download"}
-            </Button>
-          )}
+          <span className="set-model__slot">
+            {model.status === "ready" ? (
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="set-model__ready"
+                icon={Tick02Icon}
+                size={20}
+                strokeWidth={2.4}
+              />
+            ) : model.status === "downloading" ? (
+              <Button
+                aria-label={`Downloading ${model.name}`}
+                className="set-fixed"
+                isDisabled
+                variant="secondary"
+              >
+                <Spinner color="current" size="sm" />
+              </Button>
+            ) : (
+              <Button
+                aria-label={`${model.status === "failed" ? "Try downloading" : "Download"} ${model.name}`}
+                className="set-fixed"
+                onPress={() => onDownload?.(model)}
+                variant="secondary"
+              >
+                {model.status === "failed" ? "Try again" : "Download"}
+              </Button>
+            )}
+          </span>
         </SettingRow>
       ))}
-      <ConfirmDialog
-        confirm="Remove"
-        isOpen={Boolean(removing)}
-        onConfirm={() => {
-          if (removing) onRemove?.(removing);
-          setRemoving(undefined);
-        }}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(undefined);
-        }}
-        title={`Remove ${removing?.name ?? "this model"}?`}
-      >
-        {removing?.id === "nano"
-          ? "Sessions on this device need it. You can download it again."
-          : "You can download it again."}
-      </ConfirmDialog>
     </SettingGroup>
   );
 }

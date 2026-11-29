@@ -155,7 +155,7 @@
     opacity: 0.5;
   }
 
-  /* One width through every state: Download, the spinner, Remove, Sent. */
+  /* One width through every state: Download, the spinner, Try again, Sent. */
   .set-row .set-fixed {
     min-width: 7.25rem;
   }
@@ -197,6 +197,18 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
+  }
+
+  /* The button's place, kept when the model is here and needs no button. */
+  .set-model__slot {
+    display: inline-grid;
+    place-items: center;
+    min-width: 7.25rem;
+    min-height: 2.5rem;
+  }
+
+  .set-model__ready {
+    color: var(--success);
   }
 
   .set-row .set-danger {

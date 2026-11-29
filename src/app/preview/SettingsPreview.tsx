@@ -29,7 +29,7 @@ const MODELS: readonly ModelState[] = [
 /**
  * Settings in the preview: `page=settings` plus `section=<id>`, `user=guest|google`, `filled=1`, `zone=locked|failed`,
  * `notify=off|blocked`, `models=mixed`, `save=saved|failed`,
- * `picker=avatar|voice|zone` and `confirm=delete|delete-failed|remove`.
+ * `picker=avatar|voice|zone` and `confirm=delete|delete-failed`.
  * Changes are kept in memory, and the theme choice really switches it.
  */
 export function SettingsPreview({ search, guest }: { search: Search; guest: boolean }) {
@@ -111,10 +111,8 @@ export function SettingsPreview({ search, guest }: { search: Search; guest: bool
     models: (
       <ModelsSection
         {...props}
-        confirmRemove={search.confirm === "remove" ? "nano" : undefined}
         models={models}
         onDownload={(model) => setModel(model.id, "ready")}
-        onRemove={(model) => setModel(model.id, "missing")}
       />
     ),
     account: (
