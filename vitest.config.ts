@@ -3,7 +3,13 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [viteReact()],
-  resolve: { tsconfigPaths: true },
+  // Tests are a development-like build, so they see every avatar style.
+  resolve: {
+    tsconfigPaths: true,
+    alias: {
+      "#buddy-credit-styles": new URL("./src/app/buddy/credit-styles.ts", import.meta.url).pathname,
+    },
+  },
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],

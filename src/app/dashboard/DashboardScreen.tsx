@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { env } from "~/config/runtime";
 import { useAuth } from "../auth/AuthProvider";
 import { ERI_AVATAR } from "../auth/buddy-profile";
@@ -8,6 +8,7 @@ import { useAppGate } from "../gate/AppGate";
 import { useModelStatus } from "../model-status";
 import {
   askForNotifications,
+  askOnFirstDashboardVisit,
   type NotificationChoice,
   notificationChoice,
   notificationsSupported,
@@ -44,6 +45,20 @@ export function DashboardScreen() {
   const { snapshot } = useDashboardData(auth.user?.uid ?? null, today);
   const [notifications, setNotifications] = useState<NotificationChoice>(notificationChoice);
   const [asking, setAsking] = useState(false);
+
+  // PRD 9.3: the first dashboard visit asks for notification permission
+  // itself, once. Asking again is the browser's call; a dismissed prompt is
+  // remembered so later visits only show the notice.
+  useEffect(() => {
+    if (!notificationsSupported() || Notification.permission !== "default") return;
+    let live = true;
+    void askOnFirstDashboardVisit().then((choice) => {
+      if (live) setNotifications(choice);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const data: DashboardData = {
     name: buddy?.userName ?? "Friend",

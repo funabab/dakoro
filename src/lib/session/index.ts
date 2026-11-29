@@ -39,11 +39,17 @@ export {
 } from "./firestore-sessions";
 export { createFrameReader, type FrameReader, type FrameReading } from "./frame-reader";
 export { createFirebaseJudgeModel, createJudge, type JudgeAdapter } from "./judge";
-export { cleanKeyNames, createKeyNamesAdapter, type KeyNamesAdapter } from "./key-names";
+export {
+  cleanKeyNames,
+  createKeyNamesAdapter,
+  KEY_NAMES_DEBOUNCE_MS,
+  type KeyNamesAdapter,
+} from "./key-names";
 export {
   createFirebaseNanoBackend,
   createNanoClient,
   modelLostReason,
+  NANO_READY,
   type NanoBackend,
   type NanoClient,
   type NanoGenerateRequest,

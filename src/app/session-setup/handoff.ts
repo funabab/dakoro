@@ -5,13 +5,36 @@ const ROUTINE_KEY = "dakoro.pending-routine";
 
 const MODES: readonly SessionMode[] = ["relaxed", "focused", "locked-in"];
 
-/** Keeps the setup the user just made until the session screen reads it. */
+const listeners = new Set<() => void>();
+let version = 0;
+
+/**
+ * Keeps the setup the user just made until the session screen reads it. Any
+ * screen showing that setup is told, so starting again from the sidebar while
+ * already on `/app/session` refreshes the summary instead of leaving the old
+ * one up (the route does not remount).
+ */
 export function rememberSessionSetup(setup: SessionSetup): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(setup));
   } catch {
     // Storage blocked: the session screen then says it has no setup to show.
   }
+  version += 1;
+  for (const listener of listeners) listener();
+}
+
+/** The session screen subscribes so a replaced setup re-renders it. */
+export function subscribeSessionSetup(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The snapshot for `useSyncExternalStore`: a number, stable between changes. */
+export function sessionSetupVersion(): number {
+  return version;
 }
 
 function isSetup(value: unknown): value is SessionSetup {

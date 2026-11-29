@@ -118,7 +118,10 @@ for (const viewport of [
 
     await expect(page).toHaveURL(/\/app\/session/);
     await expect(page.getByRole("heading", { name: "Session with Buddy" })).toBeVisible();
-    await expect(page.getByText("Thesis chapter 3")).toBeVisible();
+    // The goal is the session's first value; the key names repeat it in lower
+    // case, so match the exact case of the typed goal.
+    await expect(page.getByText("Thesis chapter 3", { exact: true })).toBeVisible();
+    // The session's facts say "30 min", not the modal's "30 minutes".
     await expect(page.getByText("30 min")).toBeVisible();
     await expect(page.getByText("Relaxed", { exact: true })).toBeVisible();
   });
@@ -161,4 +164,32 @@ test("@dashboard the notice is gone when the browser already allows notification
   await context.grantPermissions(["notifications"]);
   await signInAndFinishBuddySetup(page);
   await expect(page.getByText("Buddy can't reach you outside this tab")).toHaveCount(0);
+});
+
+test("@dashboard the first visit asks for notifications once", async ({ page }) => {
+  // Count the asks across reloads; the app's own once-only flag lives in
+  // localStorage, and a dismissed prompt leaves the permission at default.
+  await page.addInitScript(() => {
+    const key = "dakoro-test-notification-asks";
+    const ask = () => {
+      const count = Number(window.localStorage.getItem(key) ?? 0) + 1;
+      window.localStorage.setItem(key, String(count));
+      return Promise.resolve("default" as NotificationPermission);
+    };
+    Object.defineProperty(Notification, "requestPermission", { configurable: true, value: ask });
+  });
+  const asks = () =>
+    page.evaluate(() => Number(window.localStorage.getItem("dakoro-test-notification-asks") ?? 0));
+
+  await signInAndFinishBuddySetup(page);
+  await expect.poll(asks).toBe(1);
+  // Dismissed: the notice keeps its button for a second, deliberate try.
+  await expect(page.getByRole("button", { name: "Turn on notifications" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator("#dash-title")).toBeVisible();
+  await expect(page.getByText("Buddy can't reach you outside this tab")).toBeVisible();
+  // Give a late ask time to happen before proving there was none.
+  await page.waitForTimeout(500);
+  expect(await asks()).toBe(1);
 });
