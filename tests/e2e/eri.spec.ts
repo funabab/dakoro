@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /** Item 3/10: who-for Eri is a real button at headline scale. */
-test("who-for Eri is clickable and headline-sized", async ({ page }) => {
+test("@landing who-for Eri is clickable and headline-sized", async ({ page }) => {
   await page.goto("/");
   const section = page.locator('section[aria-labelledby="who-for-title"]');
   const eri = section.getByRole("button", { name: "Say hi to Eri" });
@@ -24,7 +24,9 @@ test("who-for Eri is clickable and headline-sized", async ({ page }) => {
 });
 
 for (const width of [1440, 1024, 768, 390]) {
-  test(`Eri's bubble clears the headline and the marquee at ${width}px`, async ({ page }) => {
+  test(`@landing Eri's bubble clears the headline and the marquee at ${width}px`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     const section = page.locator('section[aria-labelledby="who-for-title"]');
@@ -94,7 +96,7 @@ for (const width of [1440, 1024, 768, 390]) {
 }
 
 /** Item 7: FAQ Eri click rotates its line. */
-test("FAQ Eri click rotates its line", async ({ page }) => {
+test("@landing FAQ Eri click rotates its line", async ({ page }) => {
   await page.goto("/");
   const section = page.locator("section#faq");
   const eri = section.getByRole("button", { name: "Say hi to Eri" });

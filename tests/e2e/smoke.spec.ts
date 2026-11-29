@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-test("the app loads", async ({ page }) => {
+test("@smoke the app loads", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("Dakoro · Someone beside you while you work");
 });
 
-test("the dev server hydrates / without a mismatch", async ({ page }) => {
+test("@smoke the dev server hydrates / without a mismatch", async ({ page }) => {
   // The dev server serves every path as the SPA shell; if the client renders
   // the prerendered route instead, React throws the whole tree away.
   const messages: string[] = [];
