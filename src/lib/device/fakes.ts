@@ -76,8 +76,12 @@ export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePro
   let downloads = 0;
 
   return {
-    status: async () => options.status ?? { kind: "ok" },
-    needsDownload: async () => options.needsDownload ?? false,
+    async check() {
+      return {
+        status: options.status ?? { kind: "ok" },
+        needsDownload: options.needsDownload ?? false,
+      };
+    },
     async download(onProgress, signal) {
       downloads += 1;
       if (options.download instanceof Error) throw options.download;

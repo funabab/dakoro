@@ -1,5 +1,5 @@
-import type { OnboardingChecks, OnboardingStepId, PromptApiStatus } from "~/app/onboarding/steps";
-import { createPromptApiAdapter, type PromptApiAdapter } from "./prompt-api";
+import type { OnboardingChecks, OnboardingStepId } from "~/app/onboarding/steps";
+import { createPromptApiAdapter, type PromptApiAdapter, type PromptApiCheck } from "./prompt-api";
 import { createSpeechAdapter, type SpeechAdapter } from "./speech";
 import { createVoiceModelAdapter, type VoiceModelAdapter } from "./voice";
 
@@ -26,26 +26,23 @@ export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): Onboardi
   const speech = adapters.speech ?? createSpeechAdapter();
 
   return {
-    promptApi: () => promptApi.status(),
+    async promptApi() {
+      return (await promptApi.check()).status;
+    },
 
     async missingSteps(): Promise<OnboardingStepId[]> {
-      let status: PromptApiStatus;
+      let check: PromptApiCheck;
       try {
-        status = await promptApi.status();
+        check = await promptApi.check();
       } catch {
         // The gate can't tell an unsupported browser from a failed check, so
         // show the blocking step instead of letting onboarding crash.
         return ["prompt-api"];
       }
-      if (status.kind !== "ok") return ["prompt-api"];
+      if (check.status.kind !== "ok") return ["prompt-api"];
 
       const steps: OnboardingStepId[] = [];
-
-      try {
-        if (await promptApi.needsDownload()) steps.push("nano-download");
-      } catch {
-        return ["prompt-api"];
-      }
+      if (check.needsDownload) steps.push("nano-download");
 
       let voiceReady = false;
       try {

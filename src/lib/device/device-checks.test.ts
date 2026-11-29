@@ -73,10 +73,24 @@ describe("createDeviceChecks", () => {
     }
   });
 
-  it("falls back to the Prompt API step when the follow-up check fails", async () => {
+  it("reads Nano availability once for both answers", async () => {
+    const check = vi.fn(async () => ({
+      status: { kind: "ok" } as const,
+      needsDownload: true,
+    }));
+    const device = createDeviceChecks({
+      promptApi: { check, download: vi.fn() },
+      voiceModel: createFakeVoiceModel(),
+      speech: createFakeSpeech(),
+    });
+
+    await expect(device.missingSteps()).resolves.toEqual(["nano-download"]);
+    expect(check).toHaveBeenCalledOnce();
+  });
+
+  it("falls back to the Prompt API step when its check fails", async () => {
     const promptApi: PromptApiAdapter = {
-      status: async () => ({ kind: "ok" }),
-      needsDownload: async () => {
+      check: async () => {
         throw new Error("availability blew up");
       },
       download: vi.fn(),
@@ -88,17 +102,6 @@ describe("createDeviceChecks", () => {
     });
 
     await expect(device.missingSteps()).resolves.toEqual(["prompt-api"]);
-  });
-
-  it("falls back to the Prompt API step when the status check fails", async () => {
-    const promptApi: PromptApiAdapter = {
-      status: async () => {
-        throw new Error("no window");
-      },
-      needsDownload: vi.fn(),
-      download: vi.fn(),
-    };
-    await expect(createDeviceChecks({ promptApi }).missingSteps()).resolves.toEqual(["prompt-api"]);
   });
 
   it("still asks for the voice step when the cache check fails", async () => {

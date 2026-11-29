@@ -54,17 +54,24 @@ export interface PromptApiEnvironment {
   LanguageModel?: NanoLanguageModel;
 }
 
+/** Both answers from one `availability()` read, so they can't disagree. */
+export interface PromptApiCheck {
+  readonly status: PromptApiStatus;
+  /** Whether Chrome reports the Nano weights as `downloadable` or `downloading`. */
+  readonly needsDownload: boolean;
+}
+
 export interface PromptApiAdapter {
   /**
-   * Whether this device can run Gemini Nano at all: `unsupported` without the
-   * Prompt API, `cannot-run` when Chrome reports `unavailable`, otherwise `ok`.
+   * Whether this device can run Gemini Nano at all (`unsupported` without the
+   * Prompt API, `cannot-run` when Chrome reports `unavailable`, otherwise `ok`)
+   * and whether the weights still need downloading.
    *
-   * `ok` also covers a model that is not downloaded yet. The download is a
-   * separate step: call `needsDownload()` (or use `missingSteps()`).
+   * `ok` also covers a model that is not downloaded yet, so the download is a
+   * separate onboarding step: `missingSteps()` adds `nano-download` when
+   * `needsDownload` is true.
    */
-  status(): Promise<PromptApiStatus>;
-  /** True when Chrome reports the Nano weights are `downloadable` or `downloading`. */
-  needsDownload(): Promise<boolean>;
+  check(): Promise<PromptApiCheck>;
   /**
    * Download (or join an already running download of) the Nano weights.
    * `onProgress` gets 0–1; a click's user activation must still be live when
@@ -105,26 +112,23 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
-async function readStatus(environment: PromptApiEnvironment): Promise<PromptApiStatus> {
+function needsDownloadFor(availability: NanoAvailability): boolean {
+  return availability === "downloadable" || availability === "downloading";
+}
+
+async function readCheck(environment: PromptApiEnvironment): Promise<PromptApiCheck> {
   const languageModel = languageModelFrom(environment);
-  if (!languageModel) return { kind: "unsupported" };
+  if (!languageModel) return { status: { kind: "unsupported" }, needsDownload: false };
 
   try {
-    return statusFor(await languageModel.availability(NANO_CREATE_OPTIONS));
+    const availability = await languageModel.availability(NANO_CREATE_OPTIONS);
+    return { status: statusFor(availability), needsDownload: needsDownloadFor(availability) };
   } catch (error) {
     // A normal "unavailable" has no reason (only chrome://on-device-internals
     // shows one). A rejected call is the one case where Chrome does name
     // something, such as a Permissions-Policy `NotAllowedError`.
-    return { kind: "cannot-run", reasons: [errorMessage(error)] };
+    return { status: { kind: "cannot-run", reasons: [errorMessage(error)] }, needsDownload: false };
   }
-}
-
-async function readNeedsDownload(environment: PromptApiEnvironment): Promise<boolean> {
-  const languageModel = languageModelFrom(environment);
-  if (!languageModel) return false;
-
-  const availability = await languageModel.availability(NANO_CREATE_OPTIONS);
-  return availability === "downloadable" || availability === "downloading";
 }
 
 /**
@@ -132,17 +136,28 @@ async function readNeedsDownload(environment: PromptApiEnvironment): Promise<boo
  * and can this device run Gemini Nano? It never triggers a download: Chrome's
  * `availability()` is documented not to.
  */
-export function promptApiStatus(
+export async function promptApiStatus(
   environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
 ): Promise<PromptApiStatus> {
-  return readStatus(environment);
+  return (await readCheck(environment)).status;
 }
 
-/** Whether step 2 has work to do. Separate from `status()` because `ok` includes a downloaded model. */
-export function nanoNeedsDownload(
+/**
+ * Both answers from a single `availability()` read, for the gate: two reads
+ * could otherwise disagree, for example `downloading` becoming `available`
+ * between them, and the second is an extra round-trip on every app open.
+ */
+export function checkPromptApi(
+  environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
+): Promise<PromptApiCheck> {
+  return readCheck(environment);
+}
+
+/** Whether step 2 has work to do, from its own read. Prefer `checkPromptApi()` for both. */
+export async function nanoNeedsDownload(
   environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
 ): Promise<boolean> {
-  return readNeedsDownload(environment);
+  return (await readCheck(environment)).needsDownload;
 }
 
 /**
@@ -208,8 +223,7 @@ export function createPromptApiAdapter(
   environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
 ): PromptApiAdapter {
   return {
-    status: () => readStatus(environment),
-    needsDownload: () => readNeedsDownload(environment),
+    check: () => readCheck(environment),
     download: (onProgress, signal) => downloadNano(onProgress, signal, environment),
   };
 }

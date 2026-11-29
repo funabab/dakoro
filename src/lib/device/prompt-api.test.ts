@@ -104,6 +104,19 @@ describe("nanoNeedsDownload", () => {
   });
 });
 
+describe("createPromptApiAdapter", () => {
+  it("answers status and the download question from one availability read", async () => {
+    const model = languageModel("downloadable");
+    const adapter = createPromptApiAdapter({ LanguageModel: model });
+
+    await expect(adapter.check()).resolves.toEqual({
+      status: { kind: "ok" },
+      needsDownload: true,
+    });
+    expect(model.availability).toHaveBeenCalledOnce();
+  });
+});
+
 describe("downloadNano", () => {
   it("downloads with a monotonic fraction, then destroys the session", async () => {
     const destroy = vi.fn();

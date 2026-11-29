@@ -67,8 +67,10 @@ describe("createFakePromptApi", () => {
     });
     const seen: number[] = [];
 
-    await expect(fake.status()).resolves.toEqual({ kind: "cannot-run", reasons: [] });
-    await expect(fake.needsDownload()).resolves.toBe(true);
+    await expect(fake.check()).resolves.toEqual({
+      status: { kind: "cannot-run", reasons: [] },
+      needsDownload: true,
+    });
     await fake.download((fraction) => seen.push(fraction));
 
     expect(seen).toEqual([0.5, 0.99, 1]);
