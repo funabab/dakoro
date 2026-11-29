@@ -1,22 +1,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Emoji } from "./Emoji";
-
-let reduceMotion = false;
-vi.mock("motion/react", () => ({
-  useReducedMotion: () => reduceMotion,
-}));
 
 afterEach(() => {
   cleanup();
-  reduceMotion = false;
 });
-
-function mockReducedMotion(reduce: boolean) {
-  reduceMotion = reduce;
-}
 
 function srcFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
@@ -39,7 +29,6 @@ describe("Emoji", () => {
   });
 
   it("renders the animated file by default with explicit size", () => {
-    mockReducedMotion(false);
     render(<Emoji name="calm" />);
     const img = screen.getByRole("presentation", { hidden: true });
     expect(img).toHaveAttribute("src", "/emoji/calm.webp");
@@ -47,17 +36,14 @@ describe("Emoji", () => {
     expect(img).toHaveAttribute("height", "24");
   });
 
-  it("renders the static file under prefers-reduced-motion", () => {
-    mockReducedMotion(true);
-    render(<Emoji name="fire" size={18} />);
-    expect(screen.getByRole("presentation", { hidden: true })).toHaveAttribute(
-      "src",
-      "/emoji/fire.svg",
-    );
+  it("offers the static file under prefers-reduced-motion", () => {
+    const { container } = render(<Emoji name="fire" size={18} />);
+    const source = container.querySelector("picture > source");
+    expect(source).toHaveAttribute("media", "(prefers-reduced-motion: reduce)");
+    expect(source).toHaveAttribute("srcset", "/emoji/fire.svg");
   });
 
   it("exposes an accessible name only when a label is given", () => {
-    mockReducedMotion(false);
     const { rerender } = render(<Emoji label="Relieved face" name="calm" />);
     expect(screen.getByRole("img", { name: "Relieved face" })).toHaveAttribute(
       "src",

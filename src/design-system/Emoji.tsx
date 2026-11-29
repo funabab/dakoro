@@ -1,5 +1,3 @@
-import { useReducedMotion } from "motion/react";
-
 export type EmojiName = "calm" | "curious" | "thinking" | "talking" | "fire";
 
 /**
@@ -27,13 +25,21 @@ export function Emoji({
   label?: string;
   className?: string;
 }) {
-  const reduceMotion = useReducedMotion();
   const files = EMOJI_FILES[name];
-  const src = reduceMotion ? files.static : files.animated;
-  if (label === undefined) {
-    return (
-      <img alt="" aria-hidden="true" className={className} height={size} src={src} width={size} />
-    );
-  }
-  return <img alt={label} className={className} height={size} src={src} width={size} />;
+  const decorative = label === undefined;
+  // The browser picks the static file before the first paint, so the
+  // prerendered HTML is already correct under reduced motion.
+  return (
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcSet={files.static} />
+      <img
+        alt={label ?? ""}
+        aria-hidden={decorative ? "true" : undefined}
+        className={className}
+        height={size}
+        src={files.animated}
+        width={size}
+      />
+    </picture>
+  );
 }
