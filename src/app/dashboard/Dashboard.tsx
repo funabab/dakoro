@@ -73,10 +73,10 @@ export function Dashboard({
   onNewRoutine?: () => void;
   /** Asks the browser for the Notifications permission (PRD 9.3). */
   onEnableNotifications?: () => void;
-  /** The card was dismissed or its carousel opened: these are seen now. */
+  /** The card was dismissed or its carousel finished: these are seen now. */
   onAwardsSeen?: (awards: readonly EarnedAward[]) => void;
-  /** Done in the carousel goes to Achievements (owner, 2026-11-29). */
-  onOpenAchievements?: () => void;
+  /** Done in the carousel goes to Achievements, with the ids to mark "New". */
+  onOpenAchievements?: (awards: readonly EarnedAward[]) => void;
 }) {
   const ownRef = useRef<HTMLTextAreaElement>(null);
   const fieldRef = composerRef ?? ownRef;
@@ -84,6 +84,8 @@ export function Dashboard({
   const [awards, setAwards] = useState(data.awards);
   const [dialogAwards, setDialogAwards] = useState<readonly EarnedAward[]>([]);
   const [carouselOpen, setCarouselOpen] = useState(false);
+  // Done is the sighting; the close button or Escape must leave them unseen.
+  const finishedCarousel = useRef(false);
 
   // A new read for another day or account replaces the card.
   useEffect(() => {
@@ -104,10 +106,27 @@ export function Dashboard({
 
   function seeAwards() {
     if (awards.length === 0) return;
-    markSeen(awards);
     setDialogAwards(awards);
     setAwards([]);
     setCarouselOpen(true);
+  }
+
+  function finishAwards() {
+    finishedCarousel.current = true;
+    markSeen(dialogAwards);
+    setAwards([]);
+    onOpenAchievements?.(dialogAwards);
+  }
+
+  function carouselChanged(open: boolean) {
+    if (open) return;
+    setCarouselOpen(false);
+    if (finishedCarousel.current) {
+      finishedCarousel.current = false;
+      return;
+    }
+    // Closed without Done: nothing was marked seen, so the card returns.
+    setAwards(dialogAwards);
   }
 
   function pick(session: RecentSession) {
@@ -246,11 +265,8 @@ export function Dashboard({
         <AwardCarousel
           awards={dialogAwards}
           isOpen
-          onDone={() => {
-            setCarouselOpen(false);
-            onOpenAchievements?.();
-          }}
-          onOpenChange={setCarouselOpen}
+          onDone={finishAwards}
+          onOpenChange={carouselChanged}
         />
       ) : null}
     </section>

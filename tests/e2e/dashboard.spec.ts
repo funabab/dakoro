@@ -235,6 +235,14 @@ test("@dashboard See opens one carousel, and Done lands on Achievements", async 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("First Anchor")).toBeVisible();
   await expect(dialog.getByText("1 of 3")).toBeVisible();
+
+  // Closing without Done keeps them unseen, so the card comes back.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("status", { name: "New awards" })).toBeVisible();
+  await page.getByRole("button", { name: "See the new awards" }).click();
+  await expect(dialog).toBeVisible();
+
   // The dialog section takes focus on open, so the arrows work at once.
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByText("Game Plan")).toBeVisible();
@@ -251,5 +259,7 @@ test("@dashboard See opens one carousel, and Done lands on Achievements", async 
   await expect(dialog.getByText("Screen Time, Well Spent")).toBeVisible();
   await dialog.getByRole("button", { name: "Done" }).click();
 
+  // Done is the sighting; Achievements gets the ids to mark "New".
   await expect(page).toHaveURL(/\/app\/achievements/);
+  expect(new URL(page.url()).searchParams.get("fresh")).toBe("first-anchor,game-plan,screen-time");
 });

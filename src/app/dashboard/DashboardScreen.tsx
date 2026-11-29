@@ -112,7 +112,14 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
       onAwardsSeen={(list) => {
         void engine.markSeen(list.map((award) => award.id ?? award.title));
       }}
-      onOpenAchievements={() => void navigate({ to: "/app/achievements", search: true })}
+      onOpenAchievements={(list) =>
+        void navigate({
+          to: "/app/achievements",
+          // Done is the moment the user has seen these; Achievements marks
+          // them "New" from this link rather than from seenAt.
+          search: { fresh: list.map((award) => award.id).join(",") },
+        })
+      }
       maxMinutes={env.VITE_MAX_SESSION_MINUTES}
       onStart={start}
     />

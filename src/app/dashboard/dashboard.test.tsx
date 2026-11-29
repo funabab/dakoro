@@ -1,5 +1,5 @@
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SAMPLE_AWARDS } from "../awards/engine";
@@ -309,6 +309,50 @@ describe("Dashboard awards", () => {
     expect(within(dialog).getByText("2 of 3")).toBeVisible();
     await user.keyboard("{ArrowLeft}");
     expect(within(dialog).getByText("1 of 3")).toBeVisible();
+  });
+
+  it("marks the awards seen on Done, not on See, and passes them as New", async () => {
+    const user = userEvent.setup();
+    const onAwardsSeen = vi.fn();
+    const onOpenAchievements = vi.fn();
+    render(
+      <Dashboard
+        data={{ ...EMPTY, awards: SAMPLE_AWARDS }}
+        hour={19}
+        onAwardsSeen={onAwardsSeen}
+        onOpenAchievements={onOpenAchievements}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "See the new awards" }));
+    const dialog = await screen.findByRole("dialog", { name: "New awards" });
+    // Seeing the first slide is not finishing the moment.
+    expect(onAwardsSeen).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(onAwardsSeen).toHaveBeenCalledWith(SAMPLE_AWARDS);
+    expect(onOpenAchievements).toHaveBeenCalledWith(SAMPLE_AWARDS);
+  });
+
+  it("keeps the awards unseen when the carousel is closed without Done", async () => {
+    const user = userEvent.setup();
+    const onAwardsSeen = vi.fn();
+    render(
+      <Dashboard
+        data={{ ...EMPTY, awards: SAMPLE_AWARDS }}
+        hour={19}
+        onAwardsSeen={onAwardsSeen}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "See the new awards" }));
+    await screen.findByRole("dialog", { name: "New awards" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(onAwardsSeen).not.toHaveBeenCalled();
+    // Still unseen, so the card is back for later.
+    expect(await screen.findByRole("status", { name: "New awards" })).toBeVisible();
   });
 
   it("steps through every award in one dialog and Done goes to Achievements", async () => {
