@@ -109,11 +109,11 @@ test.describe("@auth", () => {
     // A new account has no Buddy fields, so Buddy setup comes before the
     // dashboard even when the device reports nothing missing.
     await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=all-ok$/);
-    await expect(page.locator("#buddy-setup-title")).toBeFocused();
+    await expect(page.locator("#buddy-title")).toBeFocused();
     // The heading receives focus so the screen is announced, but it is not a
     // control: a mouse path must not paint a focus ring around it.
     expect(
-      await page.locator("#buddy-setup-title").evaluate((el) => getComputedStyle(el).outlineStyle),
+      await page.locator("#buddy-title").evaluate((el) => getComputedStyle(el).outlineStyle),
     ).toBe("none");
     const uid = await signedInUid(page);
     await page.getByRole("button", { name: "Continue" }).click();

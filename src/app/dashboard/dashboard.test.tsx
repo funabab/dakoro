@@ -84,7 +84,9 @@ describe("Dashboard (first visit)", () => {
     const onStart = vi.fn();
     render(<Dashboard data={EMPTY} example="Clear my inbox" hour={19} onStart={onStart} />);
     const field = screen.getByRole("textbox", { name: "What are you trying to get done?" });
-    await user.type(field, "  Finish lesson 4  ");
+    // A paste, not 18 keystrokes: this test is about the hand-over, and the
+    // whole suite runs several test environments at once.
+    fireEvent.change(field, { target: { value: "  Finish lesson 4  " } });
     await user.click(screen.getByRole("button", { name: "Start session" }));
     expect(onStart).toHaveBeenCalledWith({
       goal: "Finish lesson 4",

@@ -134,7 +134,7 @@ test("every onboarding step focuses the heading it lands on", async ({ page }) =
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup\?fakeChecks=slowDownloadsHeld$/);
-  await expect(page.locator("#buddy-setup-title")).toBeFocused();
+  await expect(page.locator("#buddy-title")).toBeFocused();
 
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard\?fakeChecks=slowDownloadsHeld$/);
@@ -210,4 +210,101 @@ test("a device that can't run Nano gets the requirements, not a guess", async ({
   await expect(page.getByText("chrome://on-device-internals")).toBeVisible();
   // A supported desktop platform cannot be marked from free disk, RAM or GPU.
   await expect(page.getByText("Missing")).toHaveCount(0);
+});
+
+/** Guest → Buddy setup, where the avatar and name are chosen. */
+async function openBuddySetup(page: Page) {
+  await page.goto("/app?fakeChecks=all-ok");
+  await page.getByRole("button", { name: "Continue as guest" }).click();
+  await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+  await expect(page.locator("#buddy-title")).toBeVisible();
+}
+
+function expectSameBoxesAgain(
+  before: Record<string, { x: number; y: number; width: number; height: number }>,
+  after: Record<string, { x: number; y: number; width: number; height: number }>,
+  phase: string,
+) {
+  for (const part of Object.keys(before)) {
+    const first = before[part];
+    const next = after[part];
+    if (!first || !next) throw new Error(`Missing ${part} boxes during ${phase}.`);
+    for (const edge of ["x", "y", "width", "height"] as const) {
+      expect(
+        Math.abs(first[edge] - next[edge]),
+        `${part}.${edge} moved during ${phase}`,
+      ).toBeLessThanOrEqual(0.5);
+    }
+  }
+}
+
+const BUDDY_PARTS = {
+  face: ".buddy-step__face",
+  name: ".buddy-step__name",
+  styles: ".buddy-pick__styles",
+  grid: ".buddy-pick__grid",
+  actions: ".buddy-step__actions",
+} as const;
+
+async function buddyBoxes(page: Page) {
+  return page.evaluate((selectors: Record<string, string>) => {
+    const boxes: Record<string, { x: number; y: number; width: number; height: number }> = {};
+    for (const [name, selector] of Object.entries(selectors)) {
+      const element = document.querySelector(selector);
+      if (!element) throw new Error(`Buddy setup is missing ${selector}.`);
+      const rect = element.getBoundingClientRect();
+      boxes[name] = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    }
+    return boxes;
+  }, BUDDY_PARTS);
+}
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const) {
+  test(`@onboarding Buddy setup keeps every part still at ${viewport.width}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openBuddySetup(page);
+    const before = await buddyBoxes(page);
+
+    // A style chosen by its face, then a character from the loaded grid.
+    await page.getByRole("radio", { name: "Robots" }).click();
+    await page.getByRole("option", { name: "Character 3" }).click();
+    expectSameBoxesAgain(before, await buddyBoxes(page), "style and character");
+
+    // Back to Eri: the first cell of every style.
+    await page.getByRole("option", { name: "Eri" }).click();
+    expectSameBoxesAgain(before, await buddyBoxes(page), "Eri");
+
+    // Typing the name moves nothing either.
+    await page.getByRole("textbox", { name: "Buddy calls you" }).fill("Ada");
+    expectSameBoxesAgain(before, await buddyBoxes(page), "name");
+  });
+}
+
+test("@onboarding a DiceBear choice is saved and drawn after a reload", async ({ page }) => {
+  await openBuddySetup(page);
+  await page.getByRole("option", { name: "Character 3" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page.locator(".dash-hero .buddy-avatar")).toHaveAttribute("data-kind", "dicebear");
+
+  await page.reload();
+  await expect(page.locator("#dash-title")).toBeVisible();
+  await expect(page.locator(".dash-hero .buddy-avatar")).toHaveAttribute("data-kind", "dicebear");
+});
+
+test("@onboarding Eri stays the default, and picking Eri back saves it", async ({ page }) => {
+  await openBuddySetup(page);
+  // The setup starts on Eri.
+  await expect(page.locator(".buddy-step__face")).toHaveAttribute("data-kind", "eri");
+  await page.getByRole("option", { name: "Character 2" }).click();
+  await expect(page.locator(".buddy-step__face")).toHaveAttribute("data-kind", "dicebear");
+  await page.getByRole("option", { name: "Eri" }).click();
+  await expect(page.locator(".buddy-step__face")).toHaveAttribute("data-kind", "eri");
+
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page.locator(".dash-hero .buddy-avatar")).toHaveAttribute("data-kind", "eri");
 });
