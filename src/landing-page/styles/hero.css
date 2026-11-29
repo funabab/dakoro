@@ -58,7 +58,9 @@
      over to the measured media layer at the same box. */
   .hero-slot-art {
     position: absolute;
-    inset: 0;
+    /* 1px bleed keeps this paint the largest LCP candidate once the media
+       layer hydrates (its clip-path rounding reports a hair more). */
+    inset: -1px;
     display: block;
     overflow: clip;
     border-radius: inherit;
