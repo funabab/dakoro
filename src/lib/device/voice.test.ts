@@ -9,6 +9,7 @@ import {
   isVoiceModelReady,
   VOICE_CACHE_NAME,
   VOICE_LOAD_OPTIONS,
+  VOICE_NOT_CACHED_MESSAGE,
   type VoiceModelLoader,
 } from "./voice";
 
@@ -278,6 +279,15 @@ function progress(file: string, loaded: number, total: number | null): LoadProgr
 }
 
 describe("downloadVoiceModel", () => {
+  it("fails fast, before loading, when the browser keeps no site data", async () => {
+    const load = vi.fn<VoiceModelLoader>();
+
+    await expect(
+      downloadVoiceModel(vi.fn(), undefined, { caches: undefined, load }),
+    ).rejects.toThrow(VOICE_NOT_CACHED_MESSAGE);
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("reports progress, then disposes the worker", async () => {
     const dispose = vi.fn();
     const events = [
@@ -375,7 +385,9 @@ describe("downloadVoiceModel", () => {
       throw failure;
     };
 
-    await expect(downloadVoiceModel(vi.fn(), undefined, { load })).rejects.toBe(failure);
+    await expect(
+      downloadVoiceModel(vi.fn(), undefined, { caches: fakeStorage(fakeCache({})), load }),
+    ).rejects.toBe(failure);
   });
 
   it("does not load when the signal is already aborted", async () => {
@@ -400,7 +412,10 @@ describe("downloadVoiceModel", () => {
         }),
     );
 
-    const download = downloadVoiceModel(vi.fn(), controller.signal, { load });
+    const download = downloadVoiceModel(vi.fn(), controller.signal, {
+      caches: fakeStorage(fakeCache({})),
+      load,
+    });
     controller.abort(reason);
     await expect(download).rejects.toBe(reason);
 

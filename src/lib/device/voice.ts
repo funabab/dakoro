@@ -76,6 +76,10 @@ const READY_TIMEOUT_MS = 15_000;
 export const VOICE_SAVE_FAILED_MESSAGE =
   "The voice model downloaded but couldn't be saved (storage may be full). Try again.";
 
+/** The browser keeps no site data, so the downloaded checkpoint could never be saved. */
+export const VOICE_NOT_CACHED_MESSAGE =
+  "This browser isn't keeping site data, so Buddy's voice can't be saved. Allow site data for this page, then try again.";
+
 interface HubModel {
   readonly repo: string;
   readonly revision: string;
@@ -254,6 +258,14 @@ export async function downloadVoiceModel(
   environment: VoiceModelEnvironment = globalThis as VoiceModelEnvironment,
 ): Promise<void> {
   throwIfAborted(signal);
+
+  // phonon-tts keeps the checkpoint in the Cache API. Without it the save
+  // check below can never pass, so stop before fetching about 66 MB and
+  // failing the wait with a misleading "storage may be full". An injected
+  // `isReady` replaces that check and owns how the save is verified.
+  if (!environment.isReady && !cacheStorageFrom(environment)) {
+    throw new Error(VOICE_NOT_CACHED_MESSAGE);
+  }
 
   const load = environment.load ?? defaultVoiceModelLoader;
   const isReady = environment.isReady ?? (() => isVoiceModelReady(environment));
