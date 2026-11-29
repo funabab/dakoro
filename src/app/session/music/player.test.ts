@@ -35,24 +35,24 @@ describe("the calming music player", () => {
     }
   });
 
-  it("starts with Breath until Settings offers the other tracks", () => {
-    expect(DEFAULT_MUSIC_PRESET).toBe("breath");
+  it("starts with Lounge until Settings offers the other tracks", () => {
+    expect(DEFAULT_MUSIC_PRESET).toBe("lounge");
   });
 
   it("makes no audio element until the music is switched on", () => {
     const player = createMusicPlayer();
     player.setVolume(60);
     expect(FakeAudio.made).toHaveLength(0);
-    player.play("plucks");
+    player.play("lounge");
     expect(FakeAudio.made).toHaveLength(1);
-    expect(nth(0).src).toContain("plucks");
+    expect(nth(0).src).toContain("lounge");
     expect(nth(0).paused).toBe(false);
   });
 
   it("fades in to the chosen volume", () => {
     const player = createMusicPlayer();
     player.setVolume(100);
-    player.play("keys");
+    player.play("trio");
     expect(nth(0).volume).toBe(0);
     vi.advanceTimersByTime(FADE * 1000 + 100);
     expect(nth(0).volume).toBeCloseTo(1);
@@ -62,7 +62,7 @@ describe("the calming music player", () => {
 
   it("starts the next copy over the ringing end, then lets the old one go", () => {
     const player = createMusicPlayer();
-    player.play("breath");
+    player.play("lounge");
     vi.advanceTimersByTime(FADE * 1000 + 100);
     nth(0).reach(240 - OVERLAP - 1);
     expect(FakeAudio.made).toHaveLength(1);
@@ -80,7 +80,7 @@ describe("the calming music player", () => {
 
   it("lets go of everything after stop, and at once on close", () => {
     const player = createMusicPlayer();
-    player.play("plucks");
+    player.play("trio");
     vi.advanceTimersByTime(FADE * 1000 + 100);
     player.stop();
     expect(player.playing).toBeUndefined();
@@ -91,7 +91,7 @@ describe("the calming music player", () => {
     expect(player.elements).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
 
-    player.play("keys");
+    player.play("guitar");
     player.close();
     expect(nth(1).src).toBe("");
     expect(player.elements).toBe(0);
@@ -100,14 +100,14 @@ describe("the calming music player", () => {
 
   it("changes preset by fading the old one out under the new one", () => {
     const player = createMusicPlayer();
-    player.play("plucks");
+    player.play("trio");
     vi.advanceTimersByTime(FADE * 1000 + 100);
-    player.play("keys");
+    player.play("guitar");
     expect(player.elements).toBe(2);
     vi.advanceTimersByTime(FADE * 1000 + 100);
     expect(player.elements).toBe(1);
     expect(nth(0).src).toBe("");
-    expect(nth(1).src).toContain("keys");
+    expect(nth(1).src).toContain("guitar");
     // The copy that is leaving never hands over to a new one.
     nth(0).reach(239);
     expect(FakeAudio.made).toHaveLength(2);

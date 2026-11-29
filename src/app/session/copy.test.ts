@@ -31,6 +31,7 @@ describe("Buddy's intro", () => {
     expect(buddyIntro(DEVICE, true, false, 90)).toContain("after 90 seconds off task");
     expect(buddyIntro(DEVICE, true, false, 120)).toContain("after 2 minutes off task");
     expect(buddyIntro(DEVICE, true, false, 60)).toContain("after 1 minute off task");
+    expect(buddyIntro(DEVICE, true, false, 1)).toContain("after 1 second off task");
   });
 
   it("does not claim to read the screen in an offline session", () => {

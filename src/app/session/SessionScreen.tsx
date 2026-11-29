@@ -508,6 +508,7 @@ function SessionRunner({
   const blocker = useLeaveGuard(recordActive);
   const [leaveConfirmed, setLeaveConfirmed] = useState(false);
   const leaveResolved = useRef(false);
+  const blockerWasBlocked = useRef(false);
 
   // The real speech pack's quality is probed once; the mic appears only
   // when Chrome can recognise speech on this computer.
@@ -580,9 +581,11 @@ function SessionRunner({
     if (!started) return;
     const previous = lastPhase.current;
     lastPhase.current = phase;
+    // The dialog owns focus while it is open; Keep going focuses after it.
+    if (blocker.status === "blocked") return;
     if (previous === null || previous === phase) return;
     focusAfterPhase(phase);
-  }, [phase, started]);
+  }, [blocker.status, phase, started]);
 
   useEffect(() => {
     if (!started || actor.getSnapshot().status !== "active") return;
@@ -652,6 +655,18 @@ function SessionRunner({
     leaveResolved.current = true;
     blocker.proceed();
   }, [blocker, leaveConfirmed, recordActive]);
+
+  // Keep going closes the dialog. The trigger is hidden, so put focus back
+  // on the session's next control rather than letting the browser drop it.
+  useEffect(() => {
+    if (blocker.status === "blocked") {
+      blockerWasBlocked.current = true;
+      return;
+    }
+    if (!blockerWasBlocked.current) return;
+    blockerWasBlocked.current = false;
+    if (!leaveConfirmed) focusAfterPhase(phase);
+  }, [blocker.status, leaveConfirmed, phase]);
 
   const leaveDialog = (
     <LeaveSessionDialog
@@ -966,8 +981,9 @@ function LeaveSessionDialog({
   onEnd: () => void;
   onKeepGoing: () => void;
 }) {
+  if (!open) return null;
   return (
-    <AlertDialog isOpen={open}>
+    <AlertDialog isOpen>
       {/* The dialog is opened by the router's held navigation, not a button. */}
       <AlertDialog.Trigger className="hidden" />
       <AlertDialog.Backdrop>

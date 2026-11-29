@@ -178,9 +178,11 @@ describe("the intro", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
       const clear = vi.spyOn(globalThis, "clearInterval");
+      const baseline = vi.getTimerCount();
       fireEvent.click(screen.getByRole("button", { name: "Say it" }));
       expect(screen.getByText("Listening")).toBeVisible();
-      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      const during = vi.getTimerCount();
+      expect(during).toBeGreaterThan(baseline);
 
       act(() => environment.speech.emitListening(false));
 

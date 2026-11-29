@@ -33,7 +33,9 @@ function how(voice: boolean) {
 /** The build's nudge time, in the words Buddy would say. */
 function nudgeTime(seconds: number) {
   const whole = Math.max(1, Math.round(seconds));
-  if (whole < 60 || whole % 60 !== 0) return `${whole} seconds`;
+  if (whole < 60 || whole % 60 !== 0) {
+    return `${whole} ${whole === 1 ? "second" : "seconds"}`;
+  }
   const minutes = whole / 60;
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
