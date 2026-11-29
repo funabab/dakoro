@@ -115,6 +115,9 @@ describe("InfoTip", () => {
     // One line box: the icon is exactly 1lh and the row centres its items.
     expect(css).toMatch(/\.info-line[\s\S]*?align-items:\s*center/);
     expect(css).toMatch(/\.info-line \.info-tip[\s\S]*?height:\s*1lh/);
+    // HeroUI's icon-only button keeps rows that push the svg down; the row
+    // must be the full height so the icon itself centres (owner bug).
+    expect(css).toMatch(/\.info-line \.info-tip[\s\S]*?grid-template-rows:\s*100%/);
     // The only allowed break is a single unbreakable token, and it is scoped.
     const breaks = css.split("overflow-wrap: anywhere");
     expect(breaks).toHaveLength(2);

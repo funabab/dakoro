@@ -31,6 +31,9 @@
   .info-line .info-tip {
     display: grid;
     flex: none;
+    /* HeroUI's icon-only button keeps its own fixed rows, which push the svg
+       ~2.7px below the row's centre; one row of the full height centres it. */
+    grid-template-rows: 100%;
     place-items: center;
     /* The icon takes the row's type, so 1lh is exactly the label's line. */
     font: inherit;

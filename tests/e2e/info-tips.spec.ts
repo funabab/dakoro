@@ -1,9 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
 
 /**
- * The owner's alignment rule (2026-11-29): a label and its info icon share one
- * inline-flex row, centred on each other, and the icon's box is exactly one
- * line of the label. This measures the real boxes, not the CSS.
+ * The owner's alignment rule (2026-11-29): the tip's icon is centred on the
+ * label's text, not just the button box on the label box. This measures the
+ * svg against a Range over the label's own text, so it would catch an icon
+ * pushed even 2px below the glyphs.
  */
 type TipRow = { label: string; centreDelta: number; heightDelta: number };
 
@@ -13,19 +14,27 @@ async function measureTips(page: Page): Promise<TipRow[]> {
     return [...document.querySelectorAll(".info-line")]
       .map((row) => {
         const tip = row.querySelector<HTMLElement>(".info-tip");
-        const label = [...row.children].find((child) => child !== tip) as HTMLElement | undefined;
-        if (!tip || !label) return null;
+        // The child that carries the text: some rows put a decorative icon
+        // before the label's words.
+        const label = [...row.children].find(
+          (child): child is HTMLElement =>
+            child !== tip && (child.textContent ?? "").trim().length > 0,
+        );
+        const icon = tip?.querySelector<SVGSVGElement>("svg");
+        if (!tip || !label || !icon) return null;
         // A closed modal keeps its rows in the DOM while it animates out.
         if (!tip.checkVisibility()) return null;
-        const l = label.getBoundingClientRect();
-        const t = tip.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const box = text.getBoundingClientRect();
+        const glyphs = icon.getBoundingClientRect();
         const lineHeight = Number.parseFloat(getComputedStyle(label).lineHeight);
-        if (l.height === 0 || t.height === 0 || !lineHeight) return null;
+        if (box.height === 0 || glyphs.height === 0 || !lineHeight) return null;
         return {
           label: (label.textContent ?? "").trim(),
-          centreDelta: round(Math.abs(l.top + l.height / 2 - (t.top + t.height / 2))),
+          centreDelta: round(Math.abs(box.top + box.height / 2 - (glyphs.top + glyphs.height / 2))),
           // A wrapped label is several lines tall; the rule is one line box.
-          heightDelta: round(Math.abs(lineHeight - t.height)),
+          heightDelta: round(Math.abs(lineHeight - tip.getBoundingClientRect().height)),
         };
       })
       .filter((row): row is TipRow => row !== null);
