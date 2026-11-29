@@ -3,6 +3,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [viteReact()],
+  // Tests are a development-like build: the e2e fake paths stay available
+  // (vite.config.ts replaces this constant in the app builds).
+  define: { __E2E_FAKES__: "true" },
   // Tests are a development-like build, so they see every avatar style.
   resolve: {
     tsconfigPaths: true,

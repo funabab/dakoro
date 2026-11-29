@@ -31,6 +31,11 @@ export const envSchema = z.object({
   // Local development against the Firebase Emulator Suite.
   VITE_USE_EMULATORS: flag(false),
 
+  // Build-time switch for the deterministic e2e fakes (?fakeChecks=,
+  // ?fakeSession=, ...). Development and tests always have them; a
+  // production build must never set it, and CI checks its dist for them.
+  VITE_E2E_FAKES: flag(false),
+
   // Cloud judge model (the on-device model, Gemini Nano, is fixed).
   VITE_JUDGE_MODEL: required.default("gemini-3.5-flash-lite"),
 
