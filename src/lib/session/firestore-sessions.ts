@@ -35,7 +35,11 @@ export interface FirestoreSessionStoreOptions {
   getUserId?: () => Promise<string | null> | string | null;
   /** Tests supply a stand-in for the SDK; the app imports the real one. */
   sdk?: FirestoreSdk;
+  /** First delay before reopening the slot watcher. Doubles up to 30 s. */
+  retryDelayMs?: number;
 }
+
+const MAX_WATCH_RETRY_MS = 30_000;
 
 interface Resolved {
   db: Firestore;
@@ -83,6 +87,7 @@ export function sessionFinishData(record: SessionRecord): Record<string, unknown
 export function createFirestoreSessionStore(
   options: FirestoreSessionStoreOptions = {},
 ): SessionRecordStore {
+  const retryDelayMs = options.retryDelayMs ?? 1_000;
   let resolved: Promise<Resolved> | null = null;
 
   async function resolve(): Promise<Resolved> {
@@ -247,28 +252,55 @@ export function createFirestoreSessionStore(
 
     watchSlot(listener) {
       let unsubscribe: (() => void) | null = null;
+      let retryTimer: ReturnType<typeof setTimeout> | null = null;
       let cancelled = false;
-      void (async () => {
-        try {
-          const ctx = await context();
-          if (cancelled) return;
-          const { sdk } = ctx;
-          unsubscribe = sdk.onSnapshot(
-            slotPath(ctx),
-            (snapshot) => {
-              if (!cancelled) listener(slotOf(snapshot));
-            },
-            () => {
-              // A permission error keeps the last value; starting will report
-              // the real problem through its own transaction.
-            },
-          );
-        } catch {
-          // Not signed in yet. The next start or a fresh watcher repairs it.
-        }
-      })();
+      let attempt = 0;
+
+      function scheduleRetry(): void {
+        if (cancelled || retryTimer !== null) return;
+        const delay = Math.min(retryDelayMs * 2 ** attempt, MAX_WATCH_RETRY_MS);
+        attempt += 1;
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          open();
+        }, delay);
+      }
+
+      function open(): void {
+        if (cancelled) return;
+        void context()
+          .then((ctx) => {
+            if (cancelled) return;
+            unsubscribe = ctx.sdk.onSnapshot(
+              slotPath(ctx),
+              (snapshot) => {
+                if (!cancelled) listener(slotOf(snapshot));
+              },
+              () => {
+                // The listener is dead once it errors. Drop it and open a new
+                // one after a backoff instead of leaving the screen blind.
+                unsubscribe?.();
+                unsubscribe = null;
+                scheduleRetry();
+              },
+            );
+            attempt = 0;
+          })
+          .catch(() => {
+            // The session screen can mount while auth is still restoring, and
+            // `getUserId` then has no signed-in user yet. Retry until it does
+            // so the "in progress" screen still clears.
+            scheduleRetry();
+          });
+      }
+
+      open();
       return () => {
         cancelled = true;
+        if (retryTimer !== null) {
+          clearTimeout(retryTimer);
+          retryTimer = null;
+        }
         unsubscribe?.();
         unsubscribe = null;
       };

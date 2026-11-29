@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SessionStartRecord } from "~/app/session/machine/types";
 import { createFakeFirestore } from "../../../tests/support/fake-firestore";
 import { createFirestoreSessionStore } from "./firestore-sessions";
@@ -153,6 +153,84 @@ describe("the Firestore session store", () => {
     const count = seen.length;
     await store.start(START, OPTIONS);
     expect(seen).toHaveLength(count);
+  });
+
+  it("keeps retrying the slot watcher until auth is ready", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = createFakeFirestore({ now: () => OPTIONS.now });
+      let attempts = 0;
+      const store = createFirestoreSessionStore({
+        sdk: fake.sdk,
+        getDb: async () => fake.db,
+        getUserId: () => {
+          attempts += 1;
+          if (attempts < 3) throw new Error("not signed in");
+          return "alice";
+        },
+        retryDelayMs: 10,
+      });
+      const seen: Array<{ sessionId?: unknown } | null> = [];
+      const stop = store.watchSlot((slot) => seen.push(slot));
+
+      await vi.advanceTimersByTimeAsync(10);
+      expect(attempts).toBe(2);
+      await vi.advanceTimersByTimeAsync(20);
+      expect(attempts).toBe(3);
+      expect(seen.at(-1)).toBeNull();
+
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reopens the slot watcher after an onSnapshot error", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = createFakeFirestore({ now: () => OPTIONS.now });
+      let subscribes = 0;
+      const errors: Array<(error: Error) => void> = [];
+      const sdk = {
+        ...fake.sdk,
+        onSnapshot: (
+          ref: unknown,
+          next: (snapshot: unknown) => void,
+          error: (e: Error) => void,
+        ) => {
+          subscribes += 1;
+          errors.push(error);
+          return (fake.sdk.onSnapshot as unknown as (...args: unknown[]) => () => void)(
+            ref,
+            next,
+            error,
+          );
+        },
+      } as unknown as typeof import("firebase/firestore");
+      const store = createFirestoreSessionStore({
+        sdk,
+        getDb: async () => fake.db,
+        getUserId: () => "alice",
+        retryDelayMs: 10,
+      });
+      const seen: Array<{ sessionId?: unknown } | null> = [];
+      const stop = store.watchSlot((slot) => seen.push(slot));
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(subscribes).toBe(1);
+      expect(seen).toEqual([null]);
+
+      errors[0]?.(new Error("unavailable"));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(subscribes).toBe(2);
+      expect(seen.at(-1)).toBeNull();
+
+      stop();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(subscribes).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("interrupts stale active records and leaves fresh ones alone", async () => {
