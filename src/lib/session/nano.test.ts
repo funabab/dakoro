@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { NANO_CREATE_OPTIONS, type NanoAvailability } from "~/lib/device/prompt-api";
 import { createFrameReader } from "./frame-reader";
 import {
+  createFirebaseNanoBackend,
   createNanoClient,
+  FRAME_READING_CONSTRAINT,
+  KEY_NAMES_CONSTRAINT,
   modelLostReason,
   NANO_WARM_UP_PROMPT,
   type NanoBackend,
@@ -17,6 +20,27 @@ import {
   parseModelJson,
   shortenReply,
 } from "./prompts";
+
+const firebaseAi = vi.hoisted(() => {
+  const generateContent = vi.fn(async () => ({
+    response: { text: () => "generated reply" },
+  }));
+  const initializeDeviceModel = vi.fn(async () => undefined);
+  const getGenerativeModel = vi.fn((_ai: unknown, _options: unknown) => ({
+    generateContent,
+    initializeDeviceModel,
+  }));
+  return { generateContent, initializeDeviceModel, getGenerativeModel };
+});
+
+vi.mock("firebase/ai", () => ({
+  InferenceMode: { ONLY_ON_DEVICE: "ONLY_ON_DEVICE" },
+  getGenerativeModel: firebaseAi.getGenerativeModel,
+}));
+
+vi.mock("~/lib/firebase", () => ({
+  getFirebaseAI: async () => ({ app: "firebase-ai" }),
+}));
 
 async function flush(times = 8): Promise<void> {
   for (let index = 0; index < times; index += 1) await Promise.resolve();
@@ -177,6 +201,108 @@ describe("the Nano client", () => {
     ).toContain("Local LanguageModel");
     expect(modelLostReason(new Error("network down"))).toBeNull();
     expect(modelLostReason("nope")).toBeNull();
+  });
+});
+
+describe("the Firebase Nano backend", () => {
+  it("creates one on-device model per schema with its output schema", async () => {
+    firebaseAi.getGenerativeModel.mockClear();
+    const backend = await createFirebaseNanoBackend();
+
+    const frame = backend.model("frame");
+    await frame.generate({ schema: "frame", prompt: "first" });
+    await frame.generate({ schema: "frame", prompt: "second" });
+    expect(firebaseAi.getGenerativeModel).toHaveBeenCalledTimes(1);
+    expect(firebaseAi.getGenerativeModel).toHaveBeenCalledWith(
+      { app: "firebase-ai" },
+      {
+        mode: "ONLY_ON_DEVICE",
+        onDeviceParams: {
+          createOptions: nanoSessionOptions(),
+          promptOptions: { responseConstraint: FRAME_READING_CONSTRAINT },
+        },
+      },
+    );
+
+    await backend.model("key-names").generate({ schema: "key-names", prompt: "names" });
+    expect(firebaseAi.getGenerativeModel).toHaveBeenLastCalledWith(
+      { app: "firebase-ai" },
+      expect.objectContaining({
+        onDeviceParams: expect.objectContaining({
+          promptOptions: { responseConstraint: KEY_NAMES_CONSTRAINT },
+        }),
+      }),
+    );
+
+    await backend.model("buddy").generate({ schema: "buddy", prompt: "hello" });
+    expect(firebaseAi.getGenerativeModel).toHaveBeenLastCalledWith(
+      { app: "firebase-ai" },
+      expect.objectContaining({
+        onDeviceParams: { createOptions: nanoSessionOptions() },
+      }),
+    );
+    expect(firebaseAi.getGenerativeModel).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends the prompt with the frame as inlineData", async () => {
+    const backend = await createFirebaseNanoBackend();
+    firebaseAi.generateContent.mockClear();
+
+    const reply = await backend.model("frame").generate({
+      schema: "frame",
+      prompt: "read the screen",
+      image: { mimeType: "image/jpeg", data: "abc" },
+    });
+
+    expect(reply).toBe("generated reply");
+    expect(firebaseAi.generateContent).toHaveBeenCalledWith([
+      "read the screen",
+      { type: "inlineData", inlineData: { mimeType: "image/jpeg", data: "abc" } },
+    ]);
+  });
+
+  it("sends a plain prompt without an image", async () => {
+    const backend = await createFirebaseNanoBackend();
+    firebaseAi.generateContent.mockClear();
+
+    await backend.model("buddy").generate({ schema: "buddy", prompt: "hello" });
+    expect(firebaseAi.generateContent).toHaveBeenCalledWith("hello");
+  });
+
+  it("initializes the device model through the buddy model", async () => {
+    const backend = await createFirebaseNanoBackend();
+    firebaseAi.initializeDeviceModel.mockClear();
+
+    await backend.initialize();
+    expect(firebaseAi.initializeDeviceModel).toHaveBeenCalledOnce();
+  });
+
+  it("reads availability from the Prompt API with the shared options", async () => {
+    const availability = vi.fn(async () => "available" as const);
+    vi.stubGlobal("LanguageModel", { availability });
+    try {
+      const backend = await createFirebaseNanoBackend();
+      await expect(backend.availability()).resolves.toBe("available");
+      expect(availability).toHaveBeenCalledWith(NANO_CREATE_OPTIONS);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("treats a missing or throwing Prompt API as unavailable", async () => {
+    const backend = await createFirebaseNanoBackend();
+    await expect(backend.availability()).resolves.toBe("unavailable");
+
+    vi.stubGlobal("LanguageModel", {
+      availability: async () => {
+        throw new Error("detached document");
+      },
+    });
+    try {
+      await expect(backend.availability()).resolves.toBe("unavailable");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

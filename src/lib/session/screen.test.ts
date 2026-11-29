@@ -7,9 +7,11 @@ import {
   type SmallFrame,
 } from "./frames";
 import {
+  type CanvasLike,
   type CapturedImage,
   type CaptureTicker,
   createScreenCapture,
+  createVideoFrameSource,
   createWorkerTicker,
   type FrameSource,
   type MediaStreamLike,
@@ -119,6 +121,41 @@ function fakeTicker() {
 
 async function flush(times = 8): Promise<void> {
   for (let index = 0; index < times; index += 1) await Promise.resolve();
+}
+
+function fakeCanvasEnvironment() {
+  const drawImage = vi.fn();
+  const getImageData = vi.fn((_sx: number, _sy: number, width: number, height: number) => ({
+    data: new Uint8ClampedArray(width * height * 4),
+  }));
+  const convertToBlob = vi.fn(
+    async () => new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }),
+  );
+  const canvases: CanvasLike[] = [];
+  const createCanvas = vi.fn((width: number, height: number) => {
+    const canvas: CanvasLike = {
+      width,
+      height,
+      getContext: () => ({ drawImage, getImageData }) as never,
+      convertToBlob,
+    };
+    canvases.push(canvas);
+    return canvas;
+  });
+  return { createCanvas, canvases, drawImage, getImageData, convertToBlob };
+}
+
+function fakeVideo() {
+  return {
+    srcObject: null as unknown,
+    muted: false,
+    playsInline: false,
+    videoWidth: 1920,
+    videoHeight: 1080,
+    play: vi.fn(async () => undefined),
+    pause: vi.fn(),
+    remove: vi.fn(),
+  };
 }
 
 describe("frame maths", () => {
@@ -430,5 +467,68 @@ describe("screen capture", () => {
     expect(capture.sharing).toBe(false);
     expect(track.stopCalls()).toBeGreaterThan(0);
     expect(source.dispose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the video frame source", () => {
+  it("draws the change and read frames at their sizes and disposes the video", async () => {
+    const environment = fakeCanvasEnvironment();
+    const video = fakeVideo();
+    const source = createVideoFrameSource(fakeStream(fakeTrack("monitor")), {
+      createVideo: () => video,
+      createCanvas: environment.createCanvas,
+    });
+
+    const small = await source.grabSmall();
+    expect(small).toMatchObject({ width: 160, height: 90 });
+    expect(environment.drawImage).toHaveBeenCalledWith(video, 0, 0, 160, 90);
+    expect(environment.getImageData).toHaveBeenCalledWith(0, 0, 160, 90);
+
+    const image = await source.grabJpeg();
+    expect(image).toMatchObject({
+      mimeType: "image/jpeg",
+      width: 1024,
+      height: 576,
+      data: "AQID",
+    });
+    expect(environment.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 1024, 576);
+    expect(environment.convertToBlob).toHaveBeenCalledWith({
+      type: "image/jpeg",
+      quality: 0.7,
+    });
+    expect(video.play).toHaveBeenCalledOnce();
+    expect(environment.createCanvas).toHaveBeenCalledTimes(2);
+
+    await source.grabSmall();
+    await source.grabJpeg();
+    expect(environment.createCanvas).toHaveBeenCalledTimes(2);
+
+    video.videoWidth = 800;
+    video.videoHeight = 600;
+    await source.grabSmall();
+    await source.grabJpeg();
+    expect(environment.createCanvas).toHaveBeenCalledTimes(2);
+    expect(environment.canvases[0]).toMatchObject({ width: 160, height: 120 });
+    expect(environment.canvases[1]).toMatchObject({ width: 800, height: 600 });
+
+    source.dispose();
+    expect(video.pause).toHaveBeenCalledOnce();
+    expect(video.srcObject).toBeNull();
+    expect(video.remove).toHaveBeenCalledOnce();
+  });
+
+  it("returns no frame until the video has a size", async () => {
+    const environment = fakeCanvasEnvironment();
+    const video = fakeVideo();
+    video.videoWidth = 0;
+    video.videoHeight = 0;
+    const source = createVideoFrameSource(fakeStream(fakeTrack("monitor")), {
+      createVideo: () => video,
+      createCanvas: environment.createCanvas,
+    });
+
+    await expect(source.grabSmall()).resolves.toBeNull();
+    await expect(source.grabJpeg()).resolves.toBeNull();
+    expect(environment.createCanvas).not.toHaveBeenCalled();
   });
 });
