@@ -127,7 +127,7 @@ export interface SessionSettings {
   voiceInputAvailable: boolean;
   /** Kept here so a settings change can be shown to leave it untouched. */
   buddyVoice: string;
-  /** Which of the three calming tracks plays (PRD 9.15); Breath by default. */
+  /** Which of the three calming tracks plays (PRD 9.15); Lounge by default. */
   musicTrack: MusicPreset;
 }
 

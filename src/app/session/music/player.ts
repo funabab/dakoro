@@ -1,7 +1,7 @@
-import breath from "../../../assets/music/breath.webm?no-inline";
-import keys from "../../../assets/music/keys.webm?no-inline";
-import plucks from "../../../assets/music/plucks.webm?no-inline";
+import guitar from "../../../assets/music/guitar.webm?no-inline";
+import lounge from "../../../assets/music/lounge.webm?no-inline";
 import manifest from "../../../assets/music/tracks.generated.json";
+import trio from "../../../assets/music/trio.webm?no-inline";
 import type { MusicPreset } from "./presets";
 
 /**
@@ -26,7 +26,7 @@ export {
   type MusicPreset,
 } from "./presets";
 
-const FILES: Record<MusicPreset, string> = { plucks, breath, keys };
+const FILES: Record<MusicPreset, string> = { lounge, trio, guitar };
 
 /** Seconds at the end of every file that play over the next copy's start. */
 export const OVERLAP: number = manifest.overlap;
