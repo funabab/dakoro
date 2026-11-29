@@ -1,7 +1,7 @@
 import { Button, Kbd, Link, Tooltip } from "@heroui/react";
 import { PlayIcon, SidebarLeft01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { LayoutGroup, motion } from "motion/react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import type { ReactElement, ReactNode } from "react";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
@@ -64,6 +64,7 @@ export function Sidebar({
   onSignOut,
 }: SidebarProps) {
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
+  const reduced = useReducedMotion();
   return (
     <div className="side" data-collapsed={collapsed || undefined}>
       <div className="side__head">
@@ -137,7 +138,11 @@ export function Sidebar({
                         <motion.span
                           className="side__pill"
                           layoutId="side-pill"
-                          transition={{ type: "spring", stiffness: 520, damping: 40 }}
+                          transition={
+                            reduced
+                              ? { duration: 0 }
+                              : { type: "spring", stiffness: 520, damping: 40 }
+                          }
                         />
                       ) : null}
                       <HugeiconsIcon icon={item.icon} size={20} strokeWidth={1.8} />

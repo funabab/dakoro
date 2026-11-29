@@ -62,7 +62,7 @@ export function ModelIndicator({ status, collapsed }: { status: ModelStatus; col
   return status === "loading" ? (
     <StatusRow
       collapsed={collapsed}
-      detail="Loading the models on this computer"
+      detail="Loading on this computer"
       icon={<Spinner color="current" size="sm" />}
       title="Getting Buddy ready…"
       tone="quiet"
