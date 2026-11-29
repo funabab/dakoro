@@ -330,6 +330,37 @@ describe("the intro", () => {
     );
   });
 
+  it("keeps End and Share screen usable while the reply waits for its first audio", async () => {
+    const user = userEvent.setup();
+    const environment = fakeEnvironment({
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: "Nice plan. Go get lesson 4.",
+        stream: { chunks: ["Nice plan. "] },
+      },
+      voice: { manual: true },
+    });
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    await user.type(screen.getByRole("textbox", { name: "Your plan" }), "read chapter 4");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(environment.spoken).toEqual(["Nice plan."]));
+
+    // The reply is written, the share screen is up, and the caption is live
+    // with nothing shown: Buddy is waiting for its first audio.
+    expect(screen.getByText("Buddy is thinking")).toBeInTheDocument();
+    const share = screen.getByRole("button", { name: "Share screen" });
+    const end = screen.getByRole("button", { name: "End" });
+    expect(share).toBeEnabled();
+    expect(end).toBeEnabled();
+
+    // Backing out still works in that gap, and takes the waiting caption.
+    await user.click(end);
+    expect(await screen.findByRole("heading", { name: "Session ended" })).toBeVisible();
+    expect(environment.captions.getSnapshot()).toEqual({ text: "", live: false });
+  });
+
   it("shows the loading state while the model is not ready", async () => {
     const environment = fakeEnvironment();
     renderSession(DEVICE, environment, { modelLoading: true });

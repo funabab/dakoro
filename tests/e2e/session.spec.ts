@@ -201,6 +201,9 @@ test("@session End stops a streamed reply's queued speech", async ({ page }) => 
   await page.getByRole("textbox", { name: "Your plan" }).fill("read the chapter");
   await page.getByRole("button", { name: "Send" }).click();
   await page.waitForFunction(() => window.__sessionFake?.voiceQueued().length === 2);
+  // The Share screen and End are usable from their first frame: the slot must
+  // not fade them in, so a screenshot never catches them dimmed.
+  await expect(page.locator(".stage__slot .ses-actions")).toHaveCSS("animation-name", "none");
 
   await page.evaluate(() => window.__sessionFake?.playNextVoice());
   await expect(page.locator(".stage__say")).toContainText("So that's the plan.");
