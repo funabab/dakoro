@@ -15,6 +15,7 @@ export const DEFAULT_SESSION_CONFIG: SessionConfig = {
   minDurationMinutes: 5,
   maxDurationMinutes: 180,
   sessionCapMinutes: 240,
+  minExtensionMinutes: 1,
 
   idleNudgeSeconds: 120,
   focusedOffTaskSeconds: 120,
@@ -129,9 +130,14 @@ export function extensionLimitMinutes(plannedMinutes: number, config: SessionCon
   );
 }
 
-/** True when the cap still leaves room for an extension (PRD 9.7). */
+/**
+ * True when the cap still leaves any room for an extension (PRD 9.7).
+ * // PRD 9.7: the acceptance extends by 2 minutes, although setup's manual
+ * input starts at 5. The explicit acceptance wins: extensions accept any
+ * whole minute from 1, while the setup duration keeps its 5-minute minimum.
+ */
 export function canOfferExtension(plannedMinutes: number, config: SessionConfig): boolean {
-  return extensionLimitMinutes(plannedMinutes, config) >= config.minDurationMinutes;
+  return extensionLimitMinutes(plannedMinutes, config) >= config.minExtensionMinutes;
 }
 
 /** The extension slider's steps: the duration steps, limited by the cap. */
@@ -149,7 +155,9 @@ export function isExtensionAllowed(
   config: SessionConfig,
 ): boolean {
   return (
-    isDurationAllowed(minutes, config) && minutes <= extensionLimitMinutes(plannedMinutes, config)
+    Number.isInteger(minutes) &&
+    minutes >= config.minExtensionMinutes &&
+    minutes <= extensionLimitMinutes(plannedMinutes, config)
   );
 }
 

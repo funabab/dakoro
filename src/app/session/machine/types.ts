@@ -72,6 +72,8 @@ export interface SessionConfig {
   maxDurationMinutes: number;
   /** The whole session, extensions included (PRD 9.7). */
   sessionCapMinutes: number;
+  /** The smallest extension. PRD 9.7's acceptance uses 2 minutes. */
+  minExtensionMinutes: number;
 
   idleNudgeSeconds: number;
   focusedOffTaskSeconds: number;
@@ -250,8 +252,7 @@ export type SessionEvent =
   // Timers and infrastructure
   | { type: "HEARTBEAT_STARTED" }
   | { type: "HEARTBEAT_TIMEOUT" }
-  | { type: "RETRY_SAVE" }
-  | { type: "SAVED" };
+  | { type: "RETRY_SAVE" };
 
 /** Events the injected screen watcher sends to the machine. */
 export type SessionScreenEvent = Extract<
@@ -356,6 +357,12 @@ export interface SessionDeps {
   screen: {
     watch(send: (event: SessionScreenEvent) => void): void;
     unwatch(): void;
+    /**
+     * Resolves when a screen read that was already running has finished
+     * (PRD 9.7). The end flow shows thinking until then; any last FRAME_READ
+     * must be sent before this resolves.
+     */
+    settle(): Promise<void>;
     /** Stop reading Nano without ending the screen share (model issue). */
     pause(): void;
     resume(): void;

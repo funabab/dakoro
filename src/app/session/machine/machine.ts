@@ -1,5 +1,6 @@
 import { assign, fromPromise, raise, setup } from "xstate";
 import {
+  canOfferExtension,
   clampDuration,
   defaultExtensionMinutes,
   extensionLimitMinutes,
@@ -66,7 +67,7 @@ function questionUpdate(
     return {
       question,
       endPromptReminded: false,
-      canExtend: limit >= context.config.minDurationMinutes,
+      canExtend: canOfferExtension(plannedMinutes, context.config),
       extensionMaxMinutes: limit,
       extensionDefaultMinutes: defaultExtensionMinutes(
         context.settings.defaultExtensionMinutes,
@@ -185,6 +186,8 @@ export function createSessionMachine(deps: SessionDeps) {
       goalValid: ({ context }) => context.goal.trim().length > 0,
       placeSelected: ({ context }) => context.place !== null,
       durationAllowed: ({ context }) => isDurationAllowed(context.durationMinutes, context.config),
+      eventDurationAllowed: ({ context, event }) =>
+        isDurationAllowed((event as EventOf<"SET_DURATION">).minutes, context.config),
       durationAllowedAndOnScreen: ({ context }) =>
         isDurationAllowed(context.durationMinutes, context.config) && context.place === "on-screen",
       modeSelected: ({ context }) => context.mode !== null,
@@ -253,6 +256,7 @@ export function createSessionMachine(deps: SessionDeps) {
       }),
       buddyReply: fromPromise<string, BuddyReplyInput>(({ input }) => deps.buddy.reply(input)),
       reloadModel: fromPromise<boolean, void>(() => deps.models.reload()),
+      settleScreen: fromPromise<void, void>(() => deps.screen.settle()),
       saveSession: fromPromise<void, SessionRecord>(({ input }) => deps.persistence.finish(input)),
     },
     delays: {
@@ -495,6 +499,19 @@ export function createSessionMachine(deps: SessionDeps) {
           })
           .catch(() => undefined);
       },
+      recordFinalFrame: assign(({ context, event: rawEvent }) => {
+        const event = rawEvent as EventOf<"FRAME_READ">;
+        const update = applyFrame({
+          watch: context.watch,
+          log: context.log,
+          verdict: event.verdict,
+          note: event.note,
+          now: deps.now(),
+          mode: context.mode,
+          config: context.config,
+        });
+        return { watch: update.watch, log: update.log };
+      }),
       handleFrame: assign(({ context, event: rawEvent }) => {
         const event = rawEvent as EventOf<"FRAME_READ">;
         const update = applyFrame({
@@ -685,7 +702,7 @@ export function createSessionMachine(deps: SessionDeps) {
                       CLEAR_KEY_NAMES: { actions: "clearKeyNames" },
                       SET_PLACE: { actions: "setPlace" },
                       SET_DURATION: [
-                        { guard: "durationAllowed", actions: "setDuration" },
+                        { guard: "eventDurationAllowed", actions: "setDuration" },
                         { actions: "refuseDuration" },
                       ],
                       SET_MODE: { actions: "setMode" },
@@ -952,9 +969,19 @@ export function createSessionMachine(deps: SessionDeps) {
               },
               ending: {
                 id: "ending",
-                initial: "route",
+                initial: "settle",
                 entry: "notifyTimeUpIfUnattended",
                 states: {
+                  settle: {
+                    invoke: {
+                      src: "settleScreen",
+                      onDone: "route",
+                      onError: "route",
+                    },
+                    on: {
+                      FRAME_READ: { actions: "recordFinalFrame" },
+                    },
+                  },
                   route: {
                     always: [
                       { guard: "offlinePlace", target: "awaiting", actions: "askDidFinish" },

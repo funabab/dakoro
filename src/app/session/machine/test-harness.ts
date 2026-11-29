@@ -47,6 +47,7 @@ export function createFakeSessionDeps(now: () => number) {
     emitScreen = send;
   });
   const screenUnwatch = vi.fn((): void => undefined);
+  const screenSettle = vi.fn(async (): Promise<void> => undefined);
   const screenPause = vi.fn((): void => undefined);
   const screenResume = vi.fn((): void => undefined);
   const stopShare = vi.fn((): void => undefined);
@@ -70,6 +71,7 @@ export function createFakeSessionDeps(now: () => number) {
     screen: {
       watch: screenWatch,
       unwatch: screenUnwatch,
+      settle: screenSettle,
       pause: screenPause,
       resume: screenResume,
       stopShare,
@@ -96,6 +98,7 @@ export function createFakeSessionDeps(now: () => number) {
       notify,
       screenWatch,
       screenUnwatch,
+      screenSettle,
       screenPause,
       screenResume,
       stopShare,
@@ -197,6 +200,32 @@ export function inLifecycleChild(
   child: string,
 ): boolean {
   return matchesState({ phases: { lifecycle: { [parent]: child } } }, actor.getSnapshot().value);
+}
+
+/** True while the setup wizard is on `step`. */
+export function inSetupStep(actor: TestSession["actor"], step: string): boolean {
+  return matchesState(
+    { phases: { lifecycle: { setup: { form: step } } } },
+    actor.getSnapshot().value,
+  );
+}
+
+/** True while setup is blocked in `offline` or `inProgress`. */
+export function inSetupBlocked(actor: TestSession["actor"], state: string): boolean {
+  return matchesState({ phases: { lifecycle: { setup: state } } }, actor.getSnapshot().value);
+}
+
+/** True when the ending is in `state` (judging, awaiting, encouraging...). */
+export function inEnding(actor: TestSession["actor"], state: string): boolean {
+  return matchesState({ phases: { lifecycle: { ending: state } } }, actor.getSnapshot().value);
+}
+
+/** True when the ending's awaiting prompt is active or reminded. */
+export function inAwaiting(actor: TestSession["actor"], state: string): boolean {
+  return matchesState(
+    { phases: { lifecycle: { ending: { awaiting: state } } } },
+    actor.getSnapshot().value,
+  );
 }
 
 /** Clicks End on the first Share screen; no session record is written. */

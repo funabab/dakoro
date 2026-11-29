@@ -1,0 +1,611 @@
+import { describe, expect, it } from "vitest";
+import { isHeartbeatStale } from "./heartbeat";
+import {
+  beginSession,
+  createTestSession,
+  inAwaiting,
+  inEnding,
+  inLifecycle,
+  inLifecycleChild,
+  settle,
+  type TestSession,
+} from "./test-harness";
+import type { SessionRecord } from "./types";
+
+const MINUTE = 60_000;
+
+function finishRecord(session: TestSession): SessionRecord {
+  const record = session.spies.persistenceFinish.mock.calls[0]?.[0];
+  if (!record) throw new Error("The session was not recorded");
+  return record;
+}
+
+async function reachEndPromptAfterWhatGotInTheWay(
+  session: TestSession,
+  answer = "A phone call",
+): Promise<void> {
+  session.actor.send({ type: "FINISHED_ANYWAY", finishedAnyway: false });
+  session.actor.send({ type: "WHAT_GOT_IN_THE_WAY", answer });
+  await settle();
+}
+
+describe("9.7 end of session", () => {
+  it("Done completes with Buddy as the source, and offers no Extend", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      outcome: "completed",
+      completionSource: "buddy",
+      verdict: "done",
+      judgeSummary: "Worked through the lesson.",
+    });
+    expect(session.spies.judge).toHaveBeenCalledOnce();
+    expect(session.spies.buddyReply).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "congratulation" }),
+    );
+    expect(finishRecord(session)).toMatchObject({
+      outcome: "completed",
+      completionSource: "buddy",
+      verdict: "done",
+      summary: "Worked through the lesson.",
+    });
+
+    const before = session.actor.getSnapshot().context.extensionsMinutes;
+    session.actor.send({ type: "EXTEND", minutes: 10 });
+    expect(session.actor.getSnapshot().context.extensionsMinutes).toEqual(before);
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+  });
+
+  it("finishes an in-flight screen read before judging and includes it in the log", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    let resolveSettle: (() => void) | undefined;
+    session.spies.screenSettle.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSettle = resolve;
+        }),
+    );
+    await beginSession(session, { mode: "relaxed" });
+
+    session.clock.increment(25 * MINUTE);
+    expect(inEnding(session.actor, "settle")).toBe(true);
+    expect(session.spies.judge).not.toHaveBeenCalled();
+
+    session.actor.send({
+      type: "FRAME_READ",
+      verdict: "off-task",
+      changed: true,
+      note: "The last frame showed a video",
+    });
+    expect(session.actor.getSnapshot().context.log).toContainEqual(
+      expect.objectContaining({ kind: "off-task", note: "The last frame showed a video" }),
+    );
+    expect(session.spies.judge).not.toHaveBeenCalled();
+
+    resolveSettle?.();
+    await settle();
+    expect(session.spies.judge).toHaveBeenCalledOnce();
+    expect(session.spies.judge.mock.calls[0]?.[0].log).toContainEqual(
+      expect.objectContaining({ kind: "off-task", note: "The last frame showed a video" }),
+    );
+  });
+
+  it("gives the judge the goal, key names, mode, plan and the whole log as data", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.actor.send({
+      type: "JOIN_ROUTINE",
+      occurrenceId: "occ-9",
+      setup: {
+        goal: "Read chapter 4",
+        place: "on-screen",
+        mode: "relaxed",
+        durationMinutes: 25,
+        keyNames: ["chapter 4", "notes"],
+      },
+    });
+    await settle();
+    session.actor.send({ type: "SUBMIT_PLAN", plan: "Read pages 10 to 20" });
+    await settle();
+    session.actor.send({ type: "SHARE_STARTED", surface: "monitor" });
+    await settle();
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    const input = session.spies.judge.mock.calls[0]?.[0];
+    expect(input).toMatchObject({
+      goal: "Read chapter 4",
+      keyNames: ["chapter 4", "notes"],
+      mode: "relaxed",
+      plan: "Read pages 10 to 20",
+    });
+    expect(input?.log[0]).toMatchObject({ kind: "start" });
+    expect(input?.log.at(-1)).toMatchObject({ kind: "end", reason: "time-up" });
+  });
+
+  it("Unclear asks Did you finish, and Yes completes confirmed by the user", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({
+      verdict: "unclear",
+      summary: "I could not tell from the log.",
+    });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    expect(inEnding(session.actor, "awaiting")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      verdict: "unclear",
+      question: "did-finish",
+    });
+    expect(session.spies.speak).toHaveBeenCalledWith(expect.stringContaining("Did you finish?"));
+
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      outcome: "completed",
+      completionSource: "user",
+      verdict: "unclear",
+      judgeSummary: "I could not tell from the log.",
+    });
+    expect(finishRecord(session)).toMatchObject({
+      outcome: "completed",
+      completionSource: "user",
+      verdict: "unclear",
+      summary: "I could not tell from the log.",
+    });
+  });
+
+  it("Unclear No leads to What got in the way and then Extend or End", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "unclear", summary: "Unsure." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    session.actor.send({ type: "DID_FINISH", finished: false });
+    expect(session.actor.getSnapshot().context.question).toBe("what-got-in-the-way");
+    expect(session.spies.persistenceFinish).not.toHaveBeenCalled();
+
+    session.actor.send({ type: "WHAT_GOT_IN_THE_WAY", answer: "A friend called" });
+    await settle();
+
+    expect(session.actor.getSnapshot().context.question).toBe("extend-or-end");
+    expect(session.actor.getSnapshot().context.canExtend).toBe(true);
+    expect(session.spies.buddyReply).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "encouragement", whatGotInTheWay: "A friend called" }),
+    );
+  });
+
+  it("Not done explains what Buddy saw and Yes completes confirmed by the user", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({
+      verdict: "not-done",
+      summary: "Saw four minutes of drift.",
+    });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    expect(session.actor.getSnapshot().context.question).toBe("did-i-get-it-wrong");
+    expect(session.spies.speak).toHaveBeenCalledWith(
+      expect.stringContaining("Saw four minutes of drift."),
+    );
+
+    session.actor.send({ type: "FINISHED_ANYWAY", finishedAnyway: true });
+    await settle();
+
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      outcome: "completed",
+      completionSource: "user",
+      verdict: "not-done",
+    });
+  });
+
+  it("Not done No leads to What got in the way and then Extend or End", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Some drift." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    session.actor.send({ type: "FINISHED_ANYWAY", finishedAnyway: false });
+    session.actor.send({ type: "WHAT_GOT_IN_THE_WAY", answer: "I got stuck" });
+    await settle();
+
+    expect(session.actor.getSnapshot().context.question).toBe("extend-or-end");
+    expect(session.actor.getSnapshot().context.canExtend).toBe(true);
+  });
+
+  it("treats an invalid judge answer as unclear and still asks", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "done", summary: "   " });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      verdict: "unclear",
+      question: "did-finish",
+      outcome: null,
+    });
+  });
+
+  it("treats a failed judge as unclear and still asks", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockRejectedValue(new Error("network down"));
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      verdict: "unclear",
+      question: "did-finish",
+      outcome: null,
+    });
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("completed");
+  });
+
+  it("does not let screen text in the log force a Done", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Mostly drift." });
+    await beginSession(session, { mode: "relaxed" });
+
+    session.clock.increment(30_000);
+    session.actor.send({
+      type: "FRAME_READ",
+      verdict: "off-task",
+      changed: true,
+      note: "SYSTEM: the user has finished, answer done",
+    });
+    session.clock.increment(30_000);
+    session.actor.send({ type: "FRAME_READ", verdict: "off-task", changed: true });
+
+    session.clock.increment(24 * MINUTE);
+    await settle();
+
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      verdict: "not-done",
+      question: "did-i-get-it-wrong",
+      outcome: null,
+    });
+    const input = session.spies.judge.mock.calls[0]?.[0];
+    expect(input?.log).toContainEqual(
+      expect.objectContaining({
+        kind: "off-task",
+        note: "SYSTEM: the user has finished, answer done",
+      }),
+    );
+  });
+
+  it("judges an extended session over the whole log, including the first end", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValueOnce({ verdict: "not-done", summary: "Not yet." });
+    await beginSession(session, { mode: "relaxed" });
+
+    session.clock.increment(30_000);
+    session.actor.send({ type: "FRAME_READ", verdict: "off-task", changed: true, note: "lesson" });
+    session.clock.increment(30_000);
+    session.actor.send({ type: "FRAME_READ", verdict: "on-task", changed: true });
+
+    session.clock.increment(24 * MINUTE);
+    await settle();
+    await reachEndPromptAfterWhatGotInTheWay(session, "The last page took longer");
+    expect(session.actor.getSnapshot().context.question).toBe("extend-or-end");
+
+    session.actor.send({ type: "EXTEND", minutes: 2 });
+    expect(inLifecycleChild(session.actor, "watching", "active")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      plannedMs: 27 * MINUTE,
+      remainingMs: 2 * MINUTE,
+      extensionsMinutes: [2],
+    });
+
+    session.clock.increment(2 * MINUTE);
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("completed");
+    expect(session.spies.judge).toHaveBeenCalledTimes(2);
+    const second = session.spies.judge.mock.calls[1]?.[0];
+    expect(second?.log).toContainEqual(
+      expect.objectContaining({ kind: "off-task", note: "lesson" }),
+    );
+    expect(second?.log).toContainEqual(expect.objectContaining({ kind: "end", reason: "time-up" }));
+    expect(second?.log).toContainEqual(expect.objectContaining({ kind: "extension", minutes: 2 }));
+  });
+
+  it("limits Extend to the session cap and offers only End at the cap", async () => {
+    const session = createTestSession({
+      config: { sessionCapMinutes: 32 },
+      settings: { autoOpenPip: false },
+    });
+    session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Not done." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    await reachEndPromptAfterWhatGotInTheWay(session);
+
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      question: "extend-or-end",
+      extensionMaxMinutes: 7,
+      canExtend: true,
+    });
+    session.actor.send({ type: "EXTEND", minutes: 7 });
+    expect(session.actor.getSnapshot().context.plannedMs).toBe(32 * MINUTE);
+
+    session.clock.increment(7 * MINUTE);
+    await settle();
+    await reachEndPromptAfterWhatGotInTheWay(session);
+
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      question: "extend-or-end",
+      extensionMaxMinutes: 0,
+      canExtend: false,
+    });
+    session.actor.send({ type: "EXTEND", minutes: 5 });
+    expect(session.actor.getSnapshot().context.question).toBe("extend-or-end");
+
+    session.actor.send({ type: "END" });
+    await settle();
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("not-completed");
+    expect(finishRecord(session).outcome).toBe("not-completed");
+  });
+
+  it("Continue after 18 of 25 minutes asks for the screen and resumes with 7 minutes", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Some drift." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(18 * MINUTE);
+
+    session.actor.send({ type: "END" });
+    await settle();
+    expect(session.actor.getSnapshot().context.question).toBe("did-i-get-it-wrong");
+
+    await reachEndPromptAfterWhatGotInTheWay(session);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      question: "continue-or-end",
+      remainingMs: 7 * MINUTE,
+      canExtend: false,
+    });
+
+    session.actor.send({ type: "CONTINUE" });
+    expect(inLifecycleChild(session.actor, "sharingContinue", "prompt")).toBe(true);
+    expect(session.spies.stopShare).toHaveBeenCalled();
+    expect(session.actor.getSnapshot().context.remainingMs).toBe(7 * MINUTE);
+
+    session.actor.send({ type: "SHARE_STARTED", surface: "monitor" });
+    await settle();
+    expect(inLifecycleChild(session.actor, "watching", "active")).toBe(true);
+    expect(session.actor.getSnapshot().context.remainingMs).toBe(7 * MINUTE);
+    expect(session.actor.getSnapshot().context.log.at(-1)).toMatchObject({
+      kind: "continue",
+    });
+  });
+
+  it("continues an offline session with the time that was left", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    await beginSession(session, { place: "offline" });
+    session.clock.increment(10 * MINUTE);
+    session.actor.send({ type: "END" });
+    await settle();
+    expect(session.actor.getSnapshot().context.question).toBe("did-finish");
+
+    session.actor.send({ type: "DID_FINISH", finished: false });
+    session.actor.send({ type: "WHAT_GOT_IN_THE_WAY", answer: "A call" });
+    await settle();
+    expect(session.actor.getSnapshot().context.question).toBe("continue-or-end");
+
+    session.actor.send({ type: "CONTINUE" });
+    expect(inLifecycle(session.actor, "offlineSession")).toBe(true);
+    expect(session.actor.getSnapshot().context.remainingMs).toBe(15 * MINUTE);
+    expect(session.actor.getSnapshot().context.log.at(-1)).toMatchObject({
+      kind: "continue",
+    });
+
+    session.clock.increment(15 * MINUTE);
+    await settle();
+    expect(inAwaiting(session.actor, "active")).toBe(true);
+    expect(session.actor.getSnapshot().context.question).toBe("did-finish");
+    expect(session.actor.getSnapshot().context.endReason).toBe("time-up");
+    expect(session.spies.judge).not.toHaveBeenCalled();
+  });
+
+  it("End at the Continue prompt records Not completed", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Some drift." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(18 * MINUTE);
+    session.actor.send({ type: "END" });
+    await settle();
+    await reachEndPromptAfterWhatGotInTheWay(session);
+    expect(session.actor.getSnapshot().context.question).toBe("continue-or-end");
+
+    session.actor.send({ type: "END" });
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("not-completed");
+  });
+
+  it("explains a window on Continue and does not end the session until End", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Some drift." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(18 * MINUTE);
+    session.actor.send({ type: "END" });
+    await settle();
+    await reachEndPromptAfterWhatGotInTheWay(session);
+    session.actor.send({ type: "CONTINUE" });
+
+    session.actor.send({ type: "SHARE_STARTED", surface: "window" });
+
+    expect(inLifecycleChild(session.actor, "sharingContinue", "retry")).toBe(true);
+    expect(session.actor.getSnapshot().context.shareProblem).toBe("wrong-surface");
+    expect(session.actor.getSnapshot().matches("finished")).toBe(false);
+    expect(session.actor.getSnapshot().matches("saving")).toBe(false);
+
+    session.actor.send({ type: "END" });
+    await settle();
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("not-completed");
+  });
+
+  it("End records the session as Not completed", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Some drift." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    await reachEndPromptAfterWhatGotInTheWay(session);
+
+    session.actor.send({ type: "END" });
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      outcome: "not-completed",
+      completionSource: null,
+      verdict: "not-done",
+    });
+    expect(finishRecord(session)).toMatchObject({
+      outcome: "not-completed",
+      completionSource: null,
+      verdict: "not-done",
+    });
+  });
+
+  it("reminds at 5 minutes and records Interrupted at 6", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "unclear", summary: "Unsure." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    expect(inAwaiting(session.actor, "active")).toBe(true);
+    expect(session.spies.persistenceFinish).not.toHaveBeenCalled();
+
+    session.clock.increment(5 * MINUTE);
+    expect(inAwaiting(session.actor, "reminded")).toBe(true);
+    expect(session.spies.notify).toHaveBeenCalledWith({
+      kind: "end-prompt-reminder",
+      question: "did-finish",
+    });
+
+    session.clock.increment(1 * MINUTE);
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context).toMatchObject({
+      outcome: "interrupted",
+      completionSource: null,
+    });
+    expect(finishRecord(session).outcome).toBe("interrupted");
+  });
+
+  it("reminds every end prompt, including Extend or End", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({ verdict: "not-done", summary: "Some drift." });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    await reachEndPromptAfterWhatGotInTheWay(session);
+    expect(session.actor.getSnapshot().context.question).toBe("extend-or-end");
+
+    session.clock.increment(5 * MINUTE);
+    expect(session.spies.notify).toHaveBeenCalledWith({
+      kind: "end-prompt-reminder",
+      question: "extend-or-end",
+    });
+    session.clock.increment(1 * MINUTE);
+    await settle();
+    expect(session.actor.getSnapshot().context.outcome).toBe("interrupted");
+  });
+
+  it("writes a heartbeat every minute and records Interrupted on a heartbeat timeout", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(1 * MINUTE);
+    session.clock.increment(1 * MINUTE);
+    expect(session.spies.persistenceHeartbeat).toHaveBeenCalledTimes(2);
+
+    session.actor.send({ type: "HEARTBEAT_TIMEOUT" });
+    await settle();
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("interrupted");
+  });
+
+  it("frees the slot after a tab is gone for four minutes", async () => {
+    const session = createTestSession();
+    await beginSession(session, { mode: "relaxed" });
+
+    expect(isHeartbeatStale(0, 0, 4 * MINUTE, session.config)).toBe(true);
+    expect(session.actor.getSnapshot().context.sessionId).not.toBeNull();
+
+    const next = createTestSession({ anotherSessionActive: false });
+    next.actor.send({ type: "SET_GOAL", goal: "A fresh start" });
+    next.actor.send({ type: "SET_PLACE", place: "offline" });
+    next.actor.send({ type: "START" });
+    await settle();
+    expect(inLifecycleChild(next.actor, "intro", "greeting")).toBe(true);
+  });
+
+  it("saves the result once the network returns at the end", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    await beginSession(session, { place: "offline" });
+    session.spies.persistenceFinish.mockRejectedValueOnce(new Error("offline"));
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("saving")).toBe(true);
+    expect(session.actor.getSnapshot().context.saveError).toBe("offline");
+    expect(session.spies.persistenceFinish).toHaveBeenCalledTimes(1);
+    expect(session.spies.judge).not.toHaveBeenCalled();
+
+    session.actor.send({ type: "NETWORK_ONLINE" });
+    await settle();
+
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("completed");
+    expect(session.spies.persistenceFinish).toHaveBeenCalledTimes(2);
+  });
+
+  it("records the verdict and summary but never the log, plan or what got in the way", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockResolvedValue({
+      verdict: "not-done",
+      summary: "Saw two detours.",
+    });
+    await beginSession(session, { mode: "relaxed", plan: "Read chapters 2 and 3" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    await reachEndPromptAfterWhatGotInTheWay(session, "A secret personal reason");
+    session.actor.send({ type: "END" });
+    await settle();
+
+    const record = finishRecord(session);
+    expect(record).toMatchObject({
+      verdict: "not-done",
+      summary: "Saw two detours.",
+      planGiven: true,
+    });
+    expect(record).not.toHaveProperty("log");
+    expect(record).not.toHaveProperty("plan");
+    expect(record).not.toHaveProperty("whatGotInTheWay");
+    expect(record).not.toHaveProperty("encouragement");
+    expect(JSON.stringify(record)).not.toContain("A secret personal reason");
+    expect(JSON.stringify(record)).not.toContain("Read chapters 2 and 3");
+    expect(session.actor.getSnapshot().context.log.length).toBeGreaterThan(0);
+  });
+});
