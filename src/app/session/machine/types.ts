@@ -368,12 +368,20 @@ export interface SessionDeps {
     send(notification: SessionNotification): void;
   };
   screen: {
+    /** Starts scheduling reads; `send` receives FRAME_READ or MODEL_LOST. */
     watch(send: (event: SessionScreenEvent) => void): void;
+    /**
+     * Stops delivery immediately, including a read that is still in flight.
+     * The machine calls it only after `settle()` has resolved, so the last
+     * FRAME_READ is never lost. It must still be safe to call when no watch
+     * is running (the machine stops once, on the way out).
+     */
     unwatch(): void;
     /**
      * Resolves when a screen read that was already running has finished
-     * (PRD 9.7). The end flow shows thinking until then; any last FRAME_READ
-     * must be sent before this resolves.
+     * (PRD 9.7): the in-flight frame has been delivered as FRAME_READ before
+     * this resolves, and no later frame will be delivered. The end flow shows
+     * thinking until then.
      */
     settle(): Promise<void>;
     /** Stop reading Nano without ending the screen share (model issue). */

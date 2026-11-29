@@ -152,7 +152,7 @@ stateDiagram-v2
 
 **Timers.** XState delays drive the workout timer, idle and idle repeats, the heartbeat and the end-prompt reminder/interrupt; tests use `SimulatedClock`. Elapsed session time is monotonic, so changing the computer clock cannot stretch it. Firestore stamps recorded times with `serverTimestamp()`.
 
-**The last screen read.** When the end flow starts, the watcher stops scheduling and the machine waits in `settling` for a read already running (PRD 9.7). Any last `FRAME_READ` is added to the log without a nudge, and only then does the judge run; `judging` is the thinking state. An Extend restarts the watcher on the same share; a Continue asks for a new whole-screen share.
+**The last screen read.** When the end flow starts, the watcher stops scheduling and the machine waits in `settle` for a read already running (PRD 9.7). The watcher contract: `settle()` resolves only after the in-flight frame has been delivered as `FRAME_READ` and no later frame will arrive; `unwatch()` stops delivery at once, so the machine calls it only after `settle()` has resolved. Any last `FRAME_READ` is added to the log without a nudge, and only then does the judge run; `judging` is the thinking state. The fake watcher enforces the same contract. An Extend restarts the watcher on the same share; a Continue asks for a new whole-screen share.
 
 **Decisions where the PRD leaves room.**
 - The timed session starts when the whole-screen share is accepted (on-screen) or after the intro (offline); setup and intro are not counted. `End` on the first Share screen cancels without a record, because the user is backing out before a session starts.

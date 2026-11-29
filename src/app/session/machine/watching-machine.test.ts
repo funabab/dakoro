@@ -339,17 +339,18 @@ describe("9.6 on-screen sessions", () => {
     expect(session.spies.notify).not.toHaveBeenCalled();
   });
 
-  it("stops reading when the end flow starts", async () => {
+  it("unwatches only after the last screen read has settled", async () => {
     const session = createTestSession({ settings: { autoOpenPip: false } });
     await beginSession(session, { mode: "relaxed" });
     session.clock.increment(25 * MINUTE);
     await settle();
 
-    expect(session.spies.screenUnwatch).toHaveBeenCalled();
-
-    frame(session, "off-task", 0);
-    expect(session.actor.getSnapshot().context.watch.offTaskFrames).toBe(0);
+    expect(session.spies.screenUnwatch).toHaveBeenCalledOnce();
     expect(inLifecycle(session.actor, "watching")).toBe(false);
+    expect(() =>
+      session.emitScreen({ type: "FRAME_READ", verdict: "off-task", changed: true }),
+    ).toThrow("The screen watcher is not running");
+    expect(session.actor.getSnapshot().context.watch.offTaskFrames).toBe(0);
   });
 
   it("prepares the nudge lines before sharing starts", async () => {

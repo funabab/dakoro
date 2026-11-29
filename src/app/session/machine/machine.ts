@@ -712,7 +712,7 @@ export function createSessionMachine(deps: SessionDeps) {
           HEARTBEAT_TIMEOUT: {
             guard: "sessionStarted",
             target: "#session.saving",
-            actions: "interruptSession",
+            actions: ["interruptSession", "stopWatching"],
           },
         },
         states: {
@@ -957,8 +957,9 @@ export function createSessionMachine(deps: SessionDeps) {
               watching: {
                 id: "watching",
                 initial: "active",
+                // unwatch is deliberately not an exit action: the end flow
+                // waits for the last read, and only then stops delivery.
                 entry: ["beginActivePhase", "startWatching"],
-                exit: "stopWatching",
                 after: {
                   untilTimeUp: { target: "#ending", actions: "timeUp" },
                 },
@@ -1090,8 +1091,8 @@ export function createSessionMachine(deps: SessionDeps) {
                     },
                     invoke: {
                       src: "settleScreen",
-                      onDone: "route",
-                      onError: "route",
+                      onDone: { target: "route", actions: "stopWatching" },
+                      onError: { target: "route", actions: "stopWatching" },
                     },
                     on: {
                       FRAME_READ: { actions: "recordFinalFrame" },

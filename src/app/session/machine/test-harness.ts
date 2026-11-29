@@ -46,7 +46,11 @@ export function createFakeSessionDeps(now: () => number) {
   const screenWatch = vi.fn((send: (event: SessionScreenEvent) => void): void => {
     emitScreen = send;
   });
-  const screenUnwatch = vi.fn((): void => undefined);
+  // The contract: unwatch stops delivery at once. The machine only calls it
+  // after settle has resolved, so an in-flight frame is never dropped.
+  const screenUnwatch = vi.fn((): void => {
+    emitScreen = null;
+  });
   const screenSettle = vi.fn(async (): Promise<void> => undefined);
   const screenPause = vi.fn((): void => undefined);
   const screenResume = vi.fn((): void => undefined);
@@ -83,7 +87,7 @@ export function createFakeSessionDeps(now: () => number) {
   return {
     deps,
     emitScreen: (event: SessionScreenEvent) => {
-      if (!emitScreen) throw new Error("The screen watcher has not started");
+      if (!emitScreen) throw new Error("The screen watcher is not running");
       emitScreen(event);
     },
     spies: {

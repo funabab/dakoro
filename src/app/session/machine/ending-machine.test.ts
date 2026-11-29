@@ -133,12 +133,15 @@ describe("9.7 end of session", () => {
     expect(inEnding(session.actor, "settle")).toBe(true);
     expect(session.spies.judge).not.toHaveBeenCalled();
 
-    session.actor.send({
+    // The watcher has not been unwatched yet, so the in-flight frame still
+    // arrives through the callback it was given, as the contract promises.
+    session.emitScreen({
       type: "FRAME_READ",
       verdict: "off-task",
       changed: true,
       note: "The last frame showed a video",
     });
+    expect(session.spies.screenUnwatch).not.toHaveBeenCalled();
     expect(session.actor.getSnapshot().context.log).toContainEqual(
       expect.objectContaining({ kind: "off-task", note: "The last frame showed a video" }),
     );
@@ -146,6 +149,10 @@ describe("9.7 end of session", () => {
 
     resolveSettle?.();
     await settle();
+    expect(session.spies.screenUnwatch).toHaveBeenCalledOnce();
+    expect(() =>
+      session.emitScreen({ type: "FRAME_READ", verdict: "on-task", changed: true }),
+    ).toThrow("The screen watcher is not running");
     expect(session.spies.judge).toHaveBeenCalledOnce();
     expect(session.spies.judge.mock.calls[0]?.[0].log).toContainEqual(
       expect.objectContaining({ kind: "off-task", note: "The last frame showed a video" }),
