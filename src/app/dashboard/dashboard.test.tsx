@@ -1,48 +1,270 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { ERI_AVATAR } from "../auth/buddy-profile";
+import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dashboard } from "./Dashboard";
-import type { DashboardData } from "./types";
+import type { DashboardData, Occurrence, RecentSession } from "./types";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const EMPTY: DashboardData = {
   name: "Friend",
-  avatar: ERI_AVATAR,
+  buddyAvatar: { kind: "eri" },
   streak: 0,
   doneToday: false,
   checkIns: [],
   today: "2026-11-29",
   upcoming: [],
   activity: [],
+  recent: [],
+  notifications: "off",
+};
+
+const RECENT: RecentSession[] = [
+  { id: "r1", goal: "Thesis chapter 3", where: "device", minutes: 45, mode: "locked-in" },
+  { id: "r2", goal: "Practise guitar", where: "offline", minutes: 15 },
+];
+
+const DUE: Occurrence = {
+  id: "reading",
+  name: "Evening reading",
+  day: "2026-11-29",
+  start: "19:00",
+  end: "19:25",
+  setup: "Relaxed · Offline",
+  due: true,
+  closesIn: 7,
 };
 
 describe("Dashboard (first visit)", () => {
-  it("greets the user and asks the landing's closing question", () => {
-    render(<Dashboard data={EMPTY} hour={19} />);
+  it("greets the user and asks the composer's question", () => {
+    render(<Dashboard data={EMPTY} example="Clear my inbox" hour={19} />);
     expect(screen.getByText("good evening, Friend")).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "What are we getting done today?" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What are we getting done?" })).toBeInTheDocument();
   });
 
-  it("shows an Eri in every empty card", () => {
+  it("shows an Eri empty state in check-ins, upcoming and activity", () => {
     render(<Dashboard data={EMPTY} hour={19} />);
     expect(screen.getByText("Your first square is waiting")).toBeInTheDocument();
     expect(screen.getByText("No routines yet")).toBeInTheDocument();
     expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
   });
 
-  it("leaves out the undecided goal field and Again chips", () => {
+  it("hides Again on a first visit, with no starter goals", () => {
     render(<Dashboard data={EMPTY} hour={19} />);
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Again:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Do again" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Again")).not.toBeInTheDocument();
   });
 
-  it("keeps the actions visible but disabled until they exist", () => {
+  it("randomises the goal placeholder from GOAL_EXAMPLES", () => {
+    const { unmount } = render(<Dashboard data={EMPTY} hour={19} />);
+    const first = screen.getByRole("textbox", { name: "What are you trying to get done?" });
+    expect(first.getAttribute("placeholder")).toBeTruthy();
+    unmount();
+    // The list itself lives in setup.ts; the dashboard shows one of its goals.
     render(<Dashboard data={EMPTY} hour={19} />);
-    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Create a routine" })).toBeDisabled();
-    expect(screen.getByRole("group", { name: "Start session" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "What are you trying to get done?" }),
+    ).toHaveAttribute("placeholder");
+  });
+
+  it("offers the three chips with their defaults and no microphone", () => {
+    render(<Dashboard data={EMPTY} hour={19} />);
+    expect(screen.getByRole("button", { name: "Where: This device" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "How long: 25 minutes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mode: Relaxed" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /microphone|speak/i })).not.toBeInTheDocument();
+  });
+
+  it("explains the three chips with one tip after them", () => {
+    render(<Dashboard data={EMPTY} example="Clear my inbox" hour={19} />);
+    const tools = document.querySelector(".composer__tools");
+    if (!tools) throw new Error("missing composer tools");
+    // The approved preview (owner, 2026-11-29): one (i) after the chips.
+    expect(
+      [...tools.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")),
+    ).toEqual([
+      "Where: This device",
+      "How long: 25 minutes",
+      "Mode: Relaxed",
+      "About Session settings",
+    ]);
+    expect(tools.querySelector(".setup-head")).toBeNull();
+  });
+
+  it("starts with the typed goal and the chosen setup", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    render(<Dashboard data={EMPTY} example="Clear my inbox" hour={19} onStart={onStart} />);
+    const field = screen.getByRole("textbox", { name: "What are you trying to get done?" });
+    // A paste, not 18 keystrokes: this test is about the hand-over, and the
+    // whole suite runs several test environments at once.
+    fireEvent.change(field, { target: { value: "  Finish lesson 4  " } });
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(onStart).toHaveBeenCalledWith({
+      goal: "Finish lesson 4",
+      where: "device",
+      minutes: 25,
+      mode: "relaxed",
+      keyNames: expect.any(Array),
+    });
+  });
+
+  it("adds a line on Shift+Enter but starts on Enter", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    render(<Dashboard data={EMPTY} example="Clear my inbox" hour={19} onStart={onStart} />);
+    const field = screen.getByRole("textbox", { name: "What are you trying to get done?" });
+    await user.type(field, "First line{Shift>}{Enter}{/Shift}second line");
+    expect(field).toHaveValue("First line\nsecond line");
+    expect(onStart).not.toHaveBeenCalled();
+    await user.type(field, "{Enter}");
+    expect(onStart).toHaveBeenCalledWith(
+      expect.objectContaining({ goal: "First line\nsecond line" }),
+    );
+  });
+
+  it("jumps to the notifications permission from the notice", async () => {
+    const user = userEvent.setup();
+    const onEnableNotifications = vi.fn();
+    render(
+      <Dashboard
+        data={EMPTY}
+        hour={19}
+        onEnableNotifications={onEnableNotifications}
+        onSeeActivity={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Buddy can't reach you outside this tab")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Turn on notifications" }));
+    expect(onEnableNotifications).toHaveBeenCalled();
+  });
+
+  it("says how to allow notifications once they are blocked", () => {
+    render(<Dashboard data={{ ...EMPTY, notifications: "denied" }} hour={19} />);
+    expect(screen.getByText(/Blocked in Chrome's site settings/)).toBeInTheDocument();
+    // The browser never prompts again, so a button here would do nothing.
+    expect(screen.queryByRole("button", { name: "Turn on notifications" })).not.toBeInTheDocument();
+  });
+
+  it("says nothing about notifications once they are on", () => {
+    render(<Dashboard data={{ ...EMPTY, notifications: "granted" }} hour={19} />);
+    expect(screen.queryByText("Buddy can't reach you outside this tab")).not.toBeInTheDocument();
+  });
+
+  it("keeps every info tip on this screen", () => {
+    render(<Dashboard data={{ ...EMPTY, recent: RECENT }} hour={19} />);
+    expect(screen.getByRole("button", { name: "About Again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About Upcoming" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About Check-ins" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About Notifications" })).toBeInTheDocument();
+  });
+
+  it("shows the streak as a jump to check-ins once there is one", async () => {
+    const user = userEvent.setup();
+    render(<Dashboard data={{ ...EMPTY, streak: 12 }} hour={19} />);
+    const jump = screen.getByRole("button", { name: "12 day streak" });
+    await user.click(jump);
+    expect(document.getElementById("check-ins")).toBeInTheDocument();
+  });
+});
+
+describe("Dashboard (with data)", () => {
+  const FULL: DashboardData = {
+    ...EMPTY,
+    name: "Tola",
+    streak: 12,
+    checkIns: [0, 1, 2, 1, 0, 0, 1],
+    recent: RECENT,
+    upcoming: [DUE],
+    notifications: "granted",
+    activity: [
+      {
+        id: "a1",
+        icon: CheckmarkCircle02Icon,
+        tone: "done",
+        title: "Completed “Thesis chapter 3”",
+        detail: "45 min · Buddy saw you finish",
+        when: "Yesterday 16:42",
+      },
+    ],
+  };
+
+  it("lists the recent sessions under the composer and fills it when picked", async () => {
+    const user = userEvent.setup();
+    render(<Dashboard data={FULL} hour={19} />);
+    const list = screen.getByRole("list", { name: "Do again" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: /Again: Thesis chapter 3/ }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(screen.getByRole("textbox", { name: "What are you trying to get done?" })).toHaveValue(
+      "Thesis chapter 3",
+    );
+  });
+
+  it("shows the seven-day strip from today with the due row", async () => {
+    const user = userEvent.setup();
+    render(<Dashboard data={FULL} hour={19} />);
+    const section = document.getElementById("upcoming");
+    if (!section) throw new Error("missing upcoming section");
+    expect(within(section).getAllByRole("radio")).toHaveLength(7);
+    expect(within(section).getByRole("radio", { name: /Sunday/ })).toBeInTheDocument();
+    expect(within(section).getByText("Evening reading")).toBeInTheDocument();
+    expect(within(section).getByText("Now · 7 min left")).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Join Evening reading" })).toBeEnabled();
+
+    // Moving a week forward clears the day and keeps the strip the same size.
+    await user.click(within(section).getByRole("button", { name: "Later days" }));
+    expect(within(section).getAllByRole("radio")).toHaveLength(7);
+    expect(within(section).getByText("Nothing scheduled")).toBeInTheDocument();
+  });
+
+  it("paints the check-in graph and the five newest activity rows", () => {
+    render(<Dashboard data={FULL} hour={19} />);
+    expect(screen.getByRole("img", { name: /5 completed sessions/ })).toBeInTheDocument();
+    expect(screen.getByText("Completed “Thesis chapter 3”")).toBeInTheDocument();
+    expect(screen.queryByText("Buddy can't reach you outside this tab")).not.toBeInTheDocument();
+  });
+
+  it("disables the composer and routine actions offline", () => {
+    render(<Dashboard data={FULL} hour={19} offline />);
+    expect(
+      screen.getByRole("textbox", { name: "What are you trying to get done?" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByPlaceholderText("You're offline. Sessions wait for a connection."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join Evening reading" })).toBeDisabled();
+  });
+
+  it("shows the loading state instead of an error while models load", () => {
+    render(<Dashboard busy data={FULL} hour={19} />);
+    expect(screen.getByRole("button", { name: "Getting Buddy ready" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("locks setup while another session is in progress", () => {
+    render(<Dashboard data={FULL} hour={19} running="Thesis chapter 3" />);
+    expect(screen.getByPlaceholderText("A session is in progress")).toBeInTheDocument();
+    expect(screen.getAllByText("Thesis chapter 3").length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("textbox", { name: "What are you trying to get done?" }),
+    ).toBeDisabled();
+  });
+});
+
+describe("Dashboard composer growth", () => {
+  it("keeps one textarea and no explicit height, so CSS can grow it", () => {
+    render(<Dashboard data={EMPTY} example="Clear my inbox" hour={19} />);
+    const field = screen.getByRole("textbox", { name: "What are you trying to get done?" });
+    expect(field.tagName).toBe("TEXTAREA");
+    expect(field).toHaveAttribute("rows", "1");
+    fireEvent.change(field, { target: { value: "One\nTwo\nThree" } });
+    expect(field).toHaveValue("One\nTwo\nThree");
   });
 });

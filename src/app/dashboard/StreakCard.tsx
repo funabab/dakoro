@@ -1,8 +1,9 @@
 import { Card } from "@heroui/react";
 import { Emoji } from "../../design-system/Emoji";
+import { InfoTip } from "../InfoTip";
 import { EriEmpty } from "./EriEmpty";
 
-const WEEKS = 18;
+const WEEKS = 20;
 const DAY_MS = 86_400_000;
 
 /** Monday-first weekday index (0 to 6) of a UTC date. */
@@ -55,9 +56,19 @@ export function StreakCard({
   const days = checkIns.filter((count) => count > 0).length;
   const empty = sessions === 0;
   return (
-    <Card className="dash-streak">
+    <Card className="dash-streak" id="check-ins" tabIndex={-1}>
       <Card.Header className="dash-card__head">
-        <Card.Title>Check-ins</Card.Title>
+        <Card.Title>
+          <span className="info-line">
+            <span>Check-ins</span>
+            <InfoTip
+              content={{
+                text: "One square per day. Darker squares mean more completed sessions. Only completed sessions count toward your streak.",
+              }}
+              label="Check-ins"
+            />
+          </span>
+        </Card.Title>
         {empty ? null : (
           <p className="dash-streak__count">
             <Emoji name="fire" size={24} />
@@ -68,7 +79,7 @@ export function StreakCard({
       <Card.Content>
         {empty ? (
           <EriEmpty pose="sleep" title="Your first square is waiting">
-            Finish a session and today lights up. A day with one keeps your streak going.
+            Finish a session and today lights up.
           </EriEmpty>
         ) : (
           <p className="dash-streak__hint">

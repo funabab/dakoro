@@ -466,7 +466,7 @@ Acceptance:
 ### 9.11 Routines (P1)
 
 **Creating and editing.**
-- A routine is a session setup on a schedule: the goal, where the task is, the mode, the duration and the key names (prepared from the goal when the routine is created, and editable), plus when it repeats (daily, twice a week, yearly and so on), with the same flexibility as a calendar event.
+- A routine is a session setup on a schedule: a short name (made from the goal if left empty), the goal, where the task is, the mode, the duration and the key names (prepared from the goal when the routine is created, and editable), plus when it repeats (daily, twice a week, yearly and so on), with the same flexibility as a calendar event.
 - A routine's occurrences count from the moment it is created. If it is created before today's start time, today's occurrence counts. If it is created after today's start time, even within what would be the join window, the first occurrence is the next scheduled one.
 - Everything in a routine can be edited, schedule included. Edits apply from the next occurrence; an occurrence already in its join window keeps the old setup.
 - Deleting a routine is a soft delete. Its upcoming occurrences are removed, but its past activity entries, session records and the awards it helped earn stay.
@@ -560,7 +560,7 @@ All settings are saved to the user's account and follow them across devices, inc
 **Models and storage**
 - Model loading: **Eager** (default), loading in the background as soon as the app opens; or **When starting a session**, loading once the user starts setting up a session or joins a routine occurrence.
 - Model unloading: **Never** (default); or **After a period unused**, unloading when the models haven't been used for a set number of minutes (minimum 1).
-- Status of each on-device model in this browser (Gemini Nano, the Phonon voice, Chrome's speech pack), with download or remove.
+- Status of each on-device model in this browser (Gemini Nano, the Phonon voice, Chrome's speech pack), with a download button when one is missing. There is no remove: a web page can't remove Gemini Nano or Chrome's speech pack, so the browser manages that storage for all three.
 
 **Account and data**
 - Guests see "Sign in with Google" and "Delete my data". There is no sign-out for guests.

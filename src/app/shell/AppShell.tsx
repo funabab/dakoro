@@ -1,6 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { env } from "~/config/runtime";
 import { useModelStatus } from "../model-status";
+import { SetupModal } from "../session-setup/SetupModal";
+import { DEFAULT_SETUP } from "../session-setup/setup";
+import { useStartSession } from "../session-setup/useStartSession";
 import type { ShellUser } from "./nav";
 import { PhoneMenu } from "./PhoneMenu";
 import { Sidebar } from "./Sidebar";
@@ -46,6 +50,10 @@ export function AppShell({ variant, user, onSignOut, children }: AppShellProps) 
  * The approved sidebar B: a collapsible rail on desktop and a menu button
  * with a drawer on phones. There is no top bar (the owner ruled out a
  * full-width bar with a bottom border for our rounded language).
+ *
+ * Start session opens the setup modal over whatever page the user is on
+ * (owner, round 4); the dashboard's composer is the other way into setup,
+ * and both hand over the same `SessionSetup`.
  */
 function SignedInShell({
   user,
@@ -60,11 +68,14 @@ function SignedInShell({
   const model = useModelStatus();
   const online = useOnline();
   const navigate = useNavigate();
+  const { start, busy } = useStartSession();
+  const [setupOpen, setSetupOpen] = useState(false);
   const nav = {
     user,
     model,
     offline: !online,
     onSignOut,
+    onStart: () => setSetupOpen(true),
     onSettings: () => void navigate({ to: "/app/settings", search: true }),
   };
 
@@ -80,6 +91,17 @@ function SignedInShell({
         {children}
       </main>
       <PhoneMenu {...nav} />
+      <SetupModal
+        busy={busy}
+        defaults={DEFAULT_SETUP}
+        isOpen={setupOpen}
+        maxMinutes={env.VITE_MAX_SESSION_MINUTES}
+        onOpenChange={setSetupOpen}
+        onStart={(setup) => {
+          setSetupOpen(false);
+          start(setup);
+        }}
+      />
     </div>
   );
 }

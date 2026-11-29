@@ -2,7 +2,7 @@ import { AnchorIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type MotionValue, motion as m, useMotionValueEvent, useTransform } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { STICKER_ART } from "../../../landing/sticker-art";
+import { ERI_ART, type EriArtEntry } from "../../eri-art";
 import {
   type DownloadPhase,
   type MotionPreference,
@@ -18,6 +18,24 @@ const SIZES = {
   s: { height: 116, eri: 64, pad: 30, stop: 32, flag: [18, 23], anchor: 18 },
   m: { height: 144, eri: 80, pad: 36, stop: 40, flag: [22, 29], anchor: 22 },
 } as const;
+
+/**
+ * Every pose Eri can take on the trail, stacked in one box; one shows at a
+ * time. All of them come from the app's pose set, drawn at one scale on
+ * one baseline. The walk has two frames.
+ */
+const POSES: readonly {
+  name: "wave" | "think" | "walk" | "cheer" | "oops";
+  art: EriArtEntry;
+  frame?: "a" | "b";
+}[] = [
+  { name: "wave", art: ERI_ART["eri-wave"] },
+  { name: "think", art: ERI_ART["eri-think"] },
+  { name: "walk", art: ERI_ART["eri-walk-a"], frame: "a" },
+  { name: "walk", art: ERI_ART["eri-walk-b"], frame: "b" },
+  { name: "cheer", art: ERI_ART["eri-cheer"] },
+  { name: "oops", art: ERI_ART["eri-oops"] },
+];
 
 function trailPath(width: number, height: number, pad: number) {
   const x0 = pad;
@@ -38,17 +56,26 @@ function trailPath(width: number, height: number, pad: number) {
  * them. Flags pop up at each quarter and the anchor (ìdákọ̀ró, the name's
  * root) waits at the end. Eri hops while a report carries them forward and
  * stands still between reports, so nothing moves on its own.
+ *
+ * Eri waves before the start, thinks while Chrome reports nothing, walks
+ * while downloading and cheers at the end. The walk is two frames that
+ * share a baseline: CSS swaps them once per hop, on the landing, and
+ * reduced motion shows the first frame only. `failed` shows the "oops"
+ * pose in place of the wave.
  */
 export function TrailArt({
   progress,
   phase,
   motion,
   size,
+  failed = false,
 }: {
   progress: MotionValue<number>;
   phase: DownloadPhase;
   motion: MotionPreference;
   size: ProgressSize;
+  /** The step went wrong and is waiting to be tried again (phase `idle`). */
+  failed?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const pathRef = useRef<SVGPathElement>(null);
@@ -98,14 +125,21 @@ export function TrailArt({
     setReached(countReached(progress.get()));
   }, [d]);
 
+  // Eri walks the last stretch too, and cheers on arriving.
   const pose =
     phase === "done"
-      ? "cheer"
+      ? moving && motion === "full"
+        ? "walk"
+        : "cheer"
       : phase === "idle"
-        ? "wave"
-        : phase === "starting" || phase === "finishing"
-          ? "think"
-          : "point";
+        ? failed
+          ? "oops"
+          : "wave"
+        : phase === "error"
+          ? "oops"
+          : phase === "starting" || phase === "finishing"
+            ? "think"
+            : "walk";
   const end = points[MILESTONES.length];
 
   return (
@@ -161,23 +195,21 @@ export function TrailArt({
       ) : null}
       <span className="trail__eri" ref={eriRef} style={{ width: dims.eri, height: dims.eri }}>
         <span className="trail__eri-body">
-          {(["wave", "think", "point", "cheer"] as const).map((name) => {
-            const art = STICKER_ART[`eri-${name}`];
-            return (
+          {POSES.map(({ name, art, frame }) => (
+            <picture data-active={pose === name || undefined} data-frame={frame} key={art.id}>
+              <source sizes={`${dims.eri}px`} srcSet={art.avifSrcset} type="image/avif" />
               <img
                 alt=""
-                data-active={pose === name || undefined}
                 decoding="async"
                 draggable={false}
                 height={dims.eri}
-                key={name}
                 sizes={`${dims.eri}px`}
                 src={art.src}
                 srcSet={art.webpSrcset}
                 width={dims.eri}
               />
-            );
-          })}
+            </picture>
+          ))}
         </span>
       </span>
     </div>

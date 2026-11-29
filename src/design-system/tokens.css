@@ -169,6 +169,19 @@
     --surface-shadow: 0 0 0 0 transparent;
     --overlay-shadow: 0 0 0 0 transparent;
     --field-shadow: 0 0 0 0 transparent;
+
+    /*
+     * One stacking scale for every overlay (owner, 2026-11-29). Tips must
+     * paint above the overlay they open from, so tooltips sit above
+     * popovers, and both above modals and drawers.
+     */
+    --z-base: 0;
+    --z-sticky: 10;
+    --z-drawer: 1000;
+    --z-modal: 1100;
+    --z-popover: 1200;
+    --z-tooltip: 1300;
+    --z-toast: 1400;
   }
 }
 

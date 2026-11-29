@@ -1,0 +1,185 @@
+import { expect, type Page, test } from "@playwright/test";
+
+/** The gate's focus move lands on the dashboard's heading. */
+async function signInAndFinishBuddySetup(page: Page) {
+  await page.goto("/app?fakeChecks=all-ok");
+  await page.getByRole("button", { name: "Continue as guest" }).click();
+  await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page.locator("#dash-title")).toBeVisible();
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+async function boxOf(page: Page, selector: string): Promise<Box> {
+  const box = await page.locator(selector).first().boundingBox();
+  if (!box) throw new Error(`No box for ${selector}`);
+  return box;
+}
+
+function expectSameBox(before: Box, after: Box, what: string) {
+  for (const edge of ["x", "y", "width", "height"] as const) {
+    expect(Math.abs(before[edge] - after[edge]), `${what}.${edge} moved`).toBeLessThanOrEqual(0.5);
+  }
+}
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const) {
+  test(`@dashboard composer typing, chips and start at ${viewport.width}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await signInAndFinishBuddySetup(page);
+
+    // First visit: Again is hidden, the empty states carry Eri.
+    await expect(page.getByText("No routines yet")).toBeVisible();
+    await expect(page.getByText("Your first square is waiting")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Do again" })).toHaveCount(0);
+
+    const field = page.getByRole("textbox", { name: "What are you trying to get done?" });
+    await field.click();
+    await page.keyboard.type("Finish lesson 4");
+    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.type("then read it back");
+    await expect(field).toHaveValue("Finish lesson 4\nthen read it back");
+
+    // The chips hold the defaults and open their choices.
+    await expect(page.getByRole("button", { name: "Where: This device" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "How long: 25 minutes" })).toBeVisible();
+    await page.getByRole("button", { name: "Mode: Relaxed" }).click();
+    await page.getByRole("menuitemradio", { name: /Focused/ }).click();
+    await expect(page.getByRole("button", { name: "Mode: Focused" })).toBeVisible();
+
+    await page.locator(".composer").getByRole("button", { name: "Start session" }).click();
+
+    // Setup hands the session screen exactly this; nothing pretends to run.
+    await expect(page).toHaveURL(/\/app\/session/);
+    await expect(page.getByRole("heading", { name: "Sessions are coming next" })).toBeVisible();
+    await expect(page.getByText(/Finish lesson 4\s+then read it back/)).toBeVisible();
+    await expect(page.getByText("This device")).toBeVisible();
+    await expect(page.getByText("25 minutes")).toBeVisible();
+    await expect(page.getByText("Focused")).toBeVisible();
+
+    await page.getByRole("button", { name: "Back to dashboard" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+  });
+
+  test(`@setup the modal from the sidebar keeps its rows in place at ${viewport.width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await signInAndFinishBuddySetup(page);
+
+    if (viewport.width <= 860) {
+      await page.getByRole("button", { name: "Menu" }).click();
+      await page
+        .getByRole("dialog", { name: "Menu" })
+        .getByRole("button", { name: "Start session" })
+        .click();
+    } else {
+      await page
+        .getByRole("complementary", { name: "App" })
+        .getByRole("button", { name: "Start session" })
+        .click();
+    }
+
+    const dialog = page.getByRole("dialog", { name: "Start a session" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "What are we getting done?" })).toBeVisible();
+    // The owner's tips, on every row.
+    for (const name of ["Where", "How long", "Mode"]) {
+      await expect(dialog.getByRole("button", { name: `About ${name}` })).toBeVisible();
+    }
+
+    // The Watching-for row reserves its place: typing moves nothing.
+    const watchingBefore = await boxOf(page, '[data-watching="true"]');
+    const actionsBefore = await boxOf(page, ".setup-form__actions");
+    await dialog
+      .getByRole("textbox", { name: "What are we getting done?" })
+      .fill("Thesis chapter 3");
+    await expect(dialog.getByText("Watching for")).toBeVisible();
+    expectSameBox(watchingBefore, await boxOf(page, '[data-watching="true"]'), "watching row");
+    expectSameBox(actionsBefore, await boxOf(page, ".setup-form__actions"), "actions");
+
+    // The duration the user typed reaches the session screen.
+    const minutes = dialog.getByRole("textbox", { name: "Minutes" });
+    await minutes.fill("30");
+    await minutes.blur();
+    await dialog.getByRole("button", { name: /Start session/ }).click();
+
+    await expect(page).toHaveURL(/\/app\/session/);
+    // The goal is the summary's first value; the fallback key names repeat it
+    // in lower case, so match the exact case of the typed goal.
+    await expect(page.getByText("Thesis chapter 3", { exact: true })).toBeVisible();
+    await expect(page.getByText("30 minutes")).toBeVisible();
+    await expect(page.getByText("Relaxed")).toBeVisible();
+  });
+
+  test(`@dashboard the composer grows without moving the page at ${viewport.width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await signInAndFinishBuddySetup(page);
+
+    const composer = await boxOf(page, ".composer");
+    const field = page.getByRole("textbox", { name: "What are you trying to get done?" });
+    await field.fill("One\nTwo\nThree\nFour\nFive");
+
+    // The box grows downwards; its top edge, and the greeting above it, stay.
+    const grown = await boxOf(page, ".composer");
+    expect(Math.abs(grown.y - composer.y), "composer top moved").toBeLessThanOrEqual(0.5);
+    expect(grown.height, "composer did not grow").toBeGreaterThan(composer.height);
+    expect(Math.abs(grown.x - composer.x), "composer left moved").toBeLessThanOrEqual(0.5);
+  });
+}
+
+test("@dashboard the notifications notice asks for permission and never blocks", async ({
+  page,
+}) => {
+  await signInAndFinishBuddySetup(page);
+  await expect(page.getByText("Buddy can't reach you outside this tab")).toBeVisible();
+  await expect(page.getByRole("button", { name: "About Notifications" })).toBeVisible();
+  await page.getByRole("button", { name: "Turn on notifications" }).click();
+  // A denied permission is fine: the app stays fully usable (PRD 9.3).
+  await expect(
+    page.getByRole("textbox", { name: "What are you trying to get done?" }),
+  ).toBeEnabled();
+});
+
+test("@dashboard the notice is gone when the browser already allows notifications", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["notifications"]);
+  await signInAndFinishBuddySetup(page);
+  await expect(page.getByText("Buddy can't reach you outside this tab")).toHaveCount(0);
+});
+
+test("@dashboard the first visit asks for notifications once", async ({ page }) => {
+  // Count the asks across reloads; the app's own once-only flag lives in
+  // localStorage, and a dismissed prompt leaves the permission at default.
+  await page.addInitScript(() => {
+    const key = "dakoro-test-notification-asks";
+    const ask = () => {
+      const count = Number(window.localStorage.getItem(key) ?? 0) + 1;
+      window.localStorage.setItem(key, String(count));
+      return Promise.resolve("default" as NotificationPermission);
+    };
+    Object.defineProperty(Notification, "requestPermission", { configurable: true, value: ask });
+  });
+  const asks = () =>
+    page.evaluate(() => Number(window.localStorage.getItem("dakoro-test-notification-asks") ?? 0));
+
+  await signInAndFinishBuddySetup(page);
+  await expect.poll(asks).toBe(1);
+  // Dismissed: the notice keeps its button for a second, deliberate try.
+  await expect(page.getByRole("button", { name: "Turn on notifications" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator("#dash-title")).toBeVisible();
+  await expect(page.getByText("Buddy can't reach you outside this tab")).toBeVisible();
+  // Give a late ask time to happen before proving there was none.
+  await page.waitForTimeout(500);
+  expect(await asks()).toBe(1);
+});
