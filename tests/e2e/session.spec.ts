@@ -145,10 +145,39 @@ test("@session End stops a streamed reply's queued speech", async ({ page }) => 
   // End clears the second, already-queued line and the caption with it.
   await page.getByRole("button", { name: "End" }).click();
   await expect(page.getByRole("heading", { name: "Session ended" })).toBeVisible();
+
+  // Playing the queue now must start nothing: End cleared the second line.
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
   expect(await page.evaluate(() => window.__sessionFake?.voiceStarted())).toEqual([
     "So that's the plan.",
   ]);
   expect(await page.evaluate(() => window.__sessionFake?.caption())).toBe("");
+});
+
+test("@session End stops a reply the model is still writing", async ({ page }) => {
+  await startSession(page, { scenario: "streaming-end", goal: "Pay the electricity bill" });
+  await bridge(page);
+  await page.getByRole("textbox", { name: "Your plan" }).fill("read the chapter");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  // The first sentence is out and queued; the model is still writing the rest.
+  await page.waitForFunction(() => window.__sessionFake?.voiceQueued().length === 1);
+  await page.getByRole("button", { name: "End", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Session ended" })).toBeVisible();
+
+  // The scenario held the second chunk until now. An abandoned reply must not
+  // take it: it would otherwise reach the voice after the session ended.
+  await page.evaluate(() => window.__sessionFake?.releaseStream());
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.__sessionFake?.spoken())).toEqual([
+    "So that's the plan.",
+  ]);
+  expect(await page.evaluate(() => window.__sessionFake?.voiceQueued())).toEqual([]);
+  expect(await page.evaluate(() => window.__sessionFake?.caption())).toBe("");
+
+  // The queued first sentence was cleared too, so nothing starts after End.
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
+  expect(await page.evaluate(() => window.__sessionFake?.voiceStarted())).toEqual([]);
 });
 
 test("@session asks before leaving a running session", async ({ page }) => {

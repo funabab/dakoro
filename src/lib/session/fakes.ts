@@ -404,6 +404,8 @@ export interface FakeSessionVoice extends SessionVoice {
   readonly prepared: string[][];
   /** Every line requested, including each streamed chunk. */
   readonly spoken: string[];
+  /** Lines requested but not started yet; End or a stop clears these. */
+  readonly pending: string[];
   /** Lines whose audio started, in order. */
   readonly started: string[];
   /** When each started line began, matching `started` by index. */
@@ -451,6 +453,9 @@ export function createFakeSessionVoice(options: FakeSessionVoiceOptions = {}): F
   return {
     prepared,
     spoken,
+    get pending() {
+      return [...queue];
+    },
     started,
     startedAt,
     get unloads() {

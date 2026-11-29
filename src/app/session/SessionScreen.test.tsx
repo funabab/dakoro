@@ -275,6 +275,33 @@ describe("the intro", () => {
     expect(screen.getByText("Nice plan.")).toBeVisible();
   });
 
+  it("offers End while the reply is still being written", async () => {
+    const user = userEvent.setup();
+    const hold = deferred();
+    const environment = fakeEnvironment({
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: "Nice plan. Go get lesson 4.",
+        stream: { chunks: ["Nice plan. "], holdAfter: 1, hold: hold.promise },
+      },
+      voice: { manual: true },
+    });
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    await user.type(screen.getByRole("textbox", { name: "Your plan" }), "read chapter 4");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(environment.spoken).toEqual(["Nice plan."]));
+
+    // The composer is disabled while Buddy writes, but backing out is not.
+    const end = await screen.findByRole("button", { name: "End" });
+    expect(end).toBeVisible();
+    await user.click(end);
+    expect(await screen.findByRole("heading", { name: "Session ended" })).toBeVisible();
+    expect(environment.captions.getSnapshot()).toEqual({ text: "", live: false });
+    hold.resolve();
+  });
+
   it("shows the loading state while the model is not ready", async () => {
     const environment = fakeEnvironment();
     renderSession(DEVICE, environment, { modelLoading: true });

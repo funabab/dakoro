@@ -707,6 +707,7 @@ function SessionRunner({
         onMic={voice.start}
         onSend={(plan) => send({ type: "SUBMIT_PLAN", plan })}
         onSkip={() => send({ type: "SKIP_PLAN" })}
+        onEnd={phase === "reply" ? () => send({ type: "END" }) : undefined}
         onStop={voice.stop}
         placeholder={voiceReady ? "Type it, or tap the mic" : "Type it here"}
         secondsLeft={voice.listening ? voice.secondsLeft : undefined}

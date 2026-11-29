@@ -18,6 +18,7 @@ import type { SessionSetup } from "./types";
 export const FAKE_SESSION_SCENARIOS = [
   "default",
   "streaming",
+  "streaming-end",
   "pip",
   "in-progress",
   "notify-off",
@@ -69,11 +70,14 @@ export interface FakeSessionRun {
   /** Forces the loading state, which the model store does not reach yet. */
   modelLoading: boolean;
   notifyOff: boolean;
+  /** Lets the streaming-end scenario send the chunk it was holding. */
+  releaseStream: (() => void) | null;
 }
 
 function environmentOptions(
   scenario: FakeSessionScenario,
   setup: SessionSetup,
+  streamHold?: Promise<void>,
 ): FakeSessionOptions {
   const names = setup.keyNames.length > 0 ? setup.keyNames : ["focus"];
   const options: FakeSessionOptions = {
@@ -100,6 +104,22 @@ function environmentOptions(
     };
     options.voice = { manual: true };
   }
+  if (scenario === "streaming-end") {
+    // The second sentence waits at a hold after the first, so End lands while
+    // the model is still writing (PRD 9.9); the test releases the hold to see
+    // whether the abandoned stream still delivers it. Audio waits for
+    // playNext so the queue can be checked after End.
+    options.nano = {
+      keyNames: JSON.stringify({ keyNames: names }),
+      buddy: "So that's the plan. Share your whole screen and I'll start.",
+      stream: {
+        chunks: ["So that's the plan. ", "Share your whole screen and I'll start. "],
+        holdAfter: 1,
+        hold: streamHold,
+      },
+    };
+    options.voice = { manual: true };
+  }
   return options;
 }
 
@@ -109,12 +129,20 @@ export function createFakeSessionRun(
   setup: SessionSetup,
   config: SessionConfig,
 ): FakeSessionRun {
+  let releaseStream: (() => void) | null = null;
+  let streamHold: Promise<void> | undefined;
+  if (scenario === "streaming-end") {
+    streamHold = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+  }
   return {
-    environment: createFakeSessionEnvironment(environmentOptions(scenario, setup)),
+    environment: createFakeSessionEnvironment(environmentOptions(scenario, setup, streamHold)),
     config: fakeSessionConfig(config),
     anotherSessionActive: scenario === "in-progress",
     modelLoading: scenario === "loading",
     notifyOff: scenario === "notify-off",
+    releaseStream,
   };
 }
 
@@ -131,6 +159,8 @@ export interface FakeSessionBridge {
   voiceQueued(): string[];
   voiceStarted(): string[];
   playNextVoice(): void;
+  /** Releases the chunk the streaming-end scenario is holding. */
+  releaseStream(): void;
   caption(): string;
   finishes(): number;
   phase(): unknown;
@@ -147,6 +177,7 @@ export function createFakeSessionBridge(
   environment: FakeSessionEnvironment,
   phase: () => unknown,
   context: () => { place: unknown; mode: unknown; setupProblem: unknown },
+  releaseStream?: () => void,
 ): FakeSessionBridge {
   return {
     emitFrame(verdict, changed, note) {
@@ -174,13 +205,16 @@ export function createFakeSessionBridge(
       return [...environment.spoken];
     },
     voiceQueued() {
-      return [...environment.spoken];
+      return [...environment.voice.pending];
     },
     voiceStarted() {
       return [...environment.voice.started];
     },
     playNextVoice() {
       environment.voice.playNext();
+    },
+    releaseStream() {
+      releaseStream?.();
     },
     caption() {
       return environment.captions.getSnapshot().text;
