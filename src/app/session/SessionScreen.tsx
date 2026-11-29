@@ -790,6 +790,9 @@ function SessionRunner({
           setupProblem: current.setupProblem,
         };
       },
+      // The streaming-end scenario holds a chunk until the bridge releases it;
+      // without this the e2e could not tell End from simply never releasing.
+      run.fake.releaseStream ?? undefined,
     );
     return () => {
       delete window.__sessionFake;

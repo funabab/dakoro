@@ -302,6 +302,34 @@ describe("the intro", () => {
     hold.resolve();
   });
 
+  it("releases the stream held for the End test through the browser bridge", async () => {
+    const user = userEvent.setup();
+    render(
+      <SessionScreen
+        config={CONFIG}
+        handoff={{ kind: "setup", setup: DEVICE }}
+        scenario="streaming-end"
+      />,
+    );
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    await user.type(screen.getByRole("textbox", { name: "Your plan" }), "read chapter 4");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    // The scenario holds the second sentence until the bridge releases it, so
+    // the e2e can tell End stopping the reply from the chunk never arriving.
+    await waitFor(() =>
+      expect(window.__sessionFake?.voiceQueued()).toEqual(["So that's the plan."]),
+    );
+    act(() => window.__sessionFake?.releaseStream());
+    await waitFor(() =>
+      expect(window.__sessionFake?.voiceQueued()).toEqual([
+        "So that's the plan.",
+        "Share your whole screen and I'll start.",
+      ]),
+    );
+  });
+
   it("shows the loading state while the model is not ready", async () => {
     const environment = fakeEnvironment();
     renderSession(DEVICE, environment, { modelLoading: true });
