@@ -320,6 +320,69 @@ service cloud.firestore {
         || value == 'gold' || value == 'diamond';
     }
 
+    // The award catalog (PRD Appendix B, src/lib/progress/catalog.ts). The
+    // rules cannot re-run the engine, but they can refuse an id or a tier the
+    // product does not have. Keep in step with the catalog; the progress
+    // rules tests pin the ids and thresholds.
+    function isTieredAward(awardId) {
+      return awardId == 'anchored' || awardId == 'deep-water'
+        || awardId == 'buddy-noticed' || awardId == 'double-shift'
+        || awardId == 'on-a-roll' || awardId == 'show-up'
+        || awardId == 'weekend-warrior' || awardId == 'right-on-time'
+        || awardId == 'never-miss' || awardId == 'routine-builder'
+        || awardId == 'locked-in' || awardId == 'unbroken'
+        || awardId == 'back-on-track' || awardId == 'second-wind'
+        || awardId == 'hands-on' || awardId == 'badge-collector';
+    }
+
+    function isKnownAwardId(awardId) {
+      return isTieredAward(awardId)
+        || awardId == 'first-anchor' || awardId == 'meet-buddy'
+        || awardId == 'game-plan' || awardId == 'screen-time'
+        || awardId == 'off-the-grid' || awardId == 'creature-of-habit'
+        || awardId == 'safe-harbour' || awardId == 'try-them-all'
+        || awardId == 'early-bird' || awardId == 'night-owl'
+        || awardId == 'long-haul' || awardId == 'marathon';
+    }
+
+    // The progress a tier needs, from the same catalog. One-off awards have
+    // no tiers and never reach this function.
+    function tierFloor(awardId, tier) {
+      return (awardId == 'anchored' || awardId == 'deep-water')
+          ? (tier == 'bronze' ? 5 : tier == 'silver' ? 25 : tier == 'gold' ? 100 : 500)
+        : awardId == 'buddy-noticed'
+          ? (tier == 'bronze' ? 10 : tier == 'silver' ? 50 : tier == 'gold' ? 200 : 500)
+        : awardId == 'double-shift'
+          ? (tier == 'bronze' ? 2 : tier == 'silver' ? 3 : tier == 'gold' ? 4 : 5)
+        : awardId == 'on-a-roll'
+          ? (tier == 'bronze' ? 3 : tier == 'silver' ? 7 : tier == 'gold' ? 30 : 100)
+        : awardId == 'show-up'
+          ? (tier == 'bronze' ? 10 : tier == 'silver' ? 50 : tier == 'gold' ? 150 : 365)
+        : awardId == 'weekend-warrior'
+          ? (tier == 'bronze' ? 1 : tier == 'silver' ? 4 : tier == 'gold' ? 12 : 26)
+        : awardId == 'right-on-time' || awardId == 'locked-in'
+            || awardId == 'back-on-track' || awardId == 'hands-on'
+          ? (tier == 'bronze' ? 5 : tier == 'silver' ? 25 : tier == 'gold' ? 100 : 250)
+        : awardId == 'never-miss'
+          ? (tier == 'bronze' ? 5 : tier == 'silver' ? 10 : tier == 'gold' ? 25 : 50)
+        : awardId == 'routine-builder'
+          ? (tier == 'bronze' ? 2 : tier == 'silver' ? 3 : tier == 'gold' ? 5 : 8)
+        : awardId == 'unbroken' || awardId == 'second-wind'
+          ? (tier == 'bronze' ? 1 : tier == 'silver' ? 10 : tier == 'gold' ? 50 : 100)
+        : (tier == 'bronze' ? 5 : tier == 'silver' ? 15 : tier == 'gold' ? 25 : 27);
+    }
+
+    function isAwardTierPossible(awardId, tier, progress) {
+      return tier == null
+        || (isTieredAward(awardId) && progress >= tierFloor(awardId, tier));
+    }
+
+    // An award entry is earned once, or upgraded when the tier goes up. A
+    // one-off award never has a tier; a tiered one always names one.
+    function isAwardTierShape(awardId, tier) {
+      return isTieredAward(awardId) ? isTier(tier) : tier == null;
+    }
+
     function isPlaceMode(place, mode) {
       return (
         (place == 'on-screen'
@@ -336,7 +399,24 @@ service cloud.firestore {
     // into one branch (and the five routine kinds into another) keeps the
     // expression count well under the 1,000-per-request limit while still
     // rejecting a field from another kind.
-    function isSessionActivity(data) {
+    // A session entry may only describe a session record that exists, is
+    // finished and carries the same outcome. The save happens before the log
+    // entry, so the real writer always satisfies this; a hand-written entry
+    // for a session that never happened is refused. A user can still forge
+    // the session record itself if they want to cheat themselves.
+    function finishedSessionMatches(userId, sessionId, outcome) {
+      return exists(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        )
+        && get(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        ).data.status == 'finished'
+        && get(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        ).data.outcome == outcome;
+    }
+
+    function isSessionActivity(userId, data) {
       return data.keys().hasOnly([
           'kind', 'at', 'sessionId', 'outcome', 'place', 'mode', 'minutes',
           'completionSource', 'verdict', 'planGiven', 'offTaskNudges',
@@ -356,6 +436,7 @@ service cloud.firestore {
           || (data.kind == 'session-technical-issue' && data.outcome == 'technical-issue')
         )
         && isSessionId(data.sessionId)
+        && finishedSessionMatches(userId, data.sessionId, data.outcome)
         && isPlaceMode(data.place, data.mode)
         && data.minutes is int
         && data.minutes >= 0
@@ -431,15 +512,18 @@ service cloud.firestore {
     function isAwardActivity(data) {
       return data.keys().hasOnly(['kind', 'at', 'awardId', 'tier', 'change'])
         && data.kind == 'award'
-        && isText(data.awardId, 64)
-        && (data.tier == null || isTier(data.tier))
-        && (data.change == 'earned' || data.change == 'upgraded');
+        && isKnownAwardId(data.awardId)
+        && isAwardTierShape(data.awardId, data.tier)
+        && (
+          data.change == 'earned'
+          || (isTieredAward(data.awardId) && data.change == 'upgraded')
+        );
     }
 
-    function isActivityEntry(data) {
+    function isActivityEntry(userId, data) {
       return data.at == request.time
         && (
-          isSessionActivity(data)
+          isSessionActivity(userId, data)
           || isExtensionActivity(data)
           || isRoutineActivity(data)
           || isAwardActivity(data)
@@ -455,8 +539,9 @@ service cloud.firestore {
     function isAwardDoc(awardId, data) {
       return data.id is string
         && data.id == awardId
+        && isKnownAwardId(awardId)
         && data.keys().hasOnly(['id', 'tier', 'progress', 'earnedAt', 'seenAt'])
-        && (data.tier == null || isTier(data.tier))
+        && isAwardTierPossible(awardId, data.tier, data.progress)
         && data.progress is int
         && data.progress >= 0
         && data.progress <= 1000000
@@ -628,7 +713,7 @@ service cloud.firestore {
     match /users/{userId}/activity/{entryId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
-        && isActivityEntry(request.resource.data);
+        && isActivityEntry(userId, request.resource.data);
       allow update, delete: if false;
     }
 

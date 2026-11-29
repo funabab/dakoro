@@ -50,6 +50,35 @@ type RulesDb = ReturnType<ReturnType<RulesTestEnvironment["authenticatedContext"
 
 const STARTED = Date.parse("2026-11-20T09:00:00.000Z");
 
+/** A finished session record, written past the rules; activity needs one. */
+async function seedActivitySession(id: string, outcome: string): Promise<void> {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), `users/alice/sessions/${id}`), {
+      id,
+      goal: "finish lesson 4",
+      keyNames: [],
+      place: "on-screen",
+      mode: "focused",
+      durationMinutes: 25,
+      routineOccurrenceId: null,
+      planGiven: false,
+      status: "finished",
+      outcome,
+      verdict: null,
+      summary: null,
+      completionSource: null,
+      extensionsMinutes: [],
+      workedMinutes: 25,
+      offTaskNudges: 0,
+      idleNudges: 0,
+      technicalIssue: null,
+      startedAt: new Date(STARTED),
+      heartbeatAt: new Date(STARTED + 20 * 60_000),
+      endedAt: new Date(STARTED + 25 * 60_000),
+    });
+  });
+}
+
 function sessionEntry(overrides: Record<string, unknown> = {}) {
   return {
     kind: "session-completed",
@@ -107,6 +136,10 @@ const LOCKED_AWARD = {
 describe("the activity log rules (PRD 9.12)", () => {
   it("accepts every entry kind the app writes", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
+    await seedActivitySession("s1", "completed");
+    await seedActivitySession("s2", "not-completed");
+    await seedActivitySession("s3", "interrupted");
+    await seedActivitySession("s4", "technical-issue");
     const entries: [string, Record<string, unknown>][] = [
       ["session-s1", sessionEntry()],
       [
@@ -194,6 +227,21 @@ describe("the activity log rules (PRD 9.12)", () => {
       }),
     );
     await assertFails(
+      setDoc(doc(db, "users/alice/activity/award-unknown"), {
+        ...awardEntry({ awardId: "not-an-award" }),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, "users/alice/activity/award-first-anchor-bronze"), {
+        ...awardEntry({ awardId: "first-anchor", tier: "bronze" }),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, "users/alice/activity/award-anchored"), {
+        ...awardEntry({ awardId: "anchored", tier: null }),
+      }),
+    );
+    await assertFails(
       setDoc(doc(db, "users/alice/activity/unknown"), {
         kind: "session-surprise",
         at: serverTimestamp(),
@@ -201,8 +249,27 @@ describe("the activity log rules (PRD 9.12)", () => {
     );
   });
 
+  it("refuses a session entry without the matching finished record", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertFails(
+      setDoc(
+        doc(db, "users/alice/activity/session-missing"),
+        sessionEntry({ sessionId: "missing" }),
+      ),
+    );
+
+    await seedActivitySession("s-wrong", "not-completed");
+    await assertFails(
+      setDoc(
+        doc(db, "users/alice/activity/session-s-wrong"),
+        sessionEntry({ sessionId: "s-wrong" }),
+      ),
+    );
+  });
+
   it("is append-only: no update, no delete, no clearing", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
+    await seedActivitySession("s1", "completed");
     await assertSucceeds(setDoc(doc(db, "users/alice/activity/session-s1"), sessionEntry()));
     await assertFails(updateDoc(doc(db, "users/alice/activity/session-s1"), { minutes: 1 }));
     await assertFails(deleteDoc(doc(db, "users/alice/activity/session-s1")));
@@ -211,6 +278,7 @@ describe("the activity log rules (PRD 9.12)", () => {
 
   it("keeps one user's log away from everyone else", async () => {
     const alice = testEnv.authenticatedContext("alice").firestore();
+    await seedActivitySession("s1", "completed");
     await assertSucceeds(setDoc(doc(alice, "users/alice/activity/session-s1"), sessionEntry()));
     const bob = testEnv.authenticatedContext("bob").firestore();
     await assertFails(getDoc(doc(bob, "users/alice/activity/session-s1")));
@@ -238,6 +306,44 @@ describe("the award rules (PRD 9.14)", () => {
         id: "first-anchor",
         tier: null,
         progress: 1,
+        earnedAt: serverTimestamp(),
+        seenAt: null,
+      }),
+    );
+  });
+
+  it("keeps award ids and tiers inside the catalog", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertFails(
+      setDoc(doc(db, "users/alice/awards/not-an-award"), {
+        ...LOCKED_AWARD,
+        id: "not-an-award",
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, "users/alice/awards/first-anchor"), {
+        id: "first-anchor",
+        tier: "bronze",
+        progress: 1,
+        earnedAt: serverTimestamp(),
+        seenAt: null,
+      }),
+    );
+    // A tier has to be reachable from the stored progress.
+    await assertFails(
+      setDoc(doc(db, "users/alice/awards/badge-collector"), {
+        id: "badge-collector",
+        tier: "diamond",
+        progress: 5,
+        earnedAt: serverTimestamp(),
+        seenAt: null,
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(db, "users/alice/awards/badge-collector"), {
+        id: "badge-collector",
+        tier: "diamond",
+        progress: 27,
         earnedAt: serverTimestamp(),
         seenAt: null,
       }),
