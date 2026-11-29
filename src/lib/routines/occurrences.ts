@@ -55,7 +55,7 @@ const MAX_OCCURRENCES = 1000;
 /** Which end of a long range survives the cap. */
 export type OccurrenceCap = "oldest" | "newest";
 /** A yearly routine is at most 366 days away; a leap year needs the extra. */
-const NEXT_START_HORIZON_MS = 400 * DAY_MS;
+export const NEXT_START_HORIZON_MS = 400 * DAY_MS;
 /**
  * How far before the last visit a miss may have closed. The visit's server
  * time can land after the `now` the catch-up used (a slow or queued write), so
@@ -298,6 +298,25 @@ export function nextStart(
     from = candidate + 1;
   }
   return null;
+}
+
+/**
+ * The rule occurrence right before an instant, or null when the routine has
+ * none (it was created after that occurrence). The routines page shows this
+ * occurrence's skip or miss as the line under `next` (RoutineListing.last),
+ * not the latest mark there is.
+ */
+export function previousStart(
+  routine: Routine,
+  before: number,
+  options: OccurrenceOptions,
+): number | null {
+  const starts = occurrenceStarts(
+    routine,
+    { from: before - NEXT_START_HORIZON_MS, to: before - 1 },
+    options,
+  );
+  return starts.at(-1) ?? null;
 }
 
 /** PRD 9.11: an occurrence can be skipped only before its start time. */

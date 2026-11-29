@@ -408,6 +408,23 @@ describe("the routines page's next and last (PRD 9.11)", () => {
     });
   });
 
+  it("does not show an older miss when the occurrence before next was joined", async () => {
+    const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
+    await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-26", time: "07:00" } }));
+    store.lastVisit = at("2026-11-26T12:00:00Z");
+
+    // Catch up through Monday; Tuesday is then joined, so Wednesday's listing
+    // must not still show Monday's miss under it.
+    setNow(at("2026-11-30T20:00:00Z"));
+    expect(await api.catchUpMissed()).toHaveLength(4);
+    store.joined.add(`routine-1_${at("2026-12-01T06:00:00Z")}`);
+
+    setNow(at("2026-12-02T05:00:00Z"));
+    const [listing] = await api.listRoutineListings();
+    expect(listing?.next?.start).toBe(at("2026-12-02T06:00:00Z"));
+    expect(listing?.last).toBeNull();
+  });
+
   it("shows the skipped next occurrence as the last line and moves past it", async () => {
     const { api } = setup(at("2026-11-30T07:55:00Z"));
     const saved = await api.saveRoutine(draft({ name: "Morning reading" }));

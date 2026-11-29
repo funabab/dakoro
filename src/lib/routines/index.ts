@@ -57,6 +57,7 @@ export {
   occurrenceId,
   occurrenceStarts,
   occurrencesIn,
+  previousStart,
   type RoutineOccurrence,
   ruleStarts,
   utcStamp,

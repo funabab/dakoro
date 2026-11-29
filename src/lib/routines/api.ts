@@ -17,6 +17,7 @@ import {
   occurrenceId,
   occurrenceStarts,
   occurrencesIn,
+  previousStart,
   type RoutineOccurrence,
 } from "./occurrences";
 import {
@@ -267,13 +268,17 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
         const routineMarks = byRoutine.get(routine.id) ?? [];
         const skipped = skippedStarts(routineMarks);
         const nextAt = nextStart(routine, current, joinWindowMinutes, skipped);
-        // The most recent skip or miss before the next occurrence: the design
-        // shows it as the line under "next" (RoutineListing.last).
-        const before = nextAt ?? Number.POSITIVE_INFINITY;
+        // The occurrence right before `next`, when it was skipped or missed:
+        // the design shows that line under "next" (RoutineListing.last), so a
+        // miss the user has since joined must not reappear there.
+        const before =
+          nextAt === null
+            ? null
+            : previousStart(routine, nextAt, { now: current, joinWindowMinutes });
         const lastMark =
-          routineMarks
-            .filter((mark) => mark.occurrenceAt < before)
-            .sort((a, b) => b.occurrenceAt - a.occurrenceAt)[0] ?? null;
+          before === null
+            ? null
+            : (routineMarks.find((mark) => mark.occurrenceAt === before) ?? null);
         listings.push({
           routine,
           next:
