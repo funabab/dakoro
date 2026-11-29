@@ -31,8 +31,9 @@ type CaptureConfig = Pick<
  * The DOM type omits these members; the browser still accepts them.
  */
 export const WHOLE_SCREEN_CONSTRAINTS = {
-  video: { displaySurface: "monitor", monitorTypeSurfaces: "include" },
+  video: { displaySurface: "monitor" },
   audio: false,
+  monitorTypeSurfaces: "include",
   surfaceSwitching: "exclude",
   selfBrowserSurface: "exclude",
   preferCurrentTab: false,
@@ -539,9 +540,22 @@ export function createVideoFrameSource(
   video.srcObject = stream;
   void video.play().catch(() => undefined);
 
-  function draw(width: number, height: number): CanvasLike | null {
+  // One canvas per frame kind, resized only when the source size changes.
+  const canvases: { small: CanvasLike | null; read: CanvasLike | null } = {
+    small: null,
+    read: null,
+  };
+
+  function draw(kind: "small" | "read", width: number, height: number): CanvasLike | null {
     if (!(video.videoWidth > 0) || !(video.videoHeight > 0)) return null;
-    const canvas = createCanvas(width, height);
+    let canvas = canvases[kind];
+    if (canvas === null) {
+      canvas = createCanvas(width, height);
+      canvases[kind] = canvas;
+    } else if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
     const context = canvas.getContext("2d");
     if (!context) return null;
     context.drawImage(video as unknown as CanvasImageSource, 0, 0, width, height);
@@ -552,7 +566,7 @@ export function createVideoFrameSource(
     async grabSmall() {
       const size = downscaleSize(video.videoWidth, video.videoHeight, CHANGE_FRAME_MAX_SIDE);
       if (size.width === 0) return null;
-      const canvas = draw(size.width, size.height);
+      const canvas = draw("small", size.width, size.height);
       if (!canvas) return null;
       const context = canvas.getContext("2d");
       if (!context) return null;
@@ -567,7 +581,7 @@ export function createVideoFrameSource(
     async grabJpeg() {
       const size = downscaleSize(video.videoWidth, video.videoHeight, READ_FRAME_MAX_SIDE);
       if (size.width === 0) return null;
-      const canvas = draw(size.width, size.height);
+      const canvas = draw("read", size.width, size.height);
       if (!canvas) return null;
       const blob = await canvasToBlob(canvas);
       if (!blob) return null;
@@ -583,6 +597,8 @@ export function createVideoFrameSource(
       video.pause();
       video.srcObject = null;
       video.remove?.();
+      canvases.small = null;
+      canvases.read = null;
     },
   };
 }

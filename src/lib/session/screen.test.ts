@@ -497,6 +497,19 @@ describe("the video frame source", () => {
       quality: 0.7,
     });
     expect(video.play).toHaveBeenCalledOnce();
+    expect(environment.createCanvas).toHaveBeenCalledTimes(2);
+
+    await source.grabSmall();
+    await source.grabJpeg();
+    expect(environment.createCanvas).toHaveBeenCalledTimes(2);
+
+    video.videoWidth = 800;
+    video.videoHeight = 600;
+    await source.grabSmall();
+    await source.grabJpeg();
+    expect(environment.createCanvas).toHaveBeenCalledTimes(2);
+    expect(environment.canvases[0]).toMatchObject({ width: 160, height: 120 });
+    expect(environment.canvases[1]).toMatchObject({ width: 800, height: 600 });
 
     source.dispose();
     expect(video.pause).toHaveBeenCalledOnce();

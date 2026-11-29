@@ -38,7 +38,7 @@ export function downscaleSize(width: number, height: number, maxSide: number): F
 
 /**
  * The share of pixels whose colour changed, as a percentage. Alpha is ignored
- * because a screen frame is opaque. `1` means a different sized frame, which
+ * because a screen frame is opaque. `100` means a different sized frame, which
  * can only be a new share and counts as a full change.
  */
 export function changedPercent(previous: Uint8ClampedArray, next: Uint8ClampedArray): number {

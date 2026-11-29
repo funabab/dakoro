@@ -109,8 +109,10 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
     },
 
     async settle() {
-      // The capture's own in-flight grab is the last frame that may become a
-      // read. Accept it, then stop accepting anything new and wait for Nano.
+      // The capture's in-flight grab is accepted and becomes the last read.
+      // Once settling starts, a frame that arrives while a read is running
+      // only replaces `waiting` and is dropped: the running read is the one
+      // that counts (TECH-STACK 5.1).
       await capture.settle();
       settling = true;
       waiting = null;
