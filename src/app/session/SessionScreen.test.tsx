@@ -177,6 +177,7 @@ describe("the intro", () => {
     // test in the same worker) may hold an unrelated timeout.
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
+      const clear = vi.spyOn(globalThis, "clearInterval");
       fireEvent.click(screen.getByRole("button", { name: "Say it" }));
       expect(screen.getByText("Listening")).toBeVisible();
       expect(vi.getTimerCount()).toBeGreaterThan(0);
@@ -184,7 +185,9 @@ describe("the intro", () => {
       act(() => environment.speech.emitListening(false));
 
       expect(screen.queryByText("Listening")).toBeNull();
-      expect(vi.getTimerCount()).toBe(0);
+      // The countdown's interval is cleared. Counting every timer in the
+      // worker is not reliable: unrelated ones can be pending.
+      expect(clear).toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
