@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  consumeSessionHandoff,
   readRoutineSession,
   readSessionHandoff,
   readSessionSetup,
@@ -48,6 +49,18 @@ describe("the setup hand-off", () => {
       name: "Morning reading",
       setup: SETUP,
     });
+  });
+
+  it("drops the hand-off once the session screen has taken it", () => {
+    rememberSessionSetup(SETUP);
+    consumeSessionHandoff();
+    expect(readSessionSetup()).toBeNull();
+    expect(readSessionHandoff()).toBeNull();
+
+    rememberRoutineSession({ occurrenceId: "occ-1", name: "Morning reading", setup: SETUP });
+    consumeSessionHandoff();
+    expect(readRoutineSession()).toBeNull();
+    expect(readSessionHandoff()).toBeNull();
   });
 
   it("rejects a routine hand-off without a name or occurrence", () => {

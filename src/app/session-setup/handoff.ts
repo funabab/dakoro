@@ -115,10 +115,24 @@ export type SessionHandoff =
   | { kind: "setup"; setup: SessionSetup }
   | ({ kind: "routine" } & RoutineSessionHandoff);
 
-/** A routine join wins over a leftover composer setup. */
+/**
+ * A routine join wins over a leftover composer setup. The hand-off is read
+ * once: a revisit or a reload must show that there is no session here, not
+ * start the previous goal again.
+ */
 export function readSessionHandoff(): SessionHandoff | null {
   const routine = readRoutineSession();
   if (routine) return { kind: "routine", ...routine };
   const setup = readSessionSetup();
   return setup ? { kind: "setup", setup } : null;
+}
+
+/** Drops both stored hand-offs once the session screen has taken one. */
+export function consumeSessionHandoff(): void {
+  try {
+    window.sessionStorage.removeItem(KEY);
+    window.sessionStorage.removeItem(ROUTINE_KEY);
+  } catch {
+    // Storage blocked: there was nothing to read either.
+  }
 }
