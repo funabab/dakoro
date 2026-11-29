@@ -186,6 +186,39 @@ describe("downloadNano", () => {
     await expect(download).rejects.toBe(reason);
   });
 
+  it("ignores download progress after an abort", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    let emit: ((loaded: number) => void) | undefined;
+    let release: (() => void) | undefined;
+    const model: NanoLanguageModel = {
+      availability: vi.fn(),
+      create: vi.fn(
+        (options?: NanoCreateOptions) =>
+          new Promise<NanoSession>((resolve) => {
+            options?.monitor?.({
+              addEventListener: (_type, listener) => {
+                emit = (loaded) => listener({ loaded });
+              },
+            });
+            release = () => resolve({ destroy: vi.fn() });
+          }),
+      ),
+    };
+    const seen: number[] = [];
+
+    const download = downloadNano((fraction) => seen.push(fraction), controller.signal, {
+      LanguageModel: model,
+    });
+    emit?.(0.3);
+    controller.abort(reason);
+    emit?.(0.6);
+    release?.();
+
+    await expect(download).rejects.toBe(reason);
+    expect(seen).toEqual([0.3]);
+  });
+
   it("destroys a session that resolves after an abort", async () => {
     const controller = new AbortController();
     const reason = new Error("stopped");

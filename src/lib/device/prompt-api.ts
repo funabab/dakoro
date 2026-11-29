@@ -180,8 +180,12 @@ export async function downloadNano(
       ...NANO_CREATE_OPTIONS,
       signal,
       monitor(monitor) {
-        // Chrome's `loaded` is the 0–1 fraction of the download.
-        monitor.addEventListener("downloadprogress", (event) => reporter.report(event.loaded));
+        // Chrome's `loaded` is the 0–1 fraction of the download. Nothing
+        // documents that an aborted create() stops these events, so ignore any
+        // that arrive after the caller gave up.
+        monitor.addEventListener("downloadprogress", (event) => {
+          if (!signal?.aborted) reporter.report(event.loaded);
+        });
       },
     });
     throwIfAborted(signal);
