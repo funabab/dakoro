@@ -113,6 +113,8 @@ function judgeInput(context: SessionContext): JudgeInput {
 }
 
 function initialContext(input: SessionInput): SessionContext {
+  // PRD 9.4: the settings snapshot is taken here, before the intro. Changes
+  // after setup are ignored for this session; they apply to the next one.
   const durationMinutes = clampDuration(input.settings.defaultDurationMinutes, input.config);
   return {
     config: input.config,
@@ -844,6 +846,8 @@ export function createSessionMachine(deps: SessionDeps) {
                     target: ".retry",
                     actions: ["stopShare", "noticeShareCancelled"],
                   },
+                  // PRD 9.6: End beside the first Share screen backs out
+                  // before a session record exists. Nothing is recorded.
                   END: { target: "#session.finished", actions: ["stopShare", "cancelSession"] },
                 },
               },
@@ -866,6 +870,8 @@ export function createSessionMachine(deps: SessionDeps) {
               },
               starting: {
                 id: "starting",
+                // PRD 9.4/9.7: the timed session (record, clock and heartbeat)
+                // starts here, not in setup or the intro.
                 entry: [
                   "createSessionIdentity",
                   "persistStart",
@@ -941,6 +947,8 @@ export function createSessionMachine(deps: SessionDeps) {
                     },
                   },
                   issue: {
+                    // PRD 9.6: if the reload fails the session ends here with
+                    // a technical issue; it does not run the end flow.
                     entry: "pauseReading",
                     invoke: {
                       src: "reloadModel",
@@ -973,6 +981,8 @@ export function createSessionMachine(deps: SessionDeps) {
                 entry: "notifyTimeUpIfUnattended",
                 states: {
                   settle: {
+                    // PRD 9.7: a screen read already running finishes first;
+                    // its last frame joins the log before the judge runs.
                     invoke: {
                       src: "settleScreen",
                       onDone: "route",
@@ -989,6 +999,8 @@ export function createSessionMachine(deps: SessionDeps) {
                     ],
                   },
                   judging: {
+                    // PRD 9.7: the machine has no judge timeout of its own; a
+                    // failed or invalid call is unclear and asks the user.
                     invoke: {
                       src: "judge",
                       input: ({ context }) => judgeInput(context),
@@ -1015,6 +1027,9 @@ export function createSessionMachine(deps: SessionDeps) {
                     },
                   },
                   awaiting: {
+                    // PRD 9.7: the 5-minute reminder and the 1-minute
+                    // interruption apply to every prompt; each new prompt
+                    // re-enters this state and restarts them.
                     initial: "active",
                     states: {
                       active: {

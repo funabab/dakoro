@@ -39,7 +39,13 @@ export function createWatchProgress(mode: SessionMode | null): WatchProgress {
   };
 }
 
-/** The emoji for the current off-task streak (PRD 9.6). */
+/**
+ * The emoji for the current off-task streak (PRD 9.6).
+ * // PRD 9.6: the PRD names calm -> curious -> thinking -> talking but not
+ * their frame thresholds. The simplest reading: calm with no off-task
+ * streak, curious at one frame, thinking from two, talking while a nudge is
+ * visible. Relaxed stays calm.
+ */
 export function emojiFor(watch: WatchProgress, mode: SessionMode | null): BuddyEmoji | null {
   if (mode === null) return null;
   if (!modeNudges(mode)) return "calm";
@@ -150,6 +156,8 @@ export function applyFrame(input: {
  * The screen has not changed for the idle time: log idle, not off task
  * (PRD 9.6). Focused and Locked in show the idle nudge at once; Relaxed only
  * logs it. The first idle nudge is visible; repeats are for the judge only.
+ * // PRD 9.6: the idle setting is also when the idle stretch begins, so the
+ * idle nudge appears as soon as the stretch is detected.
  */
 export function beginIdle(input: {
   watch: WatchProgress;
