@@ -9,6 +9,11 @@ const emulatorProject = process.env.GCLOUD_PROJECT ?? "demo-dakoro";
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
+  // Eight workers on an eight-core machine starve the Vite dev server while
+  // it transforms the first route chunks, so the first specs time out on
+  // load (not on assertions). Four still runs the suite in parallel and
+  // leaves the server enough CPU; the same specs pass serially.
+  workers: 4,
   // These run locally, often beside another build or coding agent. Five
   // seconds is tight for a cold Vite transform plus a route chunk; the
   // assertions are unchanged, they just wait long enough on a loaded machine.
