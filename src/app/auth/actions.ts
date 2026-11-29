@@ -1,5 +1,15 @@
-import { GoogleAuthProvider, signInAnonymously, signInWithPopup, signOut } from "firebase/auth";
+import {
+  type AuthCredential,
+  type AuthError,
+  GoogleAuthProvider,
+  linkWithPopup,
+  signInAnonymously,
+  signInWithPopup,
+  signOut,
+} from "firebase/auth";
 import { clearFirestoreAccountCache, getFirebase } from "~/lib/firebase";
+import { authErrorCode } from "./errors";
+import { reloadApp } from "./reload";
 
 /**
  * Google sign-in, and the only sign-up path: there are no passwords
@@ -8,6 +18,66 @@ import { clearFirestoreAccountCache, getFirebase } from "~/lib/firebase";
 export async function signInWithGoogle(): Promise<void> {
   const { auth } = getFirebase();
   await signInWithPopup(auth, new GoogleAuthProvider());
+}
+
+/**
+ * What a guest's attempt to sign in with Google did. `linked` means the
+ * Google credential joined the anonymous user, so its uid and every record
+ * stay. `existing-account` means Google already had a Dakoro account: the
+ * caller must warn before anything is deleted (PRD 9.2).
+ */
+export type GuestUpgrade =
+  | { kind: "linked" }
+  | { kind: "existing-account"; credential: AuthCredential; email: string | null };
+
+/** Firebase's two codes for "this Google account already exists". */
+function existingAccountError(error: unknown): boolean {
+  const code = authErrorCode(error);
+  return code === "auth/credential-already-in-use" || code === "auth/email-already-in-use";
+}
+
+/** The Google address the Auth server reported with the conflict, if any. */
+function emailFromError(error: unknown): string | null {
+  if (typeof error !== "object" || error === null || !("customData" in error)) return null;
+  const custom = (
+    error as { customData?: { email?: unknown; _tokenResponse?: { email?: unknown } } }
+  ).customData;
+  const email = custom?.email ?? custom?._tokenResponse?.email;
+  return typeof email === "string" && email.trim() !== "" ? email : null;
+}
+
+/**
+ * Upgrades a guest by linking the Google credential to the anonymous user
+ * (PRD 9.2). The uid doesn't change, so sessions, routines, awards and the
+ * recorded time zone all stay. The page reloads afterwards so the account's
+ * settings apply from the start.
+ *
+ * A Google account that already exists is not an error the screen can fix:
+ * its credential comes back so the caller can warn first and then switch
+ * accounts. Popup, blocked and network failures are rethrown for the caller
+ * to describe exactly as the sign-in screen does.
+ */
+export async function upgradeGuestToGoogle(): Promise<GuestUpgrade> {
+  const { auth } = getFirebase();
+  const guest = auth.currentUser;
+  if (!guest?.isAnonymous) {
+    throw new Error("Only a guest can be upgraded.");
+  }
+
+  try {
+    await linkWithPopup(guest, new GoogleAuthProvider());
+  } catch (error) {
+    if (existingAccountError(error)) {
+      const credential = GoogleAuthProvider.credentialFromError(error as AuthError);
+      if (credential) {
+        return { kind: "existing-account", credential, email: emailFromError(error) };
+      }
+    }
+    throw error;
+  }
+
+  reloadApp();
+  return { kind: "linked" };
 }
 
 /**

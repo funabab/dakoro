@@ -15,10 +15,14 @@ const QUIET_CODES = new Set([
   "auth/user-cancelled",
 ]);
 
+/** The Firebase error code, or "" when the value isn't a tagged error. */
+export function authErrorCode(error: unknown): string {
+  return typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+}
+
 /** Maps a Firebase Auth failure onto the message the screen shows. Pure. */
 export function describeSignInError(error: unknown): SignInProblem {
-  const code =
-    typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+  const code = authErrorCode(error);
 
   if (QUIET_CODES.has(code)) return { kind: "quiet" };
 
