@@ -109,7 +109,9 @@ for (const viewport of [
     await dialog.getByRole("button", { name: /Start session/ }).click();
 
     await expect(page).toHaveURL(/\/app\/session/);
-    await expect(page.getByText("Thesis chapter 3")).toBeVisible();
+    // The goal is the summary's first value; the fallback key names repeat it
+    // in lower case, so match the exact case of the typed goal.
+    await expect(page.getByText("Thesis chapter 3", { exact: true })).toBeVisible();
     await expect(page.getByText("30 minutes")).toBeVisible();
     await expect(page.getByText("Relaxed")).toBeVisible();
   });
