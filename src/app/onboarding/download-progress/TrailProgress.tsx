@@ -33,6 +33,8 @@ export interface TrailProgressProps {
   idleNote?: ReactNode;
   /** The live line for this step, when the default download wording doesn't fit. */
   notes?: (phase: DownloadPhase, fraction: number) => string;
+  /** The step failed and can be tried again: Eri shows "oops" at the start. */
+  failed?: boolean;
 }
 
 /**
@@ -56,6 +58,7 @@ export function TrailProgress({
   action,
   idleNote,
   notes = milestoneNote,
+  failed = false,
 }: TrailProgressProps) {
   const motion = useMotionPreference(motionOverride);
   const progress = useDisplayedProgress(phase === "done" ? 1 : fraction, motion);
@@ -74,7 +77,7 @@ export function TrailProgress({
       >
         <Label className="sr-only">{label}</Label>
         <div aria-hidden="true" className="dl__art">
-          <TrailArt motion={motion} phase={phase} progress={progress} size={size} />
+          <TrailArt failed={failed} motion={motion} phase={phase} progress={progress} size={size} />
         </div>
       </ProgressBar>
       <div className="dl__slot" data-layer={layer} data-part="slot">

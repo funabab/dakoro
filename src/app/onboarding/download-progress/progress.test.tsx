@@ -70,4 +70,36 @@ describe("TrailProgress", () => {
     const bar = screen.getByRole("progressbar", { name: "Gemini Nano" });
     expect(bar.contains(screen.getByRole("button", { name: "Continue" }))).toBe(false);
   });
+
+  /** The pose (and walk frame) of each picture that is marked as showing. */
+  const showing = (container: HTMLElement) =>
+    [...container.querySelectorAll(".trail__eri picture[data-active]")].map(
+      (picture) =>
+        `${
+          picture
+            .querySelector("img")
+            ?.getAttribute("src")
+            ?.match(/eri-[a-z-]+?(?=-\d+w)/)?.[0]
+        }${picture.hasAttribute("data-frame") ? `:${picture.getAttribute("data-frame")}` : ""}`,
+    );
+
+  it("walks with the two walk frames while downloading, and only then", () => {
+    const props = { label: "Gemini Nano", motion: "reduced" } as const;
+    const { container, rerender } = render(<TrailProgress {...props} fraction={0} phase="idle" />);
+    expect(showing(container)).toEqual(["eri-wave"]);
+    rerender(<TrailProgress {...props} fraction={0} phase="starting" />);
+    expect(showing(container)).toEqual(["eri-think"]);
+    rerender(<TrailProgress {...props} fraction={0.4} phase="downloading" />);
+    // Both frames belong to the pose; CSS shows one at a time.
+    expect(showing(container)).toEqual(["eri-walk-a:a", "eri-walk-b:b"]);
+    rerender(<TrailProgress {...props} fraction={1} phase="done" />);
+    expect(showing(container)).toEqual(["eri-cheer"]);
+  });
+
+  it("shows the oops pose at the start when the step failed", () => {
+    const { container } = render(
+      <TrailProgress failed fraction={0} label="Speech pack install" phase="idle" />,
+    );
+    expect(showing(container)).toEqual(["eri-oops"]);
+  });
 });
