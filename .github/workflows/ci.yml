@@ -1,30 +1,40 @@
 # CI and deployment (TECH-STACK 12).
 #
 # Job layout (why it looks like this):
-# - Three check jobs run in parallel so the wall-clock time is the slowest
+# - Four check jobs run in parallel so the wall-clock time is the slowest
 #   job, not the sum: `lint` (commit messages, Biome, banned inference
-#   modes, typecheck, build), `unit` (unit tests) and `rules` (Firestore
-#   rules tests in the emulator). Each extra job pays for its own checkout,
-#   toolchain setup and `pnpm install` (~30 s), so the checks are grouped
-#   into three jobs: splitting further (for example one job per check)
-#   costs more in setup than it saves in parallelism.
+#   modes, typecheck, build), `unit` (unit tests), `rules` (Firestore
+#   rules tests in the emulator) and `e2e` (the Playwright suite, sharded).
+#   Each extra job pays for its own checkout, toolchain setup and
+#   `pnpm install` (~30 s), so the checks are grouped by what they need:
+#   splitting further (for example one job per check) costs more in setup
+#   than it saves in parallelism.
+# - `e2e` runs three shards of the same job in a matrix, each with its own
+#   Auth and Firestore emulators and a static server for one build. A
+#   separate build job would add a serial ~35 s phase before any shard can
+#   start; building in each shard in parallel is faster wall-clock. No
+#   report-merge job: the list reporter and the flaky summary in each job
+#   are enough for a suite this size, and merging costs another ~30 s job.
 # - `checks` is a gate, not a check: it succeeds only when every check job
 #   succeeded. No check job can be skipped at the job level, so only
 #   `success` is accepted. Branch protection may require a status check
 #   named `checks`, and the deploy job depends on it, so the name must stay
 #   exactly `checks`.
-# - The `rules` job always runs, but on pull requests whose diff cannot
-#   affect the rules the steps after "Detect rules changes" are skipped
-#   (the emulator download and run is the slowest step, ~20 s). The
-#   detection fails closed: any error runs the tests. `rules` always runs
-#   in full on pushes to development and main, because the deploy ships
-#   the rules.
+# - The `rules` and `e2e` jobs always run, but on pull requests whose diff
+#   cannot affect them the steps after their relevance checks are skipped
+#   (`e2e` only skips when every changed file is documentation). The
+#   detection fails closed: any error runs the tests. Both always run in
+#   full on pushes to development and main.
 # - Speed-ups inside each job: full history only on pull requests in `lint`
-#   (for commitlint) and `rules` (for the relevance diff) — pushes, which
-#   run neither, check out shallow; Java setup only where the emulator runs;
-#   the Firebase emulator download cached on the firebase-tools version
-#   (with any older cache as fallback); and `pnpm install --prefer-offline`
-#   against the setup-node store cache.
+#   (for commitlint), `rules` and `e2e` (for the relevance diff) — pushes,
+#   which run neither check, check out shallow; Java setup only where the
+#   emulator runs; the Firebase emulator download cached on the
+#   firebase-tools version (with any older cache as fallback); and
+#   `pnpm install --prefer-offline` against the setup-node store cache.
+# - The e2e shards use the Google Chrome that ships with ubuntu-latest
+#   (`channel: "chrome"`), so there is no `playwright install` download, and
+#   serve a production build with fakes (VITE_E2E_FAKES) instead of the Vite
+#   dev server, so no shard pays for on-demand route transforms.
 # - Token scope: `contents: read` at the top level — the least privilege
 #   this workflow needs. Cache saves (setup-node's store cache, the
 #   emulator download) authenticate with the runner's own token, not
@@ -96,6 +106,10 @@ jobs:
       - name: Build
         # The example values pass validation; the deploy job builds with real config.
         run: cp .env.example .env.local && pnpm build
+
+      - name: Check the build has no e2e fakes
+        # A production build must tree-shake every fake path (TECH-STACK 11).
+        run: node scripts/check-dist-fakes.mjs
 
   unit:
     runs-on: ubuntu-latest
@@ -200,15 +214,136 @@ jobs:
         if: steps.changes.outputs.rules == 'true'
         run: pnpm test:rules
 
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # One failed shard must not cancel the others: the gate needs every
+      # result, and a flaky shard's retry runs in its own job.
+      fail-fast: false
+      matrix:
+        # Three shards for ~15 spec files: each shard repeats ~35 s of setup,
+        # so more shards would spend more time on setup than they save. The
+        # measured shard times are in TECH-STACK 12.
+        shard: [1, 2, 3]
+    steps:
+      # The relevance diff needs the PR's base, head and merge base, so pull
+      # requests check out the full history. Pushes skip the detection (see
+      # below), so they check out shallow.
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@v5
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 1
+
+      - name: Detect e2e changes
+        id: changes
+        # A docs-only pull request cannot change the app or its specs, so its
+        # shards skip the expensive steps and still report success for the
+        # gate. Fails closed: any diff error runs the suite.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" != 'pull_request' ]; then
+            echo 'e2e=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA"); then
+            echo 'e2e=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Every changed file is documentation (docs/, *.md, *.mdx): skip.
+          if printf '%s' "$changed" | grep -qvE '^(docs/|.*\.mdx?$)'; then
+            echo 'e2e=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'e2e=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@v6
+        if: steps.changes.outputs.e2e == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.changes.outputs.e2e == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/setup-java@v5
+        if: steps.changes.outputs.e2e == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install
+        if: steps.changes.outputs.e2e == 'true'
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Resolve firebase-tools version
+        if: steps.changes.outputs.e2e == 'true'
+        id: firebase-tools
+        # Same cache entry as the rules job: the emulator jars only change
+        # when the installed tools version changes.
+        run: echo "version=$(pnpm exec firebase --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Firebase emulators
+        if: steps.changes.outputs.e2e == 'true'
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-firebase-tools-${{ steps.firebase-tools.outputs.version }}
+          restore-keys: |
+            firebase-emulators-${{ runner.os }}-
+
+      - name: Build for e2e
+        if: steps.changes.outputs.e2e == 'true'
+        # The production build plus the fakes: E2E_ALLOW_FAKES is the
+        # CI-only second opt-in, so a deploy that inherits VITE_E2E_FAKES
+        # fails instead of shipping them (vite.config.ts).
+        env:
+          VITE_E2E_FAKES: "true"
+          E2E_ALLOW_FAKES: "true"
+        run: |
+          cp .env.example .env.local
+          VITE_USE_EMULATORS=true VITE_FIREBASE_PROJECT_ID=demo-dakoro pnpm build
+
+      - name: Playwright (shard ${{ matrix.shard }}/3)
+        if: steps.changes.outputs.e2e == 'true'
+        # Serves the build with scripts/e2e-server.mjs (E2E_SERVE=build) and
+        # starts the Auth and Firestore emulators around the run. The
+        # emulator wrapper (scripts/emulator-ports.mjs) keeps the default
+        # ports here, so the plain firebase command is enough in CI.
+        env:
+          E2E_SERVE: build
+          VITE_USE_EMULATORS: "true"
+          VITE_FIREBASE_PROJECT_ID: demo-dakoro
+        run: |
+          pnpm exec firebase emulators:exec --only auth,firestore --project demo-dakoro \
+            "playwright test --shard=${{ matrix.shard }}/3"
+
+      - name: Upload traces
+        # Failed and retried tests only; enough to debug, cheap to keep.
+        if: failure() && steps.changes.outputs.e2e == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-traces-${{ matrix.shard }}
+          path: test-results
+          retention-days: 7
+
   checks:
     # Gate job: branch protection may require a status check named exactly
     # `checks`, and the deploy job depends on it. It succeeds only when
-    # every check job succeeded. No check job can be skipped at the job
-    # level (the `rules` skip happens inside its steps, which still report
-    # success), so only `success` is accepted. `always()` — rather than
-    # `!cancelled()` — lets the gate run and fail loudly even when a check
-    # job failed, instead of going silently skipped.
-    needs: [lint, unit, rules]
+    # every check job succeeded; for `e2e` that means every shard. No check
+    # job can be skipped at the job level (the relevance skips happen inside
+    # their steps, which still report success), so only `success` is
+    # accepted. `always()` — rather than `!cancelled()` — lets the gate run
+    # and fail loudly even when a check job failed, instead of going
+    # silently skipped.
+    needs: [lint, unit, rules, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -261,6 +396,11 @@ jobs:
           VITE_APPCHECK_PROVIDER: ${{ secrets.VITE_APPCHECK_PROVIDER }}
           VITE_APPCHECK_DEBUG: ${{ secrets.VITE_APPCHECK_DEBUG }}
         run: pnpm build
+
+      - name: Check the build has no e2e fakes
+        # The deploy must never ship a fake, even if VITE_E2E_FAKES is added
+        # to the environment (vite.config.ts also fails such a build).
+        run: node scripts/check-dist-fakes.mjs
 
       - name: Deploy Hosting and Firestore rules
         env:
