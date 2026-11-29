@@ -234,6 +234,7 @@ export function WorkScene({ t }: { t: number }) {
             <motion.span
               animate={{ scale: [0.6, 1.15, 1] }}
               className="ms-auto text-2xl"
+              data-testid="buddy-emoji"
               key={stage.emoji + stage.at}
               transition={{ duration: 0.35 }}
             >
@@ -256,6 +257,7 @@ export function WorkScene({ t }: { t: number }) {
           <motion.div
             animate={{ opacity: 1, scale: 1, y: 0 }}
             className="deco-bubble deco-dither-shadow absolute right-6 bottom-44 max-w-[16rem] bg-[var(--surface)] px-4 py-3 font-bold sm:right-10"
+            data-testid="nudge-bubble"
             exit={{ opacity: 0, scale: 0.96, y: 6 }}
             initial={{ opacity: 0, scale: 0.6, y: 16 }}
             style={{ transformOrigin: "85% 100%" }}

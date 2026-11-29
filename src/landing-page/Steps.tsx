@@ -25,6 +25,36 @@ interface Step {
   readonly rest: number;
   /** Seconds the once-play takes on phones, so each state stays readable. */
   readonly play: number;
+  /**
+   * Scene-`t` values where a state rests. Desktop scroll maps equal scroll
+   * shares to each segment with eased transitions, so every state gets a
+   * readable dwell plateau (~35–50vh). First must be 0, last 1.
+   */
+  readonly anchors: readonly number[];
+}
+
+/** Smootherstep: flat at both ends, so each anchor reads as a plateau. */
+function ease(f: number) {
+  return f * f * f * (f * (f * 6 - 15) + 10);
+}
+
+/**
+ * Map linear step progress 0 → 1 onto scene `t`, giving each
+ * anchors segment the same scroll share with a dwell at every anchor.
+ */
+export function dwellProgress(local: number, anchors: readonly number[]) {
+  if (local <= 0) {
+    return 0;
+  }
+  const last = anchors.length - 1;
+  if (local >= 1) {
+    return anchors[last] ?? 1;
+  }
+  const scaled = local * last;
+  const k = Math.min(Math.floor(scaled), last - 1);
+  const from = anchors[k] ?? 0;
+  const to = anchors[k + 1] ?? 1;
+  return from + (to - from) * ease(scaled - k);
 }
 
 const STEPS: readonly Step[] = [
@@ -36,6 +66,8 @@ const STEPS: readonly Step[] = [
     Scene: SetupScene,
     rest: 1,
     play: 5,
+    // Typing, watching-for, duration, mode, summary: one scroll share each.
+    anchors: [0, 0.42, 0.64, 0.72, 0.86, 1],
   },
   {
     id: "step-2",
@@ -48,6 +80,9 @@ const STEPS: readonly Step[] = [
     // Step 2 runs five states (bill, drift, wondering, nudge, back),
     // so it gets more seconds than the others.
     play: 7,
+    // Bill, video, curious, thinking, nudge, back: plateaus sit exactly
+    // on the drift/stage thresholds in SessionScenes so each emoji holds.
+    anchors: [0, 0.3, 0.4, 0.52, 0.62, 0.8, 1],
   },
   {
     id: "step-3",
@@ -57,6 +92,8 @@ const STEPS: readonly Step[] = [
     Scene: EndScene,
     rest: 1,
     play: 5,
+    // Checking, asking, answering, verdict, streak: one scroll share each.
+    anchors: [0, 0.2, 0.48, 0.6, 0.74, 1],
   },
 ];
 
@@ -147,7 +184,8 @@ function DesktopStep({
   progress: MotionValue<number>;
 }) {
   const local = useTransform(progress, (p) => stepProgress(p, index));
-  const t = useStepValue(local);
+  const sceneT = useTransform(local, (v) => dwellProgress(v, step.anchors));
+  const t = useStepValue(sceneT);
   const active = useStepValue(
     useTransform(progress, (p): number =>
       Math.min(STEPS.length - 1, Math.floor(p * STEPS.length)) === index ? 1 : 0,

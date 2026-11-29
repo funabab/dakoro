@@ -7,12 +7,14 @@
 
   @media (min-width: 1024px) {
     /*
-     * ~200vh per step (round 2, item 5): each text/UI state holds for
+    /*
+     * ~300vh per step (round 2, item 5): each text/UI state holds for
      * roughly 35–50vh of scroll at a normal scroll speed before the next
-     * change, with dwell plateaus at both ends of every step.
+     * change, with dwell plateaus at every state anchor (see dwellProgress
+     * in Steps.tsx) plus holds at both ends of every step.
      */
     .steps-track {
-      height: 600svh;
+      height: 900svh;
     }
 
     .steps-stage {
