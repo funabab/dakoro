@@ -35,9 +35,9 @@ export function WatchingLine({
 
   return (
     <div className="watch" data-preparing={preparing || undefined}>
-      <span className="watch__label" id={labelId}>
+      <span className="watch__label info-line" id={labelId}>
         <HugeiconsIcon aria-hidden="true" icon={ViewIcon} size={16} strokeWidth={1.8} />
-        Watching for
+        <span>Watching for</span>
         <InfoTip content={SETUP_TIPS.watching} label="Watching for" />
       </span>
       <TagGroup

@@ -74,13 +74,15 @@ export function Upcoming({
         <h2 className="up__title" id="up-title">
           <HugeiconsIcon aria-hidden="true" icon={Calendar03Icon} size={22} strokeWidth={1.9} />
           <span className="sr-only">Upcoming sessions, </span>
-          {TITLE.format(selected)}
-          <InfoTip
-            content={{
-              text: "Your routines' next sessions. Join opens from the start time until 10 minutes after; skip before it starts.",
-            }}
-            label="Upcoming"
-          />
+          <span className="info-line">
+            <span>{TITLE.format(selected)}</span>
+            <InfoTip
+              content={{
+                text: "Your routines' next sessions. Join opens from the start time until 10 minutes after; skip before it starts.",
+              }}
+              label="Upcoming"
+            />
+          </span>
         </h2>
         {upcoming.length > 0 ? (
           <div className="up__week">

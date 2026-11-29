@@ -8,6 +8,12 @@
  * line at all (a long URL) may break, and that is scoped to it.
  */
 @layer components {
+  /*
+   * Alignment rule (owner, 2026-11-29): the label and the icon share one
+   * inline-flex row, centred on each other. The icon's box is exactly one
+   * line of the label (1lh), with no margins, padding or offsets, so its
+   * centre is the label's centre at every size and width.
+   */
   .info-line {
     display: inline-flex;
     align-items: center;
@@ -16,13 +22,21 @@
   }
 
   .info-tip {
+    display: grid;
     flex: none;
+    place-items: center;
     width: 22px;
     min-width: 22px;
-    height: 22px;
+    height: 1lh;
+    margin: 0;
     padding: 0;
     border-radius: var(--radius-control-pill);
     color: var(--muted);
+    line-height: inherit;
+  }
+
+  .info-tip svg {
+    display: block;
   }
 
   .info-tip:is(:hover, [data-hovered="true"], :focus-visible) {
