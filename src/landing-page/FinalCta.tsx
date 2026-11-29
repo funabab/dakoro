@@ -18,7 +18,7 @@ export function FinalCta() {
   const scale = useTransform(scrollYProgress, [0, 1], reduced ? [1.1, 1.1] : [1.22, 1.08]);
 
   return (
-    <section aria-labelledby="cta-title" className="cta-band" ref={ref}>
+    <section aria-labelledby="cta-title" className="cta-band" data-band="cta" ref={ref}>
       <motion.div aria-hidden="true" className="absolute inset-0 -z-10" style={{ y, scale }}>
         <picture>
           <source sizes="100vw" srcSet={art.avifSrcset} type="image/avif" />

@@ -96,7 +96,7 @@ function FooterLink({ href, children }: { href: string; children: string }) {
 
 export function SiteFooter() {
   return (
-    <footer className="l-gridlines relative overflow-clip pt-[clamp(64px,10vw,140px)]">
+    <footer className="band-melt-top l-gridlines relative overflow-clip pt-[clamp(64px,10vw,140px)]">
       <div className="l-container relative">
         <div className="l-grid text-body-l gap-y-8">
           <p className="col-span-12 max-w-[34ch] md:col-span-6">

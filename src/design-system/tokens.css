@@ -54,7 +54,10 @@
   }
 
   .dark,
-  [data-theme="dark"] {
+  [data-theme="dark"],
+  /* Opt-in scoped dark tokens: a section (e.g. privacy's night band) can
+     run the dark palette inside a light page. */
+  [data-scheme="dark"] {
     color-scheme: dark;
     --background: #1d1729;
     --foreground: #f5ebdd;

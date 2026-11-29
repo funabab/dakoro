@@ -179,7 +179,7 @@ function WhoForEri() {
  */
 export function WhoFor() {
   return (
-    <section aria-labelledby="who-for-title" className="l-section relative">
+    <section aria-labelledby="who-for-title" className="l-section relative" data-band="who-for">
       <div className="l-container">
         <RiseText
           as="h2"
