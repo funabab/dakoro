@@ -14,6 +14,8 @@ export type Award = {
 
 /** An award the user just earned, with the fact that earned it. */
 export type EarnedAward = Award & {
+  /** The progress engine's id; always set for earned awards. */
+  id: string;
   /** What earned it, in a few words: "7 days in a row". */
   detail: string;
 };

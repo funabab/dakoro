@@ -77,9 +77,22 @@ function context(overrides: Partial<SessionContext> = {}): SessionContext {
 }
 
 const AWARDS: readonly EarnedAward[] = [
-  { title: "First Anchor", tier: "one-off", icon: AnchorIcon, detail: "Your first session" },
-  { title: "Game Plan", tier: "one-off", icon: CheckListIcon, detail: "You planned first" },
   {
+    id: "first-anchor",
+    title: "First Anchor",
+    tier: "one-off",
+    icon: AnchorIcon,
+    detail: "Your first session",
+  },
+  {
+    id: "game-plan",
+    title: "Game Plan",
+    tier: "one-off",
+    icon: CheckListIcon,
+    detail: "You planned first",
+  },
+  {
+    id: "screen-time",
     title: "Screen Time, Well Spent",
     tier: "one-off",
     icon: ComputerCheckIcon,

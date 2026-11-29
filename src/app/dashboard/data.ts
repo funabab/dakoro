@@ -61,11 +61,8 @@ export async function readCheckIns(_uid: string, _today: string): Promise<CheckI
 
 /**
  * Awards earned outside a session and not yet seen (PRD 9.3), for the one
- * card and the one carousel (owner, 2026-11-29).
- *
- * TODO(#16): the seam is `AwardEngine.unseen`; the default returns none
- * until the progress engine's `readUnseenAward` / `readAwards` land. The
- * screen never reads awards itself.
+ * card and the one carousel (owner, 2026-11-29). `AwardEngine.unseen` reads
+ * them through the progress API; the screen never reads awards itself.
  */
 export async function readUnseenAward(
   uid: string,

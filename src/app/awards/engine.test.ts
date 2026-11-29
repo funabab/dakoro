@@ -1,0 +1,85 @@
+import { AnchorIcon } from "@hugeicons/core-free-icons";
+import { describe, expect, it } from "vitest";
+import { createFakeProgressStore, createProgressApi } from "~/lib/progress";
+import { makeSession } from "~/lib/progress/test-support";
+import { earnedAward } from "./catalog";
+import { createDefaultAwardEngine } from "./engine";
+
+const START = Date.UTC(2026, 10, 29, 9, 0);
+
+function progress() {
+  const store = createFakeProgressStore({ timeZone: "UTC" });
+  store.setNow(START + 30 * 60_000);
+  store.seedSession(makeSession(START, { id: "session-1", durationMinutes: 25 }));
+  return { store, api: createProgressApi({ store, now: () => START + 30 * 60_000 }) };
+}
+
+describe("the default award engine", () => {
+  it("celebrates what a finished session earned, once", async () => {
+    const { api } = progress();
+    const engine = createDefaultAwardEngine(api);
+
+    const awards = await engine.session("session-1");
+    const first = awards.find((award) => award.id === "first-anchor");
+    expect(first).toMatchObject({
+      title: "First Anchor",
+      tier: "one-off",
+      detail: "Your first session",
+    });
+    expect(first?.icon).toBe(AnchorIcon);
+    expect(awards.map((award) => award.id)).toContain("screen-time");
+
+    // The evaluation stored them, so a second call has nothing new to celebrate.
+    expect(await engine.session("session-1")).toEqual([]);
+  });
+
+  it("shows unseen awards until they are marked seen", async () => {
+    const { api } = progress();
+    const engine = createDefaultAwardEngine(api);
+    await engine.session("session-1");
+
+    const unseen = await engine.unseen("uid-1");
+    expect(unseen.map((award) => award.id)).toContain("first-anchor");
+
+    await engine.markSeen(unseen.map((award) => award.id));
+    expect(await engine.unseen("uid-1")).toEqual([]);
+  });
+
+  it("does not call the store for an empty seen list", async () => {
+    const { api } = progress();
+    let called = 0;
+    const engine = createDefaultAwardEngine({
+      ...api,
+      markAwardsSeen: async () => {
+        called += 1;
+      },
+    });
+    await engine.markSeen([]);
+    expect(called).toBe(0);
+  });
+});
+
+describe("award mapping", () => {
+  it("names the tier's threshold in the detail", () => {
+    expect(earnedAward("anchored", "silver")).toMatchObject({
+      title: "Anchored",
+      tier: "silver",
+      detail: "25 sessions",
+    });
+    expect(earnedAward("on-a-roll", "bronze").detail).toBe("3 days in a row");
+  });
+
+  it("names the steps of a counted one-off and the fact of a plain one", () => {
+    expect(earnedAward("try-them-all", null).detail).toBe("3 modes");
+    expect(earnedAward("safe-harbour", null).detail).toBe("Signed in with Google");
+  });
+
+  it("falls back to an anchor and a plain fact for an unknown id", () => {
+    expect(earnedAward("not-a-real-award", null, "Mystery")).toMatchObject({
+      title: "Mystery",
+      tier: "one-off",
+      detail: "Earned",
+      icon: AnchorIcon,
+    });
+  });
+});

@@ -606,8 +606,8 @@ function SessionRunner({
 
   // PRD 9.7: awards earned during the session are celebrated after Buddy's
   // end message. The progress engine (#16) is asked only once the record is
-  // saved, and only for an outcome that can earn an award. Until #16 lands,
-  // the default engine returns none; the fake engine supplies them in DEV.
+  // saved, and only for an outcome that can earn an award. It logs the
+  // session's activity and writes what it earned in the same call.
   useEffect(() => {
     if (phase !== "finished" || !context.sessionId) return;
     if (context.outcome !== "completed" && context.outcome !== "not-completed") return;
