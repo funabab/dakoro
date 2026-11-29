@@ -8,30 +8,42 @@ import { readUserRecord, writeBuddyProfile } from "./emulators";
  */
 async function signedInUid(page: Page): Promise<string> {
   return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("firebaseLocalStorageDb");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const store = db
-        .transaction("firebaseLocalStorage", "readonly")
-        .objectStore("firebaseLocalStorage");
-      const entries = await new Promise<Array<{ fbase_key?: string; value?: string }>>(
-        (resolve, reject) => {
-          const request = store.getAll();
-          request.onsuccess = () =>
-            resolve(request.result as Array<{ fbase_key?: string; value?: string }>);
-          request.onerror = () => reject(request.error);
-        },
-      );
-      for (const entry of entries) {
-        if (!entry.fbase_key?.includes(":authUser:")) continue;
-        const user = typeof entry.value === "string" ? JSON.parse(entry.value) : null;
-        if (typeof user?.uid === "string") return user.uid;
+    const readUid = async (): Promise<string | null> => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("firebaseLocalStorageDb");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        if (!db.objectStoreNames.contains("firebaseLocalStorage")) return null;
+        const store = db
+          .transaction("firebaseLocalStorage", "readonly")
+          .objectStore("firebaseLocalStorage");
+        const entries = await new Promise<Array<{ fbase_key?: string; value?: string }>>(
+          (resolve, reject) => {
+            const request = store.getAll();
+            request.onsuccess = () =>
+              resolve(request.result as Array<{ fbase_key?: string; value?: string }>);
+            request.onerror = () => reject(request.error);
+          },
+        );
+        for (const entry of entries) {
+          if (!entry.fbase_key?.includes(":authUser:")) continue;
+          const user = typeof entry.value === "string" ? JSON.parse(entry.value) : null;
+          if (typeof user?.uid === "string") return user.uid;
+        }
+        return null;
+      } finally {
+        db.close();
       }
-    } finally {
-      db.close();
+    };
+
+    // Auth persists the user just after it reports the signed-in state, and a
+    // loaded machine can take a moment; poll rather than race the write.
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const uid = await readUid();
+      if (uid) return uid;
+      await new Promise((resolve) => setTimeout(resolve, 50));
     }
     throw new Error("No signed-in user in Firebase Auth's IndexedDB.");
   });
