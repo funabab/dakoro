@@ -4,6 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import type { ReactElement, ReactNode } from "react";
+import { Focusable } from "react-aria/Focusable";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import type { ModelStatus } from "../model-status";
@@ -133,28 +134,30 @@ export function Sidebar({
               return (
                 <li key={item.id}>
                   <RailTip label={item.label} show={collapsed}>
-                    <Link
-                      aria-current={current ? "page" : undefined}
-                      aria-label={collapsed ? item.label : undefined}
-                      className="side__item"
-                      onClick={() => onNavigate?.(item.id)}
-                      search
-                      to={item.to}
-                    >
-                      {current ? (
-                        <motion.span
-                          className="side__pill"
-                          layoutId="side-pill"
-                          transition={
-                            reduced
-                              ? { duration: 0 }
-                              : { type: "spring", stiffness: 520, damping: 40 }
-                          }
-                        />
-                      ) : null}
-                      <HugeiconsIcon icon={item.icon} size={20} strokeWidth={1.8} />
-                      <span className="side__label">{item.label}</span>
-                    </Link>
+                    <Focusable>
+                      <Link
+                        aria-current={current ? "page" : undefined}
+                        aria-label={collapsed ? item.label : undefined}
+                        className="side__item"
+                        onClick={() => onNavigate?.(item.id)}
+                        search
+                        to={item.to}
+                      >
+                        {current ? (
+                          <motion.span
+                            className="side__pill"
+                            layoutId="side-pill"
+                            transition={
+                              reduced
+                                ? { duration: 0 }
+                                : { type: "spring", stiffness: 520, damping: 40 }
+                            }
+                          />
+                        ) : null}
+                        <HugeiconsIcon icon={item.icon} size={20} strokeWidth={1.8} />
+                        <span className="side__label">{item.label}</span>
+                      </Link>
+                    </Focusable>
                   </RailTip>
                 </li>
               );
