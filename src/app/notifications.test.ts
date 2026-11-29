@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { askForNotifications, notificationChoice } from "./notifications";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { askForNotifications, askOnFirstDashboardVisit, notificationChoice } from "./notifications";
 
 /** Stubs the Notifications API with a permission and a prompt answer. */
 function browser(permission: NotificationPermission, answer: NotificationPermission = permission) {
@@ -7,6 +7,10 @@ function browser(permission: NotificationPermission, answer: NotificationPermiss
   vi.stubGlobal("Notification", { permission, requestPermission });
   return requestPermission;
 }
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -51,5 +55,30 @@ describe("the dashboard's notification state", () => {
       }),
     });
     expect(await askForNotifications()).toBe("off");
+  });
+
+  it("asks on the first dashboard visit, then only shows the notice", async () => {
+    const requestPermission = browser("default", "granted");
+    expect(await askOnFirstDashboardVisit()).toBe("granted");
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    // A dismissed prompt leaves the permission at default; it must not ask
+    // again on the next visit.
+    expect(await askOnFirstDashboardVisit()).toBe("off");
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask when the browser has already answered", async () => {
+    const granted = browser("granted");
+    expect(await askOnFirstDashboardVisit()).toBe("granted");
+    expect(granted).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    const denied = browser("denied");
+    expect(await askOnFirstDashboardVisit()).toBe("denied");
+    expect(denied).not.toHaveBeenCalled();
+  });
+
+  it("does not ask a browser without the API", async () => {
+    vi.stubGlobal("Notification", undefined);
+    expect(await askOnFirstDashboardVisit()).toBe("off");
   });
 });
