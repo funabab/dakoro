@@ -12,7 +12,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     setupFiles: ["./tests/setup.ts"],
     // Unit tests run without .env.local (CI has no env file). The app parses
     // every VITE_* value at import, so give it a valid test configuration:

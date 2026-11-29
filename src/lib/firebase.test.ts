@@ -35,6 +35,8 @@ vi.mock("~/config/runtime", () => ({
     VITE_FIREBASE_MESSAGING_SENDER_ID: "sender",
     VITE_FIREBASE_APP_ID: "app-id",
     VITE_USE_EMULATORS: false,
+    VITE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+    VITE_FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
     VITE_APPCHECK_DEBUG: false,
     VITE_APPCHECK_PROVIDER: "v3",
     VITE_RECAPTCHA_SITE_KEY: "site-key",
