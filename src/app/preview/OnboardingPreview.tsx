@@ -7,6 +7,7 @@ import { CannotRunNanoStep } from "../onboarding/CannotRunNanoStep";
 import { NanoDownloadStep, type ProgressConcept } from "../onboarding/NanoDownloadStep";
 import { PromptApiMissingStep } from "../onboarding/PromptApiMissingStep";
 import { initialSimState, ProgressConcepts } from "./ProgressConcepts";
+import { ShellPreview } from "./ShellPreview";
 import { NANO_RUN, useDownloadSimulation } from "./useDownloadSimulation";
 
 type Search = Record<string, string | undefined>;
@@ -18,6 +19,7 @@ export const PREVIEW_STATES: Record<string, readonly string[]> = {
   "cannot-run": ["storage", "hardware", "unknown"],
   nano: ["before", "starting", "42", "finishing", "done", "run"],
   "progress-concepts": ["42", "starting", "finishing", "done"],
+  shell: ["full", "empty"],
 };
 
 /**
@@ -37,9 +39,19 @@ export default function OnboardingPreview() {
   const direction = (["a", "b", "c"] as const).find((d) => d === search.direction) ?? "a";
   return (
     <>
-      <Screen concept={concept} direction={direction} screen={screen} state={state} />
+      {screen === "shell" ? (
+        <ShellPreview key={JSON.stringify(search)} search={search} />
+      ) : (
+        <Screen concept={concept} direction={direction} screen={screen} state={state} />
+      )}
       {search.chrome === "0" ? null : (
-        <PreviewBar concept={concept} direction={direction} screen={screen} state={state} />
+        <PreviewBar
+          concept={concept}
+          direction={direction}
+          screen={screen}
+          sidebar={search.sidebar === "b" ? "b" : "a"}
+          state={state}
+        />
       )}
     </>
   );
@@ -110,11 +122,13 @@ function PreviewBar({
   state,
   concept,
   direction,
+  sidebar,
 }: {
   screen: string;
   state?: string;
   concept: ProgressConcept;
   direction: SignInDirection;
+  sidebar: string;
 }) {
   return (
     <nav aria-label="Preview states" className="preview-bar">
@@ -139,12 +153,28 @@ function PreviewBar({
             state: name,
             concept: screen === "nano" ? concept : undefined,
             direction: screen === "sign-in" ? direction : undefined,
+            sidebar: screen === "shell" ? sidebar : undefined,
           }}
           to="/preview/onboarding"
         >
           {name}
         </Link>
       ))}
+      {screen === "shell" ? (
+        <>
+          <span className="preview-bar__tag">Sidebar</span>
+          {(["a", "b"] as const).map((name) => (
+            <Link
+              aria-current={name === sidebar ? "page" : undefined}
+              key={name}
+              search={{ screen, state, sidebar: name }}
+              to="/preview/onboarding"
+            >
+              {name.toUpperCase()}
+            </Link>
+          ))}
+        </>
+      ) : null}
       {screen === "sign-in" ? (
         <>
           <span className="preview-bar__tag">Direction</span>
