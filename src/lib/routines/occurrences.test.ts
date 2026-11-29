@@ -101,6 +101,16 @@ describe("the first occurrence (PRD 9.11)", () => {
     });
     expect(nextStart(ended, at("2026-12-01T12:00:00Z"), JOIN)).toBeNull();
   });
+
+  it("passes over an occurrence the user skipped", () => {
+    expect(nextStart(routine(), MONDAY_9 - MINUTE, JOIN, new Set([MONDAY_9]))).toBe(
+      at("2026-12-01T08:00:00Z"),
+    );
+    // A due occurrence that was skipped leaves the one after it.
+    expect(nextStart(routine(), MONDAY_9 + MINUTE, JOIN, new Set([MONDAY_9]))).toBe(
+      at("2026-12-01T08:00:00Z"),
+    );
+  });
 });
 
 describe("the join window (PRD 9.11)", () => {

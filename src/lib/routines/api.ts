@@ -12,6 +12,7 @@ import {
   canSkip,
   missedOccurrences,
   nextStart,
+  occurrenceAt,
   occurrencesIn,
   type RoutineOccurrence,
 } from "./occurrences";
@@ -52,8 +53,26 @@ export interface RoutineApiOptions {
   newId?: () => string;
 }
 
+export interface RoutineListingLast {
+  kind: "routine-skipped" | "routine-missed";
+  occurrenceId: string;
+  /** The occurrence's scheduled start, in milliseconds since the epoch. */
+  start: number;
+}
+
+/** One routine as the routines page lists it: with its next start and what last happened. */
+export interface RoutineListing {
+  routine: Routine;
+  /** The next occurrence, with its setup and state; null when none is left. */
+  next: RoutineOccurrence | null;
+  /** The occurrence before `next` that was skipped or missed, if any. */
+  last: RoutineListingLast | null;
+}
+
 export interface RoutineApi {
   listRoutines(): Promise<Routine[]>;
+  /** Live routines with their next occurrence and the previous skip or miss. */
+  listRoutineListings(): Promise<RoutineListing[]>;
   /** Creates a routine, or edits the one with `routineId`. */
   saveRoutine(input: RoutineSaveInput, routineId?: string): Promise<Routine>;
   deleteRoutine(routineId: string): Promise<void>;
@@ -66,8 +85,8 @@ export interface RoutineApi {
    * that wasn't joined or skipped, then records this visit (PRD 9.11).
    */
   catchUpMissed(): Promise<RoutineOccurrence[]>;
-  /** The routine's next start, or null when it has none left. */
-  nextStart(routine: Routine): number | null;
+  /** The routine's next start, or null when it has none left; skips are passed over. */
+  nextStart(routine: Routine): Promise<number | null>;
   /** True while the occurrence can be joined (PRD 9.11). */
   canJoin(occurrence: RoutineOccurrence, at?: number): boolean;
 }
@@ -160,8 +179,12 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
   const maxMinutes = options.maxSessionMinutes ?? DEFAULT_MAX_MINUTES;
   const newId = options.newId ?? defaultNewId;
 
-  function nextStartOf(routine: Routine): number | null {
-    return nextStart(routine, now(), joinWindowMinutes);
+  /** The starts this routine's user has already skipped; they are never next. */
+  async function skippedStarts(routineId: string): Promise<ReadonlySet<number>> {
+    const marks = await options.store.occurrenceMarks(routineId);
+    return new Set(
+      marks.filter((mark) => mark.kind === "routine-skipped").map((mark) => mark.occurrenceAt),
+    );
   }
 
   /**
@@ -187,22 +210,61 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
     const logged = candidates.filter(
       (occurrence) => !skipped.has(occurrence.id) && !joined.has(occurrence.id),
     );
-    await options.store.logActivity(
-      logged.map((occurrence) => ({
-        id: missedEntryId(occurrence.routineId, occurrence.start),
-        kind: "routine-missed" as const,
-        routineId: occurrence.routineId,
-        routineName: occurrence.name,
-        occurrenceId: occurrence.id,
-        occurrenceAt: occurrence.start,
-      })),
+    const created = new Set(
+      await options.store.logActivity(
+        logged.map((occurrence) => ({
+          id: missedEntryId(occurrence.routineId, occurrence.start),
+          kind: "routine-missed" as const,
+          routineId: occurrence.routineId,
+          routineName: occurrence.name,
+          occurrenceId: occurrence.id,
+          occurrenceAt: occurrence.start,
+        })),
+      ),
     );
-    return logged;
+    return logged.filter((occurrence) =>
+      created.has(missedEntryId(occurrence.routineId, occurrence.start)),
+    );
   }
 
   return {
     async listRoutines() {
       return (await options.store.list()).filter(isLive);
+    },
+
+    async listRoutineListings() {
+      const current = now();
+      const routines = (await options.store.list()).filter(isLive);
+      const listings: RoutineListing[] = [];
+      for (const routine of routines) {
+        const marks = await options.store.occurrenceMarks(routine.id);
+        const skipped = new Set(
+          marks.filter((mark) => mark.kind === "routine-skipped").map((mark) => mark.occurrenceAt),
+        );
+        const nextAt = nextStart(routine, current, joinWindowMinutes, skipped);
+        // The most recent skip or miss before the next occurrence: the design
+        // shows it as the line under "next" (RoutineListing.last).
+        const before = nextAt ?? Number.POSITIVE_INFINITY;
+        const lastMark =
+          marks
+            .filter((mark) => mark.occurrenceAt < before)
+            .sort((a, b) => b.occurrenceAt - a.occurrenceAt)[0] ?? null;
+        listings.push({
+          routine,
+          next:
+            nextAt === null
+              ? null
+              : occurrenceAt(routine, nextAt, { now: current, joinWindowMinutes }),
+          last: lastMark
+            ? {
+                kind: lastMark.kind,
+                occurrenceId: lastMark.occurrenceId,
+                start: lastMark.occurrenceAt,
+              }
+            : null,
+        });
+      }
+      return listings;
     },
 
     async saveRoutine(input, routineId) {
@@ -334,8 +396,8 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
       return logged;
     },
 
-    nextStart(routine) {
-      return nextStartOf(routine);
+    async nextStart(routine) {
+      return nextStart(routine, now(), joinWindowMinutes, await skippedStarts(routine.id));
     },
 
     // The page turns a due occurrence into Join; the API exposes the same

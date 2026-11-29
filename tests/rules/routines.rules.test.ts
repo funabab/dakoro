@@ -145,7 +145,11 @@ describe("routines (PRD 9.11)", () => {
       { schedule: { ...schedule, time: "7:00" } },
       { schedule: { ...schedule, start: "2026-1-1" } },
       { schedule: { ...schedule, timeZone: "" } },
+      { schedule: { ...schedule, timeZone: "Europe/Berlin;drop" } },
       { schedule: { ...schedule, rule: "" } },
+      { schedule: { ...schedule, rule: "LOL" } },
+      { schedule: { ...schedule, rule: "FREQ=DAILY;DROP=TABLE" } },
+      { schedule: { ...schedule, rule: "freq=daily" } },
       { schedule: { ...schedule, extra: true } },
     ];
     for (const change of invalid) {
@@ -203,7 +207,13 @@ describe("routines (PRD 9.11)", () => {
 });
 
 describe("routine activity (PRD 9.12)", () => {
+  const MINUTE = 60_000;
+  const DAY = 24 * 60 * MINUTE;
+  const future = () => Date.now() + 365 * DAY;
+  const past = () => Date.now() - 365 * DAY;
+
   it("accepts one entry per kind with the server's time", async () => {
+    await seedRoutine();
     const db = testEnv.authenticatedContext("alice").firestore();
     const kinds = ["routine-created", "routine-changed", "routine-deleted"];
     for (const [index, kind] of kinds.entries()) {
@@ -216,8 +226,8 @@ describe("routine activity (PRD 9.12)", () => {
         doc(db, "users/alice/activity/skip"),
         activity({
           kind: "routine-skipped",
-          occurrenceId: "r1_1796000400000",
-          occurrenceAt: 1_796_000_400_000,
+          occurrenceId: "r1_future",
+          occurrenceAt: future(),
         }),
       ),
     );
@@ -226,14 +236,51 @@ describe("routine activity (PRD 9.12)", () => {
         doc(db, "users/alice/activity/miss"),
         activity({
           kind: "routine-missed",
-          occurrenceId: "r1_1796000400000",
-          occurrenceAt: 1_796_000_400_000,
+          occurrenceId: "r1_past",
+          occurrenceAt: past(),
         }),
       ),
     );
   });
 
+  it("enforces the event's timing: a skip before its start, a miss after its window", async () => {
+    await seedRoutine();
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const now = Date.now();
+    const skip = (occurrenceAt: number) =>
+      activity({ kind: "routine-skipped", occurrenceId: `r1_${occurrenceAt}`, occurrenceAt });
+    const miss = (occurrenceAt: number) =>
+      activity({ kind: "routine-missed", occurrenceId: `r1_${occurrenceAt}`, occurrenceAt });
+
+    await assertFails(setDoc(doc(db, "users/alice/activity/skip-past"), skip(now - MINUTE)));
+    await assertSucceeds(setDoc(doc(db, "users/alice/activity/skip-future"), skip(now + MINUTE)));
+    await assertFails(setDoc(doc(db, "users/alice/activity/miss-future"), miss(now + MINUTE)));
+    // Five minutes after the start is still inside the ten-minute window.
+    await assertFails(setDoc(doc(db, "users/alice/activity/miss-inside"), miss(now - 5 * MINUTE)));
+    await assertSucceeds(
+      setDoc(doc(db, "users/alice/activity/miss-closed"), miss(now - 11 * MINUTE)),
+    );
+  });
+
+  it("allows a skip or miss only for a live routine", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const now = Date.now();
+    const skip = activity({
+      kind: "routine-skipped",
+      occurrenceId: "r1_future",
+      occurrenceAt: now + MINUTE,
+    });
+    await assertFails(setDoc(doc(db, "users/alice/activity/orphan"), skip));
+
+    const ref = await seedRoutine();
+    await assertSucceeds(setDoc(doc(db, "users/alice/activity/live"), skip));
+
+    await assertSucceeds(updateDoc(ref, { deletedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, "users/alice/activity/deleted"), skip));
+  });
+
   it("rejects a client clock, a bad shape and the wrong pair of fields", async () => {
+    await seedRoutine();
     const db = testEnv.authenticatedContext("alice").firestore();
     const ref = doc(db, "users/alice/activity/entry");
     const invalid = [
@@ -245,7 +292,11 @@ describe("routine activity (PRD 9.12)", () => {
       activity({ routineName: "" }),
       activity({ routineName: "a".repeat(41) }),
       activity({ routineId: "" }),
-      activity({ occurrenceAt: -1, kind: "routine-skipped", occurrenceId: "r1_1" }),
+      activity({
+        kind: "routine-skipped",
+        occurrenceId: "r1_1",
+        occurrenceAt: -1,
+      }),
       activity({ extra: true }),
     ];
     for (const entry of invalid) {

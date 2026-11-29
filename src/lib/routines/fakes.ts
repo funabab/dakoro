@@ -1,6 +1,7 @@
 import {
   type RoutineActivityDraft,
   type RoutineActivityEntry,
+  type RoutineOccurrenceMark,
   routineActivityDraftSchema,
   routineActivityEntrySchema,
 } from "./activity";
@@ -110,15 +111,30 @@ export function createFakeRoutineStore(options: FakeRoutineStoreOptions = {}): F
     },
 
     async logActivity(entries: readonly RoutineActivityDraft[]) {
-      let written = 0;
+      const written: string[] = [];
       for (const draft of entries) {
         const entry = routineActivityDraftSchema.parse(draft);
         if (activity.some((existing) => existing.id === entry.id)) continue;
         const stored = routineActivityEntrySchema.parse({ ...entry, at: now() });
         activity.push(stored);
-        written += 1;
+        written.push(entry.id);
       }
       return written;
+    },
+
+    async occurrenceMarks(routineId) {
+      const marks: RoutineOccurrenceMark[] = [];
+      for (const entry of activity) {
+        if (entry.routineId !== routineId) continue;
+        if (entry.kind !== "routine-skipped" && entry.kind !== "routine-missed") continue;
+        if (entry.occurrenceId === null || entry.occurrenceAt === null) continue;
+        marks.push({
+          kind: entry.kind,
+          occurrenceId: entry.occurrenceId,
+          occurrenceAt: entry.occurrenceAt,
+        });
+      }
+      return marks;
     },
 
     async skippedOccurrenceIds() {

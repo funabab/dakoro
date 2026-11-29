@@ -37,6 +37,14 @@ export interface RoutineActivityEntry extends RoutineActivityDraft {
   at: number;
 }
 
+/** A skip or a miss already logged for one occurrence, without the rest of the entry. */
+export interface RoutineOccurrenceMark {
+  kind: "routine-skipped" | "routine-missed";
+  occurrenceId: string;
+  /** The occurrence's scheduled start, in milliseconds since the epoch. */
+  occurrenceAt: number;
+}
+
 const routineId = z.string().min(1).max(128);
 const routineName = z.string().trim().min(1).max(40);
 const occurrencePart = {

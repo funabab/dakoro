@@ -53,6 +53,13 @@ const WALL_MARGIN_MS = 2 * DAY_MS;
 const MAX_OCCURRENCES = 1000;
 /** A yearly routine is at most 366 days away; a leap year needs the extra. */
 const NEXT_START_HORIZON_MS = 400 * DAY_MS;
+/**
+ * How far before the last visit a miss may have closed. The visit's server
+ * time can land after the `now` the catch-up used (a slow or queued write), so
+ * looking back lets that missed occurrence be logged on the next open; the
+ * deterministic id makes the overlap harmless.
+ */
+const MISSED_LOOKBACK_MS = 15 * MINUTE_MS;
 
 /** The id shared with a session record's `routineOccurrenceId`. */
 export function occurrenceId(routineId: string, start: number): string {
@@ -62,14 +69,6 @@ export function occurrenceId(routineId: string, start: number): string {
 function ruleOf(schedule: StoredSchedule): RRule {
   const dtstart = `${schedule.start.replaceAll("-", "")}T${schedule.time.replace(":", "")}00Z`;
   return RRule.fromString(`DTSTART:${dtstart}\nRRULE:${schedule.rule}`);
-}
-
-/** A wall-clock date-time as the calendar form writes it: "YYYYMMDDTHHMMSS". */
-export function wallStamp(wall: Date): string {
-  return wall
-    .toISOString()
-    .replace(/[-:]/g, "")
-    .replace(/\.\d{3}Z$/, "");
 }
 
 /** A UTC instant as the calendar form writes it: "YYYYMMDDTHHMMSSZ". */
@@ -239,25 +238,50 @@ export function occurrencesIn(
 /**
  * The next start at or after `now`, including one that is due now. A deleted
  * routine has none. The pinned occurrence counts while its window is open.
+ * Starts the user already skipped are passed over, so a skipped occurrence is
+ * never the next one (PRD 9.11).
  */
-export function nextStart(routine: Routine, now: number, joinWindowMinutes: number): number | null {
+export function nextStart(
+  routine: Routine,
+  now: number,
+  joinWindowMinutes: number,
+  skipped: ReadonlySet<number> = new Set(),
+): number | null {
   if (routine.deletedAt !== null) return null;
   const windowMs = joinWindowMinutes * MINUTE_MS;
-  if (routine.pinned && routine.pinned.start <= now && routine.pinned.start + windowMs > now) {
+  if (
+    routine.pinned &&
+    routine.pinned.start <= now &&
+    routine.pinned.start + windowMs > now &&
+    !skipped.has(routine.pinned.start)
+  ) {
     return routine.pinned.start;
   }
-  const from = Math.max(now, activeFrom(routine));
+  const active = activeFrom(routine);
   // An occurrence that started just before now is still the next one while
   // its join window is open; the page shows it as due rather than skipping to
   // tomorrow.
   const recent = ruleStarts(
     routine.schedule,
-    { from: Math.max(now - windowMs, activeFrom(routine)), to: now },
+    { from: Math.max(now - windowMs, active), to: now },
     8,
-  ).filter((start) => start + windowMs > now);
+  ).filter((start) => start + windowMs > now && !skipped.has(start));
   const due = recent.at(-1);
   if (due !== undefined) return due;
-  return ruleStarts(routine.schedule, { from, to: from + NEXT_START_HORIZON_MS }, 1)[0] ?? null;
+
+  // A skipped future occurrence moves the answer to the one after it.
+  let from = Math.max(now, active);
+  for (let attempt = 0; attempt < MAX_OCCURRENCES; attempt++) {
+    const candidate = ruleStarts(
+      routine.schedule,
+      { from, to: from + NEXT_START_HORIZON_MS },
+      1,
+    )[0];
+    if (candidate === undefined) return null;
+    if (!skipped.has(candidate)) return candidate;
+    from = candidate + 1;
+  }
+  return null;
 }
 
 /** PRD 9.11: an occurrence can be skipped only before its start time. */
@@ -289,11 +313,15 @@ export function missedOccurrences(routine: Routine, options: MissedOptions): Rou
   const windowMs = options.joinWindowMinutes * MINUTE_MS;
   const since = options.since;
   const from =
-    since === null ? activeFrom(routine) : Math.max(activeFrom(routine), since - windowMs);
+    since === null
+      ? activeFrom(routine)
+      : Math.max(activeFrom(routine), since - MISSED_LOOKBACK_MS);
   if (from > options.now) return [];
   return occurrenceStarts(routine, { from, to: options.now }, options)
     .filter(
-      (start) => start + windowMs <= options.now && (since === null || start + windowMs > since),
+      (start) =>
+        start + windowMs <= options.now &&
+        (since === null || start + windowMs > since - MISSED_LOOKBACK_MS),
     )
     .map((start) => occurrenceAt(routine, start, options));
 }

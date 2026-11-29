@@ -41,12 +41,13 @@ function content(overrides: Partial<RoutineContent> = {}): RoutineContent {
   };
 }
 
-function setup() {
+function setup(options: { onUnreadableRoutine?: (id: string, error: Error) => void } = {}) {
   const fake = createFakeFirestore({ now: () => NOW });
   const store = createFirestoreRoutineStore({
     sdk: fake.sdk,
     getDb: async () => fake.db,
     getUserId: () => "alice",
+    ...options,
   });
   return { fake, store };
 }
@@ -109,13 +110,20 @@ describe("the Firestore routines store", () => {
       occurrenceId: "r1_1796000400000",
       occurrenceAt: 1_796_000_400_000,
     };
-    expect(await store.logActivity([skip])).toBe(1);
-    expect(await store.logActivity([skip])).toBe(0);
+    expect(await store.logActivity([skip])).toEqual([skip.id]);
+    expect(await store.logActivity([skip])).toEqual([]);
     expect(fake.read(`users/alice/activity/${skip.id}`)).toMatchObject({
       kind: "routine-skipped",
       occurrenceAt: 1_796_000_400_000,
     });
     expect(await store.skippedOccurrenceIds()).toEqual(new Set(["r1_1796000400000"]));
+    expect(await store.occurrenceMarks("r1")).toEqual([
+      {
+        kind: "routine-skipped",
+        occurrenceId: "r1_1796000400000",
+        occurrenceAt: 1_796_000_400_000,
+      },
+    ]);
 
     const created = {
       id: createdEntryId("r1"),
@@ -141,7 +149,11 @@ describe("the Firestore routines store", () => {
       occurrenceId: "r1_1796000400000",
       occurrenceAt: 1_796_000_400_000,
     };
-    expect(await store.logActivity([created, changed, missed])).toBe(3);
+    expect(await store.logActivity([created, changed, missed])).toEqual([
+      created.id,
+      changed.id,
+      missed.id,
+    ]);
     expect(timestampMillis(fake.read(`users/alice/activity/${created.id}`)?.at)).toBe(NOW);
   });
 
@@ -170,6 +182,29 @@ describe("the Firestore routines store", () => {
   it("refuses to write a routine outside the stored shape", async () => {
     const { store } = setup();
     await expect(store.create("r1", content({ minutes: 0 }))).rejects.toThrow();
+  });
+
+  it("skips and reports a corrupt routine instead of failing every list", async () => {
+    const reported: string[] = [];
+    const { fake, store } = setup({
+      onUnreadableRoutine: (id) => {
+        reported.push(id);
+      },
+    });
+    await store.create("good", content());
+
+    const stored = { ...content(), id: "bad", createdAt: NOW, updatedAt: null, deletedAt: null };
+    fake.seed("users/alice/routines/bad-zone", {
+      ...stored,
+      schedule: { ...content().schedule, timeZone: "Mars/Olympus" },
+    });
+    fake.seed("users/alice/routines/bad-rule", {
+      ...stored,
+      schedule: { ...content().schedule, rule: "LOL" },
+    });
+
+    expect((await store.list()).map((routine) => routine.id)).toEqual(["good"]);
+    expect(reported.sort()).toEqual(["bad-rule", "bad-zone"]);
   });
 });
 

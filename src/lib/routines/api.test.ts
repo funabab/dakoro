@@ -97,7 +97,7 @@ describe("the first occurrence and the join window (PRD 9.11 acceptance)", () =>
   it("shows tomorrow's occurrence for a routine created at 9:05 for daily 9:00", async () => {
     const { api } = setup(at("2026-11-30T08:05:00Z"));
     const saved = await api.saveRoutine(draft());
-    expect(api.nextStart(saved)).toBe(at("2026-12-01T08:00:00Z"));
+    expect(await api.nextStart(saved)).toBe(at("2026-12-01T08:00:00Z"));
     const upcoming = await api.upcoming({
       from: at("2026-11-30T08:05:00Z"),
       to: at("2026-12-01T12:00:00Z"),
@@ -342,5 +342,81 @@ describe("catching up missed occurrences (PRD 9.11 acceptance)", () => {
       at("2026-11-28T06:00:00Z"),
       at("2026-11-29T06:00:00Z"),
     ]);
+  });
+
+  it("returns only what it created, so two tabs do not both report a miss", async () => {
+    const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
+    await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-26", time: "07:00" } }));
+    store.lastVisit = at("2026-11-26T12:00:00Z");
+    setNow(at("2026-11-29T12:00:00Z"));
+
+    expect(await api.catchUpMissed()).toHaveLength(3);
+    // The other tab has not written its visit yet, so it still sees the old one.
+    store.lastVisit = at("2026-11-26T12:00:00Z");
+    expect(await api.catchUpMissed()).toEqual([]);
+    expect(store.activity.filter((entry) => entry.kind === "routine-missed")).toHaveLength(3);
+  });
+
+  it("looks back before a visit the server stamped after this clock", async () => {
+    const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
+    await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-26", time: "12:51" } }));
+    setNow(at("2026-11-29T12:10:00Z"));
+    // 12:51 Berlin is 11:51 UTC; its window closed at 12:01, but the queued
+    // last-visit write landed at 12:05.
+    store.lastVisit = at("2026-11-29T12:05:00Z");
+
+    const missed = await api.catchUpMissed();
+    expect(missed.map((occurrence) => occurrence.start)).toEqual([at("2026-11-29T11:51:00Z")]);
+  });
+});
+
+describe("the routines page's next and last (PRD 9.11)", () => {
+  it("moves next past a skipped occurrence", async () => {
+    const { api } = setup(at("2026-11-30T07:55:00Z"));
+    const saved = await api.saveRoutine(draft({ name: "Morning reading" }));
+    expect(await api.nextStart(saved)).toBe(MONDAY_9);
+
+    await api.skip({
+      id: `routine-1_${MONDAY_9}`,
+      routineId: saved.id,
+      name: saved.name,
+      start: MONDAY_9,
+    });
+    expect(await api.nextStart(saved)).toBe(at("2026-12-01T08:00:00Z"));
+  });
+
+  it("lists the next occurrence with the last missed one before it", async () => {
+    const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
+    await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-26", time: "07:00" } }));
+    store.lastVisit = at("2026-11-26T12:00:00Z");
+    setNow(at("2026-11-29T12:00:00Z"));
+    await api.catchUpMissed();
+
+    const [listing] = await api.listRoutineListings();
+    expect(listing?.next?.start).toBe(at("2026-11-30T06:00:00Z"));
+    expect(listing?.last).toEqual({
+      kind: "routine-missed",
+      occurrenceId: `routine-1_${at("2026-11-29T06:00:00Z")}`,
+      start: at("2026-11-29T06:00:00Z"),
+    });
+  });
+
+  it("shows the skipped next occurrence as the last line and moves past it", async () => {
+    const { api } = setup(at("2026-11-30T07:55:00Z"));
+    const saved = await api.saveRoutine(draft({ name: "Morning reading" }));
+    await api.skip({
+      id: `routine-1_${MONDAY_9}`,
+      routineId: saved.id,
+      name: saved.name,
+      start: MONDAY_9,
+    });
+
+    const [listing] = await api.listRoutineListings();
+    expect(listing?.next?.start).toBe(at("2026-12-01T08:00:00Z"));
+    expect(listing?.last).toEqual({
+      kind: "routine-skipped",
+      occurrenceId: `routine-1_${MONDAY_9}`,
+      start: MONDAY_9,
+    });
   });
 });

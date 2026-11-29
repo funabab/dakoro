@@ -177,12 +177,14 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
     return value === filter.value;
   }
 
-  function getDocs(query: FakeQuery) {
-    const prefix = `${query.collection.path}/`;
+  function getDocs(target: FakeQuery | FakeCollectionRef) {
+    const collection = target.kind === "query" ? target.collection : target;
+    const filters = target.kind === "query" ? target.filters : [];
+    const prefix = `${collection.path}/`;
     const matching: FakeSnapshot[] = [];
     for (const [path, data] of docs) {
       if (!path.startsWith(prefix)) continue;
-      if (query.filters.some((filter) => !matches(data, filter))) continue;
+      if (filters.some((filter) => !matches(data, filter))) continue;
       matching.push(snapshot(path));
     }
     return {
@@ -220,7 +222,7 @@ export function createFakeFirestore(options: { now?: () => number } = {}): FakeF
       filters,
     }),
     where: (field: string, operator: string, value: unknown) => ({ field, operator, value }),
-    getDocs: async (query: FakeQuery) => getDocs(query),
+    getDocs: async (target: FakeQuery | FakeCollectionRef) => getDocs(target),
     getDoc: async (ref: FakeDocumentRef) => snapshot(ref.path),
     setDoc: async (ref: FakeDocumentRef, data: DocumentData) => {
       apply([{ kind: "set", path: ref.path, data }]);
