@@ -450,7 +450,7 @@ test("@session-end ending early Continues and asks for the whole screen again", 
     .fill("The login code never arrived.");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText(/A missing login code, that happens/)).toBeVisible();
-  await expect(page.getByText(/You have \d+ minutes left\. Pick it back up\?/)).toBeVisible();
+  await expect(page.getByText(/Want to keep going\? You have \d+ minutes left\./)).toBeVisible();
   expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(0);
 
   await page.getByRole("button", { name: /^Continue/ }).click();

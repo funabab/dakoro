@@ -247,13 +247,32 @@ describe("the end flow", () => {
         question: "continue-or-end",
         endReason: "ended-early",
         remainingMs: 7 * 60_000,
-        encouragement: "A missing login code, that happens.",
+        encouragement: "That's okay. Want to keep going?",
       },
       { setup: { ...SETUP, where: "device" } as typeof SETUP },
     );
-    expect(screen.getByText(/You have 7 minutes left. Pick it back up\?/)).toBeVisible();
+    const line = screen.getByText(/Want to keep going\? You have 7 minutes left\./);
+    expect(line).toBeVisible();
+    // One question at a time: the time left is a statement.
+    expect(line.textContent?.match(/\?/g)).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: /^Continue/ }));
     expect(handlers.onContinue).toHaveBeenCalled();
+  });
+
+  it("closes a Not completed session with a statement, not a question", () => {
+    renderEnd(
+      {
+        outcome: "not-completed",
+        question: "continue-or-end",
+        remainingMs: 16 * 60_000,
+        encouragement: "That's okay. Want to keep going?",
+      },
+      { phase: "finished", step: "message" },
+    );
+    const line = screen.getByText("You've stopped here with 16 minutes left.");
+    expect(line).toBeVisible();
+    expect(line.textContent?.endsWith("?")).toBe(false);
+    expect(screen.getByRole("button", { name: "Done" })).toBeVisible();
   });
 
   it("explains a technical issue and keeps it off the user's record", () => {

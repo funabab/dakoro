@@ -203,7 +203,7 @@ export function EndScreen({
 
 /** The end message, with the save state when it did not go through. */
 function outcomeTurn(context: SessionContext, online: boolean, saving: boolean): Turn | null {
-  const line = outcomeLine(context, online);
+  const line = outcomeLine(context);
   if (!line) return null;
   const save =
     context.saveError === null ? "" : ` ${online ? SAVE_FAILED_LINE : SAVED_OFFLINE_LINE}`;

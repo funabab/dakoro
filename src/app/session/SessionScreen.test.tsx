@@ -565,7 +565,7 @@ describe("the end flow", () => {
       judge: { verdict: "not-done", summary: "I saw the bill page, then YouTube." },
       nano: {
         keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
-        buddy: ["A missing login code, that happens."],
+        buddy: ["A missing login code, that happens. Want to keep going?"],
       },
     });
     await reachWatching(environment);
@@ -592,7 +592,7 @@ describe("the end flow", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     expect(await screen.findByText(/A missing login code, that happens\./)).toBeVisible();
-    expect(screen.getByText(/You have \d+ minutes left\. Pick it back up\?/)).toBeVisible();
+    expect(screen.getByText(/Want to keep going\? You have \d+ minutes left\./)).toBeVisible();
     await user.click(screen.getByRole("button", { name: /^Continue/ }));
 
     // Continue asks for the whole screen again before it resumes: a re-share

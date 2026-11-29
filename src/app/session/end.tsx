@@ -73,13 +73,27 @@ function questionText(context: SessionContext, online: boolean): string | null {
     case "continue-or-end": {
       const minutes = Math.max(1, Math.ceil(context.remainingMs / 60_000));
       const left = minutes === 1 ? "1 minute" : `${minutes} minutes`;
-      return [context.encouragement, `You have ${left} left. Pick it back up?`]
+      // One question: the encouragement already asks "Want to keep going?",
+      // so the time left is a statement, and the buttons name the choice.
+      return [context.encouragement, `You have ${left} left.`]
         .filter((line): line is string => Boolean(line))
         .join(" ");
     }
     default:
       return null;
   }
+}
+
+/**
+ * Buddy's last line once a Not completed session is over. It is a closing
+ * statement, not the prompt that led here: the final screen only offers
+ * Done, so it must not ask anything.
+ */
+function closingLine(context: SessionContext): string {
+  const minutes = Math.max(0, Math.ceil(context.remainingMs / 60_000));
+  if (minutes === 0) return "You've stopped here.";
+  const left = minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  return `You've stopped here with ${left} left.`;
 }
 
 /**
@@ -102,12 +116,12 @@ export function endTurn(context: SessionContext, online: boolean): Turn | null {
 }
 
 /** Buddy's last line once the outcome is settled. */
-export function outcomeLine(context: SessionContext, online: boolean): string | null {
+export function outcomeLine(context: SessionContext): string | null {
   switch (context.outcome) {
     case "completed":
       return context.congratulation ?? FALLBACK_REPLIES.congratulation;
     case "not-completed":
-      return questionText(context, online);
+      return closingLine(context);
     case "interrupted":
       return INTERRUPTED_LINE;
     case "technical-issue":
