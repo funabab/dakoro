@@ -5,6 +5,31 @@ import { useState } from "react";
 import { Sidebar, type SidebarProps } from "./Sidebar";
 
 /**
+ * Moves focus to the new page's heading once the drawer has closed and the
+ * route has rendered. The drawer restores focus to its trigger when it
+ * unmounts, so focusing before that would be undone; without this, choosing a
+ * destination leaves focus on <body> and keyboard and screen-reader users
+ * lose their place.
+ */
+function focusChosenPage(): void {
+  let attempts = 0;
+  const tick = () => {
+    const drawerOpen = document.querySelector(".phone-menu__drawer") !== null;
+    const main = document.getElementById("main");
+    const heading = main?.querySelector("h1");
+    // Wait out the drawer's 200ms exit and any cold route chunk, then fall
+    // back to the main region if the page still has no heading.
+    if ((drawerOpen || !heading) && attempts < 90) {
+      attempts += 1;
+      requestAnimationFrame(tick);
+      return;
+    }
+    (heading ?? main)?.focus();
+  };
+  requestAnimationFrame(tick);
+}
+
+/**
  * Phone navigation: one compact menu button that opens a drawer holding
  * the whole sidebar (Start session, the destinations, status and the
  * account). No dock, so the content keeps the full width (owner, round 2).
@@ -28,10 +53,12 @@ export function PhoneMenu(props: Omit<SidebarProps, "collapsed" | "onToggle">) {
                 onNavigate={(page) => {
                   props.onNavigate?.(page);
                   close();
+                  focusChosenPage();
                 }}
                 onSettings={() => {
                   props.onSettings?.();
                   close();
+                  focusChosenPage();
                 }}
                 onSignOut={props.onSignOut}
               />

@@ -219,6 +219,24 @@ test.describe("@auth", () => {
     await expect(page.getByText("Coming soon")).toBeVisible();
   });
 
+  test("the phone drawer moves focus to the chosen page", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app?fakeChecks=all-ok");
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+
+    await page.getByRole("button", { name: "Menu" }).click();
+    const drawer = page.getByRole("dialog", { name: "Menu" });
+    await drawer.getByRole("link", { name: "Routines" }).click();
+
+    await expect(page).toHaveURL(/\/app\/routines/);
+    await expect(page.getByRole("heading", { name: "Routines" })).toBeVisible();
+    // The drawer's focus restore must not leave the user on <body>.
+    await expect(page.locator("#coming-soon-title")).toBeFocused();
+  });
+
   test("gate redirects replace history so Back leaves the app", async ({ page }) => {
     await page.goto("/");
     // Same reason as the first spec: the fake is the supported browser.
