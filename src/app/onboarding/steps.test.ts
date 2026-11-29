@@ -4,6 +4,7 @@ import {
   appStepPath,
   appStepTarget,
   isOnboardingStepId,
+  missingOnboardingSteps,
   ONBOARDING_STEP_ORDER,
   type OnboardingStepId,
   type PromptApiStatus,
@@ -118,6 +119,26 @@ describe("resolveAppStep", () => {
         kind: "dashboard",
       });
     }
+  });
+});
+
+describe("missingOnboardingSteps", () => {
+  it("adds Buddy setup unless the account has its fields", () => {
+    expect(
+      missingOnboardingSteps({ deviceMissing: ["nano-download"], buddyConfigured: false }),
+    ).toEqual(["nano-download", "buddy-setup"]);
+    expect(
+      missingOnboardingSteps({ deviceMissing: ["nano-download"], buddyConfigured: true }),
+    ).toEqual(["nano-download"]);
+  });
+
+  it("ignores Buddy setup reported by the device checks", () => {
+    expect(
+      missingOnboardingSteps({ deviceMissing: ["buddy-setup"], buddyConfigured: true }),
+    ).toEqual([]);
+    expect(
+      missingOnboardingSteps({ deviceMissing: ["speech", "buddy-setup"], buddyConfigured: false }),
+    ).toEqual(["speech", "buddy-setup"]);
   });
 });
 

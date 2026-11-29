@@ -1,13 +1,14 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { OnboardingChecks } from "../onboarding/steps";
+import type { UserRecord } from "../auth/user-record";
+import type { OnboardingChecks, OnboardingStepId } from "../onboarding/steps";
 import { AppGateProvider, useAppGate } from "./AppGate";
 
 const auth = vi.hoisted(() => ({
   current: {
     state: "signed-out" as string,
-    user: null,
+    user: null as { uid: string } | null,
     signInWithGoogle: vi.fn(),
     continueAsGuest: vi.fn(),
     signOutAccount: vi.fn(),
@@ -15,6 +16,16 @@ const auth = vi.hoisted(() => ({
 }));
 
 vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth.current }));
+
+const BUDDY = { name: "Buddy", avatar: { style: "bottts", seed: "dot" } };
+
+function account({ withBuddy = true }: { withBuddy?: boolean } = {}): UserRecord {
+  return { timeZone: "Africa/Lagos", createdAt: null, ...(withBuddy ? { buddy: BUDDY } : {}) };
+}
+
+function signInAs(uid: string, state: "guest" | "google" = "google") {
+  auth.current = { ...auth.current, state, user: { uid } };
+}
 
 function Probe() {
   const gate = useAppGate();
@@ -24,6 +35,9 @@ function Probe() {
       <p data-testid="step">{gate.step ? JSON.stringify(gate.step) : "none"}</p>
       <button onClick={() => gate.completeStep("nano-download")} type="button">
         Complete nano
+      </button>
+      <button onClick={() => gate.completeStep("buddy-setup")} type="button">
+        Complete buddy
       </button>
       <button onClick={gate.retryChecks} type="button">
         Retry
@@ -40,6 +54,24 @@ function checks(overrides: Partial<OnboardingChecks> = {}): OnboardingChecks {
   };
 }
 
+function renderGate({
+  readAccount = async () => account(),
+  stepChecks = checks(),
+}: {
+  readAccount?: (uid: string) => Promise<UserRecord | null>;
+  stepChecks?: OnboardingChecks;
+} = {}) {
+  return render(
+    <AppGateProvider checks={stepChecks} readAccount={readAccount}>
+      <Probe />
+    </AppGateProvider>,
+  );
+}
+
+async function expectStep(step: string) {
+  await waitFor(() => expect(screen.getByTestId("step")).toHaveTextContent(step));
+}
+
 beforeEach(() => {
   auth.current = {
     state: "signed-out",
@@ -54,43 +86,24 @@ afterEach(cleanup);
 
 describe("AppGateProvider", () => {
   it("starts on the splash-equivalent state while the checks run", () => {
-    render(
-      <AppGateProvider checks={checks()}>
-        <Probe />
-      </AppGateProvider>,
-    );
+    renderGate();
     expect(screen.getByTestId("step")).toHaveTextContent("none");
   });
 
   it("sends a signed-out user to sign-in once auth and checks resolve", async () => {
-    render(
-      <AppGateProvider checks={checks()}>
-        <Probe />
-      </AppGateProvider>,
-    );
-
-    await waitFor(() => expect(screen.getByTestId("step")).toHaveTextContent('{"kind":"sign-in"}'));
+    renderGate();
+    await expectStep('{"kind":"sign-in"}');
   });
 
   it("shows a missing step, then the dashboard after completing it", async () => {
-    auth.current.state = "google";
-    render(
-      <AppGateProvider checks={checks({ missingSteps: async () => ["nano-download"] })}>
-        <Probe />
-      </AppGateProvider>,
-    );
+    signInAs("alice");
+    renderGate({ stepChecks: checks({ missingSteps: async () => ["nano-download"] }) });
 
-    await waitFor(() =>
-      expect(screen.getByTestId("step")).toHaveTextContent(
-        '{"kind":"onboarding","step":"nano-download"}',
-      ),
-    );
+    await expectStep('{"kind":"onboarding","step":"nano-download"}');
 
     act(() => screen.getByRole("button", { name: "Complete nano" }).click());
 
-    await waitFor(() =>
-      expect(screen.getByTestId("step")).toHaveTextContent('{"kind":"dashboard"}'),
-    );
+    await expectStep('{"kind":"dashboard"}');
   });
 
   it("shows a check failure and retries on demand", async () => {
@@ -99,11 +112,7 @@ describe("AppGateProvider", () => {
       .mockRejectedValueOnce(new Error("boom"))
       .mockResolvedValue({ kind: "ok" });
 
-    render(
-      <AppGateProvider checks={checks({ promptApi })}>
-        <Probe />
-      </AppGateProvider>,
-    );
+    renderGate({ stepChecks: checks({ promptApi }) });
 
     await waitFor(() => expect(screen.getByTestId("checks")).toHaveTextContent("error"));
 
@@ -111,5 +120,70 @@ describe("AppGateProvider", () => {
 
     await waitFor(() => expect(screen.getByTestId("checks")).toHaveTextContent("ready"));
     expect(promptApi).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads Buddy setup from the account, never from the device checks", async () => {
+    signInAs("alice");
+    renderGate({
+      readAccount: async () => account({ withBuddy: true }),
+      stepChecks: checks({ missingSteps: async () => ["buddy-setup"] }),
+    });
+
+    await expectStep('{"kind":"dashboard"}');
+  });
+
+  it("shows Buddy setup when the account has no Buddy fields, even if the device reports nothing", async () => {
+    signInAs("alice");
+    renderGate({ readAccount: async () => account({ withBuddy: false }) });
+
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+  });
+
+  it("re-runs the checks and forgets session steps when another account signs in", async () => {
+    const readAccount = vi.fn(async (uid: string) =>
+      uid === "alice" ? account({ withBuddy: true }) : account({ withBuddy: false }),
+    );
+    const missingSteps = vi.fn(async () => ["nano-download"] as OnboardingStepId[]);
+    const stepChecks = checks({ missingSteps });
+
+    signInAs("alice");
+    const { rerender } = renderGate({ readAccount, stepChecks });
+
+    await expectStep('{"kind":"onboarding","step":"nano-download"}');
+    expect(missingSteps).toHaveBeenCalledTimes(1);
+    act(() => screen.getByRole("button", { name: "Complete nano" }).click());
+    await expectStep('{"kind":"dashboard"}');
+
+    // alice signs out and bob signs in on the same tab.
+    signInAs("bob");
+    rerender(
+      <AppGateProvider checks={stepChecks} readAccount={readAccount}>
+        <Probe />
+      </AppGateProvider>,
+    );
+
+    await waitFor(() => expect(readAccount).toHaveBeenLastCalledWith("bob"));
+    expect(missingSteps).toHaveBeenCalledTimes(2);
+    // alice's in-session completion is gone; bob also has no Buddy fields yet.
+    await expectStep('{"kind":"onboarding","step":"nano-download"}');
+    act(() => screen.getByRole("button", { name: "Complete nano" }).click());
+    await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+  });
+
+  it("drops a failed account read into the retryable error state", async () => {
+    signInAs("alice");
+    const readAccount = vi
+      .fn<(uid: string) => Promise<UserRecord | null>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(account());
+
+    renderGate({ readAccount });
+
+    await waitFor(() => expect(screen.getByTestId("checks")).toHaveTextContent("error"));
+
+    act(() => screen.getByRole("button", { name: "Retry" }).click());
+
+    await waitFor(() => expect(screen.getByTestId("checks")).toHaveTextContent("ready"));
+    expect(readAccount).toHaveBeenCalledTimes(2);
   });
 });

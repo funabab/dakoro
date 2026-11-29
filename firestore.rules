@@ -17,6 +17,20 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    // Buddy's name and look live on the account record (PRD 9.1 step 5), so a
+    // returning account skips Buddy setup on a new device.
+    function isValidBuddy(buddy) {
+      return buddy is map
+        && buddy.name is string
+        && buddy.name.size() > 0
+        && buddy.avatar is map
+        && buddy.avatar.keys().hasOnly(['style', 'seed'])
+        && buddy.avatar.style is string
+        && buddy.avatar.style.size() > 0
+        && buddy.avatar.seed is string
+        && buddy.avatar.seed.size() > 0;
+    }
+
     // The user's own record (PRD 9.2): created once at first sign-in, whether
     // guest or Google, with the IANA time zone and a server timestamp.
     // Creating it by hand is not allowed: only these two fields, a non-empty
@@ -29,12 +43,14 @@ service cloud.firestore {
         && request.resource.data.timeZone.size() > 0
         && request.resource.data.createdAt == request.time;
       // Later work adds the time zone change limit (PRD 9.15). For now the
-      // owner may update the record, but not rewrite when it was created and
-      // never leave the zone empty.
+      // owner may update the record, but not rewrite when it was created,
+      // never leave the zone empty, and only write a valid Buddy profile.
       allow update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['timeZone', 'createdAt', 'buddy'])
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.timeZone is string
-        && request.resource.data.timeZone.size() > 0;
+        && request.resource.data.timeZone.size() > 0
+        && (!('buddy' in request.resource.data) || isValidBuddy(request.resource.data.buddy));
     }
 
     // Everything under the user record lives in one or more subcollections.

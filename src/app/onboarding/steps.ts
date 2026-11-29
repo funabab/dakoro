@@ -19,6 +19,9 @@ export type OnboardingStepId =
   | "speech"
   | "buddy-setup";
 
+/** Buddy setup belongs to the account, not to the device checks (PRD 9.1 step 5). */
+export const BUDDY_SETUP_STEP = "buddy-setup" as const satisfies OnboardingStepId;
+
 export type PromptApiStatus =
   | { kind: "unsupported" }
   | { kind: "cannot-run"; reasons: string[] }
@@ -59,6 +62,23 @@ export interface GateInput {
   auth: AuthState;
   promptApi: PromptApiStatus;
   missing: OnboardingStepId[];
+}
+
+/**
+ * Combines the device checks with the account record into the `missing` list
+ * `resolveAppStep` consumes. Buddy setup is never taken from the device
+ * checks, because it belongs to the account: it is missing unless
+ * `users/{uid}` holds Buddy's name and look, whatever the device reports.
+ */
+export function missingOnboardingSteps({
+  deviceMissing,
+  buddyConfigured,
+}: {
+  deviceMissing: readonly OnboardingStepId[];
+  buddyConfigured: boolean;
+}): OnboardingStepId[] {
+  const device = deviceMissing.filter((step) => step !== BUDDY_SETUP_STEP);
+  return buddyConfigured ? device : [...device, BUDDY_SETUP_STEP];
 }
 
 /**

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { detectTimeZone, ensureUserRecord } from "./user-record";
+import { detectTimeZone, ensureUserRecord, readUserRecord } from "./user-record";
 
 const firestore = vi.hoisted(() => {
   const userRef = { path: "users/u1" };
@@ -11,11 +11,13 @@ const firestore = vi.hoisted(() => {
     serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
     get: vi.fn(),
     set: vi.fn(),
+    getDoc: vi.fn(),
   };
 });
 
 vi.mock("firebase/firestore", () => ({
   doc: firestore.doc,
+  getDoc: firestore.getDoc,
   runTransaction: firestore.runTransaction,
   serverTimestamp: firestore.serverTimestamp,
 }));
@@ -51,6 +53,42 @@ describe("detectTimeZone", () => {
       throw new Error("Intl unavailable");
     });
     expect(detectTimeZone()).toBe("UTC");
+  });
+});
+
+describe("readUserRecord", () => {
+  const record = {
+    timeZone: "Africa/Lagos",
+    createdAt: { seconds: 1 },
+    buddy: { name: "Buddy", avatar: { style: "bottts", seed: "dot" } },
+  };
+
+  it("returns the account record with its Buddy fields", async () => {
+    firestore.getDoc.mockResolvedValue({ exists: () => true, data: () => record });
+
+    await expect(readUserRecord("u1")).resolves.toEqual(record);
+    expect(firestore.doc).toHaveBeenCalledWith(firestore.db, "users", "u1");
+  });
+
+  it("returns null when the record does not exist", async () => {
+    firestore.getDoc.mockResolvedValue({ exists: () => false });
+
+    await expect(readUserRecord("u1")).resolves.toBeNull();
+  });
+
+  it("returns null when the record has no usable Buddy fields", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    firestore.getDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({
+        timeZone: "Africa/Lagos",
+        createdAt: { seconds: 1 },
+        buddy: { name: "", avatar: { style: "bottts", seed: "dot" } },
+      }),
+    });
+
+    await expect(readUserRecord("u1")).resolves.toBeNull();
+    expect(warn).toHaveBeenCalled();
   });
 });
 

@@ -123,4 +123,52 @@ describe("the user record at users/{userId}", () => {
     await assertSucceeds(updateDoc(record, { timeZone: "Europe/Berlin" }));
     await assertFails(updateDoc(record, { createdAt: new Date("2026-01-01") }));
   });
+
+  it("lets the owner store Buddy's name and look", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    await assertSucceeds(
+      updateDoc(record, {
+        buddy: { name: "Buddy", avatar: { style: "bottts", seed: "dot" } },
+      }),
+    );
+    await assertSucceeds(getDoc(record));
+  });
+
+  it("rejects a Buddy profile that doesn't match the schema", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    const invalid = [
+      { avatar: { style: "bottts", seed: "dot" } },
+      { name: "", avatar: { style: "bottts", seed: "dot" } },
+      { name: 42, avatar: { style: "bottts", seed: "dot" } },
+      { name: "Buddy" },
+      { name: "Buddy", avatar: { seed: "dot" } },
+      { name: "Buddy", avatar: { style: "", seed: "dot" } },
+      { name: "Buddy", avatar: { style: "bottts", seed: 7 } },
+      { name: "Buddy", avatar: { style: "bottts", seed: "dot", extra: true } },
+      { name: "Buddy", avatar: "bottts" },
+      "Buddy",
+    ];
+    for (const buddy of invalid) {
+      await assertFails(updateDoc(record, { buddy }));
+    }
+  });
+
+  it("rejects extra fields written with the Buddy profile", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const record = doc(db, "users/alice");
+    await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
+
+    await assertFails(
+      updateDoc(record, {
+        buddy: { name: "Buddy", avatar: { style: "bottts", seed: "dot" } },
+        theme: "dark",
+      }),
+    );
+  });
 });

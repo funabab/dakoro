@@ -2,11 +2,13 @@ import { Button } from "@heroui/react";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { type AuthContextValue, useAuth } from "../auth/AuthProvider";
+import { readUserRecord, type UserRecord } from "../auth/user-record";
 import { getOnboardingChecks } from "../onboarding/checks";
 import {
   type AppStep,
   appStepPath,
   appStepTarget,
+  missingOnboardingSteps,
   type OnboardingChecks,
   type OnboardingStepId,
   type PromptApiStatus,
@@ -33,53 +35,90 @@ export interface AppGateValue {
 
 const AppGateContext = createContext<AppGateValue | null>(null);
 
+const NO_STEPS: ReadonlySet<OnboardingStepId> = new Set();
+
+/** The session-completed steps belong to one account; another uid starts clean. */
+interface CompletedSteps {
+  uid: string | null;
+  steps: ReadonlySet<OnboardingStepId>;
+}
+
+export interface AppGateProviderProps {
+  checks?: OnboardingChecks;
+  /** Reads `users/{uid}`; tests inject a fake. */
+  readAccount?: (uid: string) => Promise<UserRecord | null>;
+  children: ReactNode;
+}
+
 /**
- * Resolves auth and the device checks once, then keeps the single source of
- * truth for which screen /app shows. Steps completed in this session are
- * layered over the checks so a step screen can hand over without a reload;
- * the real device checks remain authoritative after the next load.
+ * Resolves auth, the device checks and the account record, then keeps the
+ * single source of truth for which screen /app shows. Everything account-
+ * scoped is keyed on the uid: the checks run again and session-completed
+ * steps are dropped when another account signs in on the same tab. Device
+ * checks stay authoritative after the next load; Buddy setup comes from
+ * `users/{uid}` and never from the device.
  */
 export function AppGateProvider({
   checks: injectedChecks,
+  readAccount,
   children,
-}: {
-  checks?: OnboardingChecks;
-  children: ReactNode;
-}) {
+}: AppGateProviderProps) {
   const auth = useAuth();
   const [checks] = useState(() => injectedChecks ?? getOnboardingChecks());
+  const [loadAccount] = useState(() => readAccount ?? readUserRecord);
   const [state, setState] = useState<ChecksState>({ status: "loading" });
-  const [completed, setCompleted] = useState<ReadonlySet<OnboardingStepId>>(() => new Set());
+  const [completed, setCompleted] = useState<CompletedSteps>({ uid: null, steps: NO_STEPS });
   const [attempt, setAttempt] = useState(0);
+  const uid = auth.user?.uid ?? null;
 
   // `attempt` holds no value in the body: it exists to re-run this effect on retry.
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry trigger
   useEffect(() => {
     let cancelled = false;
     setState({ status: "loading" });
-    Promise.all([checks.promptApi(), checks.missingSteps()])
-      .then(([promptApi, missing]) => {
-        if (!cancelled) setState({ status: "ready", promptApi, missing });
+    Promise.all([
+      checks.promptApi(),
+      checks.missingSteps(),
+      uid ? loadAccount(uid) : Promise.resolve(null),
+    ])
+      .then(([promptApi, deviceMissing, account]) => {
+        if (cancelled) return;
+        setState({
+          status: "ready",
+          promptApi,
+          missing: missingOnboardingSteps({
+            deviceMissing,
+            buddyConfigured: account?.buddy !== undefined,
+          }),
+        });
       })
       .catch((error: unknown) => {
-        console.error("Dakoro couldn't run the device checks.", error);
+        console.error("Dakoro couldn't get the app ready.", error);
         if (!cancelled) setState({ status: "error" });
       });
     return () => {
       cancelled = true;
     };
-  }, [checks, attempt]);
+  }, [checks, loadAccount, attempt, uid]);
 
-  const completeStep = useCallback((step: OnboardingStepId) => {
-    setCompleted((previous) => new Set(previous).add(step));
-  }, []);
+  const sessionSteps = completed.uid === uid ? completed.steps : NO_STEPS;
+
+  const completeStep = useCallback(
+    (step: OnboardingStepId) => {
+      setCompleted((previous) => {
+        const steps = previous.uid === uid ? previous.steps : NO_STEPS;
+        return { uid, steps: new Set(steps).add(step) };
+      });
+    },
+    [uid],
+  );
 
   const retryChecks = useCallback(() => {
     setAttempt((count) => count + 1);
   }, []);
 
   const missing =
-    state.status === "ready" ? state.missing.filter((step) => !completed.has(step)) : [];
+    state.status === "ready" ? state.missing.filter((step) => !sessionSteps.has(step)) : [];
   const step =
     state.status === "ready"
       ? resolveAppStep({ auth: auth.state, promptApi: state.promptApi, missing })
@@ -160,10 +199,10 @@ function ChecksError({ onRetry }: { onRetry: () => void }) {
       role="alert"
     >
       <h1 className="font-display text-h2 font-bold" id="checks-error-title">
-        Dakoro couldn&apos;t check this device
+        Dakoro couldn&apos;t get ready
       </h1>
       <p className="text-body-l text-muted">
-        Something stopped the device checks from finishing. Try again; if it keeps happening, reload
+        Something stopped Dakoro from finishing its checks. Try again; if it keeps happening, reload
         the page.
       </p>
       <div className="app-actions">
