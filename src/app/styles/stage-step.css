@@ -66,7 +66,16 @@
     gap: 18px;
   }
 
+  /*
+   * The first row is always as tall as the percentage, so the stage keeps
+   * its height when "Starting…" gives way to the number.
+   */
+  .dl--hero {
+    --dl-hero-number: clamp(4.5rem, 2rem + 7vw, 8.5rem);
+  }
+
   .dl--hero .dl__bar {
+    grid-template-rows: calc(var(--dl-hero-number) * 0.78) auto;
     row-gap: 20px;
   }
 
@@ -76,7 +85,7 @@
   }
 
   .dl--hero .dl__output {
-    font-size: clamp(4.5rem, 2rem + 7vw, 8.5rem);
+    font-size: var(--dl-hero-number);
     line-height: 0.78;
     letter-spacing: -0.04em;
   }
