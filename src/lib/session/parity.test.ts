@@ -176,6 +176,15 @@ const shareScenarios: readonly ParityScenario<
     }),
   },
   {
+    name: "reports a tab as a tab",
+    environment: { displaySurface: "browser" },
+    fake: { share: { kind: "wrong-surface", surface: "tab" } },
+    run: async (capture) => ({
+      result: await shareResult(await capture.requestShare()),
+      sharing: capture.sharing,
+    }),
+  },
+  {
     name: "reports a cancelled picker",
     environment: { cancel: true },
     fake: { share: { kind: "cancelled" } },

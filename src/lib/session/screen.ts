@@ -73,7 +73,14 @@ export interface CapturedFrame extends CapturedImage {
 export type ShareStartResult =
   | { readonly kind: "started"; readonly surface: Extract<ShareSurface, "monitor"> }
   | { readonly kind: "cancelled" }
-  | { readonly kind: "wrong-surface"; readonly surface: string };
+  | { readonly kind: "wrong-surface"; readonly surface: Extract<ShareSurface, "window" | "tab"> };
+
+/** Chrome reports a tab as `"browser"`; any other non-monitor is a window. */
+export function shareSurface(
+  displaySurface: string | undefined,
+): Extract<ShareSurface, "window" | "tab"> {
+  return displaySurface === "browser" ? "tab" : "window";
+}
 
 /** A canvas frame source, injected so screen tests need no browser video. */
 export interface FrameSource {
@@ -381,7 +388,7 @@ export function createScreenCapture(options: ScreenCaptureOptions): ScreenCaptur
       const surface = video.getSettings().displaySurface;
       if (surface !== "monitor") {
         stopTracks(granted);
-        return { kind: "wrong-surface", surface: surface ?? "unknown" };
+        return { kind: "wrong-surface", surface: shareSurface(surface) };
       }
 
       stream = granted;

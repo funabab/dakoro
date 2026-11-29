@@ -185,6 +185,34 @@ describe("screen capture", () => {
     expect(capture.sharing).toBe(false);
   });
 
+  it("maps Chrome's browser surface to a tab", async () => {
+    const track = fakeTrack("browser");
+    const capture = createScreenCapture({
+      config: CONFIG,
+      getDisplayMedia: async () => fakeStream(track),
+    });
+
+    await expect(capture.requestShare()).resolves.toEqual({
+      kind: "wrong-surface",
+      surface: "tab",
+    });
+    expect(track.stopCalls()).toBe(1);
+    expect(capture.sharing).toBe(false);
+  });
+
+  it("maps a missing surface to a window", async () => {
+    const track = fakeTrack(undefined);
+    const capture = createScreenCapture({
+      config: CONFIG,
+      getDisplayMedia: async () => fakeStream(track),
+    });
+
+    await expect(capture.requestShare()).resolves.toEqual({
+      kind: "wrong-surface",
+      surface: "window",
+    });
+  });
+
   it("reports a cancelled picker without leaving a stream", async () => {
     const capture = createScreenCapture({
       config: CONFIG,
