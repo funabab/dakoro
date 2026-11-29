@@ -36,7 +36,10 @@ export interface InfoTipItem {
  * lines (the owner's formatting rule, 2026-11-29). Sentences never break
  * words; the stylesheet pins `word-break` and `hyphens` for that.
  */
-export type InfoTipContent = { text: string } | { lead: string; items: readonly InfoTipItem[] };
+export type InfoTipContent = { text: string } | { lead?: string; items: readonly InfoTipItem[] };
+
+/** The side a tip opens on. It flips when there is no room. */
+export type InfoTipPlacement = "top" | "bottom" | "left" | "right";
 
 /**
  * Whether the main pointer can't hover: a phone or tablet, where a HeroUI
@@ -63,7 +66,7 @@ function TipBody({ content }: { content: InfoTipContent }) {
   }
   return (
     <div className="info-tip__body">
-      <p className="info-tip__lead">{content.lead}</p>
+      {content.lead ? <p className="info-tip__lead">{content.lead}</p> : null}
       <dl className="info-tip__list">
         {content.items.map((item) => (
           <div key={item.label}>
@@ -84,7 +87,20 @@ function TipBody({ content }: { content: InfoTipContent }) {
  * The tip adds detail to a label that stays visible; it never replaces one.
  * The text is plain and short, and words never break mid-word.
  */
-export function InfoTip({ label, content }: { label: string; content: InfoTipContent }) {
+export function InfoTip({
+  label,
+  content,
+  placement = "top",
+}: {
+  label: string;
+  content: InfoTipContent;
+  /**
+   * The side it opens on. Pick a side that leaves what it explains in view.
+   * On touch a side has no room on a narrow screen and would flip over the
+   * thing itself, so left and right open above.
+   */
+  placement?: InfoTipPlacement;
+}) {
   const touch = useTouch();
   const name = `About ${label}`;
   const trigger = useRef<HTMLButtonElement>(null);
@@ -118,7 +134,7 @@ export function InfoTip({ label, content }: { label: string; content: InfoTipCon
         <Popover.Content
           UNSTABLE_portalContainer={portal ?? undefined}
           className="info-tip__pop"
-          placement="top"
+          placement={placement === "bottom" ? "bottom" : "top"}
         >
           <Popover.Dialog aria-label={name}>
             <TipBody content={content} />
@@ -135,7 +151,7 @@ export function InfoTip({ label, content }: { label: string; content: InfoTipCon
         UNSTABLE_portalContainer={portal ?? undefined}
         className="info-tip__tip"
         offset={8}
-        placement="top"
+        placement={placement}
       >
         <TipBody content={content} />
       </Tooltip.Content>

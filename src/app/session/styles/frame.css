@@ -1,0 +1,134 @@
+/* The session's full-screen frame: the mark and the music control. */
+@layer components {
+  .ses {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-height: 100svh;
+    overflow-x: clip;
+  }
+
+  .ses__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: var(--app-bar-h);
+    padding: 12px var(--app-margin);
+  }
+
+  .ses__tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+  }
+
+  /* ---------- Offline (PRD 9.18) ---------- */
+
+  .ses-offline {
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ses-offline {
+      animation: stage-fade 220ms ease-out both;
+    }
+  }
+
+  /* Phones: the icon alone; the words stay for screen readers. */
+  @media (max-width: 720px) {
+    .ses-offline__more {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .ses-offline__text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  .ses__main {
+    display: grid;
+    width: 100%;
+    padding: 0 var(--app-margin) 32px;
+  }
+
+  /* ---------- A page in place of a session ---------- */
+
+  .ses-notice {
+    display: grid;
+    align-self: center;
+    justify-items: center;
+    justify-self: center;
+    gap: 8px;
+    width: min(100%, 30rem);
+    padding-bottom: 12svh;
+    text-align: center;
+  }
+
+  .ses-notice__title {
+    margin-top: 8px;
+    font: 800 var(--text-h3) / 1.1 var(--font-display);
+    letter-spacing: var(--text-h3--letter-spacing);
+    text-wrap: balance;
+  }
+
+  .ses-notice__text {
+    color: var(--muted);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  .ses-notice__action {
+    margin-top: 16px;
+  }
+
+  /* ---------- Calming music ---------- */
+
+  .ses-music {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* The slider keeps its space; it only fades in while music plays. */
+  .ses-music .ses-music__volume {
+    width: 96px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ses-music[data-on] .ses-music__volume.ses-music__volume {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .ses-music .toggle-button[data-selected="true"] {
+    background: var(--accent-soft);
+    color: var(--accent-soft-foreground);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ses-music__volume {
+      transition: opacity 180ms ease-out;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .ses-music__volume {
+      width: 72px;
+    }
+  }
+}

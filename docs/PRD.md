@@ -551,7 +551,7 @@ All settings are saved to the user's account and follow them across devices, inc
 - Default duration: the same slider and minutes input as session setup (default 25 minutes).
 - Default extension offered when a session reaches its end time: the same picker (default 10 minutes).
 - Open picture-in-picture automatically: on by default.
-- Calming music: off by default, with a volume control.
+- Calming music: off by default, with a volume control and a choice of three original lounge tracks (Lounge is the default, then Trio and Guitar). The tracks are pre-rendered files played only while music is on.
 
 **Notifications**
 - Status (notifications are essential), with a "Send a test notification" button.

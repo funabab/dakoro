@@ -102,7 +102,7 @@ describe("the PiP window manager", () => {
 
     await expect(manager.open(() => "Buddy")).resolves.toBe(true);
     expect(manager.isOpen()).toBe(true);
-    expect(requests).toEqual([{ width: 360, height: 480, disallowReturnToOpener: true }]);
+    expect(requests).toEqual([{ width: 300, height: 136, disallowReturnToOpener: true }]);
     expect(root.renders).toEqual(["Buddy"]);
     expect(win.document.documentElement.className).toBe("dark");
     expect(win.document.body.className).toBe("session-body");

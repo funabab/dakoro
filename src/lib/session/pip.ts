@@ -168,9 +168,11 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
 
     opening = (async () => {
       try {
+        // The approved Buddy window is a glance, 300 by 136 (owner, round
+        // 5); Chrome may clamp it, so the content is fluid from 240 wide.
         const win = await pip.requestWindow({
-          width: 360,
-          height: 480,
+          width: 300,
+          height: 136,
           disallowReturnToOpener: true,
         });
         // `dispose()` may have run while the picker was open; a window that

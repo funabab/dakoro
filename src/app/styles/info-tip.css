@@ -21,6 +21,15 @@
     min-width: 0;
   }
 
+  /* HeroUI's icon-only button lays its svg out in its own box; one grid
+     row of the full height keeps the svg on the button's centre, wherever
+     the tip is used, not only in an info-line row. */
+  .info-tip {
+    display: grid;
+    grid-template-rows: 100%;
+    place-items: center;
+  }
+
   /* A label with its own line-height would break the 1lh match: the whole
      row uses one line box, the label's. */
   .info-line > :not(.info-tip) {
