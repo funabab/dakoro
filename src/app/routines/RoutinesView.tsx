@@ -103,8 +103,10 @@ export function RoutinesView({
       const saved = await api.saveRoutine(input, editor.routine?.id);
       const wasNew = !editor.routine;
       setEditor(null);
-      if (wasNew) setCreated(saved);
+      // Let the row appear behind the dialog, so closing it lands on the
+      // list the user just added to, not on a stale empty page.
       await data.refresh();
+      if (wasNew) setCreated(saved);
     } catch (error) {
       console.error("Dakoro couldn't save the routine.", error);
       setSaveError(
