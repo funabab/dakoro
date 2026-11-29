@@ -222,6 +222,54 @@ describe("deleting (PRD 9.11)", () => {
   });
 });
 
+describe("catching up before an edit or a delete (PRD 9.11)", () => {
+  const owed = [at("2026-11-27T06:00:00Z"), at("2026-11-28T06:00:00Z"), at("2026-11-29T06:00:00Z")];
+
+  it("logs the misses an edit would otherwise move past", async () => {
+    const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
+    const saved = await api.saveRoutine(
+      draft({ schedule: { ...daily, start: "2026-11-26", time: "07:00" } }),
+    );
+    store.lastVisit = at("2026-11-26T12:00:00Z");
+    setNow(at("2026-11-29T12:00:00Z"));
+    expect(store.activity.filter((entry) => entry.kind === "routine-missed")).toHaveLength(0);
+
+    await api.saveRoutine(
+      draft({
+        name: "Evening reading",
+        schedule: { ...daily, start: "2026-11-26", time: "07:00" },
+      }),
+      saved.id,
+    );
+
+    // An edit moves activeFrom to updatedAt; without the catch-up these three
+    // closed occurrences would be unreachable for ever.
+    expect(
+      store.activity
+        .filter((entry) => entry.kind === "routine-missed")
+        .map((entry) => entry.occurrenceAt),
+    ).toEqual(owed);
+  });
+
+  it("logs the misses a delete would otherwise hide", async () => {
+    const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
+    const saved = await api.saveRoutine(
+      draft({ schedule: { ...daily, start: "2026-11-26", time: "07:00" } }),
+    );
+    store.lastVisit = at("2026-11-26T12:00:00Z");
+    setNow(at("2026-11-29T12:00:00Z"));
+
+    await api.deleteRoutine(saved.id);
+
+    // A deleted routine returns no misses from then on.
+    expect(
+      store.activity
+        .filter((entry) => entry.kind === "routine-missed")
+        .map((entry) => entry.occurrenceAt),
+    ).toEqual(owed);
+  });
+});
+
 describe("catching up missed occurrences (PRD 9.11 acceptance)", () => {
   it("logs the three misses after three days away, once each", async () => {
     const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z")); // 06:55 Berlin

@@ -100,3 +100,9 @@ export {
   withDays,
   yearDate,
 } from "./schedule";
+export {
+  MISSED_CHECK_INTERVAL_MS,
+  type MissedWatchOptions,
+  type VisibilitySource,
+  watchMissedOccurrences,
+} from "./watch";

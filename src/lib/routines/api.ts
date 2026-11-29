@@ -164,6 +164,42 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
     return nextStart(routine, now(), joinWindowMinutes);
   }
 
+  /**
+   * Logs the misses this routine already owes, without moving the last visit:
+   * catch-up is idempotent by entry id, so the page's own catch-up will meet
+   * the same occurrences again and write nothing. Called before an edit or a
+   * delete, which change `activeFrom` or hide the routine, would otherwise
+   * make those misses impossible to recover.
+   */
+  async function logMissesFor(
+    routines: readonly Routine[],
+    current = now(),
+  ): Promise<RoutineOccurrence[]> {
+    const since = await options.store.getLastVisit();
+    const candidates = routines.flatMap((routine) =>
+      missedOccurrences(routine, { since, now: current, joinWindowMinutes }),
+    );
+    if (candidates.length === 0) return [];
+    const skipped = await options.store.skippedOccurrenceIds();
+    const joined = await options.store.joinedOccurrenceIds(
+      candidates.map((occurrence) => occurrence.id),
+    );
+    const logged = candidates.filter(
+      (occurrence) => !skipped.has(occurrence.id) && !joined.has(occurrence.id),
+    );
+    await options.store.logActivity(
+      logged.map((occurrence) => ({
+        id: missedEntryId(occurrence.routineId, occurrence.start),
+        kind: "routine-missed" as const,
+        routineId: occurrence.routineId,
+        routineName: occurrence.name,
+        occurrenceId: occurrence.id,
+        occurrenceAt: occurrence.start,
+      })),
+    );
+    return logged;
+  }
+
   return {
     async listRoutines() {
       return (await options.store.list()).filter(isLive);
@@ -178,6 +214,10 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
       const existing = routineId ? await options.store.get(routineId) : null;
       if (routineId && existing === null) throw new RoutineNotFoundError(routineId);
       if (existing?.deletedAt != null) throw new RoutineDeletedError(existing.id);
+
+      // An edit moves occurrences forward to the edit time. Log what the old
+      // rule already owed before that, or those misses would never be logged.
+      if (existing) await logMissesFor([existing]);
 
       const name = parsed.name?.trim() || nameFromGoal(parsed.goal);
       if (!name) throw new Error("A routine needs a goal to make a name from.");
@@ -231,6 +271,8 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
     async deleteRoutine(routineId) {
       const routine = await options.store.get(routineId);
       if (routine === null || routine.deletedAt !== null) return;
+      // A deleted routine returns no misses. Log them while it is still live.
+      await logMissesFor([routine]);
       await options.store.softDelete(routineId);
       await options.store.logActivity([
         eventEntry("routine-deleted", deletedEntryId(routineId), routineId, routine.name),
@@ -269,31 +311,7 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
     async catchUpMissed() {
       const current = now();
       const routines = (await options.store.list()).filter(isLive);
-      const since = await options.store.getLastVisit();
-      const candidates = routines.flatMap((routine) =>
-        missedOccurrences(routine, { since, now: current, joinWindowMinutes }),
-      );
-
-      let logged: RoutineOccurrence[] = [];
-      if (candidates.length > 0) {
-        const skipped = await options.store.skippedOccurrenceIds();
-        const joined = await options.store.joinedOccurrenceIds(
-          candidates.map((occurrence) => occurrence.id),
-        );
-        logged = candidates.filter(
-          (occurrence) => !skipped.has(occurrence.id) && !joined.has(occurrence.id),
-        );
-        await options.store.logActivity(
-          logged.map((occurrence) => ({
-            id: missedEntryId(occurrence.routineId, occurrence.start),
-            kind: "routine-missed" as const,
-            routineId: occurrence.routineId,
-            routineName: occurrence.name,
-            occurrenceId: occurrence.id,
-            occurrenceAt: occurrence.start,
-          })),
-        );
-      }
+      const logged = await logMissesFor(routines, current);
 
       // Record the visit only after the misses are written, so a failed write
       // is retried on the next open. Entries are idempotent by id.
