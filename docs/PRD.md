@@ -193,7 +193,7 @@ Every model call, on the device or in the cloud, goes through Firebase AI Logic'
 
 | User action | What gets called | What is sent |
 |---|---|---|
-| Opens the app | Firebase Hosting, Authentication, Firestore; with the default Eager setting, the on-device models load in the background | nothing sensitive |
+| Opens the app | Firebase Hosting, Authentication, Firestore; once the user has signed in or continued as a guest, with the default Eager setting, the on-device models load in the background | nothing sensitive |
 | Signs in or continues as guest | Firebase Authentication (Google popup or anonymous) | Google sign-in |
 | Onboarding | Chrome Prompt API (Nano download), Hugging Face (Phonon download), Chrome speech pack install | nothing about the user |
 | Types a session goal | Gemini Nano, `only_on_device` | the goal text, on the device |
