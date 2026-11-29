@@ -160,7 +160,7 @@ function WhoForEri() {
             className="eri-bob h-full w-full"
             height={eri.height}
             loading="lazy"
-            sizes="200px"
+            sizes="(min-width: 768px) 15vw, 56px"
             src={eri.src}
             srcSet={eri.webpSrcset}
             width={eri.width}
