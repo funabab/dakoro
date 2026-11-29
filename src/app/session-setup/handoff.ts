@@ -17,6 +17,9 @@ let version = 0;
 export function rememberSessionSetup(setup: SessionSetup): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(setup));
+    // A composer start is the newer intent; an old routine join must not
+    // take it over when the session screen arrives.
+    window.sessionStorage.removeItem(ROUTINE_KEY);
   } catch {
     // Storage blocked: the session screen then says it has no setup to show.
   }
@@ -82,6 +85,8 @@ export interface RoutineSessionHandoff {
 export function rememberRoutineSession(handoff: RoutineSessionHandoff): void {
   try {
     window.sessionStorage.setItem(ROUTINE_KEY, JSON.stringify(handoff));
+    // The routine join replaces any composer setup left in this tab.
+    window.sessionStorage.removeItem(KEY);
   } catch {
     // Storage blocked: the session screen will say there is no setup.
   }

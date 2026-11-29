@@ -38,6 +38,7 @@ describe("the setup hand-off", () => {
   it("keeps a routine join, which wins over a leftover setup", () => {
     rememberSessionSetup(SETUP);
     rememberRoutineSession({ occurrenceId: "occ-1", name: "Morning reading", setup: SETUP });
+    expect(readSessionSetup()).toBeNull();
     expect(readRoutineSession()).toEqual({
       occurrenceId: "occ-1",
       name: "Morning reading",
@@ -49,6 +50,13 @@ describe("the setup hand-off", () => {
       name: "Morning reading",
       setup: SETUP,
     });
+  });
+
+  it("lets a composer start replace a leftover routine join", () => {
+    rememberRoutineSession({ occurrenceId: "occ-1", name: "Morning reading", setup: SETUP });
+    rememberSessionSetup(SETUP);
+    expect(readRoutineSession()).toBeNull();
+    expect(readSessionHandoff()).toEqual({ kind: "setup", setup: SETUP });
   });
 
   it("drops the hand-off once the session screen has taken it", () => {
