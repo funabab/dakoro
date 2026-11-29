@@ -82,7 +82,13 @@ export function BuddyAvatarPicker({
         selectedKeys={selected ? [selected] : []}
         selectionMode="single"
       >
-        <ListBox.Item className="buddy-pick__item" data-kind="eri" id="eri" textValue="Eri">
+        <ListBox.Item
+          aria-label="Eri"
+          className="buddy-pick__item"
+          data-kind="eri"
+          id="eri"
+          textValue="Eri"
+        >
           <img
             alt=""
             className="buddy-pick__art"
@@ -93,6 +99,7 @@ export function BuddyAvatarPicker({
         </ListBox.Item>
         {seeds.map((seed, index) => (
           <ListBox.Item
+            aria-label={`Character ${index + 1}`}
             className="buddy-pick__item"
             id={seed}
             key={seed}

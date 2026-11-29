@@ -57,7 +57,9 @@ describe("BuddySetupStep (PRD 9.1 step 5)", () => {
       target: { value: " Tola " },
     });
     const options = screen.getAllByRole("option");
+    expect(options[0]?.getAttribute("aria-label")).toBe("Eri");
     expect(options[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(options[1]?.getAttribute("aria-label")).toBe("Character 1");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(onContinue.mock.calls[0]?.[0].name).toBe("Tola");
   });
