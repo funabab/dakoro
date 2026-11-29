@@ -268,7 +268,7 @@ Acceptance:
 - The home screen after onboarding. From here the user can start a session, create a routine, see upcoming routine occurrences, see their activity, and open settings and achievements.
 - Notifications are essential. When the user is not looking at the Dakoro tab and the picture-in-picture window is closed, a notification is the only way Buddy can reach them.
   - When the user opens the dashboard for the first time, Dakoro checks the notification permission and, if it isn't granted, asks for it.
-  - If the user declines or dismisses the request, Dakoro shows a message explaining why notifications matter and how to turn them on.
+  - If the user declines or dismisses the request, Dakoro shows a short notice that Buddy can't reach them outside the tab, with a way to turn notifications on. Everything else keeps working: notifications are recommended, never required.
   - The check runs on every visit to the dashboard, so the message returns while notifications are off.
   - Notifications are sent by the open Dakoro tab, so no server is involved.
 - A small indicator shows whether the on-device models are loading or ready (see 9.10).
@@ -305,7 +305,7 @@ On-screen sessions add:
 
 **Buddy's intro.** After setup, the session opens in a chat or video-call style view with Buddy:
 
-- Buddy introduces itself and explains how it will behave. For on-screen sessions this covers the privacy model (the screen is read on this device) and how the chosen mode behaves. For offline sessions, Buddy says it isn't watching anything.
+- Buddy introduces itself and explains how it will behave. For on-screen sessions this covers the privacy model (the screen is read on this device) and how the chosen mode behaves. For offline sessions, Buddy says it isn't watching anything. If notifications are off, Buddy also says that it can't reach the user outside this tab when its picture-in-picture window is closed.
 - The user can describe their plan by typing or speaking, or go straight to the task with **Skip**. Sessions joined from a routine get the plan turn too, since today's plan can differ even when the goal is fixed.
 - The intro is at most three turns: Buddy's intro, the user's plan, Buddy's reply.
 - Buddy's reply fits what the user said. If the user says something nonsensical or off-topic, Buddy says it didn't follow, wishes them luck and moves on.
