@@ -372,38 +372,68 @@ describe("BuddySetupStep", () => {
     const onSave = vi.fn(async (_profile: BuddyProfile) => undefined);
 
     render(<BuddySetupStep onSave={onSave} />);
-    await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    await user.click(screen.getByRole("button", { name: "Skip" }));
 
     expect(onSave).toHaveBeenCalledOnce();
     expect(onSave).toHaveBeenCalledWith(DEFAULT_BUDDY_PROFILE);
   });
 
-  it("writes the chosen name, trimmed", async () => {
+  it("writes the chosen name, trimmed, and keeps Eri", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(async (_profile: BuddyProfile) => undefined);
 
     render(<BuddySetupStep onSave={onSave} />);
-    const input = screen.getByRole("textbox", { name: "What should Buddy call you?" });
-    await user.clear(input);
+    const input = screen.getByRole("textbox", { name: "Buddy calls you" });
     await user.type(input, "  Ada  ");
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(onSave).toHaveBeenCalledWith({
       userName: "Ada",
-      avatar: DEFAULT_BUDDY_PROFILE.avatar,
+      avatar: { kind: "eri" },
     });
   });
 
-  it("refuses an empty name without writing", async () => {
+  it("keeps 'Friend' when the name is left empty", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(async (_profile: BuddyProfile) => undefined);
 
     render(<BuddySetupStep onSave={onSave} />);
-    await user.clear(screen.getByRole("textbox", { name: "What should Buddy call you?" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByText("Buddy needs something to call you.")).toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledWith(DEFAULT_BUDDY_PROFILE);
+  });
+
+  it("writes the DiceBear character the user picked", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async (_profile: BuddyProfile) => undefined);
+
+    render(<BuddySetupStep onSave={onSave} />);
+    // The grid loads its style's data, then offers characters from it.
+    await user.click(await screen.findByRole("option", { name: "Character 1" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(onSave).toHaveBeenCalledWith({
+      userName: "Friend",
+      avatar: { kind: "dicebear", style: "critters", seed: "critters-0" },
+    });
+  });
+
+  it("offers the CC BY styles only where credits can be shown", () => {
+    const { unmount } = render(<BuddySetupStep allowCreditStyles onSave={vi.fn()} />);
+    expect(screen.getAllByRole("radio", { name: /.+/ })).toHaveLength(13);
+    unmount();
+    render(<BuddySetupStep allowCreditStyles={false} onSave={vi.fn()} />);
+    // Adventurer, Adventurer Neutral, Fun Emoji and Big Smile stay out.
+    expect(screen.getAllByRole("radio", { name: /.+/ })).toHaveLength(9);
+    expect(screen.queryByRole("radio", { name: "Adventurers" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Emoji" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Big smiles" })).toBeNull();
+  });
+
+  it("puts the owner's info tips beside the name and the picker", () => {
+    render(<BuddySetupStep onSave={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "About Buddy calls you" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About Buddy's look" })).toBeInTheDocument();
   });
 
   it("shows a failed save and lets the user retry", async () => {
@@ -414,10 +444,10 @@ describe("BuddySetupStep", () => {
       .mockResolvedValue(undefined);
 
     render(<BuddySetupStep onSave={onSave} />);
-    await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    await user.click(screen.getByRole("button", { name: "Skip" }));
 
     expect(await screen.findByText("offline")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    await user.click(screen.getByRole("button", { name: "Skip" }));
 
     expect(onSave).toHaveBeenCalledTimes(2);
   });

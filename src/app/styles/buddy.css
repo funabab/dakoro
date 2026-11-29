@@ -189,6 +189,22 @@
     box-shadow: 4px 4px 0 var(--print-ink);
   }
 
+  /* The picker's one visible label, with the owner's info tip on it. */
+  .buddy-step__look {
+    justify-content: center;
+    min-height: 24px;
+    margin-block: -2px -6px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+
+  .buddy-step__problem {
+    width: 100%;
+    margin-top: 14px;
+    text-align: left;
+  }
+
   .buddy-step__name {
     display: flex;
     flex-direction: row;
