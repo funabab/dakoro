@@ -1,19 +1,17 @@
 import { type CSSProperties, useState } from "react";
-import { STICKER_ART } from "../landing/sticker-art";
 import { ERI_ART } from "./eri-art";
 
 /**
- * `wave`, `think`, `cheer` and `oops` come from the app's own pose set
- * (`src/assets/eri/`). `sleep` and `point` have not been redrawn yet, so
- * they still use the landing stickers.
+ * Every pose comes from the app's own pose set (`src/assets/eri/`), never
+ * from the landing stickers (`no-landing-stickers.test.ts` checks this).
  */
 const POSE_ART = {
   wave: ERI_ART["eri-wave"],
   think: ERI_ART["eri-think"],
   cheer: ERI_ART["eri-cheer"],
   oops: ERI_ART["eri-oops"],
-  sleep: STICKER_ART["eri-sleep"],
-  point: STICKER_ART["eri-point"],
+  sleep: ERI_ART["eri-sleep"],
+  point: ERI_ART["eri-point"],
 } as const;
 
 /** `oops` is for things that went wrong. */
@@ -55,9 +53,7 @@ export function Eri({
       style={{ "--eri-size": `${size}px` } as CSSProperties}
     >
       <picture>
-        {"avifSrcset" in art ? (
-          <source sizes={`${size}px`} srcSet={art.avifSrcset} type="image/avif" />
-        ) : null}
+        <source sizes={`${size}px`} srcSet={art.avifSrcset} type="image/avif" />
         <img
           alt=""
           className="app-eri__img"
