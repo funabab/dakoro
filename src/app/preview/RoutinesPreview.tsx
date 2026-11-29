@@ -10,7 +10,7 @@ type Search = Record<string, string | undefined>;
 
 /**
  * The routines page in the preview: `page=routines` plus
- * `routines=empty`, `layout=cards`, `editor=new|edit|missing|failed|offline-task|custom`,
+ * `routines=empty`, `editor=new|edit|missing|failed|offline-task|custom`,
  * `dialog=created|delete|delete-failed` and `net=offline`. Creating,
  * editing and deleting work on the sample list, so the flow can be
  * walked through and recorded.
@@ -48,7 +48,6 @@ export function RoutinesPreview({ search, empty }: { search: Search; empty: bool
   return (
     <>
       <RoutinesPage
-        layout={search.layout === "cards" ? "cards" : "list"}
         offline={search.net === "offline"}
         onDelete={setDeleting}
         onEdit={(routine) => {
@@ -60,7 +59,6 @@ export function RoutinesPreview({ search, empty }: { search: Search; empty: bool
           setEditorOpen(true);
         }}
         routines={routines}
-        today={SAMPLE_TODAY}
       />
       <RoutineEditor
         defaults={NEW_ROUTINE}

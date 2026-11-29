@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 describe("the routines page (PRD 9.11)", () => {
   it("lists each routine with its next start, and Join only on the one that is due", () => {
-    render(<RoutinesPage routines={SAMPLE_ROUTINES} today={SAMPLE_TODAY} />);
+    render(<RoutinesPage routines={SAMPLE_ROUTINES} />);
     expect(screen.getByText("Desk tidy")).toBeTruthy();
     expect(screen.getByText("Tomorrow, 21:30")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^Join / })).toHaveLength(1);
@@ -19,17 +19,15 @@ describe("the routines page (PRD 9.11)", () => {
   });
 
   it("can't join while offline or while a session is running", () => {
-    const { rerender } = render(
-      <RoutinesPage offline routines={SAMPLE_ROUTINES} today={SAMPLE_TODAY} />,
-    );
+    const { rerender } = render(<RoutinesPage offline routines={SAMPLE_ROUTINES} />);
     const join = () => screen.getByRole("button", { name: "Join Evening reading" });
     expect(join().hasAttribute("disabled")).toBe(true);
-    rerender(<RoutinesPage locked routines={SAMPLE_ROUTINES} today={SAMPLE_TODAY} />);
+    rerender(<RoutinesPage locked routines={SAMPLE_ROUTINES} />);
     expect(join().hasAttribute("disabled")).toBe(true);
   });
 
   it("shows one way in when there are no routines", () => {
-    render(<RoutinesPage routines={[]} today={SAMPLE_TODAY} />);
+    render(<RoutinesPage routines={[]} />);
     expect(screen.getByRole("heading", { name: "No routines yet" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "New routine" })).toHaveLength(1);
   });

@@ -27,8 +27,7 @@ const MODELS: readonly ModelState[] = [
 ];
 
 /**
- * Settings in the preview: `page=settings` plus `layout=page`,
- * `section=<id>`, `user=guest|google`, `filled=1`, `zone=locked|failed`,
+ * Settings in the preview: `page=settings` plus `section=<id>`, `user=guest|google`, `filled=1`, `zone=locked|failed`,
  * `notify=off|blocked`, `models=mixed`, `save=saved|failed`,
  * `picker=avatar|voice|zone` and `confirm=delete|delete-failed|remove`.
  * Changes are kept in memory, and the theme choice really switches it.
@@ -135,7 +134,6 @@ export function SettingsPreview({ search, guest }: { search: Search; guest: bool
   return (
     <SettingsPage
       initial={initial}
-      layout={search.layout === "page" ? "page" : "one"}
       onRetry={() => setSave("saved")}
       save={save}
       sections={sections}

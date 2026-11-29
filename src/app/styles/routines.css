@@ -1,9 +1,9 @@
 /**
- * Routines: the list (the dashboard's Upcoming rows), the card layout,
- * the two-column editor and the dialog shown after creating one.
+ * Routines: the list (the dashboard's Upcoming rows), the two-column
+ * editor and the dialog shown after creating one.
  */
 @layer components {
-  /* ---------- Layout A: rows ---------- */
+  /* ---------- The rows ---------- */
 
   .rt-row {
     gap: 8px;
@@ -21,96 +21,6 @@
 
   .rt-last.chip--default {
     background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  }
-
-  /* ---------- Layout B: cards ---------- */
-
-  .rt-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr));
-    gap: 12px;
-  }
-
-  .rt-card {
-    display: grid;
-    align-content: start;
-    gap: 12px;
-    padding: 16px 16px 16px 20px;
-    border-radius: 20px;
-    background: var(--surface);
-  }
-
-  .rt-card[data-due] {
-    border: 2px solid var(--print-ink);
-    background: var(--accent-soft);
-  }
-
-  .rt-card__head {
-    display: flex;
-    align-items: start;
-    justify-content: space-between;
-    gap: 8px;
-    min-height: 3.2rem;
-  }
-
-  .rt-card__head strong {
-    display: -webkit-box;
-    overflow: hidden;
-    padding-top: 6px;
-    font: 700 1.375rem / 1.15 var(--font-display);
-    letter-spacing: -0.01em;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
-  .rt-card__next .rt-last {
-    margin-left: 0;
-  }
-
-  .rt-card__next {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-    min-height: 24px;
-    font-size: var(--text-small);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .rt-card[data-due] .rt-card__next b {
-    color: var(--accent-soft-foreground);
-  }
-
-  .rt-card__week {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 4px;
-  }
-
-  .rt-card__week li {
-    display: grid;
-    place-items: center;
-    height: 32px;
-    border-radius: var(--radius-control-md);
-    background: color-mix(in srgb, var(--foreground) 6%, transparent);
-    color: var(--muted);
-    font-size: var(--text-caption);
-    font-weight: 700;
-  }
-
-  .rt-card__week li[data-on] {
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
-
-  .rt-card__meta {
-    color: var(--muted);
-    font-size: var(--text-small);
-    line-height: 1.5;
-  }
-
-  .rt-card > .button {
-    justify-self: start;
   }
 
   /* ---------- The editor ---------- */

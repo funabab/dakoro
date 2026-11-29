@@ -18,7 +18,7 @@ export function SettingGroup({
 }) {
   return (
     <section aria-labelledby={`set-${id}`} className="set-group" id={id}>
-      <h2 className="set-group__title" id={`set-${id}`} tabIndex={-1}>
+      <h2 className="set-group__title" id={`set-${id}`}>
         <HugeiconsIcon aria-hidden="true" icon={icon} size={20} strokeWidth={1.9} />
         {title}
       </h2>

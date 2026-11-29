@@ -265,17 +265,3 @@ export function googleCalendarUrl(name: string, schedule: Schedule, minutes: num
   });
   return `https://calendar.google.com/calendar/render?${params}`;
 }
-
-/** Whether it runs on each of the `count` days from `from` (an ISO date), for a week strip. */
-export function runsOn(schedule: Schedule, from: string, count = 7): boolean[] {
-  const rule = RRule.fromString(
-    `DTSTART:${schedule.start.replaceAll("-", "")}T000000Z\nRRULE:${toRule(schedule)}`,
-  );
-  const first = at(from).getTime();
-  const days = rule
-    .between(new Date(first), new Date(first + count * 86_400_000 - 1), true)
-    .map((date) => date.toISOString().slice(0, 10));
-  return Array.from({ length: count }, (_, index) =>
-    days.includes(new Date(first + index * 86_400_000).toISOString().slice(0, 10)),
-  );
-}

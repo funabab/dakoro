@@ -73,7 +73,6 @@
   .set-group {
     display: grid;
     gap: 10px;
-    scroll-margin-top: 24px;
   }
 
   .set-group__title {
@@ -82,7 +81,6 @@
     gap: 8px;
     font: 800 1.25rem / 1.2 var(--font-display);
     letter-spacing: -0.01em;
-    outline: none;
   }
 
   .set-group__rows {
@@ -343,14 +341,6 @@
       padding-inline: 14px;
       overflow-x: auto;
       scrollbar-width: none;
-    }
-
-    .set[data-layout="page"] .set-nav {
-      position: sticky;
-      top: 0;
-      z-index: 3;
-      padding-block: 8px;
-      background: var(--background);
     }
 
     .set-nav .set-nav__item {
