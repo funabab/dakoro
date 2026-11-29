@@ -476,21 +476,6 @@
     font-size: var(--text-body);
   }
 
-  /* Add print beneath HeroUI’s focus and invalid rings without changing their colours. */
-  :is(.input, .textarea):is(:focus, [data-focused="true"]),
-  .input-group:has(:is(input, textarea):focus),
-  .search-field__group:has(input:focus),
-  .number-field__group:has(input:focus),
-  .date-input-group:has(.date-input-group__segment:focus),
-  .color-input-group:has(input:focus) {
-    --tw-shadow: var(--print-focused-field-shadow);
-  }
-
-  .input-group:has([data-slot="input-group-prefix"], [data-slot="input-group-suffix"])
-    .input-group__input {
-    border-radius: var(--radius-control-md);
-  }
-
   /*
    * The stepper is one box. HeroUI sizes the group for a 1px border and lets
    * the input's padding set the row, so with the 2px printed border the row
@@ -522,6 +507,21 @@
 
   .number-field__increment-button {
     border-inline-start-width: 1px;
+  }
+
+  /* Add print beneath HeroUI’s focus and invalid rings without changing their colours. */
+  :is(.input, .textarea):is(:focus, [data-focused="true"]),
+  .input-group:has(:is(input, textarea):focus),
+  .search-field__group:has(input:focus),
+  .number-field__group:has(input:focus),
+  .date-input-group:has(.date-input-group__segment:focus),
+  .color-input-group:has(input:focus) {
+    --tw-shadow: var(--print-focused-field-shadow);
+  }
+
+  .input-group:has([data-slot="input-group-prefix"], [data-slot="input-group-suffix"])
+    .input-group__input {
+    border-radius: var(--radius-control-md);
   }
 
   .description,
