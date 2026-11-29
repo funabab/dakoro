@@ -194,5 +194,14 @@
     .up-row--empty {
       flex-wrap: wrap;
     }
+
+    /* Wide enough that the button drops under the words, not beside them. */
+    .up-row--empty .up-row__main {
+      flex-basis: 11rem;
+    }
+
+    .up-row--empty .button {
+      width: 100%;
+    }
   }
 }
