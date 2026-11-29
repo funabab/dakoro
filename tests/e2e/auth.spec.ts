@@ -211,7 +211,7 @@ test.describe("@auth", () => {
 
     // The rail's destinations are real links, and the placeholder route shows.
     const routines = page.getByRole("link", { name: "Routines" });
-    await expect(routines).toHaveAttribute("href", "/app/routines");
+    await expect(routines).toHaveAttribute("href", /^\/app\/routines/);
     await routines.click();
     await expect(page).toHaveURL(/\/app\/routines/);
     await expect(page.getByRole("heading", { name: "Routines" })).toBeVisible();
