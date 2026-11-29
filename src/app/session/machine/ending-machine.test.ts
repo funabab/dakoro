@@ -558,6 +558,32 @@ describe("9.7 end of session", () => {
     expect(inLifecycleChild(next.actor, "intro", "greeting")).toBe(true);
   });
 
+  it("asks Did you finish when the network is off at the end and saves when it returns", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    session.spies.judge.mockRejectedValue(new Error("offline"));
+    session.spies.persistenceFinish.mockRejectedValueOnce(new Error("offline"));
+    await beginSession(session, { mode: "relaxed" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+
+    expect(session.actor.getSnapshot().context.question).toBe("did-finish");
+    expect(session.actor.getSnapshot().context.verdict).toBe("unclear");
+
+    session.actor.send({ type: "DID_FINISH", finished: true });
+    await settle();
+    expect(session.actor.getSnapshot().matches("saving")).toBe(true);
+
+    session.actor.send({ type: "NETWORK_ONLINE" });
+    await settle();
+    expect(session.actor.getSnapshot().matches("finished")).toBe(true);
+    expect(session.actor.getSnapshot().context.outcome).toBe("completed");
+    expect(finishRecord(session)).toMatchObject({
+      outcome: "completed",
+      completionSource: "user",
+      verdict: "unclear",
+    });
+  });
+
   it("saves the result once the network returns at the end", async () => {
     const session = createTestSession({ settings: { autoOpenPip: false } });
     await beginSession(session, { place: "offline" });
