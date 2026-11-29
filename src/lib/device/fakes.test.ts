@@ -61,20 +61,42 @@ describe("runFakeDownload", () => {
 describe("createFakePromptApi", () => {
   it("answers the configured check and records downloads", async () => {
     const fake = createFakePromptApi({
-      status: { kind: "cannot-run", reasons: [] },
       needsDownload: true,
       download: { steps: [0.5, 1] },
     });
     const seen: number[] = [];
 
     await expect(fake.check()).resolves.toEqual({
-      status: { kind: "cannot-run", reasons: [] },
+      status: { kind: "ok" },
       needsDownload: true,
     });
     await fake.download((fraction) => seen.push(fraction));
 
     expect(seen).toEqual([0.5, 0.99, 1]);
     expect(fake.downloads).toBe(1);
+  });
+
+  it("never asks for a download when the model cannot run", async () => {
+    const fake = createFakePromptApi({
+      status: { kind: "cannot-run", reasons: [] },
+      needsDownload: true,
+    });
+
+    await expect(fake.check()).resolves.toEqual({
+      status: { kind: "cannot-run", reasons: [] },
+      needsDownload: false,
+    });
+  });
+
+  it("stops asking for the download once it succeeds", async () => {
+    const fake = createFakePromptApi({ needsDownload: true, download: { steps: [1] } });
+
+    await fake.download(vi.fn());
+
+    await expect(fake.check()).resolves.toEqual({
+      status: { kind: "ok" },
+      needsDownload: false,
+    });
   });
 
   it("can fail the download", async () => {
@@ -89,6 +111,16 @@ describe("createFakePromptApi", () => {
     await expect(fake.download(vi.fn())).rejects.toThrow(/Prompt API is not available/);
     expect(fake.downloads).toBe(0);
   });
+
+  it("surfaces an abort before any other download failure", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    controller.abort(reason);
+    const fake = createFakePromptApi({ status: { kind: "unsupported" } });
+
+    await expect(fake.download(vi.fn(), controller.signal)).rejects.toBe(reason);
+    expect(fake.downloads).toBe(0);
+  });
 });
 
 describe("createFakeVoiceModel", () => {
@@ -99,10 +131,36 @@ describe("createFakeVoiceModel", () => {
     expect(fake.downloads).toBe(1);
   });
 
+  it("is ready once the download succeeds", async () => {
+    const fake = createFakeVoiceModel({ ready: false, download: { steps: [1] } });
+
+    await fake.download(vi.fn());
+
+    await expect(fake.isReady()).resolves.toBe(true);
+  });
+
+  it("stays not ready when the download fails", async () => {
+    const fake = createFakeVoiceModel({ ready: false, download: new Error("save failed") });
+
+    await expect(fake.download(vi.fn())).rejects.toThrow("save failed");
+    await expect(fake.isReady()).resolves.toBe(false);
+  });
+
   it("fails fast when the browser keeps no site data", async () => {
     const fake = createFakeVoiceModel({ canSave: false });
 
     await expect(fake.download(vi.fn())).rejects.toThrow(/keeping site data/);
+    await expect(fake.isReady()).resolves.toBe(false);
+    expect(fake.downloads).toBe(0);
+  });
+
+  it("surfaces an abort before the storage failure", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    controller.abort(reason);
+    const fake = createFakeVoiceModel({ canSave: false });
+
+    await expect(fake.download(vi.fn(), controller.signal)).rejects.toBe(reason);
     expect(fake.downloads).toBe(0);
   });
 });
@@ -141,6 +199,22 @@ describe("createFakeSpeech", () => {
 
     await expect(fake.install()).rejects.toThrow(/no on-device speech pack/);
     expect(fake.installs).toBe(0);
+  });
+
+  it("is ready after a successful install", async () => {
+    const fake = createFakeSpeech({ status: "missing" });
+
+    await fake.install();
+
+    await expect(fake.check()).resolves.toEqual({ status: "ready", quality: "command" });
+  });
+
+  it("stays missing when Chrome refuses the install", async () => {
+    const fake = createFakeSpeech({ status: "missing", installResult: false });
+
+    await fake.install();
+
+    await expect(fake.check()).resolves.toEqual({ status: "missing", quality: "command" });
   });
 
   it("can fail the install", async () => {
@@ -184,5 +258,25 @@ describe("fakeDeviceScenarios", () => {
     ).rejects.toThrow("fake download failed");
     expect(seen).toEqual([0.2, 0.4]);
     expect(checks.promptApiAdapter.downloads).toBe(1);
+  });
+
+  it("clears the steps once the downloads and the install succeed", async () => {
+    const checks = createFakeDeviceChecks({
+      promptApi: { needsDownload: true },
+      voiceModel: { ready: false },
+      speech: { status: "missing" },
+    });
+
+    await expect(checks.missingSteps()).resolves.toEqual([
+      "nano-download",
+      "voice-download",
+      "speech",
+    ]);
+
+    await checks.promptApiAdapter.download(vi.fn());
+    await checks.voiceModelAdapter.download(vi.fn());
+    await checks.speechAdapter.install();
+
+    await expect(checks.missingSteps()).resolves.toEqual([]);
   });
 });

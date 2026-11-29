@@ -80,23 +80,31 @@ export interface FakePromptApi extends PromptApiAdapter {
 
 export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePromptApi {
   let downloads = 0;
+  let downloaded = false;
 
   return {
     async check() {
+      const status = options.status ?? { kind: "ok" };
       return {
-        status: options.status ?? { kind: "ok" },
-        needsDownload: options.needsDownload ?? false,
+        // `availability()` can only be `downloadable`/`downloading` when the
+        // model can run, and a successful download makes the weights
+        // available, so neither a non-ok status nor a finished download needs
+        // another one.
+        status,
+        needsDownload: status.kind === "ok" && !downloaded && (options.needsDownload ?? false),
       };
     },
     async download(onProgress, signal) {
-      // Without the Prompt API the real adapter rejects at once; the fake must
-      // not let screens take a path a real browser cannot.
+      // Match the real adapter's order: an aborted caller gets its reason
+      // before any other failure, then a missing API rejects at once.
+      if (signal?.aborted) throw abortReason(signal);
       if ((options.status ?? { kind: "ok" }).kind === "unsupported") {
         throw new Error(PROMPT_API_MISSING_MESSAGE);
       }
       downloads += 1;
       if (options.download instanceof Error) throw options.download;
       await fakeDownload(options.download, onProgress, signal);
+      downloaded = true;
     },
     get downloads() {
       return downloads;
@@ -107,9 +115,9 @@ export function createFakePromptApi(options: FakePromptApiOptions = {}): FakePro
 export interface FakeVoiceModelOptions {
   readonly ready?: boolean;
   /**
-   * Whether the browser keeps site data. Default true. False makes the
-   * download fail fast with the real adapter's "isn't keeping site data"
-   * message, and needs no cache fixture.
+   * Whether the browser keeps site data. Default true. False makes readiness
+   * false and the download fail fast with the real adapter's "isn't keeping
+   * site data" message, and needs no cache fixture.
    */
   readonly canSave?: boolean;
   readonly download?: FakeDownloadScript | Error;
@@ -121,14 +129,20 @@ export interface FakeVoiceModel extends VoiceModelAdapter {
 
 export function createFakeVoiceModel(options: FakeVoiceModelOptions = {}): FakeVoiceModel {
   let downloads = 0;
+  let ready = options.ready ?? true;
 
   return {
-    isReady: async () => options.ready ?? true,
+    // The real readiness read flips to true once the cache holds the model, so
+    // the fake does the same after a download and keeps its state on failure.
+    // A browser that keeps no site data can never be ready.
+    isReady: async () => options.canSave !== false && ready,
     async download(onProgress, signal) {
+      if (signal?.aborted) throw abortReason(signal);
       if (options.canSave === false) throw new Error(VOICE_NOT_CACHED_MESSAGE);
       downloads += 1;
       if (options.download instanceof Error) throw options.download;
       await fakeDownload(options.download, onProgress, signal);
+      ready = true;
     },
     get downloads() {
       return downloads;
@@ -137,6 +151,7 @@ export function createFakeVoiceModel(options: FakeVoiceModelOptions = {}): FakeV
 }
 
 export interface FakeSpeechOptions {
+  /** The first check's status. A successful install turns `missing` ready. */
   readonly status?: SpeechStatus;
   /** The quality the check settles on. Default `command`, the spec's default. */
   readonly quality?: SpeechQuality;
@@ -150,13 +165,16 @@ export interface FakeSpeech extends SpeechAdapter {
 
 export function createFakeSpeech(options: FakeSpeechOptions = {}): FakeSpeech {
   let installs = 0;
+  let installed = false;
   let quality: SpeechQuality | undefined;
   const status = options.status ?? "ready";
   const probedQuality = options.quality ?? "command";
 
   function check(): Promise<SpeechCheck> {
-    quality = status === "unsupported" ? undefined : probedQuality;
-    return Promise.resolve(quality ? { status, quality } : { status });
+    // A successful install fills a missing pack, as Chrome's does.
+    const settled = status === "missing" && installed ? "ready" : status;
+    quality = settled === "unsupported" ? undefined : probedQuality;
+    return Promise.resolve(quality ? { status: settled, quality } : { status: settled });
   }
 
   return {
@@ -169,7 +187,9 @@ export function createFakeSpeech(options: FakeSpeechOptions = {}): FakeSpeech {
       if (!quality) throw new Error(SPEECH_NOT_INSTALLABLE_MESSAGE);
       installs += 1;
       if (options.installError) throw options.installError;
-      return options.installResult ?? true;
+      const result = options.installResult ?? true;
+      if (result) installed = true;
+      return result;
     },
     get installs() {
       return installs;

@@ -86,10 +86,12 @@ function nanoLanguageModel(
   availability: NanoAvailability | Error,
   download: { readonly fractions?: readonly number[]; readonly failure?: Error } = {},
 ): NanoLanguageModel {
+  let current = availability;
+
   return {
     async availability() {
-      if (typeof availability !== "string") throw availability;
-      return availability;
+      if (typeof current !== "string") throw current;
+      return current;
     },
     async create(options?: NanoCreateOptions): Promise<NanoSession> {
       const fractions = download.fractions ?? [];
@@ -101,6 +103,8 @@ function nanoLanguageModel(
         });
       }
       if (download.failure) throw download.failure;
+      // A successful create downloads the weights, as Chrome's does.
+      if (current === "downloadable" || current === "downloading") current = "available";
       return { destroy: () => undefined };
     },
   };
@@ -137,12 +141,38 @@ const promptApiScenarios: readonly ParityScenario<
     run: (adapter) => adapter.check(),
   },
   {
+    name: "stops needing the download once it succeeds",
+    environment: { LanguageModel: nanoLanguageModel("downloadable") },
+    fake: { needsDownload: true },
+    run: async (adapter) => {
+      const before = await adapter.check();
+      await adapter.download(() => undefined);
+      return { before, after: await adapter.check() };
+    },
+  },
+  {
     name: "names the reason when availability() rejects",
     environment: {
       LanguageModel: nanoLanguageModel(new DOMException("Blocked by policy", "NotAllowedError")),
     },
     fake: { status: { kind: "cannot-run", reasons: ["Blocked by policy"] } },
     run: (adapter) => adapter.check(),
+  },
+  {
+    name: "never needs a download when the model cannot run",
+    environment: { LanguageModel: nanoLanguageModel("unavailable") },
+    fake: { status: { kind: "cannot-run", reasons: [] }, needsDownload: true },
+    run: (adapter) => adapter.check(),
+  },
+  {
+    name: "surfaces an abort before the missing Prompt API",
+    environment: {},
+    fake: { status: { kind: "unsupported" } },
+    run: async (adapter) => {
+      const controller = new AbortController();
+      controller.abort(new Error("stopped"));
+      return outcome(() => adapter.download(() => undefined, controller.signal));
+    },
   },
   {
     name: "reports the same download progress",
@@ -280,7 +310,7 @@ const voiceScenarios: readonly ParityScenario<
   {
     name: "is not ready without the Cache API",
     environment: { caches: undefined },
-    fake: { ready: false },
+    fake: { canSave: false },
     run: (adapter) => adapter.isReady(),
   },
   {
@@ -325,6 +355,35 @@ const voiceScenarios: readonly ParityScenario<
     run: voiceDownload,
   },
   {
+    name: "becomes ready after a successful download",
+    environment: (() => {
+      const entries: Record<string, unknown> = {};
+      return {
+        caches: memoryStorage(entries),
+        load: async () => {
+          Object.assign(entries, cachedVoiceFiles);
+          return { dispose: () => undefined };
+        },
+      };
+    })(),
+    fake: { ready: false },
+    run: async (adapter) => {
+      const before = await adapter.isReady();
+      await adapter.download(() => undefined);
+      return { before, after: await adapter.isReady() };
+    },
+  },
+  {
+    name: "surfaces an abort before the storage failure",
+    environment: { caches: undefined, load: voiceLoader([1]) },
+    fake: { canSave: false },
+    run: async (adapter) => {
+      const controller = new AbortController();
+      controller.abort(new Error("stopped"));
+      return outcome(() => adapter.download(() => undefined, controller.signal));
+    },
+  },
+  {
     name: "does not start when the download is already aborted",
     environment: { load: voiceLoader([1]), isReady: async () => true },
     fake: {},
@@ -344,16 +403,28 @@ function speechRecognition(
   answers: Partial<Record<SpeechQuality, SpeechAvailability | Error>>,
   install: { readonly result?: boolean; readonly error?: Error } = {},
 ): SpeechRecognitionStatic {
+  const current = { ...answers };
+
   return {
     async available(options: SpeechRecognitionOptions) {
-      const answer = answers[options.quality ?? "command"];
+      const answer = current[options.quality ?? "command"];
       if (answer === undefined) throw new Error(`Unexpected quality ${options.quality}`);
       if (typeof answer !== "string") throw answer;
       return answer;
     },
     async install() {
       if (install.error) throw install.error;
-      return install.result ?? true;
+      const result = install.result ?? true;
+      // A successful install fills the pack, as Chrome's does.
+      if (result) {
+        for (const quality of ["command", "dictation", "conversation"] as const) {
+          const answer = current[quality];
+          if (answer === "downloadable" || answer === "downloading") {
+            current[quality] = "available";
+          }
+        }
+      }
+      return result;
     },
   };
 }
@@ -419,6 +490,33 @@ const speechScenarios: readonly ParityScenario<
     run: async (adapter) => {
       await adapter.check();
       return adapter.install();
+    },
+  },
+  {
+    name: "is ready after a successful install",
+    environment: {
+      SpeechRecognition: speechRecognition({ dictation: "unavailable", command: "downloadable" }),
+    },
+    fake: { status: "missing", quality: "command" },
+    run: async (adapter) => {
+      const before = await adapter.check();
+      const install = await adapter.install();
+      return { before, install, after: await adapter.check(), quality: adapter.quality() };
+    },
+  },
+  {
+    name: "stays missing after Chrome refuses the install",
+    environment: {
+      SpeechRecognition: speechRecognition(
+        { dictation: "unavailable", command: "downloadable" },
+        { result: false },
+      ),
+    },
+    fake: { status: "missing", quality: "command", installResult: false },
+    run: async (adapter) => {
+      const before = await adapter.check();
+      const install = await adapter.install();
+      return { before, install, after: await adapter.check() };
     },
   },
   {
