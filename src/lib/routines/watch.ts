@@ -4,8 +4,8 @@ import type { RoutineOccurrence } from "./occurrences";
  * Catching up while the app stays open (PRD 9.11). Catch-up otherwise runs
  * when the app opens, so a tab left open all day would never log the
  * occurrences that closed while it sat there. The watcher checks on a quiet
- * interval and whenever the tab becomes visible again; the page shows the
- * returned misses as "You missed …" (PRD 9.12).
+ * interval while the tab is visible, and whenever it becomes visible again;
+ * the page shows the returned misses as "You missed …" (PRD 9.12).
  */
 
 /** How often an open tab checks for occurrences that closed. */
@@ -49,16 +49,20 @@ export function watchMissedOccurrences(options: MissedWatchOptions): () => void 
     }
   };
 
-  const timer = setInterval(() => {
-    void run();
-  }, options.intervalMs ?? MISSED_CHECK_INTERVAL_MS);
-
   const visibility =
     options.visibility === undefined
       ? typeof document === "undefined"
         ? null
         : document
       : options.visibility;
+
+  const timer = setInterval(() => {
+    // A hidden tab has nothing to show and is throttled anyway; the visibility
+    // handler catches up as soon as it is visible again.
+    if (visibility?.visibilityState === "hidden") return;
+    void run();
+  }, options.intervalMs ?? MISSED_CHECK_INTERVAL_MS);
+
   const onVisibility = () => {
     if (visibility?.visibilityState === "visible") void run();
   };

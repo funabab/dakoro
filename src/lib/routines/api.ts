@@ -87,7 +87,9 @@ export interface RoutineApi {
   skip(occurrence: Pick<RoutineOccurrence, "id" | "routineId" | "name" | "start">): Promise<void>;
   /**
    * Logs every occurrence whose join window closed since the last visit and
-   * that wasn't joined or skipped, then records this visit (PRD 9.11).
+   * that wasn't joined or skipped, then records this visit (PRD 9.11). A check
+   * with nothing to catch up records nothing, so an idle watcher tick stays
+   * read-only.
    */
   catchUpMissed(): Promise<RoutineOccurrence[]>;
   /**
@@ -223,17 +225,19 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
    * catch-up is idempotent by entry id, so the page's own catch-up will meet
    * the same occurrences again and write nothing. Called before an edit or a
    * delete, which change `activeFrom` or hide the routine, would otherwise
-   * make those misses impossible to recover.
+   * make those misses impossible to recover. `caught` says an occurrence was
+   * due at all, so the catch-up knows it has something to record even when
+   * every due occurrence was joined or skipped.
    */
   async function logMissesFor(
     routines: readonly Routine[],
     current = now(),
-  ): Promise<RoutineOccurrence[]> {
+  ): Promise<{ logged: RoutineOccurrence[]; caught: boolean }> {
     const since = await options.store.getLastVisit();
     const candidates = routines.flatMap((routine) =>
       missedOccurrences(routine, { since, now: current, joinWindowMinutes }),
     );
-    if (candidates.length === 0) return [];
+    if (candidates.length === 0) return { logged: [], caught: false };
     const skipped = await options.store.skippedOccurrenceIds(routines.map((routine) => routine.id));
     const joined = await options.store.joinedOccurrenceIds(
       candidates.map((occurrence) => occurrence.id),
@@ -253,9 +257,12 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
         })),
       ),
     );
-    return logged.filter((occurrence) =>
-      created.has(missedEntryId(occurrence.routineId, occurrence.start)),
-    );
+    return {
+      logged: logged.filter((occurrence) =>
+        created.has(missedEntryId(occurrence.routineId, occurrence.start)),
+      ),
+      caught: true,
+    };
   }
 
   return {
@@ -457,11 +464,13 @@ export function createRoutineApi(options: RoutineApiOptions): RoutineApi {
     async catchUpMissed() {
       const current = now();
       const routines = (await options.store.list()).filter(isLive);
-      const logged = await logMissesFor(routines, current);
+      const { logged, caught } = await logMissesFor(routines, current);
 
       // Record the visit only after the misses are written, so a failed write
-      // is retried on the next open. Entries are idempotent by id.
-      await options.store.touchLastVisit();
+      // is retried on the next open. A check with nothing due writes nothing:
+      // the watcher runs it every five minutes and an idle tick is not a visit
+      // to record. Entries are idempotent by id.
+      if (caught) await options.store.touchLastVisit();
 
       // A pin only lives until its window closes; clearing it is housekeeping,
       // never an edit, so it leaves updatedAt alone. A failure here leaves the

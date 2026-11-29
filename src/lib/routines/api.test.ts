@@ -383,6 +383,33 @@ describe("catching up missed occurrences (PRD 9.11 acceptance)", () => {
     expect(store.activity.filter((entry) => entry.kind === "routine-missed")).toHaveLength(3);
   });
 
+  it("does not record a visit when nothing was due", async () => {
+    const { api, store } = setup(at("2026-11-30T07:55:00Z")); // 08:55 Berlin
+    await api.saveRoutine(draft()); // daily 09:00, first occurrence today
+    const lastVisit = at("2026-11-29T12:00:00Z");
+    store.lastVisit = lastVisit;
+
+    // Today's window has not closed yet, so the watcher's idle check must not
+    // write anything.
+    expect(await api.catchUpMissed()).toEqual([]);
+    expect(store.lastVisit).toBe(lastVisit);
+  });
+
+  it("records the visit when the due occurrences were all joined", async () => {
+    const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
+    await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-26", time: "07:00" } }));
+    store.lastVisit = at("2026-11-26T12:00:00Z");
+    setNow(at("2026-11-29T12:00:00Z"));
+    for (const day of [27, 28, 29]) {
+      store.joined.add(`routine-1_${at(`2026-11-${day}T06:00:00Z`)}`);
+    }
+
+    // Nothing new is logged, but the catch-up did look at three closed
+    // windows; the visit moves so the next check does not look back further.
+    expect(await api.catchUpMissed()).toEqual([]);
+    expect(store.lastVisit).toBe(at("2026-11-29T12:00:00Z"));
+  });
+
   it("looks back before a visit the server stamped after this clock", async () => {
     const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
     await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-26", time: "12:51" } }));
