@@ -1,5 +1,29 @@
 [
   {
+    "file": "eri-cheer-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6659
+  },
+  {
+    "file": "eri-cheer-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11930
+  },
+  {
+    "file": "eri-cheer-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 24599
+  },
+  {
+    "file": "eri-cheer-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 40710
+  },
+  {
     "file": "eri-head-calm-256w.avif",
     "width": 256,
     "height": 256,
@@ -192,6 +216,30 @@
     "bytes": 39614
   },
   {
+    "file": "eri-think-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6265
+  },
+  {
+    "file": "eri-think-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11020
+  },
+  {
+    "file": "eri-think-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 23718
+  },
+  {
+    "file": "eri-think-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 37448
+  },
+  {
     "file": "eri-walk-a-256w.avif",
     "width": 256,
     "height": 256,
@@ -238,5 +286,29 @@
     "width": 512,
     "height": 512,
     "bytes": 29868
+  },
+  {
+    "file": "eri-wave-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6583
+  },
+  {
+    "file": "eri-wave-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11634
+  },
+  {
+    "file": "eri-wave-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 23699
+  },
+  {
+    "file": "eri-wave-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 37602
   }
 ]

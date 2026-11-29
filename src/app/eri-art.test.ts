@@ -18,9 +18,9 @@ const generated = JSON.parse(
 const onDisk = readdirSync(resolve(import.meta.dirname, "../assets/eri")).sort();
 
 describe("Eri art manifest", () => {
-  it("has an entry for each of the ten approved poses", () => {
+  it("has an entry for each of the thirteen approved poses", () => {
     expect(Object.keys(ERI_ART).sort()).toEqual([...ERI_ART_IDS].sort());
-    expect(ERI_ART_IDS).toHaveLength(10);
+    expect(ERI_ART_IDS).toHaveLength(13);
   });
 
   it("matches the generated files exactly, square at each width", () => {

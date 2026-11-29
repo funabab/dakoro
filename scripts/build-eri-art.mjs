@@ -35,6 +35,9 @@ const POSES = [
   "eri-walk-b",
   "eri-perch",
   "eri-oops",
+  "eri-wave",
+  "eri-think",
+  "eri-cheer",
 ];
 /** Eri is drawn at 44 to 120 CSS pixels, so 512 covers the largest at 2x. */
 const WIDTHS = [256, 512];

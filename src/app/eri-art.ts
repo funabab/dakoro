@@ -1,9 +1,10 @@
 /**
- * The owner-approved Eri pose set (round 7), as web-optimised images.
+ * The owner-approved Eri pose set (rounds 7 and 8), as web-optimised images.
  *
  * Six head-and-shoulders poses framed for a circular avatar, two walk
- * frames that face right and share a baseline, and two full bodies (sitting
- * on an edge, and "oops"). Files live under `src/assets/eri/` as
+ * frames that face right, a sitting pose, and four standing poses (wave,
+ * think, cheer, oops). The walk frames and the standing poses share one
+ * scale and baseline, so they can swap in place on the trail. Files live under `src/assets/eri/` as
  * `<id>-<width>w.avif` and `.webp`; regenerate them with
  * `node scripts/build-eri-art.mjs --src <eri-art-dir>`.
  *
@@ -28,6 +29,9 @@ export const ERI_ART_IDS = [
   "eri-walk-b",
   "eri-perch",
   "eri-oops",
+  "eri-wave",
+  "eri-think",
+  "eri-cheer",
 ] as const;
 
 /** Stable ids of the Eri pose set. Misspelled ids fail to type-check. */
