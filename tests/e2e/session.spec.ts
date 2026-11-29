@@ -454,6 +454,13 @@ test("@session-end ending early Continues and asks for the whole screen again", 
   expect(await page.evaluate(() => window.__sessionFake?.finishes())).toBe(0);
 
   await page.getByRole("button", { name: /^Continue/ }).click();
+  // The re-share step is not a second intro: Buddy says what happens and
+  // the clock keeps the time left instead of the full duration.
+  await expect(
+    page.getByText(/Share your whole screen again and we'll pick up with \d+ minutes? left\./),
+  ).toBeVisible();
+  await expect(page.getByText(/What's your plan\?/)).toHaveCount(0);
+  await expect(page.getByRole("timer")).not.toHaveText("25:00");
   await expect(page.getByRole("button", { name: "Share screen" })).toBeVisible();
   await page.getByRole("button", { name: "Share screen" }).click();
   await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();

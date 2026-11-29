@@ -29,6 +29,7 @@ import { BuddyWindow, ISSUE_TEXT, NUDGE_TEXT } from "./BuddyWindow";
 import {
   buddyIntro,
   CANCELLED_LINE,
+  continueShareLine,
   GETTING_READY_LINE,
   READY_FOR_START_LINE,
   SHARE_CANCELLED_LINE,
@@ -178,6 +179,15 @@ function clockFor(snapshot: SnapshotShape, setup: SessionSetup, now: number): Se
       totalSeconds,
       leftSeconds: Math.max(0, (snapshot.context.remainingMs - elapsed) / 1000),
       state: "running",
+    };
+  }
+  // Continue resumes the time that was left, so the re-share step shows it
+  // rather than the full duration the clock would show for a fresh start.
+  if (phase === "share-continue") {
+    return {
+      totalSeconds,
+      leftSeconds: Math.max(0, snapshot.context.remainingMs / 1000),
+      state: "ready",
     };
   }
   if (phase === "ending" || phase === "saving" || phase === "finished") {
@@ -729,6 +739,14 @@ function SessionRunner({
     phase === "starting";
   if (phase === "intro" && modelLoading) {
     // The loading state replaces the conversation until Buddy can answer.
+  } else if (phase === "share-continue") {
+    // Continue asks for the screen again; it is not a second intro, and
+    // Buddy says how much time is being picked back up (PRD 9.7).
+    turns.push({
+      id: "share-continue",
+      who: "buddy",
+      text: continueShareLine(Math.max(1, Math.ceil(context.remainingMs / 60_000))),
+    });
   } else if (inIntroOrShare) {
     turns.push(introTurn);
     if (replyTurn) turns.push(replyTurn);

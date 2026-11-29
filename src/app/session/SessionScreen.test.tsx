@@ -595,8 +595,17 @@ describe("the end flow", () => {
     expect(screen.getByText(/You have \d+ minutes left\. Pick it back up\?/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: /^Continue/ }));
 
-    // Continue asks for the whole screen again before it resumes.
-    expect(await screen.findByRole("button", { name: "Share screen" })).toBeVisible();
+    // Continue asks for the whole screen again before it resumes: a re-share
+    // line with the time left, not the first intro or the full 25:00 clock.
+    expect(
+      await screen.findByText(
+        "Share your whole screen again and we'll pick up with 16 minutes left.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/What's your plan\?/)).toBeNull();
+    expect(screen.queryByText(/Hi, I'm Buddy/)).toBeNull();
+    expect(screen.getByRole("timer")).toHaveTextContent("16:00");
+    expect(screen.getByRole("button", { name: "Share screen" })).toBeVisible();
     expect(screen.getByRole("button", { name: "End" })).toBeVisible();
   });
 
