@@ -77,11 +77,14 @@ export function ChoiceRow<Key extends string>({
   label,
   options,
   value,
+  isDisabled = false,
   onChange,
 }: {
   label: string;
   options: Options<Key>;
   value: Key;
+  /** Kept in place but off, e.g. Mode for an offline routine. */
+  isDisabled?: boolean;
   onChange: (value: Key) => void;
 }) {
   return (
@@ -89,6 +92,7 @@ export function ChoiceRow<Key extends string>({
       aria-label={label}
       className="setup-row__choices"
       disallowEmptySelection
+      isDisabled={isDisabled}
       onSelectionChange={(keys) => {
         const next = [...keys][0];
         if (next) onChange(String(next) as Key);
