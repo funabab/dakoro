@@ -179,6 +179,43 @@ describe("Buddy's replies", () => {
     });
   });
 
+  it("abandons the stream and its caption when the machine stops the invoke", async () => {
+    const captions = createCaptionStore();
+    const spoken: string[] = [];
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const replies = createBuddyReplies({
+      nano: {
+        async *stream(request) {
+          yield "Nice plan. ";
+          await held;
+          if (!request.signal?.aborted) yield "Go get lesson 4.";
+        },
+      },
+      voice: {
+        speak: (text) => spoken.push(text),
+        markSpoken: () => undefined,
+      },
+      captions,
+    });
+
+    const controller = new AbortController();
+    const pending = replies.reply(PLAN, controller.signal);
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(captions.getSnapshot()).toEqual({ text: "", live: true });
+
+    // The invoke was stopped (callTimeout, End or Skip): the caption cannot
+    // stay behind, and no chunk after the stop may reach the voice.
+    controller.abort();
+    expect(captions.getSnapshot()).toEqual({ text: "", live: false });
+
+    release();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(spoken).toEqual(["Nice plan."]);
+  });
+
   it("starts the next reply cleanly and stops a cancelled one", async () => {
     const replies = createBuddyReplies({
       nano: {

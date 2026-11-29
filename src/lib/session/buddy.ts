@@ -24,8 +24,14 @@ import type { SessionVoice } from "./voice";
  * text is never used again.
  */
 export interface BuddyReplies {
-  reply(input: BuddyReplyInput): Promise<string>;
-  /** Stops the reply being read and spoken, for End, Skip or unmount. */
+  /**
+   * Streams one reply. `signal` is the machine's invoke signal: when it
+   * aborts (callTimeout, End, Skip, any state exit) the generation, the
+   * queued speech and the caption are abandoned together, so an abandoned
+   * reply never talks over the fallback line.
+   */
+  reply(input: BuddyReplyInput, signal?: AbortSignal): Promise<string>;
+  /** Stops the reply being read and spoken, for dispose. */
   cancel(): void;
 }
 
@@ -60,6 +66,7 @@ export function createBuddyReplies(options: {
   options.voice?.onLineEnd?.((line) => options.captions?.settled(line));
 
   async function streamReply(input: BuddyReplyInput, controller: AbortController): Promise<string> {
+    if (controller.signal.aborted) throw abortReason(controller.signal);
     const chunker = createReplyChunker();
     const speaksAloud = (options.speaksAloud?.() ?? true) && options.voice !== undefined;
     const spoken = options.voice;
@@ -135,13 +142,27 @@ export function createBuddyReplies(options: {
   }
 
   return {
-    async reply(input) {
+    async reply(input, signal) {
       current?.abort();
       const controller = new AbortController();
       current = controller;
+      // The abandoned caption must go. The machine speaks its fallback in the
+      // same step that stops the invoke, and xstate aborts this signal *after*
+      // those entry actions, so the voice queue is cleared just before the
+      // fallback is queued (the machine and the view do that) instead of here:
+      // stopping the whole voice now would also drop the fallback.
+      const abandon = () => {
+        options.captions?.clear();
+      };
+      controller.signal.addEventListener("abort", abandon, { once: true });
+      const forward = () => controller.abort(signal ? abortReason(signal) : undefined);
+      if (signal?.aborted) forward();
+      else signal?.addEventListener("abort", forward, { once: true });
       try {
         return await streamReply(input, controller);
       } finally {
+        signal?.removeEventListener("abort", forward);
+        controller.signal.removeEventListener("abort", abandon);
         if (current === controller) current = null;
       }
     },
@@ -149,6 +170,7 @@ export function createBuddyReplies(options: {
     cancel() {
       current?.abort();
       current = null;
+      // No active reply, but a finished one may still have queued audio.
       options.captions?.clear();
     },
   };

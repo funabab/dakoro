@@ -393,8 +393,13 @@ export interface SessionDeps {
   };
   judge(input: JudgeInput): Promise<JudgeResult>;
   buddy: {
-    reply(input: BuddyReplyInput): Promise<string>;
-    /** Stops a reply still streaming, for End, Skip or unmount (PRD 9.9). */
+    /**
+     * Streams one reply. `signal` is the invoke's signal: xstate aborts it on
+     * callTimeout, End, Skip or any state exit, and the adapter stops the
+     * generation, its queued speech and its caption with it (PRD 9.9).
+     */
+    reply(input: BuddyReplyInput, signal?: AbortSignal): Promise<string>;
+    /** Stops a reply still streaming, for unmount (PRD 9.9). */
     cancel(): void;
   };
   keyNames: {

@@ -734,9 +734,9 @@ export function createFakeSessionEnvironment(
   environment.screen.stopShare = () => undefined;
 
   const fakeBuddy = environment.buddy.reply;
-  environment.buddy.reply = (input) => {
+  environment.buddy.reply = (input, signal) => {
     buddyInputs.push(input);
-    return fakeBuddy(input);
+    return fakeBuddy(input, signal);
   };
 
   return {

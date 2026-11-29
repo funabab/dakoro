@@ -32,11 +32,13 @@ export function createFakeSessionDeps(now: () => number) {
       summary: "Worked through the lesson.",
     }),
   );
-  const buddyReply = vi.fn(async (input: BuddyReplyInput): Promise<string> => {
-    if (input.kind === "congratulation") return "Well done, you finished.";
-    if (input.kind === "encouragement") return "That's okay. You can try again.";
-    return "Nice plan.";
-  });
+  const buddyReply = vi.fn(
+    async (input: BuddyReplyInput, _signal?: AbortSignal): Promise<string> => {
+      if (input.kind === "congratulation") return "Well done, you finished.";
+      if (input.kind === "encouragement") return "That's okay. You can try again.";
+      return "Nice plan.";
+    },
+  );
   const persistenceStart = vi.fn(async (_record: SessionStartRecord): Promise<void> => undefined);
   const persistenceHeartbeat = vi.fn(async (): Promise<void> => undefined);
   const persistenceFinish = vi.fn(async (_record: SessionRecord): Promise<void> => undefined);

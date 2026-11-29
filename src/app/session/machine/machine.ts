@@ -286,7 +286,11 @@ export function createSessionMachine(deps: SessionDeps) {
         const result = await deps.judge(input);
         return judgeResultSchema.parse(result);
       }),
-      buddyReply: fromPromise<string, BuddyReplyInput>(({ input }) => deps.buddy.reply(input)),
+      // The signal aborts when the invoke stops, on a timeout or any state
+      // exit, so the adapter never keeps talking after the machine moves on.
+      buddyReply: fromPromise<string, BuddyReplyInput>(({ input, signal }) =>
+        deps.buddy.reply(input, signal),
+      ),
       reloadModel: fromPromise<boolean, void>(() => deps.models.reload()),
       settleScreen: fromPromise<void, void>(() => deps.screen.settle()),
       startSession: fromPromise<void, SessionStartRecord>(({ input }) =>
@@ -700,20 +704,33 @@ export function createSessionMachine(deps: SessionDeps) {
       speakCongratulation: ({ context, event }) => {
         if (context.settings.speaksAloud) deps.voice.speak(outputOf<string>(event));
       },
+      // A fallback also ends an abandoned reply: the chunks it had already
+      // queued are cleared first, or they would play on top of this line.
+      // (The reply's invoke signal is aborted after these actions, so the
+      // adapter clears only what it owns: the generation and the caption.)
       fallbackCongratulation: enqueueActions(({ context, enqueue }) => {
         const line = FALLBACK_REPLIES.congratulation;
         enqueue.assign({ buddyReply: line });
-        if (context.settings.speaksAloud) deps.voice.speak(line);
+        if (context.settings.speaksAloud) {
+          deps.voice.stop();
+          deps.voice.speak(line);
+        }
       }),
       fallbackPlanReply: enqueueActions(({ context, enqueue }) => {
         const line = FALLBACK_REPLIES.plan;
         enqueue.assign({ buddyReply: line });
-        if (context.settings.speaksAloud) deps.voice.speak(line);
+        if (context.settings.speaksAloud) {
+          deps.voice.stop();
+          deps.voice.speak(line);
+        }
       }),
       fallbackEncouragement: enqueueActions(({ context, enqueue }) => {
         const line = FALLBACK_REPLIES.encouragement;
         enqueue.assign({ encouragement: line });
-        if (context.settings.speaksAloud) deps.voice.speak(line);
+        if (context.settings.speaksAloud) {
+          deps.voice.stop();
+          deps.voice.speak(line);
+        }
       }),
       completeByUser: assign({
         outcome: "completed" as const,
