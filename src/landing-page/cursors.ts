@@ -1,17 +1,16 @@
 /**
  * Owner-approved illustrated cursor set (brand/cursors, committed to
  * `public/cursors/`). One image per mode with its hotspot, served from our
- * own origin — no runtime requests to Google. Small cursors at 28px with a
- * 56px @2x version (downscaled from the 256px originals); the Eri play
- * cursor at 34px with a 68px @2x version. Hotspots are rescaled from
- * `hotspots.json` (256-space: ÷9.142857 for 28px, ÷4.571429 for 56px,
- * ÷7.529412 for 34px, ÷3.764706 for 68px — rounded sensibly, centres
- * exact) and the arrow tip / fingertip was pixel-checked against the art.
+ * own origin — no runtime requests to Google. Every cursor is 28px with a
+ * 56px @2x version (downscaled from the 256px originals). Hotspots are
+ * rescaled from `hotspots.json` (256-space: ÷9.142857 for 28px, ÷4.571429
+ * for 56px — rounded sensibly, centres exact) and the arrow tip / fingertip
+ * was pixel-checked against the art.
  *
  * Swapping art in is trivial: drop new PNGs into `public/cursors/` and
  * update the file names and hotspot numbers here (and the matching
- * `cursor:` rules in `landing.css`, which plain CSS cannot import from
- * this manifest — keep them in sync).
+ * `cursor:` rules in `styles/shared.css`, which plain CSS cannot import
+ * from this manifest — keep them in sync).
  */
 export interface CursorArt {
   /** 1x file served from the site root. */
@@ -39,13 +38,6 @@ export const CURSORS = {
     file2x: "/cursors/cursor-pointer-56.png",
     hot1x: [3, 3],
     hot2x: [5, 5],
-    fallback: "pointer",
-  },
-  play: {
-    file1x: "/cursors/cursor-play-34.png",
-    file2x: "/cursors/cursor-play-68.png",
-    hot1x: [20, 20],
-    hot2x: [40, 40],
     fallback: "pointer",
   },
   grab: {
