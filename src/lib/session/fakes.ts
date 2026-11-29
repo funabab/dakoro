@@ -34,11 +34,24 @@ import type { SessionVoice } from "./voice";
  * Firestore (TECH-STACK 11).
  */
 
+export interface FakeNanoStreamOptions {
+  /** The chunks `stream()` yields; defaults to the whole buddy answer once. */
+  readonly chunks?: readonly string[];
+  /** Milliseconds before the first chunk. */
+  readonly firstChunkMs?: number;
+  /** Milliseconds between chunks. */
+  readonly chunkMs?: number;
+  /** The stream stays open until this settles, so a test can watch it run. */
+  readonly hold?: Promise<void>;
+}
+
 export interface FakeNanoOptions {
   /** One answer, or a list consumed per call; the last one repeats. */
   readonly frame?: string | readonly string[];
   readonly keyNames?: string | readonly string[];
   readonly buddy?: string | readonly string[];
+  /** Chunk timing for streamed replies (PRD 9.9). */
+  readonly stream?: FakeNanoStreamOptions;
   /** The model state `availability()` and every call see. */
   readonly availability?: NanoAvailability;
   /** One reload result, or a list consumed per call; the last one repeats. */
@@ -89,6 +102,10 @@ export function createFakeNano(options: FakeNanoOptions = {}): FakeNano {
   let loads = 0;
   let reloadCount = 0;
 
+  function wait(ms: number): Promise<void> {
+    return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+  }
+
   const client: NanoClient = {
     availability: async () => availability,
     async generate(request) {
@@ -99,7 +116,15 @@ export function createFakeNano(options: FakeNanoOptions = {}): FakeNano {
     async *stream(request) {
       if (availability !== "available") throw new NanoUnavailableError(availability);
       calls.push(request);
-      yield take(queues[request.schema]);
+      const answer = take(queues[request.schema]);
+      const chunks = options.stream?.chunks ?? [answer];
+      if (chunks.length === 0) return;
+      await wait(options.stream?.firstChunkMs ?? 0);
+      for (let index = 0; index < chunks.length; index += 1) {
+        if (index > 0) await wait(options.stream?.chunkMs ?? 0);
+        yield chunks[index] ?? "";
+      }
+      await options.stream?.hold;
     },
     async ensureLoaded() {
       if (availability !== "available") throw new NanoUnavailableError(availability);

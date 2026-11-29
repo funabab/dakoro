@@ -1,6 +1,7 @@
 import type { SessionConfig, SessionDeps, SessionEvent } from "~/app/session/machine/types";
 import type { SpeechQuality } from "~/lib/device/speech";
 import { createBuddyReplies } from "./buddy";
+import { createCaptionStore, type ReplyCaptions } from "./captions";
 import { createFrameReader } from "./frame-reader";
 import { createJudge, type JudgeAdapter } from "./judge";
 import { createKeyNamesAdapter } from "./key-names";
@@ -40,6 +41,8 @@ export interface SessionEnvironment extends SessionDeps {
   pip: PipManager;
   /** The voice-input turn; not part of SessionDeps because only Buddy talks. */
   speech: SpeechSession;
+  /** Buddy's reply captions, revealed with the voice (PRD 9.9). */
+  captions: ReplyCaptions;
   /** Hosting's time, for display and for deciding when a heartbeat is stale. */
   clock: TrustedClock;
   share: {
@@ -195,10 +198,12 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
     readFrame: createFrameReader(nano).read,
   });
 
+  const captions = createCaptionStore();
   const buddy = createBuddyReplies({
     nano,
     voice,
     speaksAloud: options.speaksAloud ?? (() => true),
+    captions,
   });
 
   return {
@@ -211,6 +216,7 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
       prepare: (goal) => keyNames.prepare(goal),
     },
     voice,
+    captions,
     notifications,
     speech,
     clock,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FALLBACK_REPLIES } from "~/app/session/machine/messages";
 import { createBuddyReplies } from "./buddy";
+import { createCaptionStore } from "./captions";
 import type { NanoGenerateRequest } from "./nano";
 
 const PLAN = { kind: "plan", goal: "lesson 4", plan: "read the chapter" } as const;
@@ -148,6 +149,34 @@ describe("Buddy's replies", () => {
     expect(reply.length).toBeLessThanOrEqual(300);
     expect(reply.endsWith("…")).toBe(true);
     expect(reply).toBe(`${"word ".repeat(59).trimEnd()}…`);
+  });
+
+  it("holds captions until the voice starts each chunk", async () => {
+    const captions = createCaptionStore();
+    const starting = new Set<(text: string) => void>();
+    const replies = createBuddyReplies({
+      nano: streaming("Nice plan. ", "Go get lesson 4."),
+      captions,
+      voice: {
+        speak: () => undefined,
+        markSpoken: () => undefined,
+        onLineStart(listener) {
+          starting.add(listener);
+          return () => starting.delete(listener);
+        },
+        onLineEnd: () => () => undefined,
+      },
+    });
+
+    await replies.reply(PLAN);
+    expect(captions.getSnapshot()).toEqual({ text: "", live: true });
+    for (const listener of starting) listener("Nice plan.");
+    expect(captions.getSnapshot()).toEqual({ text: "Nice plan.", live: true });
+    for (const listener of starting) listener("Go get lesson 4.");
+    expect(captions.getSnapshot()).toEqual({
+      text: "Nice plan. Go get lesson 4.",
+      live: false,
+    });
   });
 
   it("starts the next reply cleanly and stops a cancelled one", async () => {

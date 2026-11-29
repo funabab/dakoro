@@ -36,6 +36,14 @@ const CONFIG = {
 
 let clockNow = 0;
 
+function deferred() {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 function fakeEnvironment(
   options: Parameters<typeof createFakeSessionEnvironment>[0] = {},
 ): FakeSessionEnvironment {
@@ -135,6 +143,64 @@ describe("the intro", () => {
     expect(screen.queryByText("Listening")).toBeNull();
     expect(environment.speech.results).toEqual([]);
     expect(environment.buddyInputs).toEqual([]);
+  });
+
+  it("reveals Buddy's words when their audio starts, never ahead of it", async () => {
+    const user = userEvent.setup();
+    const environment = fakeEnvironment({
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: "Nice plan. Go get lesson 4.",
+        stream: { chunks: ["Nice plan. ", "Go get lesson 4. "] },
+      },
+      voice: { manual: true },
+    });
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    await user.type(screen.getByRole("textbox", { name: "Your plan" }), "read chapter 4");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    // Both sentences were generated; no audio has started, so no caption.
+    await waitFor(() => expect(environment.spoken).toEqual(["Nice plan.", "Go get lesson 4."]));
+    expect(screen.queryByText("Nice plan.")).toBeNull();
+
+    // The first line starts: only it is shown, though the second exists.
+    act(() => environment.voice.playNext());
+    expect(await screen.findByText("Nice plan.")).toBeVisible();
+    expect(screen.queryByText(/Go get lesson 4/)).toBeNull();
+
+    // The second line starts: the full reply is now captioned.
+    act(() => environment.voice.playNext());
+    await waitFor(() => expect(screen.getByText("Nice plan. Go get lesson 4.")).toBeVisible());
+  });
+
+  it("starts the first audio before the reply has finished", async () => {
+    const user = userEvent.setup();
+    const hold = deferred();
+    const environment = fakeEnvironment({
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: "Nice plan. Go get lesson 4.",
+        stream: { chunks: ["Nice plan. "], hold: hold.promise },
+      },
+      voice: { manual: true },
+    });
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    await user.type(screen.getByRole("textbox", { name: "Your plan" }), "read chapter 4");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(environment.spoken).toEqual(["Nice plan."]));
+
+    act(() => environment.voice.playNext());
+    expect(await screen.findByText("Nice plan.")).toBeVisible();
+    // The model is still writing, so the session cannot have moved on.
+    expect(screen.queryByRole("button", { name: "Share screen" })).toBeNull();
+
+    hold.resolve();
+    expect(await screen.findByRole("button", { name: "Share screen" })).toBeVisible();
+    expect(screen.getByText("Nice plan.")).toBeVisible();
   });
 
   it("shows the loading state while the model is not ready", async () => {
@@ -336,5 +402,19 @@ describe("Buddy's window", () => {
   it("shows the issue line while Buddy tries again", () => {
     render(<BuddyWindow clock={clock} goal="Pay the bill" status="issue" />);
     expect(screen.getByText("Having an issue. Trying again.")).toBeVisible();
+  });
+
+  it("shows Buddy's live caption in the goal's place", () => {
+    render(
+      <BuddyWindow
+        caption="So that's the plan."
+        clock={clock}
+        goal="Pay the electricity bill"
+        status="talking"
+      />,
+    );
+    const caption = screen.getByText("So that's the plan.");
+    expect(caption).toHaveClass("bw__say");
+    expect(caption).toHaveAttribute("data-caption", "true");
   });
 });

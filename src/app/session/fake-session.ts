@@ -17,6 +17,7 @@ import type { SessionSetup } from "./types";
  */
 export const FAKE_SESSION_SCENARIOS = [
   "default",
+  "streaming",
   "pip",
   "in-progress",
   "notify-off",
@@ -89,6 +90,16 @@ function environmentOptions(
   };
   if (scenario === "wrong-surface") options.share = { kind: "wrong-surface", surface: "tab" };
   if (scenario === "cancelled") options.share = { kind: "cancelled" };
+  if (scenario === "streaming") {
+    // Audio waits for the test's playNext so the caption can be checked
+    // between the two sentences (PRD 9.9), while the text is already done.
+    options.nano = {
+      keyNames: JSON.stringify({ keyNames: names }),
+      buddy: "So that's the plan. Share your whole screen and I'll start.",
+      stream: { chunks: ["So that's the plan. ", "Share your whole screen and I'll start. "] },
+    };
+    options.voice = { manual: true };
+  }
   return options;
 }
 
@@ -117,6 +128,10 @@ export interface FakeSessionBridge {
   pipOpen(): boolean;
   notifications(): string[];
   spoken(): string[];
+  voiceQueued(): string[];
+  voiceStarted(): string[];
+  playNextVoice(): void;
+  caption(): string;
   finishes(): number;
   phase(): unknown;
   context(): { place: unknown; mode: unknown; setupProblem: unknown };
@@ -157,6 +172,18 @@ export function createFakeSessionBridge(
     },
     spoken() {
       return [...environment.spoken];
+    },
+    voiceQueued() {
+      return [...environment.spoken];
+    },
+    voiceStarted() {
+      return [...environment.voice.started];
+    },
+    playNextVoice() {
+      environment.voice.playNext();
+    },
+    caption() {
+      return environment.captions.getSnapshot().text;
     },
     finishes() {
       return environment.persistenceRecords.finishes.length;

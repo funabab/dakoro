@@ -99,6 +99,39 @@ test("@session start, skip, share, nudge, stop sharing and the ended page", asyn
   await expect(page).toHaveURL(/\/app\/dashboard/);
 });
 
+test("@session streamed captions follow the voice and the stage stays put", async ({ page }) => {
+  await startSession(page, { scenario: "streaming", goal: "Pay the electricity bill" });
+  await bridge(page);
+  await page.getByRole("textbox", { name: "Your plan" }).fill("read the chapter");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  // Both sentences are written and queued; none has started audio yet.
+  await page.waitForFunction(() => window.__sessionFake?.voiceQueued().length === 2);
+  await expect(page.getByRole("button", { name: "Share screen" })).toBeVisible();
+  expect(await page.evaluate(() => window.__sessionFake?.caption())).toBe("");
+
+  const face = await page.locator(".stage__face").boundingBox();
+  const slot = await page.locator(".stage__slot").boundingBox();
+
+  // The first sentence starts: it is captioned, the second is not shown.
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
+  await expect(page.locator(".stage__say")).toContainText("So that's the plan.");
+  await expect(page.locator(".stage__say")).not.toContainText("Share your whole screen");
+  expect(await page.evaluate(() => window.__sessionFake?.caption())).toBe("So that's the plan.");
+
+  // The second starts: the whole reply is now captioned, and nothing moved.
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
+  await expect(page.locator(".stage__say")).toContainText(
+    "So that's the plan. Share your whole screen and I'll start.",
+  );
+  const faceAfter = await page.locator(".stage__face").boundingBox();
+  const slotAfter = await page.locator(".stage__slot").boundingBox();
+  expect(faceAfter?.x).toBe(face?.x);
+  expect(faceAfter?.y).toBe(face?.y);
+  expect(slotAfter?.x).toBe(slot?.x);
+  expect(slotAfter?.y).toBe(slot?.y);
+});
+
 test("@session an offline session waits for Start and never watches", async ({ page }) => {
   await startSession(page, { where: "offline", goal: "Cook dinner from the new recipe" });
 

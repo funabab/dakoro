@@ -1,6 +1,7 @@
 import { FALLBACK_REPLIES } from "~/app/session/machine/messages";
 import type { BuddyReplyInput } from "~/app/session/machine/types";
 import { abortReason } from "~/lib/device/abort";
+import type { CaptionStore } from "./captions";
 import { createReplyChunker } from "./chunker";
 import type { NanoClient } from "./nano";
 import { buildBuddyPrompt } from "./prompts";
@@ -46,20 +47,33 @@ function cleanChunk(text: string): string {
 
 export function createBuddyReplies(options: {
   nano: Pick<NanoClient, "stream">;
-  voice?: Pick<SessionVoice, "speak" | "markSpoken">;
+  voice?: Pick<SessionVoice, "speak" | "markSpoken"> &
+    Partial<Pick<SessionVoice, "onLineStart" | "onLineEnd">>;
   /** Read on each reply, so a setting changed before it applies. */
   speaksAloud?: () => boolean;
+  captions?: CaptionStore;
 }): BuddyReplies {
   let current: AbortController | null = null;
+
+  // The voice reports each line's start and end; captions follow the audio.
+  options.voice?.onLineStart?.((line) => options.captions?.playing(line));
+  options.voice?.onLineEnd?.((line) => options.captions?.settled(line));
 
   async function streamReply(input: BuddyReplyInput, controller: AbortController): Promise<string> {
     const chunker = createReplyChunker();
     const speaksAloud = (options.speaksAloud?.() ?? true) && options.voice !== undefined;
     const spoken = options.voice;
+    const captions = options.captions;
+    captions?.begin(speaksAloud);
     const pieces: string[] = [];
     let characters = 0;
     let sentences = 0;
     let full = false;
+
+    function giveUp(): string {
+      captions?.clear();
+      return FALLBACK_REPLIES[input.kind];
+    }
 
     function take(chunk: string): boolean {
       const text = cleanChunk(chunk);
@@ -84,6 +98,7 @@ export function createBuddyReplies(options: {
         if (sentences >= MAX_SENTENCES) full = true;
       }
       if (speaksAloud) spoken?.speak(piece);
+      captions?.generated(piece);
       return true;
     }
 
@@ -105,7 +120,7 @@ export function createBuddyReplies(options: {
       if (controller.signal.aborted) throw abortReason(controller.signal);
       // Keep what was already said; only a reply with no words falls back,
       // so the voice is never switched to a different line mid-answer.
-      if (text.trim().length === 0) return FALLBACK_REPLIES[input.kind];
+      if (text.trim().length === 0) return giveUp();
     }
     if (controller.signal.aborted) throw abortReason(controller.signal);
     if (!full) {
@@ -113,8 +128,9 @@ export function createBuddyReplies(options: {
     }
 
     const reply = pieces.join(" ").replace(/\s+/g, " ").trim();
-    if (reply.length === 0) return FALLBACK_REPLIES[input.kind];
+    if (reply.length === 0) return giveUp();
     if (speaksAloud) spoken?.markSpoken(reply);
+    captions?.finish();
     return reply;
   }
 
@@ -133,6 +149,7 @@ export function createBuddyReplies(options: {
     cancel() {
       current?.abort();
       current = null;
+      options.captions?.clear();
     },
   };
 }

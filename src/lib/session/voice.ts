@@ -177,7 +177,11 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
    */
   function play(audio: VoiceAudio, text: string): Promise<void> {
     const audioContext = ensureContext();
-    if (!audioContext || audio.samples.length === 0) return Promise.resolve();
+    if (!audioContext || audio.samples.length === 0) {
+      // No speakers or no audio: the line is over before it starts.
+      emitEnd(text);
+      return Promise.resolve();
+    }
     stopCurrent();
     return new Promise((resolve) => {
       let settled = false;
