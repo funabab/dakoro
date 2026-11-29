@@ -233,7 +233,7 @@ The Prompt API check (step 1) runs first, silently, and shows a screen only if i
 3. **Voice model download.** Buddy's voice is Phonon 31M, an English model of about 66 MB (Apache 2.0), run through Gradium's `phonon-tts` web SDK. The single-thread build is used so the app needs no special browser security headers. This SDK offers 37 English voices.
 4. **On-device speech recognition.** Voice input uses Chrome's Web Speech API in on-device mode, so Dakoro downloads no speech model of its own. Check whether Chrome's English speech pack is installed and, if not, ask Chrome to install it when the user clicks a button (Chrome may show its own download prompt). If the browser can't recognise speech on the device, skip the step and turn voice input off.
 5. **Buddy setup (optional).** The AI partner is always called Buddy. The user picks Buddy's avatar and the name Buddy calls them by.
-   - Avatars come from DiceBear: a few chosen styles, each with an endless scroll of random characters.
+   - Buddy's default avatar is Eri, Dakoro's mascot. The user can keep Eri or pick a character from DiceBear: a few chosen styles, each with an endless scroll of random characters. They can switch back to Eri at any time.
    - Everything has a default, so the step has a Skip button. The default name is "Friend" ("Hello, Friend").
    - Skipped when the account has already been through it, for example a returning user signing in on a new device.
 
@@ -537,7 +537,7 @@ All settings are saved to the user's account and follow them across devices, inc
 
 **You and Buddy**
 - Your name (default "Friend").
-- Buddy's avatar, with the same DiceBear picker as onboarding.
+- Buddy's avatar, with the same picker as onboarding (Eri or a DiceBear character).
 - Buddy's voice: the 37 English Phonon voices, each with a preview.
 - Buddy speaks aloud: on by default.
 - Voice speed: Slower, Normal (default) or Faster.
@@ -759,7 +759,7 @@ For generating badge images so the set stays consistent:
 
 ## Appendix C. Glossary
 
-- **Buddy:** the AI partner. Always called Buddy; the user picks its avatar and voice.
+- **Buddy:** the AI partner. Always called Buddy; its avatar is Eri, the mascot, unless the user picks a DiceBear character, and the user picks its voice.
 - **Body doubling:** using the presence of another person, or something standing in for one, to start, stay focused on or finish a task.
 - **Session:** one sitting in which the user works on a single goal with Buddy, from setup to an outcome. At most one is active per account.
 - **Goal:** what the user says they are trying to get done. Stored.
