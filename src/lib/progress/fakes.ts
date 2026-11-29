@@ -141,13 +141,13 @@ export function createFakeProgressStore(options: FakeProgressStoreOptions = {}):
     },
     async readActivityPage(page: ActivityPage) {
       const limit = Math.min(100, Math.max(1, page.limit ?? 25));
-      const sorted = [...activity].sort((a, b) => b.at - a.at || b.id.localeCompare(a.id));
+      const sorted = [...activity].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
       const before = page.before;
       const filtered =
         before === undefined
           ? sorted
           : sorted.filter(
-              (entry) => entry.at < before.at || (entry.at === before.at && entry.id < before.id),
+              (entry) => entry.at < before.at || (entry.at === before.at && entry.id > before.id),
             );
       const items = filtered.slice(0, limit).map(activityItem);
       const last = items[items.length - 1];

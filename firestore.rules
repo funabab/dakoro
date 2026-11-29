@@ -224,6 +224,207 @@ service cloud.firestore {
         && isValidAvatar(buddy.avatar);
     }
 
+    // ------------------------------------------------------------------
+    // The activity log (PRD 9.12, TECH-STACK 8.2). One closed shape per kind;
+    // entries are append-only and `at` must be exactly the server's time.
+    // ------------------------------------------------------------------
+
+    function tierRank(tier) {
+      return tier == 'diamond' ? 4
+        : tier == 'gold' ? 3
+        : tier == 'silver' ? 2
+        : tier == 'bronze' ? 1
+        : 0;
+    }
+
+    function isTier(value) {
+      return value == 'bronze' || value == 'silver'
+        || value == 'gold' || value == 'diamond';
+    }
+
+    function isPlaceMode(place, mode) {
+      return (
+        (place == 'on-screen'
+          && (mode == 'relaxed' || mode == 'focused' || mode == 'locked-in'))
+        || (place == 'offline' && mode == null)
+      );
+    }
+
+    function isCount(value) {
+      return value is int && value >= 0 && value <= 100000;
+    }
+
+    // Each kind keeps its own closed key set. Grouping the four session kinds
+    // into one branch (and the five routine kinds into another) keeps the
+    // expression count well under the 1,000-per-request limit while still
+    // rejecting a field from another kind.
+    function isSessionActivity(data) {
+      return data.keys().hasOnly([
+          'kind', 'at', 'sessionId', 'outcome', 'place', 'mode', 'minutes',
+          'completionSource', 'verdict', 'planGiven', 'offTaskNudges',
+          'idleNudges', 'extensionsCount', 'startedAt', 'issue', 'routineId',
+          'routineOccurrenceId'
+        ])
+        && (
+          data.kind == 'session-completed'
+          || data.kind == 'session-not-completed'
+          || data.kind == 'session-interrupted'
+          || data.kind == 'session-technical-issue'
+        )
+        && (
+          (data.kind == 'session-completed' && data.outcome == 'completed')
+          || (data.kind == 'session-not-completed' && data.outcome == 'not-completed')
+          || (data.kind == 'session-interrupted' && data.outcome == 'interrupted')
+          || (data.kind == 'session-technical-issue' && data.outcome == 'technical-issue')
+        )
+        && isSessionId(data.sessionId)
+        && isPlaceMode(data.place, data.mode)
+        && data.minutes is int
+        && data.minutes >= 0
+        && data.minutes <= 1440
+        && (
+          data.completionSource == null
+          || data.completionSource == 'buddy'
+          || data.completionSource == 'user'
+        )
+        && isVerdict(data.verdict)
+        && data.planGiven is bool
+        && isCount(data.offTaskNudges)
+        && isCount(data.idleNudges)
+        && data.extensionsCount is int
+        && data.extensionsCount >= 0
+        && data.extensionsCount <= 47
+        && data.startedAt is int
+        && data.startedAt >= 0
+        && isOptionalText(data.issue, 500)
+        && (data.routineId == null || isSessionId(data.routineId))
+        && (
+          data.routineOccurrenceId == null
+          || isSessionId(data.routineOccurrenceId)
+        );
+    }
+
+    function isExtensionActivity(data) {
+      return data.keys().hasOnly(['kind', 'at', 'sessionId', 'minutes'])
+        && data.kind == 'session-extended'
+        && isSessionId(data.sessionId)
+        && data.minutes is int
+        && data.minutes >= 1
+        && data.minutes <= 60;
+    }
+
+    // Missed and skipped entries carry the occurrence; the routine's own
+    // created/changed/deleted entries leave it null.
+    function isRoutineActivity(data) {
+      return data.keys().hasOnly([
+          'kind', 'at', 'routineId', 'routineName', 'occurrenceId',
+          'occurrenceAt'
+        ])
+        && data.keys().hasAll(['occurrenceId', 'occurrenceAt'])
+        && (
+          data.kind == 'routine-missed'
+          || data.kind == 'routine-skipped'
+          || data.kind == 'routine-created'
+          || data.kind == 'routine-changed'
+          || data.kind == 'routine-deleted'
+        )
+        && isSessionId(data.routineId)
+        && isProfileText(data.routineName, 40)
+        && (data.occurrenceId == null || isSessionId(data.occurrenceId))
+        && (
+          data.occurrenceAt == null
+          || (data.occurrenceAt is int && data.occurrenceAt >= 0)
+        )
+        && (
+          (
+            (data.kind == 'routine-skipped' || data.kind == 'routine-missed')
+            && data.occurrenceId != null
+            && data.occurrenceAt != null
+          )
+          || (
+            data.kind != 'routine-skipped'
+            && data.kind != 'routine-missed'
+            && data.occurrenceId == null
+            && data.occurrenceAt == null
+          )
+        );
+    }
+
+    function isAwardActivity(data) {
+      return data.keys().hasOnly(['kind', 'at', 'awardId', 'tier', 'change'])
+        && data.kind == 'award'
+        && isText(data.awardId, 64)
+        && (data.tier == null || isTier(data.tier))
+        && (data.change == 'earned' || data.change == 'upgraded');
+    }
+
+    function isActivityEntry(entryId, data) {
+      return isSessionId(entryId)
+        && data.at == request.time
+        && (
+          isSessionActivity(data)
+          || isExtensionActivity(data)
+          || isRoutineActivity(data)
+          || isAwardActivity(data)
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // Award records (PRD 9.14, TECH-STACK 8.2). A record never moves down,
+    // never loses its first earned time, and can only become unseen again
+    // when its tier actually goes up.
+    // ------------------------------------------------------------------
+
+    function isAwardDoc(awardId, data) {
+      return data.id is string
+        && data.id == awardId
+        && data.keys().hasOnly(['id', 'tier', 'progress', 'earnedAt', 'seenAt'])
+        && (data.tier == null || isTier(data.tier))
+        && data.progress is int
+        && data.progress >= 0
+        && data.progress <= 1000000
+        && (data.earnedAt == null || data.earnedAt is timestamp)
+        && (data.seenAt == null || data.seenAt is timestamp);
+    }
+
+    function isValidNewAward(awardId, data) {
+      return isAwardDoc(awardId, data)
+        && (data.earnedAt == null || data.earnedAt == request.time)
+        && (data.tier == null || data.earnedAt == request.time)
+        && data.seenAt == null;
+    }
+
+    function isValidAwardUpdate(awardId, data, previous) {
+      return isAwardDoc(awardId, data)
+        && data.id == previous.id
+        && tierRank(data.tier) >= tierRank(previous.tier)
+        && data.progress >= previous.progress
+        && (
+          data.earnedAt == previous.earnedAt
+          || (previous.earnedAt == null && data.earnedAt == request.time)
+        )
+        && (
+          data.seenAt == previous.seenAt
+          || (previous.seenAt == null && data.seenAt == request.time)
+          || (
+            data.seenAt == null
+            && tierRank(data.tier) > tierRank(previous.tier)
+          )
+        )
+        // A tier always has a moment it was earned, and a first earn is
+        // unseen so it can be celebrated on the dashboard.
+        && (data.tier == null || data.earnedAt != null)
+        && (
+          tierRank(data.tier) == tierRank(previous.tier)
+          || data.earnedAt != null
+        )
+        && (
+          previous.earnedAt != null
+          || data.earnedAt == null
+          || data.seenAt == null
+        );
+    }
+
     // The user's own record (PRD 9.2): created once at first sign-in, whether
     // guest or Google, with the IANA time zone and a server timestamp.
     // Creating it by hand is not allowed: only these two fields, a non-empty
@@ -300,16 +501,43 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // The activity log (PRD 9.12). Entries are permanent: create only, and
+    // every time must be exactly the server's. There is no update or delete,
+    // so the log cannot be cleared; deleting the account is the only way to
+    // remove it, which keeps streaks and awards honest.
+    match /users/{userId}/activity/{entryId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isActivityEntry(entryId, request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Award records (PRD 9.14). They only move forward: a tier or a progress
+    // value can never go down, the first earned time stays, and a record only
+    // becomes unseen again when its tier goes up, so an upgrade is celebrated
+    // once. Deleting is the only way to lose an award, and it is denied.
+    match /users/{userId}/awards/{awardId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidNewAward(awardId, request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidAwardUpdate(awardId, request.resource.data, resource.data);
+      allow delete: if false;
+    }
+
     // Everything under the user record lives in one or more subcollections.
     // The first path segment is required, so this rule never overlaps with
     // the profile record above (a recursive wildcard alone also matches the
     // record itself, which would bypass its stricter create and update rules).
-    // Sessions and the slot have their own matches above; letting this rule
-    // cover them would make their closed key sets and time checks moot.
+    // Sessions, the slot, the activity log and awards have their own matches
+    // above; letting this rule cover them would make their closed key sets,
+    // time checks and append-only rules moot.
     match /users/{userId}/{document}/{rest=**} {
       allow read, write: if isOwner(userId)
         && document != 'sessions'
-        && document != 'sessionState';
+        && document != 'sessionState'
+        && document != 'activity'
+        && document != 'awards';
     }
   }
 }

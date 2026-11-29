@@ -59,6 +59,7 @@ function unauthenticated(): Error {
 }
 
 function millis(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value !== "object" || value === null) return null;
   const toMillis = (value as { toMillis?: unknown }).toMillis;
   return typeof toMillis === "function" ? (toMillis as () => number).call(value) : null;
@@ -260,13 +261,15 @@ export function createFirestoreProgressStore(
       const limit = Math.min(100, Math.max(1, Math.floor(page.limit ?? 25)));
       const constraints: QueryConstraint[] = [
         ctx.sdk.orderBy("at", "desc"),
-        ctx.sdk.orderBy("id", "desc"),
         ctx.sdk.limit(limit + 1),
       ];
       if (page.before !== undefined) {
-        constraints.push(
-          ctx.sdk.startAfter(ctx.sdk.Timestamp.fromMillis(page.before.at), page.before.id),
+        // The document itself is the cursor, so entries that share the same
+        // server time (an evaluation writes several at once) are never lost.
+        const cursor = await ctx.sdk.getDoc(
+          ctx.sdk.doc(ctx.db, "users", ctx.uid, "activity", page.before.id),
         );
+        if (cursor.exists()) constraints.push(ctx.sdk.startAfter(cursor));
       }
       const snapshot = await ctx.sdk.getDocs(
         ctx.sdk.query(ctx.sdk.collection(ctx.db, "users", ctx.uid, "activity"), ...constraints),
@@ -347,8 +350,11 @@ export function createFirestoreProgressStore(
         for (const ref of refs) snapshots.push(await transaction.get(ref));
         for (const [index, entry] of entries.entries()) {
           if (snapshots[index]?.exists()) continue;
+          const { id: _id, ...fields } = entry;
+          // The document id is the entry id (PRD 9.12), and occurrence and
+          // start times are integer milliseconds like the routines entries.
           transaction.set(refs[index] as DocumentReference, {
-            ...entry,
+            ...fields,
             at: sdk.serverTimestamp(),
           });
         }
