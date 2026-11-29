@@ -14,10 +14,12 @@ export default defineConfig({
   // load (not on assertions). Four still runs the suite in parallel and
   // leaves the server enough CPU; the same specs pass serially.
   workers: 4,
-  // These run locally, often beside another build or coding agent. Five
-  // seconds is tight for a cold Vite transform plus a route chunk; the
-  // assertions are unchanged, they just wait long enough on a loaded machine.
-  expect: { timeout: 10_000 },
+  // These run locally, often beside another build or coding agent, and
+  // `pnpm build` just before them leaves Vite's dev cache cold. The first
+  // page of a run can need far more than ten seconds to transform, so wait
+  // longer; the assertions themselves are unchanged.
+  timeout: 60_000,
+  expect: { timeout: 30_000 },
   use: {
     baseURL: "http://127.0.0.1:3400",
     channel: "chrome",
