@@ -39,7 +39,6 @@ const ABBREVIATIONS = new Set([
   "corp",
   "dept",
   "dr",
-  "est",
   "etc",
   "fig",
   "figs",
@@ -49,8 +48,6 @@ const ABBREVIATIONS = new Set([
   "mr",
   "mrs",
   "ms",
-  "no",
-  "nos",
   "p",
   "pp",
   "prof",
@@ -60,28 +57,6 @@ const ABBREVIATIONS = new Set([
   "vs",
   "viz",
   "vol",
-  "jan",
-  "feb",
-  "mar",
-  "apr",
-  "jun",
-  "jul",
-  "aug",
-  "sep",
-  "sept",
-  "oct",
-  "nov",
-  "dec",
-  "mon",
-  "tue",
-  "tues",
-  "wed",
-  "thu",
-  "thur",
-  "thurs",
-  "fri",
-  "sat",
-  "sun",
 ]);
 
 /** A full stop, question mark or ellipsis, optional closing quotes, then space. */
@@ -108,6 +83,11 @@ function isAbbreviation(text: string, index: number): boolean {
   const last = parts.at(-1) ?? "";
   if (last.length === 1 && /^\p{L}$/u.test(last)) return true;
   if (parts.length > 1) return false;
+  // "No. 5" is a numbered reference, but "No." ends a sentence. Months and
+  // weekdays ("Sat.", "Mar.") are ordinary words at a sentence end.
+  if (token === "no" || token === "nos") {
+    return /^\.\s*\p{N}/u.test(text.slice(index));
+  }
   return ABBREVIATIONS.has(token);
 }
 

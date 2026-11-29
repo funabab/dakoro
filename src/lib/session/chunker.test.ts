@@ -34,6 +34,23 @@ describe("the reply chunker", () => {
     ]);
   });
 
+  it("splits after No. and month or weekday names at a sentence end", () => {
+    expect(chunksOf(["Phone? No. Back to the bill. "])).toEqual([
+      "Phone?",
+      "No.",
+      "Back to the bill.",
+    ]);
+    expect(chunksOf(["We meet Sat. Then we plan. "])).toEqual(["We meet Sat.", "Then we plan."]);
+    expect(chunksOf(["It happened in Mar. That was all. "])).toEqual([
+      "It happened in Mar.",
+      "That was all.",
+    ]);
+    expect(chunksOf(["See No. 5 for details. Then call. "])).toEqual([
+      "See No. 5 for details.",
+      "Then call.",
+    ]);
+  });
+
   it("leaves numbers, versions and thousands alone", () => {
     expect(chunksOf(["Version 1.2.3 shipped with 1,234 items. It worked. "])).toEqual([
       "Version 1.2.3 shipped with 1,234 items.",
