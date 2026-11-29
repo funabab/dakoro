@@ -23,8 +23,8 @@ test("who-for Eri is clickable and headline-sized", async ({ page }) => {
   expect(second, "bubble line rotates").not.toBe(first);
 });
 
-for (const width of [1440, 390]) {
-  test(`Eri's bubble clears the headline at ${width}px`, async ({ page }) => {
+for (const width of [1440, 1024, 768, 390]) {
+  test(`Eri's bubble clears the headline and the marquee at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     const section = page.locator('section[aria-labelledby="who-for-title"]');
@@ -48,14 +48,48 @@ for (const width of [1440, 390]) {
           return { left, top, right, bottom };
         }),
       );
+    const intersects = (box: { left: number; top: number; right: number; bottom: number }) =>
+      box.right > bubbleBox.x &&
+      box.left < bubbleBox.x + bubbleBox.width &&
+      box.bottom > bubbleBox.y &&
+      box.top < bubbleBox.y + bubbleBox.height;
     for (const box of wordBoxes) {
-      const overlaps =
-        box.right > bubbleBox.x &&
-        box.left < bubbleBox.x + bubbleBox.width &&
-        box.bottom > bubbleBox.y &&
-        box.top < bubbleBox.y + bubbleBox.height;
-      expect(overlaps, "bubble covers headline text").toBe(false);
+      expect(intersects(box), "bubble covers headline text").toBe(false);
     }
+
+    // The bubble may sit over the marquee strip on narrow screens, but it
+    // must paint above the transformed bands that come later in the DOM.
+    const bandBoxes = await page.locator(".marquee-band").evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { left, top, right, bottom } = node.getBoundingClientRect();
+        return { left, top, right, bottom };
+      }),
+    );
+    for (const band of bandBoxes) {
+      const left = Math.max(band.left, bubbleBox.x);
+      const right = Math.min(band.right, bubbleBox.x + bubbleBox.width);
+      const top = Math.max(band.top, bubbleBox.y);
+      const bottom = Math.min(band.bottom, bubbleBox.y + bubbleBox.height);
+      if (right <= left || bottom <= top) {
+        continue;
+      }
+      const onTop = await page.evaluate(
+        ({ x, y }) => {
+          const bubbles = document.querySelectorAll(
+            'section[aria-labelledby="who-for-title"] .deco-bubble',
+          );
+          const bubble = [...bubbles].find((node) => node.textContent?.includes("sit with you"));
+          const hit = document.elementFromPoint(x, y);
+          return Boolean(bubble && hit && (bubble === hit || bubble.contains(hit)));
+        },
+        { x: (left + right) / 2, y: bottom - 2 },
+      );
+      expect(onTop, "marquee paints over the bubble").toBe(true);
+    }
+
+    // Keep the bubble out of the page gutter (item 3, round 2).
+    expect(bubbleBox.x).toBeGreaterThanOrEqual(16);
+    expect(bubbleBox.x + bubbleBox.width).toBeLessThanOrEqual(width - 16);
   });
 }
 

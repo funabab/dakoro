@@ -125,11 +125,11 @@ function WhoForEri() {
           <motion.span
             animate={{ opacity: 1, scale: 1, y: 0 }}
             aria-hidden="true"
-            className="deco-bubble deco-dither-shadow bubble-tail bubble-tail-top font-display absolute top-[112%] right-0 z-10 block w-max max-w-[12rem] bg-[var(--surface)] px-4 py-3 text-left text-lg leading-tight font-bold tracking-normal [--tail-x:calc(100%-2.25rem)]"
+            className="deco-bubble deco-dither-shadow bubble-tail bubble-tail-top font-display absolute top-[112%] left-1/2 z-10 block w-max max-w-[12rem] -translate-x-1/2 bg-[var(--surface)] px-4 py-3 text-left text-lg leading-tight font-bold tracking-normal [--tail-x:calc(50%-9px)]"
             exit={{ opacity: 0, scale: 0.9 }}
             initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7, y: -10 }}
             key={line}
-            style={{ transformOrigin: "80% 0%" }}
+            style={{ transformOrigin: "50% 0%" }}
             transition={{ type: "spring", stiffness: 420, damping: 22 }}
           >
             {line}
@@ -183,9 +183,10 @@ export function WhoFor() {
       <div className="l-container">
         {/* Eri is a sibling of the heading, not inside it: Chrome drops a
             heading's role when it contains an interactive control (WCAG
-            1.3.1/2.4.6). The inline h2 keeps Eri tucked against the last
-            word exactly as before. */}
-        <div className="t-statement">
+            1.3.1/2.4.6). The wrapper carries the statement size so Eri's em
+            sizing resolves against the display type, and its z-index keeps
+            Eri's bubble above the transformed marquee bands that follow. */}
+        <div className="t-statement relative z-10">
           <RiseText
             as="h2"
             className="t-statement inline"
