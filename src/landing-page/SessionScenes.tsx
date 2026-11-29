@@ -12,6 +12,7 @@ import {
 } from "@heroui/react";
 import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
+import { Emoji, type EmojiName } from "../design-system/Emoji";
 import { BuddyAvatar } from "./BuddyAvatar";
 
 /**
@@ -134,12 +135,12 @@ export function SetupScene({ t }: { t: number }) {
  * ~36vh before Buddy returns to the bill. Round 2, item 5.
  */
 const EMOJI_STAGES = [
-  { at: 0, emoji: "😌", label: "calm" },
-  { at: 0.4, emoji: "🧐", label: "curious" },
-  { at: 0.52, emoji: "🤔", label: "thinking" },
-  { at: 0.62, emoji: "💬", label: "talking" },
-  { at: 0.8, emoji: "😌", label: "calm" },
-] as const;
+  { at: 0, name: "calm" },
+  { at: 0.4, name: "curious" },
+  { at: 0.52, name: "thinking" },
+  { at: 0.62, name: "talking" },
+  { at: 0.8, name: "calm" },
+] as const satisfies readonly { at: number; name: EmojiName }[];
 
 function stageAt(t: number) {
   let current: (typeof EMOJI_STAGES)[number] = EMOJI_STAGES[0];
@@ -173,7 +174,7 @@ function BrowserTab({ title, active }: { title: string; active: boolean }) {
 export function WorkScene({ t }: { t: number }) {
   const drifted = t > 0.3 && t < 0.8;
   const stage = stageAt(t);
-  const nudge = stage.label === "talking";
+  const nudge = stage.name === "talking";
   // 25:00 session; the scene covers about six minutes of it.
   const remaining = 25 * 60 - 48 - t * 6 * 60;
 
@@ -233,12 +234,12 @@ export function WorkScene({ t }: { t: number }) {
             <span className="font-bold">Buddy</span>
             <motion.span
               animate={{ scale: [0.6, 1.15, 1] }}
-              className="ms-auto text-2xl"
+              className="ms-auto inline-flex"
               data-testid="buddy-emoji"
-              key={stage.emoji + stage.at}
+              key={stage.name + stage.at}
               transition={{ duration: 0.35 }}
             >
-              {stage.emoji}
+              <Emoji name={stage.name} size={24} />
             </motion.span>
           </div>
           <div className="flex items-end justify-between">
@@ -334,7 +335,7 @@ export function EndScene({ t }: { t: number }) {
             {done ? (
               <motion.div
                 animate={{ opacity: 1, scale: 1, rotate: -2 }}
-                className="deco-example-card deco-dither-shadow flex flex-wrap items-center gap-x-2 gap-y-2 justify-self-start bg-[var(--surface)] px-4 py-3 text-body-l font-bold"
+                className="deco-example-card deco-dither-shadow text-body-l flex flex-wrap items-center gap-x-2 gap-y-2 justify-self-start bg-[var(--surface)] px-4 py-3 font-bold"
                 initial={{ opacity: 0, scale: 0.7, rotate: 4 }}
                 transition={POP}
               >
@@ -349,7 +350,7 @@ export function EndScene({ t }: { t: number }) {
                   transition={{ duration: 0.4 }}
                 >
                   <Chip color="warning" variant="soft">
-                    🔥 streak 4 days
+                    <Emoji className="inline" name="fire" size={18} /> streak 4 days
                   </Chip>
                 </motion.span>
               </motion.div>
