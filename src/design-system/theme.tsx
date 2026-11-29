@@ -40,6 +40,15 @@ function HeroUITheme({ children }: { children: ReactNode }) {
   return <ThemeContext.Provider value={state}>{children}</ThemeContext.Provider>;
 }
 
+/**
+ * The shared theme state, or `null` before hydration or when storage is
+ * blocked. For compact controls (the landing nav's light/dark switch) that
+ * can't use the full System/Light/Dark select.
+ */
+export function useThemeState() {
+  return useContext(ThemeContext);
+}
+
 export function ThemeToggle() {
   const state = useContext(ThemeContext);
 

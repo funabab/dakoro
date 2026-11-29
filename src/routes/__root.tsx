@@ -5,6 +5,7 @@ import {
   HeadContent,
   Outlet,
   Scripts,
+  useRouter,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { ThemeProvider } from "../design-system/theme";
@@ -32,27 +33,39 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+  // Whether this document already contains the routes' prerendered HTML.
+  // During the shell prerender the router knows; on a client's first pass
+  // read the marker the content prerender wrote, because the dev server
+  // serves every path as the shell even when the build prerenders it.
+  const prerendered =
+    typeof document === "undefined"
+      ? !router.isShell()
+      : document.body.dataset.prerendered === "true";
+  const outlet = (
+    <ThemeProvider>
+      <Outlet />
+    </ThemeProvider>
+  );
   return (
-    <RootDocument>
+    <RootDocument prerendered={prerendered}>
       <QueryClientProvider client={queryClient}>
         {/*
-          The prerendered SPA shell leaves the route area empty. Rendering
-          routes only after hydration keeps the first client render identical
-          to the shell, which avoids React hydration error #418 (TanStack
-          Router issue #8473, open as of November 2026). Remove this once the
-          upstream fix ships.
+          The prerendered SPA shell leaves the route area empty, while the
+          prerendered content pages (/, /privacy, /terms) render the real
+          tree on the server. Rendering routes only after hydration on the
+          shell leaves the first client render identical to the served
+          shell, which avoids React hydration error #418 (TanStack Router
+          issue #8473, open as of November 2026). Simplify this once the
+          upstream fix ships (re-verify with a repro first).
         */}
-        <ClientOnly fallback={null}>
-          <ThemeProvider>
-            <Outlet />
-          </ThemeProvider>
-        </ClientOnly>
+        {prerendered ? outlet : <ClientOnly fallback={null}>{outlet}</ClientOnly>}
       </QueryClientProvider>
     </RootDocument>
   );
 }
 
-function RootDocument({ children }: { children: ReactNode }) {
+function RootDocument({ children, prerendered }: { children: ReactNode; prerendered: boolean }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -60,7 +73,7 @@ function RootDocument({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <HeadContent />
       </head>
-      <body>
+      <body data-prerendered={prerendered ? "true" : undefined}>
         {children}
         <Scripts />
       </body>

@@ -14,7 +14,8 @@
       "!.claude",
       "!skills-lock.json",
       "!**/*.md",
-      "!pnpm-workspace.yaml"
+      "!pnpm-workspace.yaml",
+      "!public/emoji"
     ]
   },
   "formatter": {

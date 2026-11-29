@@ -11,8 +11,14 @@ export default defineConfig(({ mode }) => {
   return {
     resolve: { tsconfigPaths: true },
     plugins: [
-      // SPA mode: static files plus a prerendered /_shell.html (TECH-STACK 3).
-      tanstackStart({ spa: { enabled: true } }),
+      // SPA mode with prerendered landing pages (TECH-STACK 3). The shell
+      // mask must NOT be a content path: the shell entry wins the prerender
+      // path map and would swallow that page's content (research 6, trap 1).
+      tanstackStart({
+        spa: { enabled: true, maskPath: "/app" },
+        pages: [{ path: "/" }, { path: "/privacy" }, { path: "/terms" }],
+        prerender: { autoStaticPathsDiscovery: false, crawlLinks: false },
+      }),
       viteReact(),
       tailwindcss(),
     ],

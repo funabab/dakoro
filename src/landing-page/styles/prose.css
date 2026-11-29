@@ -1,0 +1,30 @@
+@layer components {
+  /* ---------- Prose pages ---------- */
+
+  .landing-prose a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  @media (max-width: 767px) {
+    .t-hero {
+      font-size: 16.6vw;
+    }
+  }
+
+  .hero-window-slot--phone {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    margin-block: 0.1em 0.06em;
+    margin-inline: 0;
+    translate: none;
+    border-radius: 22px;
+  }
+
+  .hero[data-measured="true"] .hero-window-slot {
+    background-image: none;
+  }
+}

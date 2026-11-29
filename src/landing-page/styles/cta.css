@@ -1,0 +1,33 @@
+@layer components {
+  /* ---------- Final CTA ---------- */
+
+  .cta-band {
+    position: relative;
+    min-height: clamp(640px, 120svh, 1100px);
+    overflow: clip;
+    isolation: isolate;
+  }
+
+  .cta-scrim {
+    background: linear-gradient(
+      to bottom,
+      rgb(29 23 41 / 62%) 0%,
+      rgb(29 23 41 / 30%) 40%,
+      rgb(29 23 41 / 0%) 58%,
+      rgb(29 23 41 / 55%) 100%
+    );
+  }
+
+  /* Soft paper fade at both edges so the band melts into the page. */
+  .cta-edge-top {
+    background: linear-gradient(to bottom, var(--background), transparent);
+  }
+
+  /* The large CTA: a poster-sized printed button. */
+  .button.landing-cta-lg {
+    height: 64px;
+    padding-inline: 32px 28px;
+    border-radius: var(--radius-control-lg);
+    font-size: 1.25rem;
+  }
+}
