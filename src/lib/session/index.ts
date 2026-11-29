@@ -33,6 +33,13 @@ export {
   NanoUnavailableError,
 } from "./nano";
 export {
+  createSessionNotifications,
+  type NotificationConstructorLike,
+  type NotificationPermissionState,
+  notificationCopy,
+  type SessionNotifications,
+} from "./notifications";
+export {
   createPipManager,
   type DocumentPictureInPictureLike,
   type PipContent,
