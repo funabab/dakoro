@@ -1,12 +1,13 @@
 /**
- * The owner-approved Eri pose set (rounds 7 and 8), as web-optimised images.
+ * The owner-approved Eri pose set (rounds 7 to 9), as web-optimised images.
  *
  * Six head-and-shoulders poses framed for a circular avatar, two walk
- * frames that face right, a sitting pose, and four standing poses (wave,
- * think, cheer, oops). The walk frames and the standing poses share one
- * scale and baseline, so they can swap in place on the trail. Files live under `src/assets/eri/` as
- * `<id>-<width>w.avif` and `.webp`; regenerate them with
- * `node scripts/build-eri-art.mjs --src <eri-art-dir>`.
+ * frames that face right, a perching pose, five standing poses (wave,
+ * think, cheer, oops, point) and a sitting, sleeping pose. The walk frames
+ * and the standing poses share one scale and baseline, so they can swap in
+ * place on the trail; sleep sits on the same baseline. Files live under
+ * `src/assets/eri/` as `<id>-<width>w.avif` and `.webp`; regenerate them
+ * with `node scripts/build-eri-art.mjs --src <eri-art-dir>`.
  *
  * Every import carries `?no-inline`, so Vite emits hashed files instead of
  * inlining the small ones as base64 (see TECH-STACK 15).
@@ -32,6 +33,8 @@ export const ERI_ART_IDS = [
   "eri-wave",
   "eri-think",
   "eri-cheer",
+  "eri-sleep",
+  "eri-point",
 ] as const;
 
 /** Stable ids of the Eri pose set. Misspelled ids fail to type-check. */

@@ -216,6 +216,54 @@
     "bytes": 39614
   },
   {
+    "file": "eri-point-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 7021
+  },
+  {
+    "file": "eri-point-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10872
+  },
+  {
+    "file": "eri-point-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 22667
+  },
+  {
+    "file": "eri-point-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 33852
+  },
+  {
+    "file": "eri-sleep-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6168
+  },
+  {
+    "file": "eri-sleep-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10388
+  },
+  {
+    "file": "eri-sleep-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 22394
+  },
+  {
+    "file": "eri-sleep-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 34994
+  },
+  {
     "file": "eri-think-256w.avif",
     "width": 256,
     "height": 256,
