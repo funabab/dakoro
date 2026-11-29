@@ -465,6 +465,14 @@ describe("9.7 end of session", () => {
     await settle();
     expect(inLifecycleChild(session.actor, "watching", "active")).toBe(true);
     expect(session.actor.getSnapshot().context.shareLost).toBe(false);
+    // The re-share followed an Extend, not a Continue: the judge must not
+    // read a Continue the user never chose.
+    expect(session.actor.getSnapshot().context.log).not.toContainEqual(
+      expect.objectContaining({ kind: "continue" }),
+    );
+    expect(session.actor.getSnapshot().context.log).toContainEqual(
+      expect.objectContaining({ kind: "extension", minutes: 10 }),
+    );
   });
 
   it("limits Extend to the session cap and offers only End at the cap", async () => {

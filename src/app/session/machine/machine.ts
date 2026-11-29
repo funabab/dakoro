@@ -970,7 +970,7 @@ export function createSessionMachine(deps: SessionDeps) {
                 states: { prompt: {}, retry: {} },
                 on: {
                   SHARE_STARTED: [
-                    { guard: "wholeScreenShared", target: "#watching", actions: "logContinue" },
+                    { guard: "wholeScreenShared", target: "#watching" },
                     { target: ".retry", actions: ["stopShare", "noticeWrongSurface"] },
                   ],
                   SHARE_CANCELLED: {
@@ -1280,7 +1280,11 @@ export function createSessionMachine(deps: SessionDeps) {
                         },
                       ],
                       CONTINUE: [
-                        { guard: "continueOfferedOnScreen", target: "#sharingContinue" },
+                        {
+                          guard: "continueOfferedOnScreen",
+                          target: "#sharingContinue",
+                          actions: "logContinue",
+                        },
                         {
                           guard: "continueOfferedOffline",
                           target: "#offlineSession",
