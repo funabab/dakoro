@@ -25,8 +25,14 @@ for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/");
-      const frame = page.getByTestId("video-frame");
-      const button = page.getByTestId("play-button");
+      // Both layouts ship in the same HTML; scope lookups to the one CSS
+      // shows at this width so strict mode still sees a single match.
+      const scope =
+        width >= 1024
+          ? page.locator(".steps-layout-desktop")
+          : page.locator(".steps-layout-stacked");
+      const frame = scope.getByTestId("video-frame");
+      const button = scope.getByTestId("play-button");
       await page.locator("#how").scrollIntoViewIfNeeded();
 
       if (width < 1024) {
@@ -58,9 +64,9 @@ for (const width of WIDTHS) {
 
       // The triangle's ink is right-heavy in its viewBox; the glyph nudge
       // must put the rendered ink on the circle's centre.
-      const inkDx = await page.evaluate(() => {
-        const svg = document.querySelector('[data-testid="play-glyph"]');
-        const btn = document.querySelector('[data-testid="play-button"]');
+      const inkDx = await scope.evaluate((root) => {
+        const svg = root.querySelector('[data-testid="play-glyph"]');
+        const btn = root.querySelector('[data-testid="play-button"]');
         if (svg === null || btn === null) {
           throw new Error("play glyph or button missing");
         }

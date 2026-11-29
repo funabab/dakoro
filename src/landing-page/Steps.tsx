@@ -11,7 +11,6 @@ import {
 } from "motion/react";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 import { SECTION_ART, type SectionArtId } from "../landing/section-art";
-import { useMediaQuery } from "./FilmDialog";
 import { RiseText } from "./RiseText";
 import { EndScene, SetupScene, WorkScene } from "./SessionScenes";
 
@@ -356,8 +355,10 @@ function StackedSteps() {
  * motion: steps stack, and each scene plays once (or shows its end state).
  */
 export function Steps() {
-  const wide = useMediaQuery("(min-width: 1024px)");
-  const reduced = useReducedMotion();
+  // Both layouts render on server and client alike; steps.css picks the
+  // visible one (1024px breakpoint, stacked under reduced motion). A JS
+  // branch would mount the stacked list first and swap to the pinned
+  // track after hydration — a layout shift.
   return (
     <section aria-labelledby="how-title" className="relative pt-[var(--l-section)]" id="how">
       <div className="l-container">
@@ -369,7 +370,12 @@ export function Steps() {
           words={["How", "a", { text: "session", className: "t-accent" }, "goes"]}
         />
       </div>
-      {wide && !reduced ? <DesktopSteps /> : <StackedSteps />}
+      <div className="steps-layout-desktop">
+        <DesktopSteps />
+      </div>
+      <div className="steps-layout-stacked">
+        <StackedSteps />
+      </div>
     </section>
   );
 }

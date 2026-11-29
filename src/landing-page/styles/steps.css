@@ -1,6 +1,41 @@
 @layer components {
   /* ---------- Steps ---------- */
 
+  /*
+   * Both layouts ship in the same prerendered HTML and CSS alone picks
+   * the visible one, so hydration never swaps layouts (round 2, CLS).
+   * Below 1024px — or under reduced motion at any width — the steps
+   * stack and each scene rests at its end state; only the desktop
+   * layout pins. The reduce block comes last so it wins at >= 1024px.
+   */
+  .steps-layout-stacked {
+    display: block;
+  }
+
+  .steps-layout-desktop {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .steps-layout-desktop {
+      display: block;
+    }
+
+    .steps-layout-stacked {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .steps-layout-desktop {
+      display: none;
+    }
+
+    .steps-layout-stacked {
+      display: block;
+    }
+  }
+
   .steps-stage {
     position: relative;
   }
