@@ -408,6 +408,24 @@ describe("the routines page's next and last (PRD 9.11)", () => {
     });
   });
 
+  it("moves next past an occurrence a session was already started for", async () => {
+    const { api, store } = setup(at("2026-11-30T07:55:00Z"));
+    const saved = await api.saveRoutine(draft({ name: "Morning reading" }));
+    store.joined.add(`routine-1_${MONDAY_9}`);
+
+    const [listing] = await api.listRoutineListings();
+    expect(listing?.next?.start).toBe(at("2026-12-01T08:00:00Z"));
+    expect(listing?.last).toBeNull();
+    expect(await api.nextStart(saved)).toBe(at("2026-12-01T08:00:00Z"));
+
+    // The dashboard hides the same occurrence, so the page and it agree.
+    const upcoming = await api.upcoming({
+      from: at("2026-11-30T07:55:00Z"),
+      to: at("2026-12-01T12:00:00Z"),
+    });
+    expect(upcoming.map((occurrence) => occurrence.start)).toEqual([at("2026-12-01T08:00:00Z")]);
+  });
+
   it("does not show an older miss when the occurrence before next was joined", async () => {
     const { api, store, setNow } = setup(at("2026-11-26T05:55:00Z"));
     await api.saveRoutine(draft({ schedule: { ...daily, start: "2026-11-26", time: "07:00" } }));

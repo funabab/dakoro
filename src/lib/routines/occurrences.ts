@@ -252,14 +252,14 @@ export function occurrencesIn(
 /**
  * The next start at or after `now`, including one that is due now. A deleted
  * routine has none. The pinned occurrence counts while its window is open.
- * Starts the user already skipped are passed over, so a skipped occurrence is
+ * Starts already skipped or joined are passed over, so such an occurrence is
  * never the next one (PRD 9.11).
  */
 export function nextStart(
   routine: Routine,
   now: number,
   joinWindowMinutes: number,
-  skipped: ReadonlySet<number> = new Set(),
+  excluded: ReadonlySet<number> = new Set(),
 ): number | null {
   if (routine.deletedAt !== null) return null;
   const windowMs = joinWindowMinutes * MINUTE_MS;
@@ -267,7 +267,7 @@ export function nextStart(
     routine.pinned &&
     routine.pinned.start <= now &&
     routine.pinned.start + windowMs > now &&
-    !skipped.has(routine.pinned.start)
+    !excluded.has(routine.pinned.start)
   ) {
     return routine.pinned.start;
   }
@@ -280,11 +280,11 @@ export function nextStart(
     { from: Math.max(now - windowMs, active), to: now },
     8,
     "oldest",
-  ).filter((start) => start + windowMs > now && !skipped.has(start));
+  ).filter((start) => start + windowMs > now && !excluded.has(start));
   const due = recent.at(-1);
   if (due !== undefined) return due;
 
-  // A skipped future occurrence moves the answer to the one after it.
+  // A skipped or joined future occurrence moves the answer to the one after it.
   let from = Math.max(now, active);
   for (let attempt = 0; attempt < MAX_OCCURRENCES; attempt++) {
     const candidate = ruleStarts(
@@ -294,7 +294,7 @@ export function nextStart(
       "oldest",
     )[0];
     if (candidate === undefined) return null;
-    if (!skipped.has(candidate)) return candidate;
+    if (!excluded.has(candidate)) return candidate;
     from = candidate + 1;
   }
   return null;
