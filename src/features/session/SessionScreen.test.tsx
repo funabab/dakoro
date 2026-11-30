@@ -9,6 +9,7 @@ import {
   type FakeSessionEnvironment,
   fakeSessionConfig,
 } from "#test/session-fakes";
+import type { EarnedAward } from "../awards/AwardBadge";
 import { DEFAULT_SETTINGS } from "../settings/settings";
 import { BuddyWindow } from "./BuddyWindow";
 import { DEFAULT_SESSION_CONFIG } from "./machine/config";
@@ -951,6 +952,105 @@ describe("the account's settings (PRD 9.4, 9.15)", () => {
     expect(screen.queryByRole("button", { name: "Say it" })).toBeNull();
     // Buddy only mentions the input that is available (PRD 9.4).
     expect(screen.getByText(/Type it in the message box\./)).toBeVisible();
+  });
+
+  /** An awards check that answers only when the test says so. */
+  function slowAwards(list: readonly EarnedAward[]) {
+    const awards = createFakeAwardEngine({ session: list });
+    const gate = deferred();
+    const answer = awards.session.bind(awards);
+    awards.session = async (sessionId) => {
+      const earned = await answer(sessionId);
+      await gate.promise;
+      return earned;
+    };
+    return { awards, answer: gate.resolve };
+  }
+
+  async function endCompleted(extra: Partial<Parameters<typeof SessionScreen>[0]>) {
+    const user = userEvent.setup();
+    const environment = fakeEnvironment({
+      judge: { verdict: "done", summary: "You finished the bill." },
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: ["You did it. Bill paid."],
+      },
+    });
+    renderSession(DEVICE, environment, extra);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await user.click(await screen.findByRole("button", { name: "Share screen" }));
+    await screen.findByRole("button", { name: "Open Buddy window" });
+    act(() => environment.emitShareStopped());
+    expect(await screen.findByText("You did it. Bill paid.")).toBeVisible();
+    return user;
+  }
+
+  it("keeps Done in place while the record saves and the awards are checked (review)", async () => {
+    const { awards, answer } = slowAwards(SAMPLE_AWARDS.slice(0, 1));
+    const user = await endCompleted({ awards });
+
+    const done = await screen.findByRole("button", { name: "Done" });
+    // The check has started and has not answered: Done is not swapped for a
+    // progress line, and it is the same button afterwards.
+    await waitFor(() => expect(awards.sessionCalls).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Done" })).toBe(done);
+    expect(screen.queryByText("Checking for new awards")).toBeNull();
+
+    await act(async () => answer());
+    expect(screen.getByRole("button", { name: "Done" })).toBe(done);
+    expect(screen.queryByText("Checking for new awards")).toBeNull();
+
+    await user.click(done);
+    expect(await screen.findByText("1 new award")).toBeVisible();
+  });
+
+  it("waits for the awards when Done is pressed before the check has answered", async () => {
+    const { awards, answer } = slowAwards(SAMPLE_AWARDS.slice(0, 1));
+    const user = await endCompleted({ awards });
+
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+    // Only a press shows the progress line.
+    expect(await screen.findByText("Checking for new awards")).toBeVisible();
+    expect(screen.queryByText("1 new award")).toBeNull();
+
+    await act(async () => answer());
+    expect(await screen.findByText("1 new award")).toBeVisible();
+  });
+
+  it("shows Buddy thinking, never an empty bubble, while its voice gets the first line ready (review)", async () => {
+    const user = userEvent.setup();
+    const environment = fakeEnvironment({
+      judge: { verdict: "done", summary: "You finished the bill." },
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: ["You did it. Bill paid."],
+      },
+      // The voice holds each line until the test starts it, as a cold voice
+      // model does for many seconds.
+      voice: { manual: true },
+    });
+    const view = renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await user.click(await screen.findByRole("button", { name: "Share screen" }));
+    await screen.findByRole("button", { name: "Open Buddy window" });
+
+    act(() => environment.emitShareStopped());
+    // The reply is live, but no word of it has been said yet.
+    await waitFor(() =>
+      expect(environment.captions.getSnapshot()).toEqual({ text: "", live: true }),
+    );
+    expect(screen.getByText("Buddy is thinking")).toBeInTheDocument();
+    for (const bubble of view.container.querySelectorAll(".ses-bubble")) {
+      expect(bubble.textContent?.trim()).not.toBe("");
+    }
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+
+    act(() => environment.voice.playNext());
+    act(() => environment.voice.playNext());
+    expect(await screen.findByText("You did it. Bill paid.")).toBeVisible();
+    expect(screen.queryByText("Buddy is thinking")).toBeNull();
   });
 
   it("keeps Buddy's words back until they are said when captions are off", async () => {

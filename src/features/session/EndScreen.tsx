@@ -47,7 +47,18 @@ export interface EndScreenProps {
   step: EndStep;
   /** Buddy's streamed congratulation, revealed with its voice (PRD 9.9). */
   caption?: string;
+  /**
+   * The congratulation has started but none of it can be shown yet: its
+   * voice is still getting the first line ready, or the words wait until
+   * they have been said. Buddy keeps thinking; the settled line and Done
+   * wait with it, even after the save has started.
+   */
+  captionWaiting?: boolean;
   awards: readonly EarnedAward[];
+  /**
+   * Done was pressed before the awards check answered. Only a press shows
+   * the progress line: Done itself never comes and goes.
+   */
   awardsLoading: boolean;
   onDidFinish(finished: boolean): void;
   onFinishedAnyway(finishedAnyway: boolean): void;
@@ -82,6 +93,7 @@ export function EndScreen({
   voice,
   step,
   caption,
+  captionWaiting = false,
   awards,
   awardsLoading,
   onDidFinish,
@@ -102,14 +114,22 @@ export function EndScreen({
   const failed = context.saveError !== null;
   const saving = phase === "saving";
   // The congratulation streams like every reply: its words take over the
-  // bubble as the voice starts them (PRD 9.9), the dots only fill the gap
-  // before the first line, and a caption still waiting on its audio holds
-  // back the settled line even after the save has started.
+  // bubble as the voice starts them (PRD 9.9), and the dots fill the gap
+  // before the first line. That gap can outlast the congratulating phase (a
+  // cold voice model took 16 seconds in review), so a reply still waiting on
+  // its audio keeps the thinking state, and holds back the settled line,
+  // even after the save has started. An empty bubble is never shown.
+  const waiting =
+    captionWaiting &&
+    caption === undefined &&
+    !failed &&
+    (phase === "saving" || phase === "finished");
   const thinking =
     phase === "settle" ||
     phase === "judging" ||
     phase === "encouraging" ||
-    (phase === "congratulating" && caption === undefined);
+    (phase === "congratulating" && caption === undefined) ||
+    waiting;
 
   if (step === "awards") {
     return (
@@ -158,7 +178,7 @@ export function EndScreen({
       ? endTurn(context, online)
       : caption !== undefined
         ? { id: "caption", who: "buddy" as const, text: caption }
-        : phase === "congratulating"
+        : phase === "congratulating" || waiting
           ? null
           : outcomeTurn(context, online, saving);
   const turns: Turn[] = turn ? [turn] : [];

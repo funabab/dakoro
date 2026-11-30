@@ -544,7 +544,6 @@ function SessionRunner({
   const [voiceReady, setVoiceReady] = useState(run.external ? !run.voiceInputOff : false);
   const [endStep, setEndStep] = useState<EndStep>("message");
   const [earned, setEarned] = useState<readonly EarnedAward[] | null>(null);
-  const [awardsLoading, setAwardsLoading] = useState(false);
   const evaluated = useRef<string | null>(null);
   // A record exists from the claim until the save settles. The blocked
   // navigation waits for the end to be recorded before it goes through.
@@ -680,16 +679,11 @@ function SessionRunner({
       });
       return;
     }
-    setAwardsLoading(true);
     run.awardEngine.session(context.sessionId).then(
-      (list) => {
-        setEarned(list);
-        setAwardsLoading(false);
-      },
+      (list) => setEarned(list),
       (error: unknown) => {
         console.error("Dakoro couldn't check the session's awards.", error);
         setEarned([]);
-        setAwardsLoading(false);
       },
     );
   }, [phase, context.sessionId, context.outcome, run.awardEngine]);
@@ -700,17 +694,25 @@ function SessionRunner({
   // Achievements' "New" chips come from the ids just celebrated, not from
   // `seenAt`: they are kept for this tab (`awards/fresh.ts`), so nothing is
   // lost for that page.
-  // Done can be pressed before the awards check has answered: the session's
-  // outcome is on screen while its record is still being saved, and the
-  // check only starts after that. Pressed then, Done used to skip the
-  // session's awards. It now waits for the answer (showing the same "Checking
-  // for new awards" line), for a few seconds at most, so a slow or offline
-  // save never traps the user: awards it missed stay unseen for the
-  // dashboard.
+  // Done is offered as soon as Buddy's last line is up and stays put from
+  // then on: it is never swapped for a progress line and back while the
+  // record saves and the awards are checked (review: it appeared, vanished
+  // for 9 seconds and came back). It can therefore be pressed before the
+  // awards check has answered. Pressed then, it waits for the answer,
+  // showing "Checking for new awards", for a few seconds at most, so a slow
+  // or offline save never traps the user: awards it missed stay unseen for
+  // the dashboard.
   const [doneWaiting, setDoneWaiting] = useState(false);
   const canEarn = context.outcome === "completed" || context.outcome === "not-completed";
+  const saveFailed = context.saveError !== null;
   useEffect(() => {
     if (!doneWaiting) return;
+    // The save failed after Done was pressed: the screen now offers a retry,
+    // and must not walk away from it by itself.
+    if (saveFailed) {
+      setDoneWaiting(false);
+      return;
+    }
     const proceed = () => {
       setDoneWaiting(false);
       if (earned !== null && earned.length > 0) setEndStep("awards");
@@ -723,7 +725,7 @@ function SessionRunner({
     }
     const timer = setTimeout(proceed, DONE_WAITS_FOR_AWARDS_MS);
     return () => clearTimeout(timer);
-  }, [doneWaiting, earned, guest, navigate]);
+  }, [doneWaiting, earned, guest, navigate, saveFailed]);
 
   const awardsSeen = useRef(false);
   useEffect(() => {
@@ -816,7 +818,14 @@ function SessionRunner({
   // wait until Buddy has said them. With speech off they are the only way to
   // follow Buddy, so they always stream.
   const showWords = run.account.captions || !run.settings.speaksAloud;
-  const liveReply = captions.live && showWords ? captions.text : null;
+  // A reply is live from the moment it starts, but with speech on its words
+  // are held until the voice starts them, which can take many seconds on a
+  // cold voice model. Until there is a word to show there is no caption, so
+  // the views keep Buddy's thinking state instead of an empty bubble.
+  const liveReply =
+    captions.live && showWords && captions.text.trim().length > 0 ? captions.text : null;
+  // Buddy's reply has started but none of it can be shown yet.
+  const replyWaiting = captions.live && liveReply === null;
   const replyText = liveReply ?? context.buddyReply;
   const replyTurn: Turn | null = replyText ? { id: "reply", who: "buddy", text: replyText } : null;
   const shareProblemLine =
@@ -1011,14 +1020,6 @@ function SessionRunner({
         </SessionNotice>
       );
     }
-    // The awards check starts in an effect, a render after the session is
-    // finished. Until its answer is in, Done must not be offered: pressed in
-    // that gap it skipped the session's awards (and the button flickered).
-    const awardsPending =
-      phase === "finished" &&
-      Boolean(context.sessionId) &&
-      earned === null &&
-      (context.outcome === "completed" || context.outcome === "not-completed");
     const hasAwards = earned !== null && earned.length > 0;
     const finish = () => {
       if (earned === null && canEarn) setDoneWaiting(true);
@@ -1034,8 +1035,9 @@ function SessionRunner({
       <>
         <EndScreen
           awards={earned ?? []}
-          awardsLoading={awardsLoading || awardsPending || doneWaiting}
+          awardsLoading={doneWaiting}
           caption={liveReply ?? undefined}
+          captionWaiting={replyWaiting}
           clock={clock}
           context={context}
           look={buddy}
