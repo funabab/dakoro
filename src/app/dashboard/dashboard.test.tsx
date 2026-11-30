@@ -1,7 +1,8 @@
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SAMPLE_AWARDS } from "../awards/engine";
 import { Dashboard } from "./Dashboard";
 import type { DashboardData, Occurrence, RecentSession } from "./types";
 
@@ -21,6 +22,7 @@ const EMPTY: DashboardData = {
   activity: [],
   recent: [],
   notifications: "off",
+  awards: [],
 };
 
 const RECENT: RecentSession[] = [
@@ -266,5 +268,118 @@ describe("Dashboard composer growth", () => {
     expect(field).toHaveAttribute("rows", "1");
     fireEvent.change(field, { target: { value: "One\nTwo\nThree" } });
     expect(field).toHaveValue("One\nTwo\nThree");
+  });
+});
+
+describe("Dashboard awards", () => {
+  it("reserves room under the page while the card shows, so it covers nothing", () => {
+    const { unmount } = render(<Dashboard data={{ ...EMPTY, awards: SAMPLE_AWARDS }} hour={19} />);
+    expect(document.querySelector(".dash")).toHaveAttribute("data-awards", "true");
+    unmount();
+    render(<Dashboard data={EMPTY} hour={19} />);
+    expect(document.querySelector(".dash")).not.toHaveAttribute("data-awards");
+  });
+
+  it("shows one card for several awards, and dismisses it as seen", async () => {
+    const user = userEvent.setup();
+    const onAwardsSeen = vi.fn();
+    render(
+      <Dashboard
+        data={{ ...EMPTY, awards: SAMPLE_AWARDS }}
+        hour={19}
+        onAwardsSeen={onAwardsSeen}
+      />,
+    );
+    expect(screen.getByRole("status", { name: "New awards" })).toBeVisible();
+    expect(screen.getByText("3 new awards")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onAwardsSeen).toHaveBeenCalledWith(SAMPLE_AWARDS);
+    expect(screen.queryByRole("status", { name: "New awards" })).toBeNull();
+  });
+
+  it("moves with the arrow keys as soon as the carousel opens", async () => {
+    const user = userEvent.setup();
+    render(<Dashboard data={{ ...EMPTY, awards: SAMPLE_AWARDS }} hour={19} />);
+    await user.click(screen.getByRole("button", { name: "See the new awards" }));
+    const dialog = await screen.findByRole("dialog", { name: "New awards" });
+    expect(within(dialog).getByText("1 of 3")).toBeVisible();
+
+    // Focus opens on the dialog section, so the arrows are heard there.
+    await user.keyboard("{ArrowRight}");
+    expect(within(dialog).getByText("2 of 3")).toBeVisible();
+    await user.keyboard("{ArrowLeft}");
+    expect(within(dialog).getByText("1 of 3")).toBeVisible();
+  });
+
+  it("marks the awards seen on Done, not on See, and passes them as New", async () => {
+    const user = userEvent.setup();
+    const onAwardsSeen = vi.fn();
+    const onOpenAchievements = vi.fn();
+    render(
+      <Dashboard
+        data={{ ...EMPTY, awards: SAMPLE_AWARDS }}
+        hour={19}
+        onAwardsSeen={onAwardsSeen}
+        onOpenAchievements={onOpenAchievements}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "See the new awards" }));
+    const dialog = await screen.findByRole("dialog", { name: "New awards" });
+    // Seeing the first slide is not finishing the moment.
+    expect(onAwardsSeen).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(onAwardsSeen).toHaveBeenCalledWith(SAMPLE_AWARDS);
+    expect(onOpenAchievements).toHaveBeenCalledWith(SAMPLE_AWARDS);
+  });
+
+  it("keeps the awards unseen when the carousel is closed without Done", async () => {
+    const user = userEvent.setup();
+    const onAwardsSeen = vi.fn();
+    render(
+      <Dashboard
+        data={{ ...EMPTY, awards: SAMPLE_AWARDS }}
+        hour={19}
+        onAwardsSeen={onAwardsSeen}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "See the new awards" }));
+    await screen.findByRole("dialog", { name: "New awards" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(onAwardsSeen).not.toHaveBeenCalled();
+    // Still unseen, so the card is back for later, with focus on See.
+    expect(await screen.findByRole("status", { name: "New awards" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "See the new awards" })).toHaveFocus(),
+    );
+  });
+
+  it("steps through every award in one dialog and Done goes to Achievements", async () => {
+    const user = userEvent.setup();
+    const onOpenAchievements = vi.fn();
+    render(
+      <Dashboard
+        data={{ ...EMPTY, awards: SAMPLE_AWARDS }}
+        hour={19}
+        onOpenAchievements={onOpenAchievements}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "See the new awards" }));
+    const dialog = await screen.findByRole("dialog", { name: "New awards" });
+    expect(within(dialog).getByText("First Anchor")).toBeVisible();
+    expect(within(dialog).getByText("1 of 3")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    expect(within(dialog).getByText("Game Plan")).toBeVisible();
+    expect(within(dialog).getByText("2 of 3")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    expect(within(dialog).getByText("Screen Time, Well Spent")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(onOpenAchievements).toHaveBeenCalledTimes(1);
   });
 });

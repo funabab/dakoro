@@ -14,6 +14,27 @@ export const SHARE_LOADING_LINE = "One moment. I'm getting ready to read your sc
 /** Buddy's end line when the intro is done and an offline session waits for Start. */
 export const READY_FOR_START_LINE = "Press Start when you're ready.";
 
+/**
+ * After Continue, before the whole screen is shared again (PRD 9.7): this
+ * step is a re-share, not a second intro, and the clock keeps the time that
+ * is left.
+ */
+export function continueShareLine(minutes: number) {
+  const left = minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  return `Share your whole screen again and we'll pick up with ${left} left.`;
+}
+
+/** The end flow (PRD 9.7). */
+export const OFFLINE_ASK_LINE = "Time's up. Did you finish?";
+export const NO_NETWORK_LINE = "I can't check this one while you're offline. Did you finish?";
+export const INTERRUPTED_LINE =
+  "I didn't hear back, so I closed this session as interrupted. It doesn't count for or against you.";
+export const TECHNICAL_LINE = "A technical issue stopped this session. It won't count against you.";
+export const SAVED_OFFLINE_LINE = "I'll save this as soon as you're back online.";
+export const SAVE_FAILED_LINE = "This session couldn't be saved yet.";
+export const SAVING_LINE = "Saving this session…";
+export const CANCELLED_LINE = "Nothing was recorded.";
+
 /** Buddy only names the input methods that exist (PRD 9.4). */
 function how(voice: boolean) {
   return voice ? "Type it or tap the mic." : "Type it in the message box.";

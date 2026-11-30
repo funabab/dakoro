@@ -12,6 +12,15 @@
     padding: 24px clamp(16px, 2.4vw, 32px) 32px;
   }
 
+  /*
+   * The award card is fixed above the bottom edge, not in the flow, so the
+   * page reserves its height. The last rows, the check-in legend and a due
+   * routine's Join button can then always scroll clear of it (owner).
+   */
+  .dash[data-awards] {
+    padding-bottom: 160px;
+  }
+
   .dash__mark {
     display: none;
   }

@@ -34,6 +34,22 @@ export function factsTip(setup: SessionSetup): InfoTipContent {
   };
 }
 
+/** Continue, after ending early. An on-screen session has to share again. */
+export function continueTip(where: SessionSetup["where"]): InfoTipContent {
+  return {
+    items: [
+      {
+        label: "Continue",
+        text:
+          where === "offline"
+            ? "picks up the time that was left"
+            : "picks up the time that was left; Buddy asks for your whole screen again first",
+      },
+      { label: "End", text: "closes this session as not completed" },
+    ],
+  };
+}
+
 export const SESSION_TIPS = {
   music: {
     text: "Soft background music while you work. Changing it here lasts for this session only; your usual choice is in Settings.",
@@ -65,5 +81,31 @@ export const SESSION_TIPS = {
   },
   buddyWindow: {
     text: "A small window that stays on top of your other apps, with Buddy, the timer and End. Chrome doesn't always open it by itself, so this button does.",
+  },
+  ribbon: {
+    lead: "The session as Buddy saw it, start to end. It is never saved.",
+    items: [
+      { label: "On task", text: "your screen matched your goal" },
+      { label: "Off task", text: "something else was on screen" },
+      { label: "Idle", text: "the screen didn't change; you may have been reading" },
+    ],
+  },
+  blocker: {
+    text: "Say what stopped you, in your own words. Buddy uses it to reply and to offer a next step. Your answer is never saved.",
+  },
+  extend: {
+    items: [
+      { label: "Extend", text: "adds time to this session, up to 4 hours in all" },
+      { label: "End", text: "closes this session as not completed" },
+    ],
+  },
+  cap: {
+    text: "One session can run for 4 hours in all, extensions included. This one is there, so it can only end. You can start a new session from the dashboard.",
+  },
+  awards: {
+    text: "Awards mark milestones, like a first session or a streak. Once earned they are never taken away. Achievements shows them all, and what's left to earn.",
+  },
+  guest: {
+    text: "As a guest, your sessions and streaks live only in this browser. Signing in with Google keeps them safe and on every device.",
   },
 } as const satisfies Record<string, InfoTipContent>;
