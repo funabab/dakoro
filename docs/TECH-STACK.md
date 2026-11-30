@@ -393,7 +393,7 @@ Decided by the owner on 2026-11-30 and validated by an experiment the same day (
 
 **Cost on a paid plan** (the experiment's estimate, at $0.30 per million input tokens and $2.50 per million output for this model through another gateway; Google's own Firebase price was not checked): about 1,600 input and 40 output tokens a reading, so roughly $0.03 for the 50-call session above and $0.07 at the cap.
 
-**No conversation.** On this route `createSessionDeps` uses `createFixedBuddyReplies()` instead of `createBuddyReplies()`, and the machine runs with `settings.conversation: false`: `intro.greeting` goes straight on with no plan, a No at the end goes to the encouragement without asking what got in the way, and `SUBMIT_PLAN` and `WHAT_GOT_IN_THE_WAY` are ignored. `createCloudKeyNames()` answers key names only and refuses any other request, and any request with an image, before a provider sees it. The during-session nudge lines are the same fixed lines every device uses.
+**No conversation.** On this route `createSessionDeps` uses `createFixedBuddyReplies()` instead of `createBuddyReplies()`, and the machine runs with `settings.conversation: false`: `intro.greeting` goes straight on with no plan, a No at the end goes to the encouragement without asking what got in the way, and `SUBMIT_PLAN` and `WHAT_GOT_IN_THE_WAY` are ignored. `createCloudKeyNames()` answers key names only and refuses any other request, and any request with an image, before a provider sees it. The two during-session nudges are statements on this route (`QUIET_NUDGE_LINES`, chosen by `nudgeLine(kind, conversation)`): the machine speaks and pre-renders those, the notification carries them as its `line`, and the stage and Buddy's window show them.
 
 ### 7.5 The cloud provider seam
 

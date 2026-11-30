@@ -417,6 +417,7 @@ The timings are set by the developers in the build configuration, not by users (
 - A session makes at most 120 cloud readings (a developer setting). After that every frame is unsure.
 - A failed call, including a quota refusal (429), is unsure, shown quietly: no error, no nudge. Nothing is sent again until the server's own delay or the still-screen interval has passed, whichever is longer, doubling on each further failure up to 5 minutes.
 - If the text reader itself is lost, the "having an issue" flow above runs with the text reader in place of the model.
+- The two nudges are statements here, not questions, because Buddy does not converse on this route: "I noticed you've drifted. Come back to it when you're ready, or end here." and "I noticed it's gone quiet. Pick it back up when you're ready, or end here." They are spoken, shown in the tab and in Buddy's window, and used as the notification's title, exactly where the usual two are.
 
 **Nudges** (Focused and Locked in only).
 - An off-task nudge says "Looks like you've drifted. Still on it?". An idle nudge says "Still there?".
