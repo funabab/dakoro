@@ -12,6 +12,7 @@ import {
 import { ArrowDown01Icon, Timer02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useLayoutEffect, useRef } from "react";
+import { useKeepScroll } from "~/shared/hooks/useKeepScroll";
 import { MIN_MINUTES, sliderSteps } from "./setup";
 
 type Options<Key extends string> = Record<
@@ -33,8 +34,9 @@ export function ChoiceChip<Key extends string>({
   onChange: (value: Key) => void;
 }) {
   const current = options[value];
+  const keepScroll = useKeepScroll();
   return (
-    <Dropdown>
+    <Dropdown onOpenChange={keepScroll}>
       <Button
         aria-label={`${label}: ${current.label}`}
         className="setup-chip"
@@ -195,8 +197,9 @@ export function DurationChip(props: {
   maxMinutes: number;
   onChange: (minutes: number) => void;
 }) {
+  const keepScroll = useKeepScroll();
   return (
-    <Popover>
+    <Popover onOpenChange={keepScroll}>
       <Button
         aria-label={`How long: ${props.minutes} minutes`}
         className="setup-chip"

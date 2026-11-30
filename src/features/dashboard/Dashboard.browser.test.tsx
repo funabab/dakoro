@@ -212,6 +212,30 @@ describe("the dashboard: it fits a phone", () => {
   });
 });
 
+describe("the composer's menus leave the page where it was (review)", () => {
+  for (const viewport of [{ width: 500, height: 700 }, PHONE, DESKTOP]) {
+    for (const scrolled of [0, 60]) {
+      it(`choosing a place scrolls nothing at ${viewport.width}, from ${scrolled}px down`, async () => {
+        await mount(<Dashboard data={FULL} example="Clear my inbox" hour={9} />, viewport);
+        window.scrollTo(0, scrolled);
+        await nextFrame();
+        const start = window.scrollY;
+        const title = boxOf(one("#dash-title"));
+
+        await userEvent.click(page.getByRole("button", { name: /^Where: / }));
+        await userEvent.click(page.getByRole("menuitemradio", { name: /Offline/ }));
+        await expect.element(page.getByRole("button", { name: "Where: Offline" })).toBeVisible();
+        await expect.poll(() => document.querySelector('[role="menu"]')).toBeNull();
+        await nextFrame();
+
+        expect(window.scrollY).toBe(start);
+        expect(shift(title, boxOf(one("#dash-title")))).toBeLessThanOrEqual(0.5);
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Where: Offline");
+      });
+    }
+  }
+});
+
 describe("the dashboard: no line ends on a single word", () => {
   const SELECTORS = [
     ".dash-hero__title",
