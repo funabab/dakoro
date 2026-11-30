@@ -10,6 +10,7 @@ import {
   type NotificationChoice,
   notificationChoice,
   notificationsSupported,
+  watchNotificationChoice,
 } from "../../shared/notifications";
 import { useAuth } from "../auth/AuthProvider";
 import { DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
@@ -173,6 +174,8 @@ export function SettingsScreen({
   const [permission, setPermission] = useState<NotificationChoice>(notificationChoice);
   const [asking, setAsking] = useState(false);
   const notify: NotificationStatus = notificationsSupported() ? NOTIFY[permission] : "unsupported";
+
+  useEffect(() => watchNotificationChoice(setPermission), []);
 
   async function turnOnNotifications() {
     setAsking(true);

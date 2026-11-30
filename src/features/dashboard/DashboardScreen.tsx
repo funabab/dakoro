@@ -11,6 +11,7 @@ import {
   type NotificationChoice,
   notificationChoice,
   notificationsSupported,
+  watchNotificationChoice,
 } from "../../shared/notifications";
 import { useAuth } from "../auth/AuthProvider";
 import { ERI_AVATAR } from "../auth/buddy-profile";
@@ -78,6 +79,10 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
       live = false;
     };
   }, [asked, saveSettings]);
+
+  // The browser's own answer, whenever it lands: the notice goes as soon as
+  // notifications are allowed, with no reload.
+  useEffect(() => watchNotificationChoice(setNotifications), []);
 
   // "Now" and the minutes left are worked out from the trusted clock while
   // the page stays open, and a join window that closes reads the list again.
