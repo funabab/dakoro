@@ -41,9 +41,20 @@ function voiceNote(phase: DownloadPhase, fraction: number) {
   return percentOf(fraction) < 50 ? "Off it goes. This one's quick." : "Nearly there.";
 }
 
+export type DownloadModel = "nano" | "voice" | "reader";
+
+/** The text reader is tens of megabytes and the app fetches it, like the voice. */
+function readerNote(phase: DownloadPhase, fraction: number) {
+  if (phase === "idle" || phase === "error") return "";
+  if (phase === "starting") return "Starting the download.";
+  if (phase === "finishing") return "Starting it up on this computer.";
+  if (phase === "done") return "All set. It runs on this computer.";
+  return percentOf(fraction) < 50 ? "Off it goes." : "Nearly there.";
+}
+
 /** One title, one line of instruction, and the facts as icons with two or three words. */
 const MODELS: Record<
-  "nano" | "voice",
+  DownloadModel,
   {
     step: FrameStepId;
     title: string;
@@ -65,6 +76,21 @@ const MODELS: Record<
         tip: "Gemini Nano runs on this computer. Nothing about you is sent to download it.",
       },
     ],
+  },
+  reader: {
+    step: "reader-download",
+    title: "Text reader",
+    why: "A small model that reads the words on your screen, on this computer.",
+    facts: [
+      { icon: HardDriveIcon, label: "About 15 MB" },
+      { icon: ComputerIcon, label: "On this computer" },
+      {
+        icon: Shield01Icon,
+        label: "No pictures sent",
+        tip: "The text reader runs on this computer. Your screen is never sent as a picture; only its words are, with private details taken out.",
+      },
+    ],
+    notes: readerNote,
   },
   voice: {
     step: "voice-download",
@@ -95,7 +121,7 @@ export function DownloadStep({
   onDownload,
   onContinue,
 }: {
-  model?: "nano" | "voice";
+  model?: DownloadModel;
   phase: "before" | DownloadPhase;
   fraction: number;
   /** What stopped the download; shown on the live line with Try again in the slot. */

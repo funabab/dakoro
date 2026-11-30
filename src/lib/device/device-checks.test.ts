@@ -194,3 +194,72 @@ describe("the voice input flag", () => {
     expect(isVoiceInputOff()).toBe(false);
   });
 });
+
+describe("a browser without Gemini Nano", () => {
+  const noNano = createFakePromptApi({ status: { kind: "unsupported" } });
+  const cannotRun = createFakePromptApi({ status: { kind: "cannot-run", reasons: [] } });
+  const reader = (ready: boolean) => ({
+    isReady: async () => ready,
+    download: vi.fn(async () => undefined),
+  });
+
+  it("uses the cloud reader on desktop Chrome instead of being blocked", async () => {
+    for (const promptApi of [noNano, cannotRun]) {
+      const device = createDeviceChecks({
+        promptApi,
+        voiceModel: createFakeVoiceModel({ ready: true }),
+        speech: createFakeSpeech({ status: "ready" }),
+        textReader: reader(false),
+        cloudReader: () => true,
+      });
+      await expect(device.promptApi()).resolves.toEqual({ kind: "cloud" });
+      await expect(device.missingSteps()).resolves.toEqual(["cloud-notice", "reader-download"]);
+    }
+  });
+
+  it("asks only for the notice once the text reader is downloaded, and never for Nano", async () => {
+    const device = createDeviceChecks({
+      promptApi: noNano,
+      voiceModel: createFakeVoiceModel({ ready: false }),
+      speech: createFakeSpeech({ status: "missing" }),
+      textReader: reader(true),
+      cloudReader: () => true,
+    });
+    await expect(device.missingSteps()).resolves.toEqual([
+      "cloud-notice",
+      "voice-download",
+      "speech",
+    ]);
+  });
+
+  it("downloads the text reader through its adapter", async () => {
+    const textReader = reader(false);
+    const device = createDeviceChecks({ promptApi: noNano, textReader, cloudReader: () => true });
+    const onProgress = vi.fn();
+    await device.downloadTextReader(onProgress);
+    expect(textReader.download).toHaveBeenCalledWith(onProgress, undefined);
+  });
+
+  it("stays blocked anywhere that is not desktop Chrome", async () => {
+    const device = createDeviceChecks({
+      promptApi: noNano,
+      textReader: reader(false),
+      cloudReader: () => false,
+    });
+    await expect(device.promptApi()).resolves.toEqual({ kind: "unsupported" });
+    await expect(device.missingSteps()).resolves.toEqual(["prompt-api"]);
+  });
+
+  it("leaves a device with Nano exactly as it was", async () => {
+    const textReader = reader(false);
+    const device = createDeviceChecks({
+      promptApi: createFakePromptApi({ needsDownload: true }),
+      voiceModel: createFakeVoiceModel({ ready: true }),
+      speech: createFakeSpeech({ status: "ready" }),
+      textReader,
+      cloudReader: () => true,
+    });
+    await expect(device.promptApi()).resolves.toEqual({ kind: "ok", downloading: false });
+    await expect(device.missingSteps()).resolves.toEqual(["nano-download"]);
+  });
+});

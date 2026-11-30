@@ -248,3 +248,40 @@ describe("isOnboardingStepId", () => {
     expect(isOnboardingStepId("")).toBe(false);
   });
 });
+
+describe("a device without Gemini Nano", () => {
+  const cloud = { kind: "cloud" } as const;
+
+  it("signs in first, then the notice, then the text reader, then the shared steps", () => {
+    expect(
+      resolveAppStep({ auth: "signed-out", promptApi: cloud, missing: ["cloud-notice"] }),
+    ).toEqual({
+      kind: "sign-in",
+    });
+    expect(
+      resolveAppStep({
+        auth: "guest",
+        promptApi: cloud,
+        missing: ["buddy-setup", "voice-download", "reader-download", "cloud-notice"],
+      }),
+    ).toEqual({ kind: "onboarding", step: "cloud-notice" });
+    expect(
+      resolveAppStep({
+        auth: "guest",
+        promptApi: cloud,
+        missing: ["voice-download", "reader-download"],
+      }),
+    ).toEqual({ kind: "onboarding", step: "reader-download" });
+    expect(resolveAppStep({ auth: "guest", promptApi: cloud, missing: [] })).toEqual({
+      kind: "dashboard",
+    });
+  });
+
+  it("has a path for both new steps", () => {
+    expect(isOnboardingStepId("cloud-notice")).toBe(true);
+    expect(isOnboardingStepId("reader-download")).toBe(true);
+    expect(appStepPath({ kind: "onboarding", step: "cloud-notice" })).toBe(
+      "/app/onboarding/cloud-notice",
+    );
+  });
+});
