@@ -7,42 +7,9 @@ import { readRecord } from "./support/firestore";
  * What the browser "has" is set per test through the stand-in Prompt API,
  * speech pack and voice-model cache.
  */
-// A browser without Gemini Nano is only blocked when it is not a desktop
-// Chromium browser (PRD 9.1); desktop Chrome without Nano is in
+// No browser is blocked for lacking Gemini Nano (owner, 2026-11-30): it gets
+// the cloud reader, whichever browser it is. That journey is in
 // cloud-reader.spec.ts.
-test.describe("@onboarding a browser that can't run Dakoro", () => {
-  test.use({ device: { nano: "none", desktopChrome: false } });
-
-  test("without the Prompt API there are instructions and no way further", async ({ page }) => {
-    await page.goto("/app");
-    // Before sign-in: nobody signs in to a browser that can't run Dakoro.
-    await expect(page).toHaveURL(/\/app\/onboarding\/prompt-api$/);
-    await expect(page.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeFocused();
-    await expect(page.getByText(/Chrome 148 or newer/)).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Get the latest Chrome (opens in a new tab)" }),
-    ).toBeVisible();
-
-    await page.getByRole("button", { name: "Check again" }).click();
-    await expect(page.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
-    await page.goto("/app/dashboard");
-    await expect(page).toHaveURL(/\/app\/onboarding\/prompt-api$/);
-  });
-});
-
-test.describe("@onboarding a device that can't run Gemini Nano", () => {
-  test.use({ device: { nano: "unavailable", desktopChrome: false } });
-
-  test("says so, lists what Nano needs, and goes no further", async ({ page }) => {
-    await page.goto("/app");
-    await expect(page.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeFocused();
-    await expect(page.getByText("22 GB free storage")).toBeVisible();
-    await expect(page.getByText("chrome://on-device-internals")).toBeVisible();
-    await page.goto("/app/dashboard");
-    await expect(page.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeVisible();
-  });
-});
-
 test.describe("@onboarding the first run of a new browser", () => {
   test.use({ device: { nano: "downloadable", speech: "missing" } });
 
