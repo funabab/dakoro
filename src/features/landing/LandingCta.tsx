@@ -26,7 +26,7 @@ async function copyLandingLink(): Promise<boolean> {
   }
 }
 
-/** Small panel for phones and non-Chrome browsers: no sessions there. */
+/** Small panel for phones, Firefox and Safari: no sessions there. */
 export function GetLinkPanel() {
   const [copied, setCopied] = useState(false);
   const eri = STICKER_ART["eri-wave"];
@@ -66,8 +66,8 @@ export function GetLinkPanel() {
 /**
  * The landing page's single call to action.
  *
- * Desktop Chrome goes straight to the app; anything else gets the
- * Get-the-link panel. The first render always offers "Meet Buddy" so the
+ * A desktop Chromium browser (Chrome, Edge, Brave, Opera, Vivaldi) goes
+ * straight to the app; anything else gets the Get-the-link panel. The first render always offers "Meet Buddy" so the
  * prerendered HTML matches hydration.
  */
 export function LandingCta({ size = "md" }: { size?: "md" | "lg" }) {

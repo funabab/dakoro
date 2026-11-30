@@ -51,7 +51,9 @@ export interface BrowserStubOptions {
    * Whether the browser reports itself as desktop Chrome. A browser without
    * Gemini Nano only gets the cloud reader when it is; anything else keeps
    * the block screen (PRD 9.1). The test browser is desktop Chrome, so
-   * `false` reports another Chromium browser's brand instead.
+   * `false` reports a brand list with no Chromium in it, as a browser that
+   * is not built on Chromium would: Edge, Brave, Opera and Vivaldi count as
+   * desktop Chrome for this gate (owner, 2026-11-30).
    */
   desktopChrome: boolean;
   /**
@@ -183,10 +185,7 @@ export function installBrowserStubs(options: BrowserStubOptions): void {
     Object.defineProperty(navigator, "userAgentData", {
       configurable: true,
       value: {
-        brands: [
-          { brand: "Chromium", version: "158" },
-          { brand: "Microsoft Edge", version: "158" },
-        ],
+        brands: [{ brand: "Not-A.Brand", version: "99" }],
         mobile: false,
         platform: "Windows",
       },

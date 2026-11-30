@@ -40,6 +40,18 @@ describe("LandingCta", () => {
     expect(screen.queryByRole("button", { name: "Get the link" })).not.toBeInTheDocument();
   });
 
+  it("keeps Meet Buddy on another desktop Chromium browser", async () => {
+    setUserAgentData({
+      brands: [{ brand: "Chromium" }, { brand: "Microsoft Edge" }, { brand: "Not-A.Brand" }],
+      mobile: false,
+    });
+    render(<LandingCta />);
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Meet Buddy" })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("button", { name: "Get the link" })).not.toBeInTheDocument();
+  });
+
   it("swaps to Get the link on other browsers and opens the panel", async () => {
     const user = userEvent.setup();
     render(<LandingCta />);

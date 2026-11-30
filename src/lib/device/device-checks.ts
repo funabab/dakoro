@@ -4,7 +4,7 @@ import type {
   PromptApiStatus,
 } from "~/features/onboarding/steps";
 import { createTextReaderAdapter, type TextReaderAdapter } from "~/lib/ocr/download";
-import { isDesktopChrome } from "./desktop-chrome";
+import { isDesktopChromium } from "./desktop-chrome";
 import { createPromptApiAdapter, type PromptApiAdapter, type PromptApiCheck } from "./prompt-api";
 import { createSpeechAdapter, type SpeechAdapter } from "./speech";
 import { createVoiceModelAdapter, type VoiceModelAdapter } from "./voice";
@@ -17,8 +17,9 @@ export interface DeviceCheckAdapters {
   textReader?: TextReaderAdapter;
   /**
    * Whether this browser can use the cloud reader when it has no Gemini
-   * Nano. Defaults to "is this desktop Chrome": the rest of the app (whole-
-   * screen sharing, Buddy's window) needs it either way.
+   * Nano. Defaults to "is this a desktop Chromium browser" (Chrome, Edge,
+   * Brave, Opera, Vivaldi): the rest of the app (whole-screen sharing,
+   * Buddy's window) needs one either way.
    */
   cloudReader?: () => boolean;
 }
@@ -30,10 +31,10 @@ interface NavigatorWithUserAgentData extends Navigator {
   };
 }
 
-function isThisDesktopChrome(): boolean {
+function isThisDesktopChromium(): boolean {
   if (typeof navigator === "undefined") return false;
   const { userAgentData, userAgent } = navigator as NavigatorWithUserAgentData;
-  return isDesktopChrome({
+  return isDesktopChromium({
     brands: userAgentData?.brands,
     mobile: userAgentData?.mobile,
     userAgent,
@@ -50,7 +51,7 @@ function isThisDesktopChrome(): boolean {
  * device state has gone missing, in onboarding order.
  *
  * A browser without Gemini Nano (no Prompt API, or Chrome says the model
- * can't run) is not blocked when it is desktop Chrome: it reads the screen's
+ * can't run) is not blocked when it is a desktop Chromium browser: it reads the screen's
  * text on the device and sends the redacted text to the cloud (PRD 8.2). Its
  * steps are the notice and the text reader's download instead of Nano's.
  * Any other browser without Nano keeps the one blocking step, and the rest
@@ -61,7 +62,7 @@ export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): Onboardi
   const voiceModel = adapters.voiceModel ?? createVoiceModelAdapter();
   const speech = adapters.speech ?? createSpeechAdapter();
   const textReader = adapters.textReader ?? createTextReaderAdapter();
-  const cloudReader = adapters.cloudReader ?? isThisDesktopChrome;
+  const cloudReader = adapters.cloudReader ?? isThisDesktopChromium;
 
   /** Nano's own answer, or `cloud` where the fallback can stand in for it. */
   function withFallback(status: PromptApiStatus): PromptApiStatus {

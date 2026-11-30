@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isDesktopChrome } from "~/lib/device/desktop-chrome";
+import { isDesktopChromium } from "~/lib/device/desktop-chrome";
 
 interface NavigatorWithUserAgentData extends Navigator {
   readonly userAgentData?: {
@@ -9,7 +9,8 @@ interface NavigatorWithUserAgentData extends Navigator {
 }
 
 /**
- * Whether the visitor is on desktop Chrome, decided after mount.
+ * Whether the visitor is on a desktop Chromium browser (Chrome, Edge, Brave,
+ * Opera, Vivaldi), decided after mount.
  *
  * Returns `null` on the server and the first client render (callers show
  * "Meet Buddy" until this resolves, so the prerender matches), then `true`
@@ -21,7 +22,7 @@ export function useDesktopChrome(): boolean | null {
   useEffect(() => {
     const { userAgentData, userAgent } = navigator as NavigatorWithUserAgentData;
     setDesktop(
-      isDesktopChrome({
+      isDesktopChromium({
         brands: userAgentData?.brands,
         mobile: userAgentData?.mobile,
         userAgent,

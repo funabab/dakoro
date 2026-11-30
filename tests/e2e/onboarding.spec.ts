@@ -7,8 +7,9 @@ import { readRecord } from "./support/firestore";
  * What the browser "has" is set per test through the stand-in Prompt API,
  * speech pack and voice-model cache.
  */
-// A browser without Gemini Nano is only blocked when it is not desktop Chrome
-// (PRD 9.1); desktop Chrome without Nano is in cloud-reader.spec.ts.
+// A browser without Gemini Nano is only blocked when it is not a desktop
+// Chromium browser (PRD 9.1); desktop Chrome without Nano is in
+// cloud-reader.spec.ts.
 test.describe("@onboarding a browser that can't run Dakoro", () => {
   test.use({ device: { nano: "none", desktopChrome: false } });
 

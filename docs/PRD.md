@@ -190,7 +190,7 @@ Every model call, on the device or in the cloud, goes through Firebase AI Logic'
 | App files | Cloud | Firebase Hosting |
 | Voice model download | Cloud, once | Hugging Face |
 
-**A device without Gemini Nano (the cloud reader).** Decided by the owner on 30 November 2026. It is automatic, not a choice: a device with Gemini Nano always uses the table above and nothing about it changes; desktop Chrome without Nano (no Prompt API, or Chrome says the model can't run) uses this instead, after an explicit notice (9.1).
+**A device without Gemini Nano (the cloud reader).** Decided by the owner on 30 November 2026. It is automatic, not a choice: a device with Gemini Nano always uses the table above and nothing about it changes; desktop Chrome without Nano (no Prompt API, or Chrome says the model can't run) uses this instead, after an explicit notice (9.1). The same holds for the other desktop browsers built on Chromium (Edge, Brave, Opera, Vivaldi), which have whole-screen sharing and Buddy's floating window but no Gemini Nano (owner, 30 November 2026, later the same day: once the cloud reader existed, Nano was no longer a reason to turn them away). Chrome stays the browser Dakoro is built and tested on; the others have not been through the full test pass. Where this document says "desktop Chrome without Gemini Nano", it means any of these browsers.
 
 | Job | Runs on | How it is reached |
 |---|---|---|
@@ -258,8 +258,8 @@ Each area says what must be true. The "Acceptance" lines are what a tester check
 The Prompt API check (step 1) runs first, silently, and shows a screen only if the browser can't run Dakoro at all, so nobody signs in to one that can't. Then the user signs in or continues as a guest (see 9.2), and only then sees the remaining steps. Onboarding is a set of full-screen steps, in this order:
 
 1. **Prompt API check.** Detect whether the browser supports Chrome's Prompt API and whether Gemini Nano can run.
-   - **Desktop Chrome without Gemini Nano** (no Prompt API, or Chrome reports that the model can't run on this device) is not blocked (owner, 30 November 2026). It uses the cloud reader (8.2) and gets steps 1a and 1b in place of step 2.
-   - **Any other browser without Gemini Nano** (not desktop Chrome) still can't run Dakoro: it sees the instructions for the Prompt API, with a link to Google's official guide, or the "This device can't run Gemini Nano" message naming what Chrome needs. The user can't go further.
+   - **Desktop Chrome without Gemini Nano** (no Prompt API, or Chrome reports that the model can't run on this device) is not blocked (owner, 30 November 2026). It uses the cloud reader (8.2) and gets steps 1a and 1b in place of step 2. Edge, Brave, Opera and Vivaldi on a computer count as desktop Chrome here (8.2).
+   - **Any other browser without Gemini Nano** (Firefox, Safari, any browser on a phone) still can't run Dakoro: it sees the instructions for the Prompt API, with a link to Google's official guide, or the "This device can't run Gemini Nano" message naming what Chrome needs. The user can't go further.
    - **1a. The cloud reader's notice.** A plain, full-screen notice with one button, "I understand". It is a notice, not a choice. It says: the screen stays on this computer and its words are read here, with no picture ever sent; the words go to Google's Gemini as text, with the private details Dakoro can spot taken out first (the list is one tap away); some things can't be taken out (what the user is reading or writing, amounts, names it doesn't recognise); and Buddy doesn't chat here, so nothing said or typed to Buddy is sent. It is acknowledged once per account in each browser; nobody reaches a session on this route without it.
    - **1b. Text reader download.** The on-device text reader (about 15 MB compressed, from Dakoro's own origin) downloads with the same progress screen as the other models. The step only finishes once the reader has started on this device.
 2. **On-device model download** (devices with Gemini Nano only). If Gemini Nano isn't downloaded yet, show its size before starting (it is several gigabytes), then download it with a progress bar.
@@ -275,9 +275,10 @@ Each time the app opens, Dakoro checks steps 1 to 4 again. If one has gone missi
 Acceptance:
 - On desktop Chrome without the Prompt API, or where Chrome reports that Gemini Nano can't run, the user signs in, sees the cloud reader's notice, can't reach the dashboard without pressing "I understand", downloads the text reader, and then reaches the dashboard. The Gemini Nano download is never shown.
 - After that, reopening the app in the same browser with the same account goes straight to the dashboard.
-- On a browser that is not desktop Chrome and has no Prompt API, the user sees setup instructions with a link to Google's guide and can't reach the dashboard.
+- On Edge, Brave, Opera or Vivaldi on a computer, the landing page offers "Meet Buddy" and onboarding follows the cloud reader's path above, the same as desktop Chrome without Gemini Nano.
+- On a browser that is not a desktop Chromium browser (Firefox, Safari, a phone) and has no Prompt API, the user sees setup instructions with a link to Google's guide and can't reach the dashboard.
 - Removing the Phonon model from storage and reopening the app shows only the voice model step.
-- On a browser that is not desktop Chrome where Gemini Nano can't run, the user sees the "This device can't run Gemini Nano" message, not the Prompt API instructions, and can't reach the dashboard.
+- On a browser that is not a desktop Chromium browser where Gemini Nano can't run, the user sees the "This device can't run Gemini Nano" message, not the Prompt API instructions, and can't reach the dashboard.
 - On a browser without on-device speech recognition, the speech step is skipped and no mic appears anywhere in the app.
 
 ### 9.2 Accounts and sign-in (P0 for sign-in and guest; P1 for reminders and upgrade)
@@ -674,7 +675,7 @@ Acceptance:
   - **Time during a session** is measured with a clock that doesn't follow the computer's clock, so changing the clock mid-session can't stretch or shrink a session.
   - **When server code becomes possible,** move time fully server-side and remove this workaround.
 - **Session log in memory:** the activity log for an on-screen session is kept in memory only, sent to the judge at the end and then discarded. It has to stay small enough for sessions lasting hours (S6).
-- **Browser:** desktop Chrome. With the Prompt API and Gemini Nano, everything that reads the screen or talks runs on the device; without them, the cloud reader (8.2) stands in. **The minimum supported version is Chrome 148, the first desktop release with the Prompt API for web pages.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
+- **Browser:** desktop Chrome, and the other desktop browsers built on Chromium (Edge, Brave, Opera, Vivaldi) through the cloud reader (8.2). With the Prompt API and Gemini Nano, everything that reads the screen or talks runs on the device; without them, the cloud reader (8.2) stands in. **The minimum supported version is Chrome 148, the first desktop release with the Prompt API for web pages.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
 - **Voice model:** single-thread build of `phonon-tts`, so no cross-origin isolation headers are needed; about 66 MB, downloaded once from Hugging Face.
 - **Developer settings** live in the build configuration (environment variables), not the UI: nudge timings, idle time, frame interval, change-check interval and change threshold, maximum duration, session cap, end-prompt reminder and timeout, heartbeat and its timeout, routine join window, speaking limit, the award minimum and the cloud judge model. Defaults are in Appendix A.
 - **Missed occurrences without a server:** they are worked out when the app opens, from each routine's schedule and the last visit (see 9.11).
