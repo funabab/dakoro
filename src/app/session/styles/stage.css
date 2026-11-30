@@ -164,7 +164,11 @@
       transition-delay: 0s;
     }
 
-    .stage__slot > *,
+    /*
+     * The resting line fades in with its phase. Action rows do not: End and
+     * the share controls must be at full strength from their first frame,
+     * never dimmed while Buddy is still getting its first words out.
+     */
     .stage__resting {
       animation: stage-fade 220ms ease-out both;
     }

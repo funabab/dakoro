@@ -1,11 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createFakeNano,
   createFakeNotifications,
   createFakePipManager,
+  createFakeSessionEnvironment,
+  createFakeSessionVoice,
   createFakeSpeechSession,
   createFakeTrustedClock,
 } from "./fakes";
 import type { SpeechSessionHandlers } from "./speech";
+
+const PLAN = { kind: "plan", goal: "lesson 4", plan: "read the chapter" } as const;
+
+function deferred() {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+async function flush(times = 8): Promise<void> {
+  for (let index = 0; index < times; index += 1) await Promise.resolve();
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -101,5 +118,121 @@ describe("the session fakes", () => {
     expect(notifications.closed).toEqual(["nudge"]);
     notifications.closeAll();
     expect(notifications.closed).toEqual(["nudge", "nudge", "time-up"]);
+  });
+
+  it("times streamed chunks and holds the reply open", async () => {
+    vi.useFakeTimers();
+    const hold = deferred();
+    const nano = createFakeNano({
+      stream: {
+        chunks: ["One. ", "Two. "],
+        firstChunkMs: 20,
+        chunkMs: 10,
+        hold: hold.promise,
+      },
+    });
+
+    const chunks: string[] = [];
+    const read = (async () => {
+      for await (const chunk of nano.stream({ schema: "buddy", prompt: "hi" })) {
+        chunks.push(chunk);
+      }
+    })();
+
+    await vi.advanceTimersByTimeAsync(19);
+    expect(chunks).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(chunks).toEqual(["One. "]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(chunks).toEqual(["One. ", "Two. "]);
+
+    let done = false;
+    void read.then(() => {
+      done = true;
+    });
+    await flush();
+    expect(done).toBe(false);
+    hold.resolve();
+    await read;
+    expect(done).toBe(true);
+  });
+
+  it("dedupes a repeated line like the real voice and settles it", () => {
+    const voice = createFakeSessionVoice({ manual: true });
+    const ended: string[] = [];
+    voice.onLineEnd((text) => ended.push(text));
+
+    voice.speak("Still there?");
+    voice.speak("Still there?");
+    expect(voice.spoken).toEqual(["Still there?"]);
+    expect(ended).toEqual(["Still there?"]);
+
+    // A streamed chunk turns dedupe off, so two identical sentences are two.
+    voice.speak("You've got this.", { dedupe: false });
+    voice.speak("You've got this.", { dedupe: false });
+    expect(voice.spoken).toEqual(["Still there?", "You've got this.", "You've got this."]);
+  });
+
+  it("keeps a streamed whole behind a busy line from settling early", () => {
+    const voice = createFakeSessionVoice({ manual: true });
+    const ended: string[] = [];
+    voice.onLineEnd((text) => ended.push(text));
+
+    // The earlier line is still queued when the one-chunk reply arrives.
+    voice.speak("Shall we start?");
+    voice.speak("Nice plan.", { dedupe: false });
+    voice.markSpoken("Nice plan.");
+    voice.speak("Nice plan.");
+
+    // The whole line is the same words, not a duplicate to settle: the caption
+    // must wait for the chunk's audio (PRD 9.9), same as the real voice.
+    expect(ended).toEqual([]);
+    expect(voice.spoken).toEqual(["Shall we start?", "Nice plan."]);
+  });
+
+  it("starts audio before a slow streamed reply finishes", async () => {
+    const environment = createFakeSessionEnvironment({
+      nano: {
+        buddy: "One. Two.",
+        stream: { chunks: ["One. ", "Two. "], firstChunkMs: 40, chunkMs: 40 },
+      },
+    });
+    const began = performance.now();
+    const reply = environment.buddy.reply(PLAN);
+    await vi.waitFor(() => expect(environment.voice.started.length).toBeGreaterThan(0));
+    const firstAudio = environment.voice.startedAt[0] ?? 0;
+    await reply;
+    const finished = performance.now();
+
+    expect(firstAudio - began).toBeLessThan(finished - began);
+    expect(environment.voice.started).toEqual(["One.", "Two."]);
+    expect(environment.captions.getSnapshot().text).toBe("One. Two.");
+  });
+
+  it("stops the streamed reply and its speech together", async () => {
+    const hold = deferred();
+    const environment = createFakeSessionEnvironment({
+      nano: {
+        buddy: "One. Two.",
+        stream: { chunks: ["One. ", "Two. "], holdAfter: 1, hold: hold.promise },
+      },
+      voice: { manual: true },
+    });
+
+    const reply = environment.buddy.reply(PLAN);
+    await flush();
+    expect(environment.voice.spoken).toEqual(["One."]);
+    environment.voice.playNext();
+    expect(environment.voice.started).toEqual(["One."]);
+    expect(environment.captions.getSnapshot().text).toBe("One.");
+
+    environment.buddy.cancel();
+    environment.voice.stop();
+    hold.resolve();
+    await expect(reply).rejects.toMatchObject({ name: "AbortError" });
+
+    expect(environment.voice.started).toEqual(["One."]);
+    expect(environment.voice.spoken).toEqual(["One."]);
+    expect(environment.captions.getSnapshot()).toEqual({ text: "", live: false });
   });
 });
