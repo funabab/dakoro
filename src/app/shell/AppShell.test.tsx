@@ -10,8 +10,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetTestModelLoader, setTestModelStatus, testModelLoader } from "#test/model-status";
 import { AppShell } from "./AppShell";
 import { SIDEBAR_VISIBLE_QUERY } from "./useSidebarState";
+
+vi.mock("../model-status", async () => (await import("#test/model-status")).modelStatusModule);
 
 /** A memory router with the shell's real destinations, for its links. */
 function renderInRouter(node: ReactNode) {
@@ -37,6 +40,7 @@ const guest = { kind: "guest" } as const;
 const googleUser = { kind: "google", name: "Ada Lovelace", email: "ada@example.com" } as const;
 
 beforeEach(() => {
+  resetTestModelLoader();
   window.localStorage.clear();
   // These tests run at desktop width, where the rail and its shortcut show.
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
@@ -231,6 +235,43 @@ describe("AppShell", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Menu" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("says whether Buddy's models are resting, loading or ready (PRD 9.10)", () => {
+    renderInRouter(
+      <AppShell user={guest} variant="main">
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+    expect(screen.getByText("Buddy is ready")).toBeInTheDocument();
+
+    act(() => setTestModelStatus("loading"));
+    expect(screen.getByText("Getting Buddy ready…")).toBeInTheDocument();
+
+    // Not loaded is a state of its own, never an error.
+    act(() => setTestModelStatus("idle"));
+    expect(screen.getByText("Buddy is resting")).toBeInTheDocument();
+    expect(screen.getByText("Loads when you start a session")).toBeInTheDocument();
+  });
+
+  it("loads the models when session setup opens, from the account's defaults", async () => {
+    const user = userEvent.setup();
+    renderInRouter(
+      <AppShell
+        defaults={{ where: "device", minutes: 45, mode: "focused" }}
+        user={guest}
+        variant="main"
+      >
+        <p>Dashboard content</p>
+      </AppShell>,
+    );
+    expect(testModelLoader.ensure).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start a session" });
+    // Chrome may have unloaded Gemini Nano: opening setup warms it again.
+    expect(testModelLoader.ensure).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByRole("textbox", { name: "Minutes" })).toHaveValue("45");
   });
 
   it("opens session setup from Start session", async () => {

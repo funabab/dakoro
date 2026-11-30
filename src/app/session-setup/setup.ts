@@ -23,8 +23,9 @@ export interface SetupDraft {
 }
 
 /**
- * The defaults both setup forms start from (PRD 9.6: Relaxed, 25 minutes,
- * this device). The account's Settings will replace them once it exists.
+ * What both setup forms start from when no account settings are given (PRD
+ * 9.6: Relaxed, 25 minutes, this device). The app passes the account's
+ * session defaults instead (PRD 9.15).
  */
 export const DEFAULT_SETUP: Omit<SetupDraft, "goal"> = {
   where: "device",

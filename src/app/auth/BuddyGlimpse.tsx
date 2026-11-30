@@ -1,5 +1,6 @@
 import { Button, Card } from "@heroui/react";
 import { useEffect, useState } from "react";
+import { prefersReducedMotion } from "~/design-system/motion";
 import { Emoji } from "../../design-system/Emoji";
 import { BuddyAvatar } from "../../landing-page/BuddyAvatar";
 import { ERI_AVATAR } from "./buddy-profile";
@@ -19,7 +20,7 @@ function clock(seconds: number) {
 export function BuddyGlimpse({ goal, className }: { goal?: string; className?: string }) {
   const [left, setLeft] = useState(24 * 60 + 12);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
     const timer = setInterval(() => setLeft((s) => (s > 0 ? s - 1 : 25 * 60)), 1000);
     return () => clearInterval(timer);
   }, []);

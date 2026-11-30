@@ -8,7 +8,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useRef, useState } from "react";
-import { setVoiceInputOff, skipVoiceInput, turnVoiceInputOn } from "~/lib/device/voice-input";
+import { setVoiceInputOff } from "~/lib/device/voice-input";
 import { InfoTip } from "../InfoTip";
 import { useWideStage } from "./DownloadStep";
 import type { DownloadPhase } from "./download-progress/shared";
@@ -38,6 +38,11 @@ export interface SpeechStepProps {
   onComplete: () => void;
   /** Asks Chrome to install the on-device pack (a click's activation matters). */
   install: () => Promise<boolean>;
+  /**
+   * The user's own choice, kept on the account (PRD 9.15): "off" when they
+   * Skip, "on" once the pack is installed.
+   */
+  onChoice?: (choice: "on" | "off") => void;
   /** Steps finished before this one, for the tracker. */
   done?: readonly FrameStepId[];
 }
@@ -51,9 +56,10 @@ export interface SpeechStepProps {
  *
  * Install, Skip and a failed install all decide the voice-input flag for the
  * rest of the app, so the mic appears only when the pack is ready. A Skip is
- * remembered on this device; Settings will offer to turn it back on.
+ * the account's choice and follows the user to their other devices; Settings
+ * offers to turn voice input back on (Models and storage).
  */
-export function SpeechStep({ onComplete, install, done }: SpeechStepProps) {
+export function SpeechStep({ onComplete, install, onChoice, done }: SpeechStepProps) {
   const size = useWideStage() ? "m" : "s";
   const [phase, setPhase] = useState<SpeechPhase>("before");
   const mounted = useRef(false);
@@ -79,7 +85,8 @@ export function SpeechStep({ onComplete, install, done }: SpeechStepProps) {
           setPhase("failed");
           return;
         }
-        turnVoiceInputOn();
+        setVoiceInputOff(false);
+        onChoice?.("on");
         setPhase("done");
       },
       (reason: unknown) => {
@@ -91,7 +98,8 @@ export function SpeechStep({ onComplete, install, done }: SpeechStepProps) {
   }
 
   function skip() {
-    skipVoiceInput();
+    setVoiceInputOff(true);
+    onChoice?.("off");
     onComplete();
   }
 

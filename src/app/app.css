@@ -48,6 +48,9 @@
 @import "@heroui/styles/components/popover.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);
 @import "@heroui/styles/components/kbd.css" layer(components);
+@import "@heroui/styles/components/switch.css" layer(components);
+@import "@heroui/styles/components/input-group.css" layer(components);
+@import "@heroui/styles/components/combo-box.css" layer(components);
 
 /* Our design-system overrides ride with the HeroUI set (same layer, right
    after it), exactly as landing.css does. */
@@ -73,6 +76,7 @@
 @import "./styles/activity.css";
 @import "./styles/achievements.css";
 @import "./styles/routines.css";
+@import "./styles/settings.css";
 
 /* The session view, once the app enters /app/session (remove the shell). */
 @import "./awards/award-badge.css";

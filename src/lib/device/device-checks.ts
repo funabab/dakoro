@@ -2,7 +2,7 @@ import type { OnboardingChecks, OnboardingStepId } from "~/app/onboarding/steps"
 import { createPromptApiAdapter, type PromptApiAdapter, type PromptApiCheck } from "./prompt-api";
 import { createSpeechAdapter, type SpeechAdapter } from "./speech";
 import { createVoiceModelAdapter, type VoiceModelAdapter } from "./voice";
-import { isVoiceInputSkipped, setVoiceInputOff } from "./voice-input";
+import { setVoiceInputOff } from "./voice-input";
 
 export interface DeviceCheckAdapters {
   promptApi?: PromptApiAdapter;
@@ -63,21 +63,18 @@ export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): Onboardi
       if (!voiceReady) steps.push("voice-download");
 
       // Unsupported means the step is skipped and voice input is off (PRD
-      // 9.1). Only a pack that can be installed asks for the step, and a user
-      // who chose Skip keeps it away on every open: Skip turns voice input
-      // off, so the step is not a missing state to nag about. A throwing
-      // check is treated the same way: speech is optional, so it cannot block.
-      // The check also settles the quality that the install and the
-      // recognition session use.
-      const skipped = isVoiceInputSkipped();
+      // 9.1). Only a pack that can be installed asks for the step. Whether
+      // the user chose Skip is the account's setting, not this device's, so
+      // the gate leaves the step out for them (PRD 9.15); this check only
+      // reports what the browser can do. A throwing check is treated like
+      // unsupported: speech is optional, so it cannot block. The check also
+      // settles the quality that the install and the recognition session use.
       try {
         const speechStatus = (await speech.check()).status;
-        if (speechStatus === "missing" && !skipped) steps.push("speech");
+        if (speechStatus === "missing") steps.push("speech");
         // `ready` is the only state in which the mic can work. A missing pack
         // stays off until the speech screen installs it and clears the flag.
-        // A Skip keeps voice input off even if Chrome reports a ready pack,
-        // and a probe never overwrites the user's own choice.
-        setVoiceInputOff(speechStatus !== "ready" || skipped);
+        setVoiceInputOff(speechStatus !== "ready");
       } catch {
         // Leave the optional speech step out and keep voice input off.
         setVoiceInputOff(true);

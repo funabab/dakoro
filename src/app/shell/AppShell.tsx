@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { env } from "~/config/runtime";
 import { useModelStatus } from "../model-status";
 import { SetupModal } from "../session-setup/SetupModal";
-import { DEFAULT_SETUP } from "../session-setup/setup";
+import { DEFAULT_SETUP, type SetupDraft } from "../session-setup/setup";
 import { useStartSession } from "../session-setup/useStartSession";
 import type { ShellUser } from "./nav";
 import { PhoneMenu } from "./PhoneMenu";
@@ -19,6 +19,8 @@ export interface AppShellProps {
    */
   variant: "fullscreen" | "main";
   user?: ShellUser;
+  /** What a new session starts from: the account's session defaults (PRD 9.15). */
+  defaults?: Omit<SetupDraft, "goal">;
   onSignOut?: () => void;
   children: ReactNode;
 }
@@ -28,7 +30,7 @@ export interface AppShellProps {
  * this component; onboarding keeps the plain fullscreen wrapper until its
  * approved frame is ported.
  */
-export function AppShell({ variant, user, onSignOut, children }: AppShellProps) {
+export function AppShell({ variant, user, defaults, onSignOut, children }: AppShellProps) {
   if (variant === "fullscreen") {
     return (
       <div className="app-shell app-shell--fullscreen">
@@ -40,7 +42,11 @@ export function AppShell({ variant, user, onSignOut, children }: AppShellProps) 
   }
 
   return (
-    <SignedInShell onSignOut={onSignOut} user={user ?? { kind: "guest" }}>
+    <SignedInShell
+      defaults={defaults ?? DEFAULT_SETUP}
+      onSignOut={onSignOut}
+      user={user ?? { kind: "guest" }}
+    >
       {children}
     </SignedInShell>
   );
@@ -57,10 +63,12 @@ export function AppShell({ variant, user, onSignOut, children }: AppShellProps) 
  */
 function SignedInShell({
   user,
+  defaults,
   onSignOut,
   children,
 }: {
   user: ShellUser;
+  defaults: Omit<SetupDraft, "goal">;
   onSignOut?: () => void;
   children: ReactNode;
 }) {
@@ -68,15 +76,19 @@ function SignedInShell({
   const model = useModelStatus();
   const online = useOnline();
   const navigate = useNavigate();
-  const { start, busy } = useStartSession();
+  const { start, busy, prepare } = useStartSession();
   const [setupOpen, setSetupOpen] = useState(false);
   const nav = {
     user,
     model,
     offline: !online,
     onSignOut,
-    onStart: () => setSetupOpen(true),
-    onSettings: () => void navigate({ to: "/app/settings", search: true }),
+    onStart: () => {
+      // Opening setup is when the models load, or warm up again (PRD 9.10).
+      prepare();
+      setSetupOpen(true);
+    },
+    onSettings: () => void navigate({ to: "/app/settings" }),
   };
 
   return (
@@ -93,7 +105,7 @@ function SignedInShell({
       <PhoneMenu {...nav} />
       <SetupModal
         busy={busy}
-        defaults={DEFAULT_SETUP}
+        defaults={defaults}
         isOpen={setupOpen}
         maxMinutes={env.VITE_MAX_SESSION_MINUTES}
         onOpenChange={setSetupOpen}

@@ -13,19 +13,19 @@ import { createActor } from "xstate";
 import { env } from "~/config/runtime";
 import { type SpeechQuality, speechCheck } from "~/lib/device/speech";
 import { isVoiceInputOff } from "~/lib/device/voice-input";
+import { appNano, appVoiceModel } from "~/lib/models/shared";
 import type { CaptionSnapshot } from "~/lib/session/captions";
 import { createSessionDeps, type SessionEnvironment } from "~/lib/session/create-session-deps";
 import { createFirestoreSessionStore } from "~/lib/session/firestore-sessions";
+import { createSessionNotifications } from "~/lib/session/notifications";
 import type { SpeechSession } from "~/lib/session/speech";
-import { createPageClock, createWorkerClock } from "~/lib/session/worker-clock";
+import { createSessionVoice } from "~/lib/session/voice";
+import { createWorkerClock } from "~/lib/session/worker-clock";
 import type { EarnedAward } from "../awards/AwardBadge";
-import {
-  type AwardEngine,
-  createDefaultAwardEngine,
-  createFakeAwardEngine,
-} from "../awards/engine";
-import { useModelStatus } from "../model-status";
+import { type AwardEngine, createDefaultAwardEngine } from "../awards/engine";
+import { appModelLoader, useModelStatus } from "../model-status";
 import type { SessionHandoff } from "../session-setup/handoff";
+import { DEFAULT_SETTINGS, type Settings, VOICE_SPEED_RATE } from "../settings/settings";
 import { useOnline } from "../shell/useOnline";
 import { BuddyWindow, ISSUE_TEXT, NUDGE_TEXT } from "./BuddyWindow";
 import {
@@ -40,11 +40,6 @@ import {
 } from "./copy";
 import { type EndPhase, EndScreen } from "./EndScreen";
 import type { EndStep } from "./end";
-import {
-  createFakeSessionBridge,
-  createFakeSessionRun,
-  type FakeSessionScenario,
-} from "./fake-session";
 import { DEFAULT_SESSION_SETTINGS, sessionConfigFromEnv } from "./machine/config";
 import { createSessionMachine } from "./machine/machine";
 import type {
@@ -343,9 +338,15 @@ export interface SessionScreenProps {
   config?: SessionConfig;
   /** Test seam: the user's settings snapshot. */
   settings?: SessionSettings;
-  /** Development scenario; only reachable with `?fakeSession=` when the fakes are on. */
-  scenario?: FakeSessionScenario | null;
-  /** Fake scenario input, for tests. */
+  /**
+   * The account's settings (PRD 9.15). They are read once, when the session
+   * starts, and stay fixed for it: a change made during the session applies
+   * from the next one (PRD 9.4).
+   */
+  account?: Settings;
+  /** Test seam: the clock XState's delays run on; the Worker clock by default. */
+  createClock?: () => ReturnType<typeof createWorkerClock>;
+  /** Test seam: another session already holds the slot. */
   anotherSessionActive?: boolean;
   modelLoading?: boolean;
   notifyOff?: boolean;
@@ -363,7 +364,8 @@ interface ScreenRun {
   config: SessionConfig;
   settings: SessionSettings;
   input: SessionInput;
-  fake: ReturnType<typeof createFakeSessionRun> | null;
+  /** The account's settings as they were when the session started. */
+  account: Settings;
   awardEngine: AwardEngine;
   /** An injected environment: its speech adapter already knows its pack. */
   external: boolean;
@@ -374,21 +376,25 @@ interface ScreenRun {
 
 function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun {
   const setup = handoff.setup;
-  const base = props.config ?? sessionConfigFromEnv(env);
-  const fake =
-    __E2E_FAKES__ && props.scenario ? createFakeSessionRun(props.scenario, setup, base) : null;
-  const config = fake?.config ?? base;
+  const config = props.config ?? sessionConfigFromEnv(env);
+  // A snapshot: the settings in force at the start stay fixed (PRD 9.4).
+  const account: Settings = { ...(props.account ?? DEFAULT_SETTINGS) };
+  // The mic needs both: the user wants voice input, and Chrome's speech pack
+  // can run in this browser (PRD 9.8).
   const voiceInputOff =
     props.voiceAvailable === false
       ? true
-      : fake
-        ? props.scenario === "no-voice"
-        : isVoiceInputOff();
-  const quality: { current: SpeechQuality | undefined } = {
-    current: fake ? (voiceInputOff ? undefined : "command") : undefined,
-  };
+      : props.voiceAvailable === true
+        ? false
+        : account.voiceInput === "off" || isVoiceInputOff();
+  const quality: { current: SpeechQuality | undefined } = { current: undefined };
   const settings: SessionSettings = {
     ...DEFAULT_SESSION_SETTINGS,
+    defaultExtensionMinutes: account.extensionMinutes,
+    autoOpenPip: account.autoPip,
+    speaksAloud: account.speaksAloud,
+    buddyVoice: account.voice,
+    musicTrack: account.musicTrack,
     ...props.settings,
     defaultDurationMinutes: setup.minutes,
     defaultMode: setup.mode ?? "relaxed",
@@ -398,9 +404,6 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
   let environment: SessionEnvironment;
   if (props.createEnvironment) {
     environment = props.createEnvironment(events.sink);
-  } else if (fake) {
-    fake.environment.connect(events.sink);
-    environment = fake.environment;
   } else {
     environment = createSessionDeps({
       config,
@@ -408,6 +411,16 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
         store: createFirestoreSessionStore(),
         heartbeatTimeoutMs: env.VITE_HEARTBEAT_TIMEOUT_SECONDS * 1000,
       },
+      // The app's one Nano client and one voice model (TECH-STACK 7.1): the
+      // model loader has usually loaded both already (PRD 9.10).
+      nano: appNano(),
+      voice: createSessionVoice({
+        load: () => appVoiceModel().load(),
+        sharedModel: true,
+        voice: () => (account.voice === DEFAULT_SETTINGS.voice ? undefined : account.voice),
+        rate: () => VOICE_SPEED_RATE[account.voiceSpeed],
+      }),
+      notifications: createSessionNotifications({ silent: !account.notificationSound }),
       speechQuality: () => quality.current,
       spokenReplyLimitSeconds: config.spokenReplyLimitSeconds,
       speaksAloud: () => settings.speaksAloud,
@@ -419,25 +432,22 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
     events,
     config,
     settings,
+    account,
     input: {
       config,
       settings,
       online: typeof navigator === "undefined" ? true : navigator.onLine,
-      anotherSessionActive: props.anotherSessionActive ?? fake?.anotherSessionActive ?? false,
+      anotherSessionActive: props.anotherSessionActive ?? false,
       attention: {
         tabVisible: typeof document === "undefined" ? true : document.visibilityState !== "hidden",
         pipOpen: false,
       },
     },
-    fake,
-    awardEngine:
-      props.awards ??
-      (fake ? createFakeAwardEngine({ session: fake.awards }) : createDefaultAwardEngine()),
+    awardEngine: props.awards ?? createDefaultAwardEngine(),
     external: props.createEnvironment !== undefined,
     quality,
     voiceInputOff,
-    notifyOff:
-      props.notifyOff ?? fake?.notifyOff ?? environment.notifications.permission() !== "granted",
+    notifyOff: props.notifyOff ?? environment.notifications.permission() !== "granted",
   };
 }
 
@@ -457,7 +467,8 @@ function SessionRunner({
   createEnvironment,
   config,
   settings,
-  scenario = null,
+  account,
+  createClock,
   anotherSessionActive,
   modelLoading: forceLoading,
   notifyOff,
@@ -476,7 +487,7 @@ function SessionRunner({
         createEnvironment,
         config,
         settings,
-        scenario,
+        account,
         anotherSessionActive,
         modelLoading: forceLoading,
         notifyOff,
@@ -490,9 +501,8 @@ function SessionRunner({
   // Every XState delay (time up, idle, heartbeat, end prompts, timeouts) runs
   // on the Worker clock, so Chrome's hidden-tab throttling cannot stretch it
   // (TECH-STACK 5.1, 7.3). The clock falls back to page timers where Workers
-  // are unavailable. A fake scenario runs on page timers instead: it is a
-  // test or demo, and Playwright's installed clock cannot drive a Worker.
-  const [sessionClock] = useState(() => (run.fake ? createPageClock() : createWorkerClock()));
+  // are unavailable.
+  const [sessionClock] = useState(() => (createClock ?? createWorkerClock)());
   const [actor] = useState(() =>
     createActor(createSessionMachine(run.environment), {
       clock: sessionClock,
@@ -516,13 +526,16 @@ function SessionRunner({
   const captions = useCaptions(run.environment);
   const online = useOnline();
   const model = useModelStatus();
-  const modelLoading = forceLoading ?? run.fake?.modelLoading ?? model === "loading";
-  const [music, setMusic] = useState<MusicState>({ on: false, volume: 40 });
+  const modelLoading = forceLoading ?? model === "loading";
+  // The music control starts from the account's defaults and then works
+  // live, for this session only (PRD 9.4, 9.17).
+  const [music, setMusic] = useState<MusicState>({
+    on: run.account.music,
+    volume: run.account.musicVolume,
+  });
   useSessionMusic(music, run.settings.musicTrack, musicStage(phase));
   const [started, setStarted] = useState(false);
-  const [voiceReady, setVoiceReady] = useState(
-    run.fake || run.external ? !run.voiceInputOff : false,
-  );
+  const [voiceReady, setVoiceReady] = useState(run.external ? !run.voiceInputOff : false);
   const [endStep, setEndStep] = useState<EndStep>("message");
   const [earned, setEarned] = useState<readonly EarnedAward[] | null>(null);
   const [awardsLoading, setAwardsLoading] = useState(false);
@@ -543,7 +556,7 @@ function SessionRunner({
   // The real speech pack's quality is probed once; the mic appears only
   // when Chrome can recognise speech on this computer.
   useEffect(() => {
-    if (run.fake || run.external || run.voiceInputOff) return;
+    if (run.external || run.voiceInputOff) return;
     let active = true;
     void speechCheck().then((result) => {
       if (!active) return;
@@ -560,6 +573,7 @@ function SessionRunner({
   // followed by a setup in the same tick as the same mount, and only dispose
   // when no setup comes back. The timer is the one commit boundary.
   const began = useRef(false);
+  const releaseModels = useRef<(() => void) | null>(null);
   const disposeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useLayoutEffect(() => {
     if (disposeTimer.current !== null) {
@@ -570,6 +584,11 @@ function SessionRunner({
       began.current = true;
       const send = (event: SessionEvent) => actor.send(event);
       run.events.connect(send);
+      // The session uses the models from here to its end, so they are loaded
+      // now (a routine join has no setup step to do it) and never unloaded
+      // while Buddy is watching (PRD 9.10).
+      releaseModels.current = appModelLoader().hold();
+      void appModelLoader().ensure();
       actor.start();
       run.events.flush();
       if (handoff.kind === "routine") {
@@ -596,6 +615,8 @@ function SessionRunner({
         actor.stop();
         sessionClock.dispose();
         run.environment.dispose();
+        releaseModels.current?.();
+        releaseModels.current = null;
       }, 0);
     };
   }, [actor, handoff, run.environment, run.events, sessionClock, setup]);
@@ -747,7 +768,11 @@ function SessionRunner({
     who: "buddy",
     text: buddyIntro(setup, voiceReady, run.notifyOff, run.config.focusedOffTaskSeconds),
   };
-  const liveReply = captions.live ? captions.text : null;
+  // "Show Buddy's words while it speaks" (PRD 9.9): with it off, the words
+  // wait until Buddy has said them. With speech off they are the only way to
+  // follow Buddy, so they always stream.
+  const showWords = run.account.captions || !run.settings.speaksAloud;
+  const liveReply = captions.live && showWords ? captions.text : null;
   const replyText = liveReply ?? context.buddyReply;
   const replyTurn: Turn | null = replyText ? { id: "reply", who: "buddy", text: replyText } : null;
   const shareProblemLine =
@@ -876,29 +901,6 @@ function SessionRunner({
     ));
   });
 
-  // The browser tests drive frames, the share's end and the slot by hand.
-  useEffect(() => {
-    if (!__E2E_FAKES__ || !run.fake) return;
-    window.__sessionFake = createFakeSessionBridge(
-      run.fake.environment,
-      () => actor.getSnapshot().value,
-      () => {
-        const current = actor.getSnapshot().context;
-        return {
-          place: current.place,
-          mode: current.mode,
-          setupProblem: current.setupProblem,
-        };
-      },
-      // The streaming-end scenario holds a chunk until the bridge releases it;
-      // without this the e2e could not tell End from simply never releasing.
-      run.fake.releaseStream ?? undefined,
-    );
-    return () => {
-      delete window.__sessionFake;
-    };
-  }, [actor, run.fake]);
-
   if (!started) return null;
 
   if (phase === "in-progress") {
@@ -945,7 +947,7 @@ function SessionRunner({
   }
 
   if (phase === "ending" || phase === "saving" || phase === "finished") {
-    const back = () => void navigate({ to: "/app/dashboard", search: true });
+    const back = () => void navigate({ to: "/app/dashboard" });
     if (phase === "finished" && context.outcome === "cancelled") {
       return (
         <SessionNotice
@@ -1018,7 +1020,9 @@ function SessionRunner({
   // finishing and its first audio, the stage would otherwise fall back to
   // the intro text while the Share button is already up.
   const thinking =
-    phase === "starting" || (captions.text.length === 0 && (phase === "reply" || captions.live));
+    phase === "starting" ||
+    (captions.live && !showWords) ||
+    (captions.text.length === 0 && (phase === "reply" || captions.live));
 
   return (
     <>
@@ -1092,10 +1096,7 @@ function LeaveSessionDialog({
 
 function BackToDashboard({ onNavigate }: { onNavigate: ReturnType<typeof useNavigate> }) {
   return (
-    <Button
-      onPress={() => void onNavigate({ to: "/app/dashboard", search: true })}
-      variant="secondary"
-    >
+    <Button onPress={() => void onNavigate({ to: "/app/dashboard" })} variant="secondary">
       Back to dashboard
     </Button>
   );

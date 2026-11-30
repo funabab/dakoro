@@ -1,12 +1,17 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeSessionEnvironment, type FakeSessionEnvironment } from "~/lib/session/fakes";
-import { createFakeAwardEngine, SAMPLE_AWARDS } from "../awards/engine";
+import { createFakeAwardEngine, SAMPLE_AWARDS } from "#test/award-fakes";
+import { FakeAudio } from "#test/fake-audio";
+import { resetTestModelLoader, setTestModelStatus, testModelLoader } from "#test/model-status";
+import {
+  createFakeSessionEnvironment,
+  type FakeSessionEnvironment,
+  fakeSessionConfig,
+} from "#test/session-fakes";
+import { DEFAULT_SETTINGS } from "../settings/settings";
 import { BuddyWindow } from "./BuddyWindow";
-import { fakeSessionConfig } from "./fake-session";
 import { DEFAULT_SESSION_CONFIG } from "./machine/config";
-import { FakeAudio } from "./music/fake-audio";
 import { type SessionEnvironmentFactory, SessionScreen } from "./SessionScreen";
 import type { SessionSetup } from "./types";
 
@@ -33,6 +38,10 @@ const leaveMock = vi.hoisted(() => {
     },
   };
 });
+
+// The real module owns the app's model loader, which reaches for Gemini Nano
+// and the voice model; the screen only asks it to load and to hold.
+vi.mock("../model-status", async () => (await import("#test/model-status")).modelStatusModule);
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -124,6 +133,7 @@ function renderSession(
 
 beforeEach(() => {
   clockNow = 0;
+  resetTestModelLoader();
 });
 
 afterEach(() => {
@@ -307,34 +317,6 @@ describe("the intro", () => {
     expect(await screen.findByRole("heading", { name: "Session closed" })).toBeVisible();
     expect(environment.captions.getSnapshot()).toEqual({ text: "", live: false });
     hold.resolve();
-  });
-
-  it("releases the stream held for the End test through the browser bridge", async () => {
-    const user = userEvent.setup();
-    render(
-      <SessionScreen
-        config={CONFIG}
-        handoff={{ kind: "setup", setup: DEVICE }}
-        scenario="streaming-end"
-      />,
-    );
-    await screen.findByRole("heading", { name: "Session with Buddy" });
-
-    await user.type(screen.getByRole("textbox", { name: "Your plan" }), "read chapter 4");
-    await user.click(screen.getByRole("button", { name: "Send" }));
-
-    // The scenario holds the second sentence until the bridge releases it, so
-    // the e2e can tell End stopping the reply from the chunk never arriving.
-    await waitFor(() =>
-      expect(window.__sessionFake?.voiceQueued()).toEqual(["So that's the plan."]),
-    );
-    act(() => window.__sessionFake?.releaseStream());
-    await waitFor(() =>
-      expect(window.__sessionFake?.voiceQueued()).toEqual([
-        "So that's the plan.",
-        "Share your whole screen and I'll start.",
-      ]),
-    );
   });
 
   it("keeps End and Share screen usable while the reply waits for its first audio", async () => {
@@ -896,6 +878,129 @@ describe("offline sessions", () => {
       place: "offline",
       mode: null,
     });
+  });
+});
+
+describe("the account's settings (PRD 9.4, 9.15)", () => {
+  it("starts the music from the account's default, at its volume", async () => {
+    FakeAudio.made = [];
+    vi.stubGlobal("Audio", FakeAudio);
+    try {
+      const user = userEvent.setup();
+      renderSession(DEVICE, fakeEnvironment(), {
+        account: { ...DEFAULT_SETTINGS, music: true, musicVolume: 70, musicTrack: "guitar" },
+      });
+      await screen.findByRole("heading", { name: "Session with Buddy" });
+      await user.click(screen.getByRole("button", { name: "Skip" }));
+      await user.click(await screen.findByRole("button", { name: "Share screen" }));
+      await screen.findByRole("button", { name: "Open Buddy window" });
+
+      // No press on the music control: the default is already on.
+      await waitFor(() => expect(FakeAudio.made.some((audio) => !audio.paused)).toBe(true));
+      expect(screen.getByRole("button", { name: "Calming music" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(FakeAudio.made.some((audio) => audio.src.includes("guitar"))).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("leaves the music off unless the account turned it on", async () => {
+    renderSession(DEVICE, fakeEnvironment());
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    expect(screen.getByRole("button", { name: "Calming music" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("has no mic for an account that turned voice input off, even with the pack here", async () => {
+    renderSession(DEVICE, fakeEnvironment(), {
+      account: { ...DEFAULT_SETTINGS, voiceInput: "off" },
+    });
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    expect(screen.queryByRole("button", { name: "Say it" })).toBeNull();
+    // Buddy only mentions the input that is available (PRD 9.4).
+    expect(screen.getByText(/Type it in the message box\./)).toBeVisible();
+  });
+
+  it("keeps Buddy's words back until they are said when captions are off", async () => {
+    const user = userEvent.setup();
+    const environment = fakeEnvironment({
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: "Nice plan. Go get lesson 4.",
+        stream: { chunks: ["Nice plan. ", "Go get lesson 4. "] },
+      },
+      voice: { manual: true },
+    });
+    renderSession(DEVICE, environment, { account: { ...DEFAULT_SETTINGS, captions: false } });
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    await user.type(screen.getByRole("textbox", { name: "Your plan" }), "read chapter 4");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(environment.spoken).toEqual(["Nice plan.", "Go get lesson 4."]));
+
+    // The first line is playing: with captions on it would be on screen now.
+    act(() => environment.voice.playNext());
+    await waitFor(() => expect(environment.captions.getSnapshot().live).toBe(true));
+    expect(screen.queryByText("Nice plan.")).toBeNull();
+    expect(screen.getByText("Buddy is thinking")).toBeInTheDocument();
+
+    // Once Buddy has said it all, the words stay as the record of the turn.
+    act(() => environment.voice.playNext());
+    act(() => environment.voice.playNext());
+    expect(await screen.findByText("Nice plan. Go get lesson 4.")).toBeVisible();
+  });
+
+  it("keeps the settings it started with when they change mid-session", async () => {
+    const environment = fakeEnvironment();
+    const view = renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    expect(screen.getByRole("button", { name: "Say it" })).toBeVisible();
+
+    // Settings changed in another tab apply from the next session (PRD 9.4).
+    view.rerender(
+      <SessionScreen
+        account={{ ...DEFAULT_SETTINGS, voiceInput: "off", music: true }}
+        config={CONFIG}
+        createEnvironment={factoryFor(environment)}
+        handoff={{ kind: "setup", setup: DEVICE }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Say it" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Calming music" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+});
+
+describe("the models during a session (PRD 9.10)", () => {
+  it("loads them at the start and holds them until the session leaves", async () => {
+    const release = vi.fn();
+    testModelLoader.hold.mockReturnValue(release);
+    const view = renderSession(DEVICE, fakeEnvironment());
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+
+    // A routine join has no setup step, so the session itself asks.
+    expect(testModelLoader.ensure).toHaveBeenCalledTimes(1);
+    expect(testModelLoader.hold).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+
+    view.unmount();
+    await waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+  });
+
+  it("shows a loading state, never an error, while they load", async () => {
+    setTestModelStatus("loading");
+    renderSession(DEVICE, fakeEnvironment());
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    expect(screen.getByText("Getting Buddy ready on this computer")).toBeVisible();
+
+    act(() => setTestModelStatus("ready"));
+    expect(await screen.findByRole("textbox", { name: "Your plan" })).toBeVisible();
   });
 });
 

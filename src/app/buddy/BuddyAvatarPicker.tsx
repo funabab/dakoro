@@ -1,12 +1,13 @@
 import { ListBox, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { type UIEvent, useEffect, useMemo, useRef, useState } from "react";
-import { showCreditOnlyAvatarStyles } from "~/config/runtime";
+import { prefersReducedMotion } from "~/design-system/motion";
 import { ERI_ART } from "../eri-art";
 import {
   BUDDY_STYLES,
   type BuddyAvatarChoice,
   type BuddyStyleId,
   drawAvatar,
+  SHIP_CREDIT_STYLES,
   seedAt,
   styleFace,
   useBuddyStyle,
@@ -27,14 +28,14 @@ const ERI = ERI_ART["eri-head-calm"];
 export function BuddyAvatarPicker({
   value,
   onChange,
-  allowCreditStyles = showCreditOnlyAvatarStyles,
+  allowCreditStyles = SHIP_CREDIT_STYLES,
 }: {
   value: BuddyAvatarChoice;
   onChange: (avatar: BuddyAvatarChoice) => void;
   /**
-   * Whether the styles that need a credit (CC BY 4.0) are offered. Production
-   * leaves them out until the credits page exists (TECH-STACK 4); development
-   * shows them, and a test can pin either list.
+   * Whether the styles that need a credit (CC BY 4.0) are offered. They are,
+   * while the credits page names their artists (`config/credit-styles.ts`);
+   * a test can pin either list.
    */
   allowCreditStyles?: boolean;
 }) {
@@ -168,7 +169,7 @@ function useStyleRail(styleId: BuddyStyleId) {
     const before = at.left - room - from.left;
     const after = at.right + room - from.right;
     const move = before < 0 ? before : Math.max(after, 0);
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = prefersReducedMotion();
     if (move) box.scrollBy({ left: move, behavior: shown.current && !calm ? "smooth" : "instant" });
     shown.current = true;
   }, [styleId]);

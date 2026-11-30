@@ -60,6 +60,12 @@ function OnboardingRoute() {
         <SpeechStep
           done={done}
           install={gate.device.installSpeechPack}
+          onChoice={(voiceInput) => {
+            if (gate.settings.voiceInput === voiceInput) return;
+            void gate.saveSettings({ voiceInput }).catch((error: unknown) => {
+              console.error("Dakoro couldn't save the voice input choice.", error);
+            });
+          }}
           onComplete={() => gate.completeStep("speech")}
         />
       );

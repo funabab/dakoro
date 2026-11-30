@@ -5,8 +5,7 @@
  * HeroUI prelude only (base, theme, utilities). Component styles are NOT
  * global: the full @heroui/styles sheet ships ~430 KB of component CSS for
  * every component, so each route imports just the component styles it
- * uses — see landing.css for the landing set. The design-system showcase
- * (dev only) imports the full sheet itself.
+ * uses — see landing.css for the landing set and app.css for the app's.
  */
 @import "@heroui/styles/base" layer(base);
 @import "@heroui/styles/base/scrollbar.css" layer(base);
@@ -67,6 +66,25 @@
     color: var(--accent-foreground);
     background: var(--accent);
   }
+}
+
+/* The account's "Reduce motion: Always" (PRD 9.15): Settings sets
+   `data-motion="reduce"` on <html>, and every animation and transition
+   then lands at once, exactly as under the system's own preference. The
+   scripted motion (confetti, emoji, springs) asks `design-system/motion.ts`. */
+@layer base {
+  /* biome-ignore-start lint/complexity/noImportantStyles: the setting must win over every component's own animation and transition, as the system preference does. */
+  html[data-motion="reduce"] *,
+  html[data-motion="reduce"] *::before,
+  html[data-motion="reduce"] *::after {
+    animation-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* biome-ignore-end lint/complexity/noImportantStyles: see above. */
 }
 
 @layer components {

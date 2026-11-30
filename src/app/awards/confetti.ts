@@ -1,13 +1,8 @@
 import { useEffect, useRef } from "react";
+import { prefersReducedMotion } from "../../design-system/motion";
 
 /** Plum & Peel: the accent plum, a lighter plum, peel, honey gold and paper. */
 const COLOURS = ["#6236b0", "#b79cff", "#e87a4d", "#ecbd3f", "#faf0e6"];
-
-function prefersReducedMotion() {
-  // No `matchMedia` (tests) counts as reduced: nothing is drawn.
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 /**
  * One short confetti burst behind an award presentation (owner,
@@ -18,7 +13,8 @@ function prefersReducedMotion() {
  * first inside `host` so the host's content paints above it; the canvas
  * takes no pointer events and no space. When the last piece has fallen
  * the instance is reset, the canvas removed and the reference dropped.
- * Under reduced motion nothing is loaded or drawn.
+ * Under reduced motion (the system's, or the account's "Always" setting)
+ * nothing is loaded or drawn.
  *
  * Returns a function that stops and cleans up early (the dialog closed).
  */

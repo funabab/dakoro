@@ -1,8 +1,11 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakeSessionEnvironment, type FakeSessionEnvironment } from "~/lib/session/fakes";
-import { fakeSessionConfig } from "./fake-session";
+import {
+  createFakeSessionEnvironment,
+  type FakeSessionEnvironment,
+  fakeSessionConfig,
+} from "#test/session-fakes";
 import { DEFAULT_SESSION_CONFIG } from "./machine/config";
 import { SessionScreen } from "./SessionScreen";
 import type { SessionSetup } from "./types";
@@ -16,8 +19,9 @@ interface RecordedClock {
 
 const clockMock = vi.hoisted(() => ({
   created: [] as RecordedClock[],
-  page: [] as RecordedClock[],
 }));
+
+vi.mock("../model-status", async () => (await import("#test/model-status")).modelStatusModule);
 
 vi.mock("~/lib/session/worker-clock", async (importOriginal) => {
   const actual = await importOriginal<typeof import("~/lib/session/worker-clock")>();
@@ -36,21 +40,6 @@ vi.mock("~/lib/session/worker-clock", async (importOriginal) => {
         delays,
       };
       clockMock.created.push(clock);
-      return clock;
-    },
-    createPageClock: () => {
-      const delays: number[] = [];
-      let nextId = 1;
-      const clock: RecordedClock = {
-        setTimeout: vi.fn((_callback: () => void, delayMs: number) => {
-          delays.push(delayMs);
-          return nextId++;
-        }),
-        clearTimeout: vi.fn(),
-        dispose: vi.fn(),
-        delays,
-      };
-      clockMock.page.push(clock);
       return clock;
     },
   };
@@ -102,7 +91,6 @@ function renderSession(environment: FakeSessionEnvironment) {
 afterEach(() => {
   cleanup();
   clockMock.created.length = 0;
-  clockMock.page.length = 0;
 });
 
 describe("the session screen's timer clock", () => {
@@ -120,22 +108,6 @@ describe("the session screen's timer clock", () => {
     // Time up and the idle nudge were scheduled on this clock, not the page's.
     expect(clock?.delays).toContain(25 * 60_000);
     expect(clock?.delays).toContain(120_000);
-  });
-
-  it("runs a fake scenario on the page clock a test's clock can drive", async () => {
-    render(
-      <SessionScreen
-        config={CONFIG}
-        handoff={{ kind: "setup", setup: DEVICE }}
-        scenario="default"
-      />,
-    );
-    await screen.findByRole("heading", { name: "Session with Buddy" });
-
-    // Playwright's installed clock does not reach a Worker, so fake
-    // scenarios keep their delays on the page (TECH-STACK 7.3).
-    expect(clockMock.page).toHaveLength(1);
-    expect(clockMock.created).toHaveLength(0);
   });
 
   it("disposes the Worker clock when the screen unmounts", async () => {

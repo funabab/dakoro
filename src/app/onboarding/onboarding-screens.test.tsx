@@ -1,14 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakePromptApi, createFakeSpeech, createFakeVoiceModel } from "~/lib/device/fakes";
+import { createFakePromptApi, createFakeSpeech, createFakeVoiceModel } from "#test/device-fakes";
 import { VOICE_NOT_CACHED_MESSAGE, VOICE_SAVE_FAILED_MESSAGE } from "~/lib/device/voice";
-import {
-  isVoiceInputOff,
-  isVoiceInputSkipped,
-  skipVoiceInput,
-  turnVoiceInputOn,
-} from "~/lib/device/voice-input";
+import { isVoiceInputOff, setVoiceInputOff } from "~/lib/device/voice-input";
 import { type BuddyProfile, DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import { BuddySetupStep } from "./BuddySetupStep";
 import { CannotRunNanoStep, isClearlyUnsupportedPlatform } from "./CannotRunNanoStep";
@@ -30,12 +25,12 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  turnVoiceInputOn();
+  setVoiceInputOff(false);
 });
 
 afterEach(() => {
   cleanup();
-  turnVoiceInputOn();
+  setVoiceInputOff(false);
 });
 
 describe("PromptApiMissingStep", () => {
@@ -308,42 +303,46 @@ describe("SpeechStep", () => {
     const user = userEvent.setup();
     const fake = createFakeSpeech({ status: "missing" });
     const onComplete = vi.fn();
-    skipVoiceInput();
+    const onChoice = vi.fn();
+    setVoiceInputOff(true);
 
-    render(<SpeechStep install={fake.install} onComplete={onComplete} />);
+    render(<SpeechStep install={fake.install} onChoice={onChoice} onComplete={onComplete} />);
     expect(screen.getByRole("button", { name: "About Your voice" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Install" }));
 
     expect(await screen.findByText("All set. Voice input is on.")).toBeInTheDocument();
     expect(fake.installs).toBe(1);
     expect(isVoiceInputOff()).toBe(false);
-    expect(isVoiceInputSkipped()).toBe(false);
+    // The choice is the account's, so an earlier Skip is undone everywhere.
+    expect(onChoice).toHaveBeenCalledExactlyOnceWith("on");
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(onComplete).toHaveBeenCalledOnce();
   });
 
-  it("skips after a failed install and turns voice input off", async () => {
+  it("skips after a failed install and turns voice input off on the account", async () => {
     const user = userEvent.setup();
     const onComplete = vi.fn();
+    const onChoice = vi.fn();
 
-    render(<SpeechStep install={async () => false} onComplete={onComplete} />);
+    render(<SpeechStep install={async () => false} onChoice={onChoice} onComplete={onComplete} />);
     await user.click(screen.getByRole("button", { name: "Install" }));
     await user.click(await screen.findByRole("button", { name: "Skip" }));
 
     expect(onComplete).toHaveBeenCalledOnce();
     expect(isVoiceInputOff()).toBe(true);
-    expect(isVoiceInputSkipped()).toBe(true);
+    expect(onChoice).toHaveBeenCalledExactlyOnceWith("off");
   });
 
   it("shows the approved failure line and lets the user try again", async () => {
     const user = userEvent.setup();
+    const onChoice = vi.fn();
     const fake = createFakeSpeech({
       status: "missing",
       installError: new DOMException("Needs a click", "NotAllowedError"),
     });
 
-    render(<SpeechStep install={fake.install} onComplete={vi.fn()} />);
+    render(<SpeechStep install={fake.install} onChoice={onChoice} onComplete={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Install" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -353,7 +352,7 @@ describe("SpeechStep", () => {
     expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
     expect(isVoiceInputOff()).toBe(true);
     // A failed install is not the user's Skip, so the step can come back.
-    expect(isVoiceInputSkipped()).toBe(false);
+    expect(onChoice).not.toHaveBeenCalled();
   });
 
   it("can retry after a failure and finish", async () => {

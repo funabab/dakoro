@@ -1,11 +1,6 @@
-import {
-  type MotionValue,
-  useMotionValue,
-  useMotionValueEvent,
-  useReducedMotion,
-  useSpring,
-} from "motion/react";
+import { type MotionValue, useMotionValue, useMotionValueEvent, useSpring } from "motion/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useReducedMotion } from "~/design-system/motion";
 
 /**
  * Where a model download is. Chrome reports only a 0–1 fraction, so the

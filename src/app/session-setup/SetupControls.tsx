@@ -118,8 +118,11 @@ export function ChoiceRow<Key extends string>({
 export function DurationPicker({
   minutes,
   maxMinutes,
+  label = "How long",
   onChange,
 }: {
+  /** What the slider sets, for assistive tech: "How long", "More time". */
+  label?: string;
   minutes: number;
   maxMinutes: number;
   onChange: (minutes: number) => void;
@@ -142,7 +145,7 @@ export function DurationPicker({
     <div className="setup-time">
       <div className="setup-time__slider">
         <Slider
-          aria-label="How long"
+          aria-label={label}
           maxValue={steps.length - 1}
           minValue={0}
           onChange={(index) => onChange(steps[index as number] ?? minutes)}

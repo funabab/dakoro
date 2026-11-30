@@ -9,11 +9,13 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import type { UserRecord } from "../auth/user-record";
 import type { OnboardingChecks, OnboardingStepId, PromptApiStatus } from "../onboarding/steps";
+import { DEFAULT_SETTINGS, type Settings } from "../settings/settings";
 import { AppGate, AppGateProvider, useAppGate } from "./AppGate";
 
 const auth = vi.hoisted(() => {
@@ -51,6 +53,24 @@ vi.mock("../auth/user-record", () => ({
   detectTimeZone: () => "Africa/Lagos",
   readUserRecord: vi.fn(),
   saveBuddyProfile: vi.fn(),
+  saveSettings: vi.fn(),
+  changeTimeZone: vi.fn(),
+}));
+// The gate also starts the model loader and the app-open checks for a
+// signed-in account. Both reach for the device and Firestore, and both have
+// their own tests; here they only record that the gate asked.
+const loading = vi.hoisted(() => ({ settings: [] as unknown[], opens: [] as unknown[] }));
+vi.mock("../model-status", () => ({
+  useModelLoading: (settings: unknown) => {
+    loading.settings.push(settings);
+  },
+  useModelStatus: () => "ready",
+  appModelLoader: () => ({ ensure: async () => true, hold: () => () => undefined }),
+}));
+vi.mock("../app-open", () => ({
+  useAppOpen: (options: unknown) => {
+    loading.opens.push(options);
+  },
 }));
 
 const BUDDY = {
@@ -58,8 +78,23 @@ const BUDDY = {
   avatar: { kind: "dicebear", style: "bottts", seed: "dot" },
 } as const;
 
-function account({ withBuddy = true }: { withBuddy?: boolean } = {}): UserRecord {
-  return { timeZone: "Africa/Lagos", createdAt: null, ...(withBuddy ? { buddy: BUDDY } : {}) };
+function account({
+  withBuddy = true,
+  settings = {},
+  ...rest
+}: Omit<Partial<UserRecord>, "settings"> & {
+  withBuddy?: boolean;
+  settings?: Partial<Settings>;
+} = {}): UserRecord {
+  return {
+    timeZone: "Africa/Lagos",
+    createdAt: null,
+    settings: { ...DEFAULT_SETTINGS, ...settings },
+    zoneHistory: [],
+    timeZoneChangedAt: null,
+    ...(withBuddy ? { buddy: BUDDY } : {}),
+    ...rest,
+  };
 }
 
 function signInAs(uid: string, state: "guest" | "google" = "google") {
@@ -440,14 +475,211 @@ describe("AppGateProvider", () => {
   });
 });
 
-describe("AppGate", () => {
-  it("keeps the query string across gate redirects", async () => {
-    const { paths } = renderGateRouter({ initialPath: "/app?fakeChecks=all-ok" });
+/** Reads and changes the account's settings the way Settings does. */
+function SettingsProbe({ onError }: { onError?: (error: unknown) => void }) {
+  const gate = useAppGate();
+  return (
+    <div>
+      <p data-testid="step">{gate.step ? JSON.stringify(gate.step) : "none"}</p>
+      <p data-testid="theme">{gate.settings.theme}</p>
+      <p data-testid="minutes">{gate.settings.defaultMinutes}</p>
+      <p data-testid="voice-input">{gate.settings.voiceInput}</p>
+      <p data-testid="zone">{gate.zone.zone}</p>
+      <p data-testid="zone-in-force">{gate.timeZone}</p>
+      <p data-testid="zone-history">{gate.zone.history.length}</p>
+      <button
+        onClick={() => void gate.saveSettings({ theme: "dark" }).catch((e) => onError?.(e))}
+        type="button"
+      >
+        Dark
+      </button>
+      <button
+        onClick={() => void gate.saveSettings({ defaultMinutes: 45 }).catch((e) => onError?.(e))}
+        type="button"
+      >
+        Forty-five
+      </button>
+      <button
+        onClick={() => void gate.changeTimeZone("Asia/Tokyo").catch((e) => onError?.(e))}
+        type="button"
+      >
+        Tokyo
+      </button>
+    </div>
+  );
+}
 
-    await screen.findByRole("heading", { name: "Sign in screen" });
-    expect(paths.at(-1)).toBe("/app/sign-in?fakeChecks=all-ok");
+describe("the account's settings in the gate (PRD 9.15)", () => {
+  function renderSettings(
+    props: Partial<React.ComponentProps<typeof AppGateProvider>> & {
+      onError?: (error: unknown) => void;
+    } = {},
+  ) {
+    const { onError, ...provider } = props;
+    return render(
+      <AppGateProvider checks={checks()} readAccount={async () => account()} {...provider}>
+        <SettingsProbe onError={onError} />
+      </AppGateProvider>,
+    );
+  }
+
+  it("gives every screen the account's stored settings", async () => {
+    signInAs("alice");
+    renderSettings({
+      readAccount: async () => account({ settings: { theme: "light", defaultMinutes: 45 } }),
+    });
+    await expectStep('{"kind":"dashboard"}');
+    expect(screen.getByTestId("theme")).toHaveTextContent("light");
+    expect(screen.getByTestId("minutes")).toHaveTextContent("45");
   });
 
+  it("shows a change at once and writes the whole map to the account", async () => {
+    const user = userEvent.setup();
+    const writeSettings = vi.fn(async () => undefined);
+    signInAs("alice");
+    renderSettings({ writeSettings });
+    await expectStep('{"kind":"dashboard"}');
+
+    await user.click(screen.getByRole("button", { name: "Dark" }));
+    expect(screen.getByTestId("theme")).toHaveTextContent("dark");
+    await waitFor(() => expect(writeSettings).toHaveBeenCalledTimes(1));
+    expect(writeSettings).toHaveBeenCalledWith("alice", { ...DEFAULT_SETTINGS, theme: "dark" });
+  });
+
+  it("puts the old value back, and only that one, when a save fails", async () => {
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    const writeSettings = vi
+      .fn<(uid: string, settings: Settings) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValue(undefined);
+    signInAs("alice");
+    renderSettings({ writeSettings, onError });
+    await expectStep('{"kind":"dashboard"}');
+
+    await user.click(screen.getByRole("button", { name: "Dark" }));
+    await user.click(screen.getByRole("button", { name: "Forty-five" }));
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    // The failed theme went back to the system; the later change stayed.
+    await waitFor(() => expect(screen.getByTestId("theme")).toHaveTextContent("system"));
+    expect(screen.getByTestId("minutes")).toHaveTextContent("45");
+    await waitFor(() => expect(writeSettings).toHaveBeenCalledTimes(2));
+  });
+
+  it("saves in the order the changes were made", async () => {
+    const user = userEvent.setup();
+    const written: Settings[] = [];
+    let release!: () => void;
+    const first = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const writeSettings = vi.fn(async (_uid: string, settings: Settings) => {
+      written.push(settings);
+      if (written.length === 1) await first;
+    });
+    signInAs("alice");
+    renderSettings({ writeSettings });
+    await expectStep('{"kind":"dashboard"}');
+
+    await user.click(screen.getByRole("button", { name: "Dark" }));
+    await user.click(screen.getByRole("button", { name: "Forty-five" }));
+    // The second write waits for the first to land.
+    expect(writeSettings).toHaveBeenCalledTimes(1);
+    release();
+    await waitFor(() => expect(writeSettings).toHaveBeenCalledTimes(2));
+    expect(written.at(-1)).toMatchObject({ theme: "dark", defaultMinutes: 45 });
+  });
+
+  it("leaves the speech step out for an account that skipped voice input", async () => {
+    signInAs("alice");
+    renderSettings({
+      checks: checks({ missingSteps: async () => ["speech"] }),
+      readAccount: async () => account({ settings: { voiceInput: "off" } }),
+    });
+    // The pack is missing in this browser, but the Skip follows the account.
+    await expectStep('{"kind":"dashboard"}');
+    expect(screen.getByTestId("voice-input")).toHaveTextContent("off");
+  });
+
+  it("still shows the speech step to an account that wants voice input", async () => {
+    signInAs("alice");
+    renderSettings({ checks: checks({ missingSteps: async () => ["speech"] }) });
+    await expectStep('{"kind":"onboarding","step":"speech"}');
+  });
+
+  it("changes the time zone from tomorrow: today finishes in the old zone", async () => {
+    const user = userEvent.setup();
+    const writeTimeZone = vi.fn(async (_uid: string, zone: string) => ({
+      timeZone: zone,
+      zoneHistory: [{ zone: "Africa/Lagos", until: Date.now() + 6 * 3_600_000 }],
+    }));
+    signInAs("alice");
+    renderSettings({ writeTimeZone });
+    await expectStep('{"kind":"dashboard"}');
+    expect(screen.getByTestId("zone-in-force")).toHaveTextContent("Africa/Lagos");
+
+    await user.click(screen.getByRole("button", { name: "Tokyo" }));
+    await waitFor(() => expect(screen.getByTestId("zone")).toHaveTextContent("Asia/Tokyo"));
+    expect(writeTimeZone).toHaveBeenCalledWith("alice", "Asia/Tokyo", expect.any(Number));
+    expect(screen.getByTestId("zone-history")).toHaveTextContent("1");
+    // Routines and the dashboard keep counting in Lagos until its midnight.
+    expect(screen.getByTestId("zone-in-force")).toHaveTextContent("Africa/Lagos");
+  });
+
+  it("uses the new zone once the old zone's day has ended", async () => {
+    signInAs("alice");
+    renderSettings({
+      readAccount: async () =>
+        account({
+          timeZone: "Asia/Tokyo",
+          zoneHistory: [{ zone: "Africa/Lagos", until: Date.now() - 1000 }],
+          timeZoneChangedAt: Date.now() - 86_400_000,
+        }),
+    });
+    await expectStep('{"kind":"dashboard"}');
+    expect(screen.getByTestId("zone-in-force")).toHaveTextContent("Asia/Tokyo");
+  });
+
+  it("reports a refused change and keeps the zone", async () => {
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    const writeTimeZone = vi.fn(async () => {
+      throw new Error("too soon");
+    });
+    signInAs("alice");
+    renderSettings({ writeTimeZone, onError });
+    await expectStep('{"kind":"dashboard"}');
+
+    await user.click(screen.getByRole("button", { name: "Tokyo" }));
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("zone")).toHaveTextContent("Africa/Lagos");
+  });
+});
+
+describe("what the gate starts for a signed-in account", () => {
+  it("loads the models and runs the app-open checks only inside the app", async () => {
+    loading.settings.length = 0;
+    loading.opens.length = 0;
+    renderGateRouter();
+    await screen.findByRole("heading", { name: "Sign in screen" });
+    // Signed out: nothing loads before the account is known (PRD 9.2).
+    expect(loading.settings.every((settings) => settings === null)).toBe(true);
+    expect(loading.opens.every((open) => (open as { enabled: boolean }).enabled === false)).toBe(
+      true,
+    );
+
+    signInAs("alice");
+    await screen.findByRole("heading", { name: "Dashboard screen" });
+    expect(loading.settings.at(-1)).toMatchObject({ modelLoading: "eager" });
+    expect(loading.opens.at(-1)).toMatchObject({
+      uid: "alice",
+      timeZone: "Africa/Lagos",
+      enabled: true,
+    });
+  });
+});
+
+describe("AppGate", () => {
   it("moves focus to the new screen's heading after a gate redirect", async () => {
     renderGateRouter();
 
