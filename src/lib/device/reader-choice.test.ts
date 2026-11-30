@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { chooseCloudReader, isCloudReaderChosen } from "./reader-choice";
+import {
+  chooseCloudReaderHere,
+  forgetReaderChoiceHere,
+  isCloudReaderChosen,
+  setAccountReaderChoice,
+} from "./reader-choice";
 
 afterEach(() => {
-  chooseCloudReader(false);
+  setAccountReaderChoice(false);
+  forgetReaderChoiceHere();
 });
 
 describe("the choice of the cloud reader (PRD 9.1)", () => {
@@ -10,13 +16,23 @@ describe("the choice of the cloud reader (PRD 9.1)", () => {
     expect(isCloudReaderChosen()).toBe(false);
   });
 
-  it("is kept in this browser, and cleared when Gemini Nano is set up", () => {
-    chooseCloudReader(true);
+  it("follows the signed-in account's setting", () => {
+    setAccountReaderChoice(true);
     expect(isCloudReaderChosen()).toBe(true);
-    expect(window.localStorage.getItem("dakoro.reader-choice")).toBe("cloud");
-
-    chooseCloudReader(false);
+    setAccountReaderChoice(false);
     expect(isCloudReaderChosen()).toBe(false);
-    expect(window.localStorage.getItem("dakoro.reader-choice")).toBeNull();
+  });
+
+  it("holds a Skip made in this page, even before the account has it", () => {
+    chooseCloudReaderHere();
+    // The record read back may still be the old one.
+    setAccountReaderChoice(false);
+    expect(isCloudReaderChosen()).toBe(true);
+  });
+
+  it("drops this page's Skip when another account signs in", () => {
+    chooseCloudReaderHere();
+    forgetReaderChoiceHere();
+    expect(isCloudReaderChosen()).toBe(false);
   });
 });

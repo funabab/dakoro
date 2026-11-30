@@ -1,35 +1,32 @@
 /**
- * Whether the person chose the cloud reader on a device that could run
+ * Whether the person chose the cloud reader although the browser could run
  * Gemini Nano (PRD 9.1: every setup step can be skipped; owner, 2026-11-30).
- * A Skip on the Gemini Nano download sets it, after the cloud reader's notice
- * has been shown and accepted; "Set up Gemini Nano" in Settings clears it.
  *
- * It is kept per browser, not on the account: the model lives on this
- * computer, so the choice not to download it does too. Another account on
- * the same computer takes the same route, but still has to accept the notice
- * itself (`cloud-notice.ts` is per account). If the browser can't keep site
- * data the choice holds for this page, and the next open offers the download
- * again.
+ * The choice is the account's setting `screenReader` ("cloud" after a Skip
+ * on the Gemini Nano download), so it follows the person to every browser.
+ * The device checks have no account, so the app gate tells this module what
+ * the signed-in account says before it runs them. A Skip made in this page
+ * is held here as well: it applies at once, and stays for that account in
+ * this page even if the save to the account fails.
  */
-const KEY = "dakoro.reader-choice";
-
-let chosenHere: boolean | null = null;
+let account = false;
+let skippedHere = false;
 
 export function isCloudReaderChosen(): boolean {
-  if (chosenHere !== null) return chosenHere;
-  try {
-    return globalThis.localStorage?.getItem(KEY) === "cloud";
-  } catch {
-    return false;
-  }
+  return account || skippedHere;
 }
 
-export function chooseCloudReader(chosen: boolean): void {
-  chosenHere = chosen;
-  try {
-    if (chosen) globalThis.localStorage?.setItem(KEY, "cloud");
-    else globalThis.localStorage?.removeItem(KEY);
-  } catch {
-    // It holds for this page.
-  }
+/** What the signed-in account's setting says; false when nobody is signed in. */
+export function setAccountReaderChoice(cloud: boolean): void {
+  account = cloud;
+}
+
+/** Another account, or nobody, is signed in: this page's Skip was not theirs. */
+export function forgetReaderChoiceHere(): void {
+  skippedHere = false;
+}
+
+/** A Skip on the Gemini Nano download, in this page. */
+export function chooseCloudReaderHere(): void {
+  skippedHere = true;
 }

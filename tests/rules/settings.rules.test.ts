@@ -86,6 +86,17 @@ describe("the account's settings", () => {
     await assertSucceeds(updateDoc(record, { settings: { theme: "dark" } }));
   });
 
+  it("accepts a Skip on Gemini Nano and its undoing", async () => {
+    await seed({});
+    const record = doc(alice(), "users/alice");
+    await assertSucceeds(
+      updateDoc(record, { settings: { ...DEFAULT_SETTINGS, screenReader: "cloud" } }),
+    );
+    // The app leaves the key out while it is the default.
+    const { screenReader: _auto, ...withoutReader } = DEFAULT_SETTINGS;
+    await assertSucceeds(updateDoc(record, { settings: withoutReader }));
+  });
+
   it("refuses a key or a value the app doesn't have", async () => {
     await seed({});
     const record = doc(alice(), "users/alice");
@@ -111,6 +122,7 @@ describe("the account's settings", () => {
       { ...DEFAULT_SETTINGS, modelUnloading: "always" },
       { ...DEFAULT_SETTINGS, unloadAfterMinutes: 0 },
       { ...DEFAULT_SETTINGS, unloadAfterMinutes: 1441 },
+      { ...DEFAULT_SETTINGS, screenReader: "device" },
     ];
     for (const settings of bad) {
       await assertFails(updateDoc(record, { settings }));

@@ -22,6 +22,7 @@ export const SESSION_MODES = ["relaxed", "focused", "locked-in"] as const;
 export const MODEL_LOADING_CHOICES = ["eager", "on-start"] as const;
 export const MODEL_UNLOADING_CHOICES = ["never", "after-unused"] as const;
 export const VOICE_INPUT_CHOICES = ["on", "off"] as const;
+export const SCREEN_READER_CHOICES = ["auto", "cloud"] as const;
 
 /** The voice Phonon uses when a request names none. */
 export const DEFAULT_VOICE = "default";
@@ -77,6 +78,13 @@ const fields = {
   modelLoading: z.enum(MODEL_LOADING_CHOICES),
   modelUnloading: z.enum(MODEL_UNLOADING_CHOICES),
   unloadAfterMinutes: wholeNumber(1, UNLOAD_AFTER_MINUTES_MAX),
+  /**
+   * How the screen is read (PRD 9.1, 8.2). "auto" uses Gemini Nano wherever
+   * the browser has it and the cloud reader where it doesn't. "cloud" is the
+   * user's Skip on the Gemini Nano download: the cloud reader in every
+   * browser, until they set Gemini Nano up from Settings.
+   */
+  screenReader: z.enum(SCREEN_READER_CHOICES),
 } as const;
 
 export const settingsSchema = z.strictObject(fields);
@@ -106,6 +114,7 @@ export const DEFAULT_SETTINGS: Settings = {
   modelLoading: "eager",
   modelUnloading: "never",
   unloadAfterMinutes: 15,
+  screenReader: "auto",
 };
 
 /**

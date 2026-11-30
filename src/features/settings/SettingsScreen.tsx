@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { env } from "~/config/runtime";
+import { createPromptApiAdapter } from "~/lib/device/prompt-api";
 import { readerRoute } from "~/lib/models/route";
 import { appClock } from "../../lib/clock";
 import { useOnline } from "../../shared/hooks/useOnline";
@@ -18,6 +19,7 @@ import { reloadApp } from "../auth/reload";
 import { TimeZoneChangeNearMidnightError, TimeZoneChangeTooSoonError } from "../auth/user-record";
 import { useAppGate } from "../shell/AppGate";
 import { recheckAwards } from "../shell/app-open";
+import { setSetupReturn } from "../shell/setup-return";
 import { forgetAppearance } from "./appearance";
 import { SettingsPage } from "./SettingsPage";
 import {
@@ -186,13 +188,34 @@ export function SettingsScreen({
     onChanged: gate.recheck,
   });
 
+  // Gemini Nano can only be set up where the browser can run it; in any
+  // other browser the cloud reader is the only route, whatever was skipped.
+  const [nanoCanRun, setNanoCanRun] = useState(false);
+  const cloudChosen = gate.cloudReaderChosen;
+  useEffect(() => {
+    if (!cloudChosen) return;
+    let live = true;
+    createPromptApiAdapter()
+      .check()
+      .then(
+        (check) => live && setNanoCanRun(check.status.kind === "ok"),
+        () => undefined,
+      );
+    return () => {
+      live = false;
+    };
+  }, [cloudChosen]);
+
   // A skipped setup step is done on its own screen (PRD 9.15): turning the
   // setting back on makes the gate show the step, and Gemini Nano's needs
   // the reader route decided again, which is a reload.
   const voiceMissing = models.some((model) => model.id === "voice" && model.status === "missing");
   function setUp(model: SetUpModel, section: SettingsSection) {
+    // The step leads back to this section when it is done.
+    setSetupReturn(section);
     if (model === "nano") {
-      gate.setUpNano();
+      // Reloads once the account has the change; a failure says so here.
+      track(section, () => gate.setUpNano());
     } else if (model === "voice") {
       gate.reopenStep("voice-download");
       void changeIn(section)({ speaksAloud: true });
@@ -278,7 +301,7 @@ export function SettingsScreen({
     models: (
       <ModelsSection
         {...propsFor("models")}
-        canSetUpNano={gate.cloudReaderChosen}
+        canSetUpNano={cloudChosen && nanoCanRun}
         models={models}
         offline={!online}
         onDownload={download}

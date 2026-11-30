@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { NoticeDialog } from "../../shared/NoticeDialog";
 import { useAppGate } from "../shell/AppGate";
+import { setupReturn } from "../shell/setup-return";
 import { BuddySetupStep } from "./BuddySetupStep";
 import { CannotRunNanoStep } from "./CannotRunNanoStep";
 import { CloudNoticeRows, CloudNoticeStep } from "./CloudNoticeStep";
 import { ModelDownloadStep } from "./ModelDownloadStep";
-import { frameDoneSteps } from "./OnboardingFrame";
+import { frameDoneSteps, OnboardingSolo } from "./OnboardingFrame";
 import { PromptApiMissingStep } from "./PromptApiMissingStep";
 import { SpeechStep } from "./SpeechStep";
 import { isOnboardingStepId } from "./steps";
@@ -15,6 +16,16 @@ import { isOnboardingStepId } from "./steps";
  * next; anything else draws nothing while the gate redirects.
  */
 export function OnboardingStep({ step }: { step: string }) {
+  // Sent here from Settings to set one thing up: the step stands alone.
+  const solo = setupReturn() !== null;
+  return (
+    <OnboardingSolo.Provider value={solo}>
+      <CurrentStep step={step} />
+    </OnboardingSolo.Provider>
+  );
+}
+
+function CurrentStep({ step }: { step: string }) {
   const gate = useAppGate();
   // Skipping Gemini Nano means the cloud reader, so its notice comes first.
   const [skippingNano, setSkippingNano] = useState(false);

@@ -281,7 +281,7 @@ service cloud.firestore {
           'captions', 'voiceInput', 'defaultMode', 'defaultMinutes',
           'extensionMinutes', 'autoPip', 'music', 'musicVolume', 'musicTrack',
           'notificationSound', 'notificationsAsked', 'modelLoading',
-          'modelUnloading', 'unloadAfterMinutes'
+          'modelUnloading', 'unloadAfterMinutes', 'screenReader'
         ])
         && (!('theme' in s) || s.theme in ['system', 'light', 'dark'])
         && (!('reduceMotion' in s) || s.reduceMotion in ['system', 'always'])
@@ -310,6 +310,7 @@ service cloud.firestore {
         && (!('notificationsAsked' in s) || s.notificationsAsked is bool)
         && (!('modelLoading' in s) || s.modelLoading in ['eager', 'on-start'])
         && (!('modelUnloading' in s) || s.modelUnloading in ['never', 'after-unused'])
+        && (!('screenReader' in s) || s.screenReader in ['auto', 'cloud'])
         && (
           !('unloadAfterMinutes' in s)
           || (

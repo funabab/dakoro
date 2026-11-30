@@ -1,6 +1,6 @@
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
 import { readerRoute, subscribeReaderRoute } from "~/lib/models/route";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
@@ -50,6 +50,13 @@ export function frameDoneSteps(missing: readonly OnboardingStepId[]): FrameStepI
  * No app chrome and no theme button: the app follows the system theme,
  * and changing it is a Settings option only (owner, round 4; PRD 9.15).
  */
+/**
+ * Whether the step is shown on its own, because Settings sent the person
+ * here to set one thing up (PRD 9.15). The frame then has no step tracker:
+ * there is one step, and it leads back to Settings.
+ */
+export const OnboardingSolo = createContext(false);
+
 export function OnboardingFrame({
   current,
   done = [],
@@ -61,6 +68,7 @@ export function OnboardingFrame({
   done?: readonly FrameStepId[];
   children: ReactNode;
 }) {
+  const solo = useContext(OnboardingSolo);
   return (
     <div className="app-frame">
       <header className="app-frame__bar">
@@ -71,7 +79,8 @@ export function OnboardingFrame({
           <img alt="" className="app-mark-light" height={40} src={lockupLight} width={156} />
           <img alt="" className="app-mark-dark" height={40} src={lockupDark} width={156} />
         </a>
-        {current ? <StepTracker current={current} done={done} /> : null}
+        {/* A step reopened from Settings stands alone: no tracker (PRD 9.15). */}
+        {current && !solo ? <StepTracker current={current} done={done} /> : null}
       </header>
       {/* Focusable so the gate can fall back to it when a screen has no h1. */}
       <main className="app-frame__main" id="main" tabIndex={-1}>
