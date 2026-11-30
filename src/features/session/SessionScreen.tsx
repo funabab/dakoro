@@ -1025,7 +1025,18 @@ function SessionRunner({
         look={buddy}
         nudge={nudge ? nudgeKey(nudge) : undefined}
         nudgeText={nudgeWords}
-        onEnd={() => send({ type: "END" })}
+        onEnd={() => {
+          send({ type: "END" });
+          // End pressed in the window: the end of the session is answered
+          // in the tab, so the window closes and the tab comes forward
+          // (owner, 2026-11-30). End in the tab leaves the window alone.
+          run.environment.pip.close();
+          try {
+            window.focus();
+          } catch {
+            // The browser may refuse; the window is closed either way.
+          }
+        }}
         status={status}
       />
     ));

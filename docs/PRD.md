@@ -374,7 +374,7 @@ Acceptance:
 - Buddy doesn't watch anything, and says so in its intro.
 - Buddy appears in a picture-in-picture window by default, showing the avatar, the timer and a control to end the session. There is no status emoji. The user can close the window and reopen it at any time.
 - Chrome may not let the window open by itself. The session view always has an **"Open Buddy window"** button, so if the window doesn't open automatically, nothing breaks and the user opens it with one click.
-- The user can end the session early from the picture-in-picture window or the tab.
+- The user can end the session early from the picture-in-picture window or the tab. Pressing End in the window also closes the window and brings the tab forward, because the end of the session is answered in the tab (owner, 30 November 2026); End in the tab leaves the window open until the session is finished.
 - When the time is up and the user isn't on the Dakoro tab with the picture-in-picture window closed, a "Time's up, how did it go?" notification is sent. Clicking it opens the session tab.
 - At the end, Buddy asks "Did you finish?"
   - **Yes:** it congratulates the user, referring to the plan they described, marks the session Completed (confirmed by the user) and the session ends.
