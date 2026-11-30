@@ -30,7 +30,9 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  await testEnv.cleanup();
+  // Setup can fail, for example when the emulator is not ready yet; do not
+  // turn that failure into a second, misleading one here.
+  if (testEnv) await testEnv.cleanup();
 });
 
 describe("firestore.rules", () => {

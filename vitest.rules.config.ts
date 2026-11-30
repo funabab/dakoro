@@ -9,5 +9,8 @@ export default defineConfig({
     environment: "node",
     include: ["tests/rules/**/*.test.ts"],
     fileParallelism: false,
+    // The emulator can 404 its rules endpoint for a moment after startup; wait
+    // once, before any file, instead of failing the first file.
+    globalSetup: ["./tests/rules/global-setup.ts"],
   },
 });
