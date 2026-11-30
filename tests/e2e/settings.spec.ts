@@ -342,9 +342,14 @@ test.describe("@settings account and data", () => {
     await expect(page).toHaveURL(/\/app\/sign-in$/);
     expect(await readRecord(`users/${uid}`)).toBeNull();
     expect(await listIds(`users/${uid}/sessions`)).toEqual([]);
-    // The app is closed again; the address alone does not get back in.
-    await page.goto("/app/dashboard");
+    // The app is closed again; the address alone does not get back in. The
+    // sign-in screen is on the page first, so this visit is not cut short by
+    // the app still arriving there, and the gate's own redirect is the only
+    // thing that can move it.
+    await expect(page.getByRole("button", { name: "Continue as guest" })).toBeVisible();
+    await page.goto("/app/dashboard", { waitUntil: "commit" });
     await expect(page).toHaveURL(/\/app\/sign-in$/);
+    await expect(page.getByRole("button", { name: "Continue as guest" })).toBeVisible();
   });
 
   test("links to the credits", async ({ page }) => {
