@@ -103,6 +103,9 @@ const pageProps = {
   onRetry: () => undefined,
 };
 
+const OFFLINE_NOTE =
+  "You're offline. Joining, skipping, creating and editing wait until you're back online.";
+
 describe("the routines page (PRD 9.11)", () => {
   it("puts the due routine first, with Join only on it", () => {
     render(
@@ -176,13 +179,26 @@ describe("the routines page (PRD 9.11)", () => {
 
   it("pauses Join and New offline, and says why", () => {
     render(<RoutinesPage {...pageProps} listings={[listingOf(dueRoutine, DUE_START)]} offline />);
-    expect(
-      screen.getByText(
-        "You're offline. Joining, skipping, creating and editing wait until you're back online.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(OFFLINE_NOTE)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Join Evening reading" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "New routine" })).toBeDisabled();
+  });
+
+  it("keeps the offline line's room whether it shows or not", () => {
+    const listings = [listingOf(dueRoutine, DUE_START)];
+    const { rerender } = render(<RoutinesPage {...pageProps} listings={listings} />);
+    const note = screen.getByText(OFFLINE_NOTE);
+    // Online: in the page and in the way, so the rows never move, but
+    // invisible and out of the accessibility tree.
+    expect(note).toHaveAttribute("data-reserved", "true");
+    expect(note).toHaveAttribute("aria-hidden", "true");
+    expect(note).not.toHaveAttribute("role");
+
+    rerender(<RoutinesPage {...pageProps} listings={listings} offline />);
+    expect(screen.getByText(OFFLINE_NOTE)).toBe(note);
+    expect(note).not.toHaveAttribute("data-reserved");
+    expect(note).not.toHaveAttribute("aria-hidden");
+    expect(note).toHaveAttribute("role", "status");
   });
 
   it("takes a routine with no sessions left without a Join", () => {

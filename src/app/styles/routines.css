@@ -37,6 +37,12 @@
     color: var(--danger);
   }
 
+  /* The offline line's room is always taken, so the list never moves when
+     the connection changes (the owner's no-jump rule). */
+  .routine-note[data-reserved] {
+    visibility: hidden;
+  }
+
   /* ---------- The editor ---------- */
 
   .modal__dialog.routine-editor {

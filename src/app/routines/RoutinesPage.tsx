@@ -60,11 +60,20 @@ export function RoutinesPage({
         ) : null}
       </header>
 
-      {actions.offline ? (
-        <p className="routine-note" role="status">
-          You're offline. Joining, skipping, creating and editing wait until you're back online.
-        </p>
-      ) : null}
+      {/*
+        Always rendered: the note keeps its line (or its two lines on a
+        phone) whether the app is online or not, so going offline never
+        pushes the rows down. Hidden from view and from assistive tech
+        while there is nothing to say.
+      */}
+      <p
+        aria-hidden={actions.offline ? undefined : true}
+        className="routine-note"
+        data-reserved={actions.offline ? undefined : true}
+        role={actions.offline ? "status" : undefined}
+      >
+        You're offline. Joining, skipping, creating and editing wait until you're back online.
+      </p>
 
       {failed ? (
         <div className="page-empty">
