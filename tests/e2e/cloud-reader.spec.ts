@@ -1,4 +1,12 @@
-import { enterAsGuest, expect, signedInUid, startSession, test } from "./support/app";
+import { OCR_ASSET_FILES } from "../../src/lib/ocr/assets";
+import {
+  enterAsGuest,
+  expect,
+  shownNotifications,
+  signedInUid,
+  startSession,
+  test,
+} from "./support/app";
 import { finishedSession } from "./support/firestore";
 
 /**
@@ -9,6 +17,11 @@ import { finishedSession } from "./support/firestore";
  * worker is one that answers with the words a spec puts on the screen, and
  * the cloud model's replies are given at the network.
  */
+const DRIFT_LINE = "I noticed you've drifted. Come back to it when you're ready, or end here.";
+
+// Onboarding and a watched session in one journey: more than the default budget.
+test.describe.configure({ timeout: 120_000 });
+
 function expectTextOnly(bodies: readonly string[]) {
   for (const body of bodies) {
     expect(body).not.toMatch(/inlineData|inline_data|fileData|image\/|base64|mimeType/);
@@ -51,6 +64,13 @@ test.describe("@onboarding a device without Gemini Nano", () => {
     await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
     await expect(bar).toHaveAttribute("aria-valuenow", "100");
     await page.getByRole("button", { name: "Continue" }).click();
+
+    // The step above was given small bodies for the big files; the real
+    // ones must still be there for a real device to fetch.
+    for (const file of OCR_ASSET_FILES) {
+      const response = await page.request.fetch(file.url, { method: "HEAD" });
+      expect(response.status(), file.url).toBe(200);
+    }
 
     // Never Gemini Nano's download on this device.
     await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup$/);
@@ -130,9 +150,10 @@ test.describe("@session an on-screen session without Gemini Nano", () => {
       "Top 10 funniest cat fails",
       "Subscribe  Like  Share",
     ];
-    await expect(page.getByText("Looks like you've drifted. Still on it?")).toBeVisible({
-      timeout: 45_000,
-    });
+    // It says what it noticed and asks nothing: there is no conversation here.
+    await expect(page.getByText(DRIFT_LINE)).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByText("Looks like you've drifted. Still on it?")).toHaveCount(0);
+    expect((await shownNotifications(page)).map((shown) => shown.title)).toContain(DRIFT_LINE);
     expect(cloud.frames.at(-1)).toContain("StreamTube");
 
     // The end: Buddy doesn't ask what got in the way. It encourages and
@@ -176,7 +197,7 @@ test.describe("@session an on-screen session without Gemini Nano", () => {
     // Well past the gap between two reads: no second call, and no nudge.
     await page.waitForTimeout(9_000);
     expect(cloud.frames).toHaveLength(1);
-    await expect(page.getByText("Looks like you've drifted. Still on it?")).toHaveCount(0);
+    await expect(page.getByText(DRIFT_LINE)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "End" })).toBeVisible();
   });
 });

@@ -20,7 +20,8 @@ import {
  *   reading and the key names), the same way, through `cloud`;
  * - the on-device text reader's worker: the real one needs a model run the
  *   test machine can't be relied on for, so a worker that speaks the same
- *   small protocol answers with the words a spec puts "on the screen";
+ *   small protocol answers with the words a spec puts "on the screen", and
+ *   the reader's model and wasm files are answered with small bodies;
  * - App Check's token exchange and reCAPTCHA's script;
  * - Hugging Face, which is refused: the voice model's files are seeded in the
  *   cache the way a finished download leaves them.
@@ -173,6 +174,13 @@ export const test = base.extend<AppFixtures>({
       // is answered here, and it asks this route what is "on the screen".
       await context.route(/\/ocr\/runtime-[^/]+\/paddleocr-worker\.js$/, (route) =>
         route.fulfill({ contentType: "text/javascript", body: TEXT_READER_WORKER }),
+      );
+      // Its models and wasm are 31 MB that the stand-in worker never opens.
+      // Fetching them in every spec starves the run, so the download step is
+      // given small bodies; `cloud-reader.spec.ts` checks the real files are
+      // served, and the real download was run by hand (TECH-STACK 7.4).
+      await context.route(/\/ocr\/(models\/.+\.tar|runtime-[^/]+\/ort-wasm[^/]+)$/, (route) =>
+        route.fulfill({ contentType: "application/octet-stream", body: "stand-in" }),
       );
       await context.route("**/__test/screen-text", (route) =>
         route.fulfill({ contentType: "application/json", body: JSON.stringify(cloud.screen) }),
