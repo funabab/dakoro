@@ -103,7 +103,14 @@ test.describe("@progress the dashboard", () => {
     // Seen means seen: the dashboard does not celebrate them again.
     await page.getByRole("link", { name: "Dashboard", exact: true }).click();
     await expect(page.getByRole("heading", { name: "What are we getting done?" })).toBeVisible();
+    // The link carries nothing over from the page it was pressed on.
+    await expect(page).toHaveURL(/\/app\/dashboard$/);
     await expect(page.getByRole("status", { name: "New awards" })).toHaveCount(0);
+    // So "New" was said once: going back to Achievements does not say it again.
+    await page.getByRole("link", { name: "Achievements", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Achievements", level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/achievements$/);
+    await expect(page.getByText("New", { exact: true })).toHaveCount(0);
     await expect
       .poll(async () =>
         (await readCollection(`users/${uid}/awards`)).filter(

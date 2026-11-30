@@ -42,8 +42,9 @@ function defaultContext(): PreviewContext | null {
 /**
  * The voice picker's data (PRD 9.15): the voices the Phonon model on this
  * computer can speak with, and a short preview of each. The list comes from
- * the loaded model itself, so it is always the model's real set (37 English
- * voices) and never a copy that could go stale. The model is the app's shared
+ * the app's shared model: the model's own default voice plus the 37 English
+ * catalog voices (`lib/models/voice-catalog.ts`), each fetched the first time
+ * it is previewed or chosen. The model is the app's shared
  * one, so opening the picker costs nothing when the loader already has it.
  *
  * `rate` is the voice speed, so a preview sounds the way Buddy will.

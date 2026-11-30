@@ -31,6 +31,10 @@ export function RoutinesScreen() {
       maxMinutes={env.VITE_MAX_SESSION_MINUTES}
       now={routinesClock.now}
       offline={!online}
+      sessionDefaults={{
+        minutes: Math.min(gate.settings.defaultMinutes, env.VITE_MAX_SESSION_MINUTES),
+        mode: gate.settings.defaultMode,
+      }}
       // Creating a routine can earn an award outside a session; the
       // dashboard celebrates it on the next visit (PRD 9.3).
       onRoutinesChanged={() => void recheckAwards()}

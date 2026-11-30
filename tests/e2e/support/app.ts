@@ -352,6 +352,9 @@ export async function startSession(page: Page, options: StartOptions = {}): Prom
 /** From Buddy's intro to watching: skip the plan and share the whole screen. */
 export async function skipToWatching(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Skip" }).click();
+  // With the plan skipped, Buddy asks for the screen, not for a plan.
+  await expect(page.getByText("Share your whole screen when you're ready.")).toBeVisible();
+  await expect(page.getByText(/What's your plan\?/)).toHaveCount(0);
   await page.getByRole("button", { name: "Share screen" }).click();
   await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
 }

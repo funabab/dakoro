@@ -230,4 +230,33 @@ describe("the PiP window manager", () => {
     manager.dispose();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("closes the window, and never throws, when its root can no longer be rendered", async () => {
+    const win = fakeWindow();
+    const root = fakeRoot();
+    let gone = false;
+    const manager = createPipManager({
+      pip: { window: null, requestWindow: async () => win },
+      source: fakeSource(),
+      createRoot: () => ({
+        ...root,
+        render: (children) => {
+          // What React throws once the window took its root away.
+          if (gone) throw new Error("Cannot update an unmounted root.");
+          root.render(children);
+        },
+      }),
+    });
+    const closed = vi.fn();
+    manager.onClose(closed);
+    expect(await manager.open(() => "first")).toBe(true);
+
+    gone = true;
+    expect(() => manager.update(() => "second")).not.toThrow();
+    expect(manager.isOpen()).toBe(false);
+    expect(closed).toHaveBeenCalledTimes(1);
+    // And it can be opened again afterwards.
+    gone = false;
+    expect(await manager.open(() => "third")).toBe(true);
+  });
 });

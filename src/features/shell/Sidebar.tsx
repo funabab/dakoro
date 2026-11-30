@@ -84,7 +84,6 @@ export function Sidebar({
           className="side__mark"
           onClick={() => onNavigate?.("dashboard")}
           preload="render"
-          search
           to="/app/dashboard"
         >
           <img alt="" className="app-mark-light" height={36} src={lockupLight} width={141} />
@@ -145,7 +144,6 @@ export function Sidebar({
                         className="side__item"
                         onClick={() => onNavigate?.(item.id)}
                         preload="render"
-                        search
                         to={item.to}
                       >
                         {current ? (

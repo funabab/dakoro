@@ -181,6 +181,14 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
         source: "https://huggingface.co/gradium",
       },
       {
+        name: "Phonon voices",
+        by: "Gradium",
+        use: "The voices Buddy can speak with; each is downloaded the first time you try it",
+        licence: "Apache 2.0",
+        licenceUrl: APACHE_2,
+        source: "https://huggingface.co/gradium/phonon-voices",
+      },
+      {
         name: "phonon-tts",
         by: "Gradium",
         use: "Runs the voice in the browser",

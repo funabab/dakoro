@@ -30,8 +30,22 @@ export type AwardProgressApi = Pick<
   "evaluateAwards" | "readAwards" | "markAwardsSeen" | "recordSessionActivity"
 >;
 
-/** Marks on their way to the server, shared by every engine on the page. */
-const marking = new Set<Promise<void>>();
+/**
+ * Awards being marked seen, shared by every engine on the page: how many
+ * marks are on their way for each id. They are left out of what is unseen
+ * from the moment Done is pressed, without waiting for the server, because
+ * a write does not settle while the browser is offline and a read that
+ * waited for it would hang the dashboard until the connection came back.
+ */
+const marking = new Map<string, number>();
+
+function holdMarks(ids: readonly string[], by: 1 | -1): void {
+  for (const id of ids) {
+    const left = (marking.get(id) ?? 0) + by;
+    if (left > 0) marking.set(id, left);
+    else marking.delete(id);
+  }
+}
 
 /**
  * The real engine over the progress API. `evaluateAwards` both logs the
@@ -60,7 +74,7 @@ export function createDefaultAwardEngine(
         .readAwards()
         .catch(() => []);
       const waiting = stored
-        .filter((award) => award.unseen && !shown.has(award.id))
+        .filter((award) => award.unseen && !shown.has(award.id) && !marking.has(award.id))
         .map((award) => earnedAward(award.id, award.tier, award.title));
       return [...earned, ...waiting];
     },
@@ -69,22 +83,22 @@ export function createDefaultAwardEngine(
     },
     async unseen() {
       // Done marks awards seen without waiting for the write. A dashboard
-      // opened a moment later must not read them as unseen and celebrate
-      // them twice, so the read waits for any mark still on its way.
-      await Promise.allSettled([...marking]);
+      // opened a moment later must not celebrate them twice, so anything
+      // being marked is left out here.
       const awards = await api().readAwards();
       return awards
-        .filter((award) => award.unseen)
+        .filter((award) => award.unseen && !marking.has(award.id))
         .map((award) => earnedAward(award.id, award.tier, award.title));
     },
     async markSeen(awardIds) {
       if (awardIds.length === 0) return;
-      const write = api().markAwardsSeen(awardIds);
-      marking.add(write);
+      holdMarks(awardIds, 1);
       try {
-        await write;
+        await api().markAwardsSeen(awardIds);
       } finally {
-        marking.delete(write);
+        // Saved: the record says seen. Failed: they are unseen again and the
+        // dashboard offers them once more.
+        holdMarks(awardIds, -1);
       }
     },
   };

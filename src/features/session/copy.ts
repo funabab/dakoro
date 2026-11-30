@@ -13,19 +13,43 @@ export const SHARE_LOADING_LINE = "One moment. I'm getting ready to read your sc
 
 /** Buddy's end line when the intro is done and an offline session waits for Start. */
 export const READY_FOR_START_LINE = "Press Start when you're ready.";
+/** On screen, once the plan turn is over without a reply from Buddy (Skip). */
+export const READY_TO_SHARE_LINE = "Share your whole screen when you're ready.";
 
 /**
  * After Continue, before the whole screen is shared again (PRD 9.7): this
  * step is a re-share, not a second intro, and the clock keeps the time that
  * is left.
  */
-export function continueShareLine(minutes: number) {
-  const left = minutes === 1 ? "1 minute" : `${minutes} minutes`;
+/**
+ * The time left, in words Buddy can say: "5 minutes", "4 minutes and 26
+ * seconds", "40 seconds". The real time, never rounded up to a whole minute:
+ * the clock beside it shows the seconds.
+ */
+export function timeLeftWords(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  const m = minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  const s = seconds === 1 ? "1 second" : `${seconds} seconds`;
+  if (minutes === 0) return s;
+  return seconds === 0 ? m : `${m} and ${s}`;
+}
+
+/** The time left as the clock writes it: "4:26". */
+export function timeLeftClock(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+export function continueShareLine(left: string) {
   return `Share your whole screen again and we'll pick up with ${left} left.`;
 }
 
 /** The end flow (PRD 9.7). */
 export const OFFLINE_ASK_LINE = "Time's up. Did you finish?";
+/** The same question when the user ended before the time was up. */
+export const OFFLINE_EARLY_ASK_LINE = "Did you finish?";
 export const NO_NETWORK_LINE = "I can't check this one while you're offline. Did you finish?";
 export const INTERRUPTED_LINE =
   "I didn't hear back, so I closed this session as interrupted. It doesn't count for or against you.";

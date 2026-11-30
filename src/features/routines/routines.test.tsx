@@ -213,6 +213,17 @@ describe("the routines page (PRD 9.11)", () => {
   });
 });
 
+describe("a new routine's starting values", () => {
+  it("uses the account's session defaults, and the app's own without them", () => {
+    expect(newRoutineDefaults(TODAY)).toMatchObject({ minutes: 25, mode: "relaxed" });
+    expect(newRoutineDefaults(TODAY, { minutes: 10, mode: "focused" })).toMatchObject({
+      where: "device",
+      minutes: 10,
+      mode: "focused",
+    });
+  });
+});
+
 describe("the routine editor (PRD 9.11)", () => {
   const defaults = newRoutineDefaults(TODAY);
   const common = {

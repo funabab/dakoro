@@ -71,30 +71,51 @@ describe("the default award engine", () => {
     expect(await engine.unseen("uid-1")).toEqual([]);
   });
 
-  it("never reads awards as unseen while their mark is still being written", async () => {
+  it("leaves out awards being marked seen without waiting for the write", async () => {
     const { api } = progress();
     const first = createDefaultAwardEngine(api);
     await first.session("session-1");
     const unseen = await first.unseen("uid-1");
     expect(unseen.length).toBeGreaterThan(0);
 
-    // Done does not wait for the write; another screen's engine reads at once.
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const slow = createDefaultAwardEngine({
+    // Offline: the write behind Done never settles. Another screen's engine
+    // must still answer at once, without the awards being marked.
+    const offline = createDefaultAwardEngine({
       ...api,
-      markAwardsSeen: async (ids) => {
-        await held;
-        await api.markAwardsSeen(ids);
+      markAwardsSeen: () => new Promise<void>(() => {}),
+    });
+    void offline.markSeen(unseen.map((award) => award.id));
+    const read = await Promise.race([
+      createDefaultAwardEngine(api).unseen("uid-1"),
+      new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), 500)),
+    ]);
+    expect(read).toEqual([]);
+  });
+
+  it("offers the awards again when marking them seen fails", async () => {
+    const { api } = progress();
+    const engine = createDefaultAwardEngine({
+      ...api,
+      markAwardsSeen: async () => {
+        throw new Error("permission-denied");
       },
     });
-    const marked = slow.markSeen(unseen.map((award) => award.id));
-    const read = createDefaultAwardEngine(api).unseen("uid-1");
-    release();
-    expect(await read).toEqual([]);
-    await marked;
+    // Other ids than the test above, which leaves its marks pending for good.
+    const awards = [{ id: "safe-harbour" }];
+    await expect(engine.markSeen(awards.map((award) => award.id))).rejects.toThrow();
+    const stolen = createDefaultAwardEngine({
+      ...api,
+      readAwards: async () =>
+        [
+          {
+            ...(await api.readAwards())[0],
+            id: "safe-harbour",
+            unseen: true,
+            title: "Safe Harbour",
+          },
+        ] as Awaited<ReturnType<typeof api.readAwards>>,
+    });
+    expect((await stolen.unseen("uid-1")).map((award) => award.id)).toEqual(["safe-harbour"]);
   });
 
   it("does not call the store for an empty seen list", async () => {

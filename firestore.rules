@@ -253,7 +253,7 @@ service cloud.firestore {
         && isValidAvatar(buddy.avatar);
     }
 
-    // The account's settings (PRD 9.15, src/app/settings/settings.ts). The
+    // The account's settings (PRD 9.15, src/features/settings/settings.ts). The
     // map is closed to the app's keys; a key may be absent (it then reads as
     // its default), but one that is present must be a value the app can use.
     // Keep in step with `settingsSchema`; a unit test pins the keys.

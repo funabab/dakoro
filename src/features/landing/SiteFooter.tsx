@@ -104,7 +104,8 @@ export function SiteFooter() {
             from the Yoruba <em>ìdákọ̀ró</em>, &ldquo;anchor&rdquo;.
           </p>
           <p className="col-span-12 sm:col-span-6 md:col-span-3">
-            Made for #BuildHybridAI 2026 · <FooterLink href="#">See our submission</FooterLink>
+            {/* The submission link comes back when there is a page to point at. */}
+            Made for #BuildHybridAI 2026
           </p>
           <ul className="col-span-12 grid list-none gap-1 sm:col-span-6 md:col-span-3 md:justify-items-end">
             <li>

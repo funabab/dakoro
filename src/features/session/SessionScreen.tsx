@@ -35,8 +35,10 @@ import {
   continueShareLine,
   GETTING_READY_LINE,
   READY_FOR_START_LINE,
+  READY_TO_SHARE_LINE,
   SHARE_CANCELLED_LINE,
   SHARE_LOADING_LINE,
+  timeLeftWords,
   WRONG_SURFACE_LINE,
 } from "./copy";
 import { type EndPhase, EndScreen } from "./EndScreen";
@@ -87,6 +89,9 @@ interface SnapshotShape {
   context: SessionContext;
   matches(path: string): boolean;
 }
+
+/** How long Done waits for the awards check before going on without it. */
+const DONE_WAITS_FOR_AWARDS_MS = 8000;
 
 function phaseOf(snapshot: SnapshotShape): Phase {
   if (snapshot.matches("finished")) return "finished";
@@ -681,7 +686,8 @@ function SessionRunner({
         setEarned(list);
         setAwardsLoading(false);
       },
-      () => {
+      (error: unknown) => {
+        console.error("Dakoro couldn't check the session's awards.", error);
         setEarned([]);
         setAwardsLoading(false);
       },
@@ -694,6 +700,31 @@ function SessionRunner({
   // Achievements' "New" chips come from the ids just celebrated, not from
   // `seenAt`: they are kept for this tab (`awards/fresh.ts`), so nothing is
   // lost for that page.
+  // Done can be pressed before the awards check has answered: the session's
+  // outcome is on screen while its record is still being saved, and the
+  // check only starts after that. Pressed then, Done used to skip the
+  // session's awards. It now waits for the answer (showing the same "Checking
+  // for new awards" line), for a few seconds at most, so a slow or offline
+  // save never traps the user: awards it missed stay unseen for the
+  // dashboard.
+  const [doneWaiting, setDoneWaiting] = useState(false);
+  const canEarn = context.outcome === "completed" || context.outcome === "not-completed";
+  useEffect(() => {
+    if (!doneWaiting) return;
+    const proceed = () => {
+      setDoneWaiting(false);
+      if (earned !== null && earned.length > 0) setEndStep("awards");
+      else if (guest) setEndStep("guest");
+      else void navigate({ to: "/app/dashboard" });
+    };
+    if (earned !== null) {
+      proceed();
+      return;
+    }
+    const timer = setTimeout(proceed, DONE_WAITS_FOR_AWARDS_MS);
+    return () => clearTimeout(timer);
+  }, [doneWaiting, earned, guest, navigate]);
+
   const awardsSeen = useRef(false);
   useEffect(() => {
     if (endStep !== "awards" || earned === null || earned.length === 0) return;
@@ -811,13 +842,18 @@ function SessionRunner({
     turns.push({
       id: "share-continue",
       who: "buddy",
-      text: continueShareLine(Math.max(1, Math.ceil(context.remainingMs / 60_000))),
+      text: continueShareLine(timeLeftWords(context.remainingMs)),
     });
   } else if (inIntroOrShare) {
     turns.push(introTurn);
     if (replyTurn) turns.push(replyTurn);
     if (phase === "ready" && !replyTurn) {
       turns.push({ id: "ready", who: "buddy", text: READY_FOR_START_LINE });
+    }
+    if (phase === "share" && !replyTurn && !modelLoading) {
+      // The plan was skipped: the intro's "What's your plan?" must not stay
+      // beside the Share screen button.
+      turns.push({ id: "share", who: "buddy", text: READY_TO_SHARE_LINE });
     }
     if (phase === "share" && modelLoading) {
       turns.push({ id: "share-loading", who: "buddy", text: SHARE_LOADING_LINE });
@@ -975,9 +1011,18 @@ function SessionRunner({
         </SessionNotice>
       );
     }
+    // The awards check starts in an effect, a render after the session is
+    // finished. Until its answer is in, Done must not be offered: pressed in
+    // that gap it skipped the session's awards (and the button flickered).
+    const awardsPending =
+      phase === "finished" &&
+      Boolean(context.sessionId) &&
+      earned === null &&
+      (context.outcome === "completed" || context.outcome === "not-completed");
     const hasAwards = earned !== null && earned.length > 0;
     const finish = () => {
-      if (hasAwards) setEndStep("awards");
+      if (earned === null && canEarn) setDoneWaiting(true);
+      else if (hasAwards) setEndStep("awards");
       else if (guest) setEndStep("guest");
       else back();
     };
@@ -989,7 +1034,7 @@ function SessionRunner({
       <>
         <EndScreen
           awards={earned ?? []}
-          awardsLoading={awardsLoading}
+          awardsLoading={awardsLoading || awardsPending || doneWaiting}
           caption={liveReply ?? undefined}
           clock={clock}
           context={context}
