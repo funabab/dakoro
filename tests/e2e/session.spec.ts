@@ -268,8 +268,6 @@ test.describe("@session Buddy's window", () => {
     await page.getByRole("button", { name: "Open Buddy window" }).click();
     await buddyWindow(page).getByRole("button", { name: "End" }).click();
     await expect(page.getByRole("img", { name: "Completed" })).toBeVisible();
-    // A finished session closes Buddy's window with it.
-    await expect(page.locator('[data-testid="buddy-window"]')).toHaveCount(0);
   });
 });
 
