@@ -33,30 +33,28 @@ function PickerDialog({
   children: ReactNode;
 }) {
   return (
-    <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
-      <Modal.Backdrop>
-        <Modal.Container placement="center" size="md">
-          <Modal.Dialog aria-label={title} className="set-picker">
-            <Modal.CloseTrigger />
-            <Modal.Heading className="setup-modal__title">{title}</Modal.Heading>
-            {isOpen ? children : null}
-            <div className="set-picker__actions">
-              <Button slot="close" variant="ghost">
-                Cancel
-              </Button>
-              <Button
-                isDisabled={isDisabled}
-                isPending={isPending}
-                onPress={onConfirm}
-                variant="primary"
-              >
-                {confirm}
-              </Button>
-            </div>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+    <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
+      <Modal.Container placement="center" size="md">
+        <Modal.Dialog aria-label={title} className="set-picker">
+          <Modal.CloseTrigger />
+          <Modal.Heading className="setup-modal__title">{title}</Modal.Heading>
+          {isOpen ? children : null}
+          <div className="set-picker__actions">
+            <Button slot="close" variant="ghost">
+              Cancel
+            </Button>
+            <Button
+              isDisabled={isDisabled}
+              isPending={isPending}
+              onPress={onConfirm}
+              variant="primary"
+            >
+              {confirm}
+            </Button>
+          </div>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 

@@ -32,16 +32,14 @@ export function AwardDetail({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Modal isOpen={Boolean(award && view)} onOpenChange={onOpenChange}>
-      <Modal.Backdrop>
-        <Modal.Container placement="center" size="sm">
-          <Modal.Dialog aria-labelledby="award-title" className="ach-detail">
-            <Modal.CloseTrigger />
-            {award && view ? <Body award={award} history={history} view={view} /> : null}
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+    <Modal.Backdrop isOpen={Boolean(award && view)} onOpenChange={onOpenChange}>
+      <Modal.Container placement="center" size="sm">
+        <Modal.Dialog aria-labelledby="award-title" className="ach-detail">
+          <Modal.CloseTrigger />
+          {award && view ? <Body award={award} history={history} view={view} /> : null}
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 

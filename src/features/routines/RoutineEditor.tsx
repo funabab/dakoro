@@ -52,19 +52,17 @@ export interface RoutineEditorProps {
  */
 export function RoutineEditor({ isOpen, onOpenChange, ...form }: RoutineEditorProps) {
   return (
-    <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
-      <Modal.Backdrop>
-        <Modal.Container placement="center" scroll="inside" size="lg">
-          <Modal.Dialog
-            aria-label={form.routine ? "Edit routine" : "New routine"}
-            className="routine-editor"
-          >
-            <Modal.CloseTrigger />
-            <EditorForm {...form} />
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+    <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
+      <Modal.Container placement="center" scroll="inside" size="lg">
+        <Modal.Dialog
+          aria-label={form.routine ? "Edit routine" : "New routine"}
+          className="routine-editor"
+        >
+          <Modal.CloseTrigger />
+          <EditorForm {...form} />
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 

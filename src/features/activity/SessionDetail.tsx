@@ -149,30 +149,28 @@ export function SessionDetail({
 }) {
   const open = Boolean(row && session);
   return (
-    <Modal isOpen={open} onOpenChange={onOpenChange}>
-      <Modal.Backdrop>
-        <Modal.Container placement="center" size="md">
-          <Modal.Dialog aria-labelledby="session-detail-title" className="act-detail">
-            <Modal.CloseTrigger />
-            {row && session ? (
-              <>
-                <SessionFacts
-                  buddyAvatar={buddyAvatar}
-                  headingId="session-detail-title"
-                  row={row}
-                  routineName={routineName}
-                  session={session}
-                  timeZone={timeZone}
-                  today={today}
-                />
-                <Button fullWidth slot="close" variant="secondary">
-                  Close
-                </Button>
-              </>
-            ) : null}
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+      <Modal.Container placement="center" size="md">
+        <Modal.Dialog aria-labelledby="session-detail-title" className="act-detail">
+          <Modal.CloseTrigger />
+          {row && session ? (
+            <>
+              <SessionFacts
+                buddyAvatar={buddyAvatar}
+                headingId="session-detail-title"
+                row={row}
+                routineName={routineName}
+                session={session}
+                timeZone={timeZone}
+                today={today}
+              />
+              <Button fullWidth slot="close" variant="secondary">
+                Close
+              </Button>
+            </>
+          ) : null}
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

@@ -53,28 +53,26 @@ export function AwardCarousel({
   }
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
-      <Modal.Backdrop>
-        <Modal.Container placement="center" size="sm">
-          <Modal.Dialog
-            aria-label={awards.length > 1 ? "New awards" : "New award"}
-            className="ach-carousel"
-          >
-            <Modal.CloseTrigger />
-            {/* Mounted with the dialog, so every opening starts on the first award. */}
-            <Slides
-              awards={awards}
-              at={at}
-              back={back}
-              go={go}
-              last={last}
-              many={many}
-              onDone={onDone}
-            />
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+    <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
+      <Modal.Container placement="center" size="sm">
+        <Modal.Dialog
+          aria-label={awards.length > 1 ? "New awards" : "New award"}
+          className="ach-carousel"
+        >
+          <Modal.CloseTrigger />
+          {/* Mounted with the dialog, so every opening starts on the first award. */}
+          <Slides
+            awards={awards}
+            at={at}
+            back={back}
+            go={go}
+            last={last}
+            many={many}
+            onDone={onDone}
+          />
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 

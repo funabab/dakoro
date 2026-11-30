@@ -33,35 +33,33 @@ export function ConfirmDialog({
   onConfirm: () => void;
 }) {
   return (
-    <AlertDialog isOpen={isOpen} onOpenChange={onOpenChange}>
-      <AlertDialog.Backdrop>
-        <AlertDialog.Container placement="center" size="sm">
-          <AlertDialog.Dialog className="confirm">
-            <AlertDialog.Header>
-              <AlertDialog.Heading>{title}</AlertDialog.Heading>
-            </AlertDialog.Header>
-            <AlertDialog.Body>
-              <p>{children}</p>
-              <p aria-live="polite" className="confirm__error">
-                {error ?? ""}
-              </p>
-            </AlertDialog.Body>
-            <AlertDialog.Footer>
-              <Button slot="close" variant="secondary">
-                Cancel
-              </Button>
-              <Button
-                isPending={busy}
-                isDisabled={confirmDisabled}
-                onPress={onConfirm}
-                variant="danger"
-              >
-                {confirm}
-              </Button>
-            </AlertDialog.Footer>
-          </AlertDialog.Dialog>
-        </AlertDialog.Container>
-      </AlertDialog.Backdrop>
-    </AlertDialog>
+    <AlertDialog.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
+      <AlertDialog.Container placement="center" size="sm">
+        <AlertDialog.Dialog className="confirm">
+          <AlertDialog.Header>
+            <AlertDialog.Heading>{title}</AlertDialog.Heading>
+          </AlertDialog.Header>
+          <AlertDialog.Body>
+            <p>{children}</p>
+            <p aria-live="polite" className="confirm__error">
+              {error ?? ""}
+            </p>
+          </AlertDialog.Body>
+          <AlertDialog.Footer>
+            <Button slot="close" variant="secondary">
+              Cancel
+            </Button>
+            <Button
+              isPending={busy}
+              isDisabled={confirmDisabled}
+              onPress={onConfirm}
+              variant="danger"
+            >
+              {confirm}
+            </Button>
+          </AlertDialog.Footer>
+        </AlertDialog.Dialog>
+      </AlertDialog.Container>
+    </AlertDialog.Backdrop>
   );
 }

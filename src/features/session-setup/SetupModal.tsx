@@ -44,17 +44,15 @@ export interface SetupModalProps {
  */
 export function SetupModal({ isOpen, onOpenChange, ...form }: SetupModalProps) {
   return (
-    <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
-      <Modal.Backdrop>
-        <Modal.Container placement="center" size="lg">
-          <Modal.Dialog aria-label="Start a session" className="setup-modal">
-            <Modal.CloseTrigger />
-            {/* Mounted with the dialog, so every opening starts from the defaults. */}
-            <SetupForm {...form} />
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+    <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
+      <Modal.Container placement="center" size="lg">
+        <Modal.Dialog aria-label="Start a session" className="setup-modal">
+          <Modal.CloseTrigger />
+          {/* Mounted with the dialog, so every opening starts from the defaults. */}
+          <SetupForm {...form} />
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
