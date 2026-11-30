@@ -30,6 +30,13 @@ export default defineConfig(({ mode }) => {
         ),
       },
     },
+    // The prerender step starts `vite preview` on a free port and fetches
+    // each page from the address the server reports. With the default host,
+    // "localhost", that fetch resolves the name to both ::1 and 127.0.0.1 and
+    // races them with a 250ms attempt timeout, while the server listens on
+    // only one; on a busy CI runner the race timed out and the build failed
+    // now and then. A literal IPv4 address has nothing to resolve or race.
+    preview: { host: "127.0.0.1" },
     plugins: [
       // SPA mode with prerendered landing pages (TECH-STACK 3). The shell
       // mask must NOT be a content path: the shell entry wins the prerender
