@@ -1,4 +1,11 @@
-import { type ActivityDraft, activityItem, sessionActivity } from "./activity";
+import {
+  type ActivityDraft,
+  activityItem,
+  extensionActivity,
+  extensionActivityId,
+  sessionActivity,
+  sessionActivityId,
+} from "./activity";
 import { AWARDS, awardById, nextTarget } from "./catalog";
 import { isIsoDay, isoDay, resolveTimeZone, todayIn, type ZoneLike, zoneAt } from "./dates";
 import { type AwardChangeKind, computeAwards, pendingAwardChanges } from "./evaluate";
@@ -64,7 +71,10 @@ export interface ProgressApi {
   readUnseenAward(): Promise<UnseenAward | null>;
   evaluateAwards(trigger: AwardTrigger): Promise<AwardEvaluation>;
   markAwardsSeen(awardIds?: readonly string[]): Promise<void>;
-  /** Logs one finished session once, after its record is saved. */
+  /**
+   * Logs one finished session once, after its record is saved: its outcome
+   * and each extension it had (PRD 9.12).
+   */
   recordSessionActivity(sessionId: string, extra?: { routineId?: string | null }): Promise<void>;
   /** Appends anything else, such as extensions and routine events. */
   appendActivity(entries: readonly ActivityDraft[]): Promise<void>;
@@ -144,14 +154,51 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
     return store.readSessions();
   }
 
+  /**
+   * The log entries one finished session owes (PRD 9.12): its outcome, and
+   * one entry for each extension it had. The ids are made from the session,
+   * so logging the same session again adds nothing.
+   */
+  function entriesFor(
+    session: ProgressSession,
+    extra: { routineId?: string | null } = {},
+  ): NewActivityEntry[] {
+    const entry = sessionActivity(session, { routineId: extra.routineId ?? null });
+    return [
+      ...session.extensionsMinutes.map((minutes, index) => ({
+        ...extensionActivity(session.id, minutes, extensionActivityId(session.id, index)),
+        id: extensionActivityId(session.id, index),
+      })),
+      { ...entry, id: entry.id ?? sessionActivityId(session.id) },
+    ];
+  }
+
   async function recordSession(
     sessionId: string,
     extra: { routineId?: string | null } = {},
   ): Promise<void> {
     const session = await store.readSession(sessionId);
     if (!session) return;
-    const entry = sessionActivity(session, { routineId: extra.routineId ?? null });
-    await store.appendActivity([{ ...entry, id: entry.id ?? `session-${sessionId}` }]);
+    await store.appendActivity(entriesFor(session, extra));
+  }
+
+  /**
+   * Logs every finished session the log doesn't have yet. A session is
+   * logged when its tab saves it, but not every session ends in its tab: one
+   * that another device settled as Interrupted after a crash, or whose tab
+   * closed between the save and the log, would otherwise never appear in the
+   * activity log. Returns the entries it added, so the caller can count them.
+   */
+  async function logMissingSessions(
+    sessions: readonly ProgressSession[],
+    activity: readonly StoredActivityEntry[],
+  ): Promise<NewActivityEntry[]> {
+    const logged = new Set(activity.map((entry) => entry.id));
+    const missing = sessions
+      .filter((session) => !logged.has(sessionActivityId(session.id)))
+      .flatMap((session) => entriesFor(session));
+    if (missing.length > 0) await store.appendActivity(missing);
+    return missing;
   }
 
   return {
@@ -238,13 +285,17 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
       if (trigger.kind === "session") {
         await recordSession(trigger.sessionId, { routineId: trigger.routineId ?? null });
       }
-      const [sessions, activity, routines, profile, awards] = await Promise.all([
+      const [sessions, firstActivity, routines, profile, awards] = await Promise.all([
         readSessions(),
         store.readActivity(),
         store.readRoutines(),
         readProfile(),
         store.readAwards(),
       ]);
+      // The awards are worked out from the log, so the log is made whole
+      // first: a session that never reached it is added now (PRD 9.12).
+      const added = await logMissingSessions(sessions, firstActivity);
+      const activity = added.length > 0 ? await store.readActivity() : firstActivity;
       const computed = computeAwards({
         sessions,
         activity,

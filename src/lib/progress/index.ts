@@ -4,6 +4,7 @@ export {
   awardActivity,
   awardActivityId,
   extensionActivity,
+  extensionActivityId,
   isSessionActivityKind,
   type RoutineActivityInput,
   routineActivity,

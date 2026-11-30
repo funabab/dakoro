@@ -80,6 +80,11 @@ export function sessionActivity(
   };
 }
 
+/** One entry per extension of a session, in the order they were made. */
+export function extensionActivityId(sessionId: string, index: number): string {
+  return `extension-${sessionId}-${index + 1}`;
+}
+
 /** "Session extended by 10 minutes" (PRD 9.12). */
 export function extensionActivity(sessionId: string, minutes: number, id: string): ActivityDraft {
   return { id, kind: "session-extended", sessionId, minutes };

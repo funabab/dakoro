@@ -12,6 +12,12 @@ import { earnedAward } from "./catalog";
 export interface AwardEngine {
   /** Awards this session earned, after its record is saved. */
   session(sessionId: string): Promise<readonly EarnedAward[]>;
+  /**
+   * Logs a saved session that can't earn anything: one that ended
+   * Interrupted or with a technical issue (PRD 9.12). Awards are not
+   * evaluated, because nothing changed that an award counts.
+   */
+  log(sessionId: string): Promise<void>;
   /** Awards earned outside a session that the dashboard has not shown yet. */
   unseen(uid: string): Promise<readonly EarnedAward[]>;
   /** Called when the user dismisses a card or finishes the carousel. */
@@ -21,7 +27,7 @@ export interface AwardEngine {
 /** The progress calls the seam needs; a test can pass a fake-backed API. */
 export type AwardProgressApi = Pick<
   ProgressApi,
-  "evaluateAwards" | "readAwards" | "markAwardsSeen"
+  "evaluateAwards" | "readAwards" | "markAwardsSeen" | "recordSessionActivity"
 >;
 
 /**
@@ -41,6 +47,9 @@ export function createDefaultAwardEngine(
       return evaluation.celebrated.map((award) =>
         earnedAward(award.awardId, award.tier, award.title),
       );
+    },
+    async log(sessionId) {
+      await api().recordSessionActivity(sessionId);
     },
     async unseen() {
       const awards = await api().readAwards();

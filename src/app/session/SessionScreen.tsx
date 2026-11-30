@@ -657,14 +657,23 @@ function SessionRunner({
   }, [actor]);
 
   // PRD 9.7: awards earned during the session are celebrated after Buddy's
-  // end message. The progress engine (#16) is asked only once the record is
-  // saved, and only for an outcome that can earn an award. It logs the
-  // session's activity and writes what it earned in the same call.
+  // end message. The progress engine is asked only once the record is
+  // saved. For an outcome that can earn an award it logs the session and
+  // writes what it earned in the same call; for the neutral outcomes it only
+  // logs the session.
   useEffect(() => {
     if (phase !== "finished" || !context.sessionId) return;
-    if (context.outcome !== "completed" && context.outcome !== "not-completed") return;
+    if (context.outcome === null || context.outcome === "cancelled") return;
     if (evaluated.current === context.sessionId) return;
     evaluated.current = context.sessionId;
+    if (context.outcome !== "completed" && context.outcome !== "not-completed") {
+      // Interrupted and technical-issue sessions earn nothing, but they
+      // still belong in the activity log (PRD 9.12).
+      run.awardEngine.log(context.sessionId).catch((error: unknown) => {
+        console.error("Dakoro couldn't log the session.", error);
+      });
+      return;
+    }
     setAwardsLoading(true);
     run.awardEngine.session(context.sessionId).then(
       (list) => {

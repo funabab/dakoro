@@ -3,6 +3,7 @@ import type { AwardEngine } from "~/app/awards/engine";
 
 export interface FakeAwardEngine extends AwardEngine {
   readonly sessionCalls: string[];
+  readonly logCalls: string[];
   readonly unseenCalls: string[];
   readonly seenCalls: string[][];
 }
@@ -12,15 +13,20 @@ export function createFakeAwardEngine(
   options: { session?: readonly EarnedAward[]; unseen?: readonly EarnedAward[] } = {},
 ): FakeAwardEngine {
   const sessionCalls: string[] = [];
+  const logCalls: string[] = [];
   const unseenCalls: string[] = [];
   const seenCalls: string[][] = [];
   return {
     sessionCalls,
+    logCalls,
     unseenCalls,
     seenCalls,
     async session(sessionId) {
       sessionCalls.push(sessionId);
       return options.session ?? [];
+    },
+    async log(sessionId) {
+      logCalls.push(sessionId);
     },
     async unseen(uid) {
       unseenCalls.push(uid);

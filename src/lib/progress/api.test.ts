@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFakeProgressStore } from "#test/progress-fakes";
-import { at, makeEntry, sessionAt } from "#test/progress-fixtures";
+import { at, HOUR, makeEntry, makeSession, sessionAt } from "#test/progress-fixtures";
 import type { ActivityDraft } from "./activity";
 import { createProgressApi } from "./api";
 
@@ -285,5 +285,76 @@ describe("the progress API", () => {
     const third = await api.readActivity({ before: second.nextBefore, limit: 2 });
     expect(third.items).toHaveLength(1);
     expect(third.nextBefore).toBeNull();
+  });
+});
+
+describe("what a finished session adds to the log (PRD 9.12)", () => {
+  const START = Date.UTC(2026, 10, 29, 9, 0);
+
+  function fresh() {
+    const store = createFakeProgressStore({ timeZone: "UTC" });
+    store.setNow(START + 2 * HOUR);
+    return { store, api: createProgressApi({ store, now: () => START + 2 * HOUR }) };
+  }
+
+  it("logs each extension with its length, then the outcome, once", async () => {
+    const { store, api } = fresh();
+    store.seedSession(makeSession(START, { id: "long", extensionsMinutes: [10, 5] }));
+
+    await api.recordSessionActivity("long");
+    await api.recordSessionActivity("long");
+
+    const log = await store.readActivity();
+    expect(log.map((entry) => [entry.id, entry.kind, entry.minutes])).toEqual([
+      ["extension-long-1", "session-extended", 10],
+      ["extension-long-2", "session-extended", 5],
+      ["session-long", "session-completed", 40],
+    ]);
+  });
+
+  it("logs a session that earns nothing: interrupted or a technical issue", async () => {
+    const { store, api } = fresh();
+    store.seedSession(makeSession(START, { id: "cut", outcome: "interrupted" }));
+    store.seedSession(
+      makeSession(START + HOUR, {
+        id: "broke",
+        outcome: "technical-issue",
+        technicalIssue: "on-device model unavailable, reload failed",
+      }),
+    );
+
+    await api.recordSessionActivity("cut");
+    await api.recordSessionActivity("broke");
+
+    const log = await store.readActivity();
+    expect(log.map((entry) => entry.kind)).toEqual([
+      "session-interrupted",
+      "session-technical-issue",
+    ]);
+    expect(log[1]?.issue).toBe("on-device model unavailable, reload failed");
+  });
+
+  it("adds a session the log never got, the next time awards are checked", async () => {
+    const { store, api } = fresh();
+    // Settled as Interrupted by another device after a crash: no tab ever
+    // logged it. Completed in a tab that closed before it could log.
+    store.seedSession(makeSession(START, { id: "crashed", outcome: "interrupted" }));
+    store.seedSession(makeSession(START + HOUR, { id: "closed", extensionsMinutes: [10] }));
+
+    const evaluation = await api.evaluateAwards({ kind: "app-open" });
+
+    const log = await store.readActivity();
+    expect(log.map((entry) => entry.id)).toEqual(
+      expect.arrayContaining(["session-crashed", "extension-closed-1", "session-closed"]),
+    );
+    // The awards were worked out from the completed log, in the same check.
+    expect(evaluation.celebrated.map((award) => award.awardId)).toContain("first-anchor");
+    // And a second check adds nothing more.
+    const count = log.length;
+    await api.evaluateAwards({ kind: "app-open" });
+    expect((await store.readActivity()).filter((entry) => entry.kind !== "award")).toHaveLength(
+      log.filter((entry) => entry.kind !== "award").length,
+    );
+    expect(count).toBeGreaterThan(0);
   });
 });

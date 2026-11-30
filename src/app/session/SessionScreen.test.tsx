@@ -662,9 +662,12 @@ describe("sharing and watching", () => {
 });
 
 describe("the end flow", () => {
-  async function reachWatching(environment: FakeSessionEnvironment) {
+  async function reachWatching(
+    environment: FakeSessionEnvironment,
+    extra: Partial<Parameters<typeof SessionScreen>[0]> = {},
+  ) {
     const user = userEvent.setup();
-    renderSession(DEVICE, environment);
+    renderSession(DEVICE, environment, extra);
     await screen.findByRole("heading", { name: "Session with Buddy" });
     await user.click(screen.getByRole("button", { name: "Skip" }));
     await screen.findByRole("button", { name: "Share screen" });
@@ -789,7 +792,8 @@ describe("the end flow", () => {
         reload: false,
       },
     });
-    await reachWatching(environment);
+    const awards = createFakeAwardEngine();
+    await reachWatching(environment, { awards });
 
     act(() => environment.emitModelLost("The on-device model went away."));
     expect(
@@ -802,6 +806,10 @@ describe("the end flow", () => {
       outcome: "technical-issue",
     });
     expect(environment.persistenceRecords.finishes[0]?.technicalIssue).toContain("reload failed");
+    // It earns nothing, so no awards are evaluated, but it is still logged
+    // in the activity log as a technical issue (PRD 9.12).
+    await waitFor(() => expect(awards.logCalls).toHaveLength(1));
+    expect(awards.sessionCalls).toEqual([]);
   });
 
   it("asks Did you finish instead of judging when the network is off", async () => {
