@@ -170,6 +170,12 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
       try {
         // The approved Buddy window is a glance, 300 by 136 (owner, round
         // 5); Chrome may clamp it, so the content is fluid from 240 wide.
+        // Chrome treats the size as ideal: in Chrome 158/macOS a 300×136
+        // request settled at 750×468 after a frame (1176×765 with a
+        // 1280×800 opener). Never check the size with `innerWidth`, which
+        // reported the opener's viewport; measure `outerWidth`/`outerHeight`
+        // after a frame instead. `resizeTo` needs user activation and is not
+        // reliable here, so it is not used.
         const win = await pip.requestWindow({
           width: 300,
           height: 136,

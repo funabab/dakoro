@@ -77,6 +77,14 @@
     --dither-offset: 4px;
   }
 
+  /* A streamed reply can be longer than a nudge; the line keeps two lines. */
+  .bw__say[data-caption] {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
   .bw__say[data-tone="issue"] {
     background: var(--warning-soft);
     color: var(--warning-soft-foreground);
