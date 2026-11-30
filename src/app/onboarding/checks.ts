@@ -80,14 +80,14 @@ export function fakeCheckScenarioFromSearch(search: string): FakeCheckScenario |
 
 /**
  * The checks the app runs: the real device checks in production. In
- * development only, `?fakeChecks=` swaps in a deterministic scenario
- * (`all-ok`, `no-prompt-api`, `cannot-run`, `needs-nano`); `import.meta.env.DEV`
- * is false in a production build, so that path and its fakes are not reachable
- * there (and are dropped by the bundler). Playwright runs the dev server, so
- * the end-to-end specs use the same fakes.
+ * development, tests and an e2e build only, `?fakeChecks=` swaps in a
+ * deterministic scenario (`all-ok`, `no-prompt-api`, `cannot-run`,
+ * `needs-nano`); `__E2E_FAKES__` is a compile-time false in a production
+ * build, so that path and its fakes are not reachable there (and are dropped
+ * by the bundler). The end-to-end specs use the same fakes.
  */
 export function getOnboardingChecks(search = window.location.search): OnboardingChecks {
-  if (import.meta.env.DEV) {
+  if (__E2E_FAKES__) {
     const scenario = fakeCheckScenarioFromSearch(search);
     if (scenario) return createFakeChecks(scenario);
   }
