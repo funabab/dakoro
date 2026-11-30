@@ -21,6 +21,10 @@ test.describe("@offline losing and regaining the connection", () => {
     });
     await page.reload();
     await expect(page.getByRole("button", { name: /2 day streak/ })).toBeVisible();
+    // The lists show before the app-open checks have finished. Those checks
+    // write the awards the seeded sessions earned, and the card for them is
+    // the sign they are done: only then is "what was recorded" settled.
+    await expect(page.getByRole("status", { name: "New awards" })).toBeVisible();
     const before = await readCollection(`users/${uid}/activity`);
 
     await context.setOffline(true);
