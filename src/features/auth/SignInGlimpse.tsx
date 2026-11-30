@@ -1,19 +1,15 @@
 import { Button, Card, Chip } from "@heroui/react";
-import { useState } from "react";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import { Emoji } from "../../shared/Emoji";
 import { Eri, type EriPose } from "../../shared/Eri";
 import { BuddyGlimpse } from "./BuddyGlimpse";
-import { type SignInAttention, SignInForm, type SignInStatus } from "./SignInForm";
+import { SignInForm, type SignInStatus } from "./SignInForm";
 
 const WEEK = [2, 1, 3, 1, 2, 2, 0] as const;
 
-/** Eri's silent reaction to the sign-in state and the button in focus. */
-const POSE: Record<string, EriPose> = {
+const POSE: Record<SignInStatus["kind"], EriPose> = {
   idle: "wave",
-  google: "cheer",
-  guest: "point",
   pending: "think",
   error: "think",
 };
@@ -32,8 +28,6 @@ export function SignInGlimpse({
   onGoogle?: () => void;
   onGuest?: () => void;
 }) {
-  const [attention, setAttention] = useState<SignInAttention>(null);
-  const reaction = status.kind === "idle" ? (attention ?? "idle") : status.kind;
   return (
     <div className="sig">
       <div className="sig__side">
@@ -50,18 +44,13 @@ export function SignInGlimpse({
           </span>
         </header>
         <main aria-labelledby="sign-in-title" className="sig__main" data-enter id="main">
-          <span className="sig__eri" key={reaction}>
-            <Eri pose={POSE[reaction] ?? "wave"} size={76} />
+          <span className="sig__eri" key={status.kind}>
+            <Eri pose={POSE[status.kind]} size={76} />
           </span>
           <h1 className="sig__title" id="sign-in-title" tabIndex={-1}>
             Your seat&rsquo;s ready.
           </h1>
-          <SignInForm
-            onAttention={setAttention}
-            onGoogle={onGoogle}
-            onGuest={onGuest}
-            status={status}
-          />
+          <SignInForm onGoogle={onGoogle} onGuest={onGuest} status={status} />
         </main>
       </div>
 

@@ -8,9 +8,6 @@ export type SignInStatus =
   | { kind: "pending"; provider: "google" | "guest" }
   | { kind: "error"; reason: "popup-blocked" | "network" | "unknown" };
 
-/** Which button the pointer or keyboard focus is on, for Eri's silent reactions. */
-export type SignInAttention = "google" | "guest" | null;
-
 const ERRORS = {
   "popup-blocked": {
     title: "Your browser blocked the Google window",
@@ -36,20 +33,14 @@ export function SignInForm({
   status,
   onGoogle,
   onGuest,
-  onAttention,
 }: {
   status: SignInStatus;
   onGoogle?: () => void;
   onGuest?: () => void;
-  onAttention?: (target: SignInAttention) => void;
 }) {
   const pending = status.kind === "pending";
   const googlePending = status.kind === "pending" && status.provider === "google";
   const error = status.kind === "error" ? ERRORS[status.reason] : null;
-  const watch = (target: Exclude<SignInAttention, null>) => ({
-    onHoverChange: (on: boolean) => onAttention?.(on ? target : null),
-    onFocusChange: (on: boolean) => onAttention?.(on ? target : null),
-  });
   return (
     <div className="si-form">
       {error ? (
@@ -68,7 +59,6 @@ export function SignInForm({
         onPress={onGoogle}
         size="lg"
         variant="primary"
-        {...watch("google")}
       >
         {googlePending ? (
           <>
@@ -86,14 +76,7 @@ export function SignInForm({
       <p aria-live="polite" className="si-form__pending">
         {googlePending ? "Can't see it? The Google window may be behind this one." : null}
       </p>
-      <Button
-        fullWidth
-        isDisabled={pending}
-        onPress={onGuest}
-        size="lg"
-        variant="secondary"
-        {...watch("guest")}
-      >
+      <Button fullWidth isDisabled={pending} onPress={onGuest} size="lg" variant="secondary">
         Continue as guest
       </Button>
       <p className="si-form__guest">
