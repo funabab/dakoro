@@ -125,8 +125,11 @@ export async function readUserRecord(uid: string): Promise<UserRecord | null> {
     snapshot = cached;
   }
   if (!snapshot.exists()) return null;
+  return recordFrom(snapshot.data());
+}
 
-  const data = snapshot.data();
+/** The account record out of the document's data; null when it can't be read. */
+function recordFrom(data: DocumentData): UserRecord | null {
   const parsed = userRecordSchema.safeParse(data);
   if (!parsed.success) {
     console.warn("Dakoro couldn't read the user record.", parsed.error);
@@ -147,6 +150,49 @@ export async function readUserRecord(uid: string): Promise<UserRecord | null> {
     return record;
   }
   return { ...record, buddy: buddy.data };
+}
+
+/**
+ * Watches the account record, so a change made in another tab or on another
+ * device (a new avatar, a setting) reaches every open tab without a reload
+ * (review). `onRecord` gets each version the server has confirmed. Versions
+ * that still hold this tab's own unconfirmed writes are skipped: the screen
+ * that made them already shows them, and a queued second write must not be
+ * undone on screen by the echo of the first.
+ *
+ * The listener is a nicety on top of `readUserRecord`: when it can't start
+ * or it fails, the tab keeps what it loaded and nothing is shown.
+ */
+export function watchUserRecord(uid: string, onRecord: (record: UserRecord) => void): () => void {
+  let stopped = false;
+  let unsubscribe: (() => void) | null = null;
+  void Promise.all([import("firebase/firestore"), getFirestoreDb()])
+    .then(([{ doc, onSnapshot }, db]) => {
+      if (stopped) return;
+      unsubscribe = onSnapshot(
+        doc(db, "users", uid),
+        // Tabs share one local cache, so another tab's write first shows
+        // here as pending too. Its confirmation changes no data, only the
+        // metadata, and is delivered only when metadata changes are asked
+        // for; without this the other tab's change would never be applied.
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          if (snapshot.metadata.hasPendingWrites || !snapshot.exists()) return;
+          const record = recordFrom(snapshot.data());
+          if (record) onRecord(record);
+        },
+        (error) => {
+          console.warn("Dakoro stopped watching the account record.", error);
+        },
+      );
+    })
+    .catch((error: unknown) => {
+      console.warn("Dakoro couldn't watch the account record.", error);
+    });
+  return () => {
+    stopped = true;
+    unsubscribe?.();
+  };
 }
 
 /**

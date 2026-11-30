@@ -112,6 +112,8 @@ function Probe() {
       <p data-testid="checking">{String(gate.checking)}</p>
       <p data-testid="step">{gate.step ? JSON.stringify(gate.step) : "none"}</p>
       <p data-testid="buddy">{gate.buddy?.userName ?? "none"}</p>
+      <p data-testid="avatar">{gate.buddy ? JSON.stringify(gate.buddy.avatar) : "none"}</p>
+      <p data-testid="theme">{gate.settings.theme}</p>
       <p data-testid="time-zone">{gate.timeZone}</p>
       <button onClick={() => gate.completeStep("nano-download")} type="button">
         Complete nano
@@ -146,14 +148,21 @@ function checks(overrides: Partial<OnboardingChecks> = {}): OnboardingChecks {
 function renderGate({
   readAccount = async () => account(),
   writeAccount = async () => undefined,
+  watchAccount,
   stepChecks = checks(),
 }: {
   readAccount?: (uid: string) => Promise<UserRecord | null>;
   writeAccount?: (uid: string, profile: typeof DEFAULT_BUDDY_PROFILE) => Promise<void>;
+  watchAccount?: (uid: string, onRecord: (record: UserRecord) => void) => () => void;
   stepChecks?: OnboardingChecks;
 } = {}) {
   return render(
-    <AppGateProvider checks={stepChecks} readAccount={readAccount} writeAccount={writeAccount}>
+    <AppGateProvider
+      checks={stepChecks}
+      readAccount={readAccount}
+      watchAccount={watchAccount}
+      writeAccount={writeAccount}
+    >
       <Probe />
     </AppGateProvider>,
   );
@@ -383,6 +392,86 @@ describe("AppGateProvider", () => {
     await expectStep('{"kind":"dashboard"}');
     // The dashboard reads the gate's buddy, not the record it would reload.
     expect(screen.getByTestId("buddy")).toHaveTextContent(DEFAULT_BUDDY_PROFILE.userName);
+  });
+
+  describe("a change made in another tab (review)", () => {
+    /** The account record's listener, driven by the test. */
+    function watcher() {
+      const state: { uid: string | null; emit: (record: UserRecord) => void; stops: number } = {
+        uid: null,
+        emit: () => {
+          throw new Error("Nothing is watching the account.");
+        },
+        stops: 0,
+      };
+      const watchAccount = (uid: string, onRecord: (record: UserRecord) => void) => {
+        state.uid = uid;
+        state.emit = onRecord;
+        return () => {
+          state.stops += 1;
+        };
+      };
+      return { state, watchAccount };
+    }
+    const ROBOT = { kind: "dicebear", style: "bottts-neutral", seed: "zed" } as const;
+
+    it("shows the new name, avatar and settings without a reload", async () => {
+      const { state, watchAccount } = watcher();
+      signInAs("alice");
+      const view = renderGate({ watchAccount });
+      await expectStep('{"kind":"dashboard"}');
+      expect(state.uid).toBe("alice");
+      expect(screen.getByTestId("avatar")).toHaveTextContent('"bottts"');
+
+      act(() =>
+        state.emit(
+          account({
+            buddy: { userName: "Tola", avatar: ROBOT },
+            settings: { theme: "dark" },
+          }),
+        ),
+      );
+
+      expect(screen.getByTestId("buddy")).toHaveTextContent("Tola");
+      expect(screen.getByTestId("avatar")).toHaveTextContent('"bottts-neutral"');
+      expect(screen.getByTestId("theme")).toHaveTextContent("dark");
+      await expectStep('{"kind":"dashboard"}');
+
+      view.unmount();
+      expect(state.stops).toBe(1);
+    });
+
+    it("keeps what this tab is still saving until its save is answered", async () => {
+      const { state, watchAccount } = watcher();
+      let finishWrite: () => void = () => undefined;
+      const writeAccount = () =>
+        new Promise<void>((resolve) => {
+          finishWrite = resolve;
+        });
+      signInAs("alice");
+      renderGate({ watchAccount, writeAccount });
+      await expectStep('{"kind":"dashboard"}');
+
+      // This tab is saving a profile; the server's older version arrives
+      // meanwhile and must not take over.
+      act(() => screen.getByRole("button", { name: "Save Buddy" }).click());
+      act(() => state.emit(account({ buddy: { userName: "Older", avatar: ROBOT } })));
+      expect(screen.getByTestId("buddy")).toHaveTextContent("Ada");
+
+      await act(async () => finishWrite());
+      expect(screen.getByTestId("buddy")).toHaveTextContent(DEFAULT_BUDDY_PROFILE.userName);
+    });
+
+    it("never fills in Buddy setup from another tab's profile", async () => {
+      const { state, watchAccount } = watcher();
+      signInAs("alice");
+      renderGate({ watchAccount, readAccount: async () => account({ withBuddy: false }) });
+      await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+
+      act(() => state.emit(account({ buddy: { userName: "Tola", avatar: ROBOT } })));
+      expect(screen.getByTestId("buddy")).toHaveTextContent("none");
+      await expectStep('{"kind":"onboarding","step":"buddy-setup"}');
+    });
   });
 
   it("keeps the step open when the Buddy write fails", async () => {

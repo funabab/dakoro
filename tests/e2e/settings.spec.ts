@@ -105,6 +105,42 @@ test.describe("@settings you and Buddy", () => {
   });
 });
 
+test.describe("@settings two tabs", () => {
+  test.use({ colorScheme: "light" });
+
+  test("a new avatar and theme chosen in one tab show in the other without a reload", async ({
+    page,
+    context,
+  }) => {
+    await enterAsGuest(page);
+    // A second tab of the same account, left on the dashboard.
+    const other = await context.newPage();
+    await other.goto("/app/dashboard");
+    await expect(other.locator(".dash-hero .buddy-avatar")).toHaveAttribute("data-kind", "eri");
+
+    await openSettings(page, "You and Buddy");
+    await page
+      .locator(".set-row", { hasText: "Buddy's avatar" })
+      .getByRole("button", { name: "Change" })
+      .click();
+    const picker = page.getByRole("dialog", { name: "Buddy's avatar" });
+    await picker.getByRole("radio", { name: "Robots" }).click();
+    await picker.getByRole("option", { name: "Character 2", exact: true }).click();
+    await picker.getByRole("button", { name: "Use this avatar" }).click();
+    await expect(page.getByText("Saved")).toBeVisible();
+
+    await expect(other.locator(".dash-hero .buddy-avatar")).toHaveAttribute(
+      "data-kind",
+      "dicebear",
+    );
+
+    // Settings follow the same way.
+    await openSettings(page, "Appearance");
+    await page.getByRole("radio", { name: "Dark" }).click();
+    await expect(other.locator("html")).toHaveAttribute("data-theme", "dark");
+  });
+});
+
 test.describe("@settings session defaults", () => {
   test("the defaults fill setup, and the music default plays in the next session", async ({
     page,
