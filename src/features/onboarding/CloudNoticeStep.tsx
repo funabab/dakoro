@@ -13,7 +13,7 @@ import { OnboardingFrame, StepColumn } from "./OnboardingFrame";
 
 /** What the redactor takes out, for the tip beside the row that says so. */
 export const REDACTED_KINDS_TIP =
-  "Taken out before anything is sent: email addresses, phone numbers, card, bank and ID numbers, passwords, one-time codes, keys and tokens, street addresses, dates of birth, IP addresses, the private parts of links, and names it can recognise.";
+  "Taken out before anything is sent: email addresses, phone numbers, card, bank and ID numbers, passwords, one-time codes, keys and tokens, street addresses, dates of birth, IP addresses, the private parts of links, amounts beside a balance or salary label, and names it can recognise.";
 
 /**
  * The notice a person acknowledges before their first session on a device
