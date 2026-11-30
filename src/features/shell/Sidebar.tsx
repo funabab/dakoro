@@ -79,16 +79,13 @@ export function Sidebar({
   return (
     <div className="side" data-collapsed={collapsed || undefined}>
       <div className="side__head">
-        <Link
-          aria-label="Dakoro, go to the dashboard"
-          className="side__mark"
-          onClick={() => onNavigate?.("dashboard")}
-          preload="render"
-          to="/app/dashboard"
-        >
+        {/* The mark goes home, to the landing page (owner, 2026-11-30). A
+            plain link: the landing page is a prerendered document. The
+            Dashboard item below is the way to the dashboard. */}
+        <a aria-label="Dakoro home" className="side__mark" href="/">
           <img alt="" className="app-mark-light" height={36} src={lockupLight} width={141} />
           <img alt="" className="app-mark-dark" height={36} src={lockupDark} width={141} />
-        </Link>
+        </a>
         {onToggle ? (
           <Tooltip closeDelay={0} delay={300}>
             <Button

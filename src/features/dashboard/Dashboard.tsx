@@ -194,8 +194,11 @@ export function Dashboard({
     >
       <div className="dash__top">
         <span className="dash__mark">
-          <img alt="Dakoro" className="app-mark-light" height={32} src={lockupLight} width={125} />
-          <img alt="Dakoro" className="app-mark-dark" height={32} src={lockupDark} width={125} />
+          {/* The row is full width; only the mark itself is the link home. */}
+          <a aria-label="Dakoro home" href="/">
+            <img alt="" className="app-mark-light" height={32} src={lockupLight} width={125} />
+            <img alt="" className="app-mark-dark" height={32} src={lockupDark} width={125} />
+          </a>
         </span>
         <nav aria-label="Jump to" className="dash__jumps">
           <Button onPress={jumpToCheckIns} size="sm" variant="ghost">
