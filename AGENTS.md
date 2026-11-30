@@ -15,9 +15,16 @@
 - `pnpm check`, `pnpm check:modes`, `pnpm check:test-code`, `pnpm typecheck`: Biome, the banned inference-mode check, the check that no app code imports test-only code, and TypeScript.
 - `pnpm credits:md`: rewrite `CREDITS.md` from the credits list (`src/features/legal/credits.ts`) after changing it. `pnpm check:credits` fails when the two differ.
 - `pnpm check:dist`: after a build, checks that no test code is in `dist/client` and that every prerendered page is.
-- `pnpm test`: unit tests (jsdom). `pnpm test:browser`: layout tests, which render real components in the installed Chrome. `pnpm test:rules`: Firestore rules tests against the emulator (needs Java). `pnpm test:e2e`: end-to-end tests in the installed Chrome. The full suite runs in CI on every push, so don't run e2e locally, tagged or whole; the one exception is reproducing a specific CI failure (run just that spec, for example `pnpm test:e2e tests/e2e/session.spec.ts`). Needs Java, free emulator ports and starts its own dev server on port 3400.
+- `pnpm test`: unit tests (jsdom). `pnpm test:browser`: layout tests, which render real components in the installed Chrome. `pnpm test:rules`: Firestore rules tests against the emulator (needs Java). `pnpm test:e2e`: end-to-end tests in the installed Chrome. CI is paused (see "CI is paused" below), so the full suite runs locally, once, before a pull request is opened or merged; while working, run only the spec you touched (for example `pnpm test:e2e tests/e2e/session.spec.ts`). Needs Java, free emulator ports and starts its own dev server on port 3400.
 
 `pnpm test:rules`, `pnpm test:e2e` and `pnpm emulators` use the ports above unless `DAKORO_EMULATOR_PORT_OFFSET` is set: a multiple of 1000 shifts every emulator port by that much (the e2e dev server moves to 3700 plus the offset), and `auto` derives a stable offset from the worktree path. This lets parallel worktrees run their own emulators; leave it unset for today's ports. Pass Playwright flags through when reproducing a CI failure, for example `DAKORO_EMULATOR_PORT_OFFSET=3000 pnpm test:e2e tests/e2e/session.spec.ts`.
+
+## CI is paused
+
+Since 2026-11-30 the GitHub Actions budget is used up, so `.github/workflows/ci.yml` starts only by hand (`workflow_dispatch`). No pull request or push runs a check or deploys anything.
+
+- Before opening or merging a pull request, run the full checks locally and put the results in the pull request: `pnpm check`, `pnpm check:modes`, `pnpm check:test-code`, `pnpm check:credits`, `pnpm typecheck`, `pnpm test`, `pnpm test:browser`, `pnpm test:rules`, `pnpm test:e2e` (the whole suite), `pnpm build`, `pnpm check:dist`.
+- Deploys are done by hand, by the owner only. The steps are in `docs/TECH-STACK.md` 12, "Deploys". Agents never deploy.
 
 ## Where code lives
 
@@ -40,8 +47,8 @@
 
 ## Branches
 
-- Work on the `development` branch. A push to `development` deploys to the development environment after CI passes.
-- `main` is production. It is protected: changes reach it only through a pull request from `development` that passes CI, and merging deploys to production.
+- Work on the `development` branch. While CI is paused a push to `development` deploys nothing; when CI is back, it deploys to the development environment after the checks pass.
+- `main` is production. It is protected: changes reach it only through a pull request from `development`. While CI is paused, that pull request carries the results of the full local checks instead of a CI run, and merging deploys nothing: the owner deploys by hand.
 - Never push directly to `main`.
 
 ## Commits

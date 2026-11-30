@@ -50,6 +50,9 @@
 #   emulator download) authenticate with the runner's own token, not
 #   `GITHUB_TOKEN`, so they need no extra scope.
 #
+# - PAUSED (2026-11-30): nothing below runs automatically; see the `on:`
+#   block. The lines that follow describe the workflow as it runs when the
+#   `pull_request` and `push` triggers are back.
 # - Pull requests and pushes to development and main run the checks.
 # - A push to development deploys with the "development" environment.
 # - A push to main deploys with the "production" environment.
@@ -60,9 +63,19 @@
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [main, development]
+  # CI is paused (2026-11-30): the GitHub Actions budget ran out, so no
+  # pull request or push starts a run. The full checks are run locally
+  # before merging instead: pnpm check, check:modes, check:test-code,
+  # check:credits, typecheck, test, test:browser, test:rules, test:e2e,
+  # build and check:dist (TECH-STACK 12).
+  # A run can still be started by hand. It runs every check job in full
+  # and never deploys: the deploy job only runs on a push. Deploys are done
+  # by hand while this is paused (TECH-STACK 12, "Deploys").
+  # To resume, put back:
+  #   pull_request:
+  #   push:
+  #     branches: [main, development]
+  workflow_dispatch:
 
 # Least privilege: the workflow only reads the repo. Cache saves use the
 # runner's own token, so they need no extra scope.
