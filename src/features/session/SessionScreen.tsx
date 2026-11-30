@@ -829,7 +829,11 @@ function SessionRunner({
   const send = (event: SessionEvent) => {
     // End and Skip stop the reply and the voice at the click, not when the
     // screen finally unmounts (PRD 9.9).
-    if (event.type === "END" || event.type === "SKIP_PLAN") {
+    if (
+      event.type === "END" ||
+      event.type === "SKIP_PLAN" ||
+      event.type === "SKIP_WHAT_GOT_IN_THE_WAY"
+    ) {
       run.environment.buddy.cancel();
       run.environment.voice.stop();
     }
@@ -1132,6 +1136,7 @@ function SessionRunner({
           onFinishedAnyway={(finishedAnyway) => send({ type: "FINISHED_ANYWAY", finishedAnyway })}
           onGuestLater={back}
           onRetrySave={() => send({ type: "RETRY_SAVE" })}
+          onSkipWhatGotInTheWay={() => send({ type: "SKIP_WHAT_GOT_IN_THE_WAY" })}
           onWhatGotInTheWay={(answer) => send({ type: "WHAT_GOT_IN_THE_WAY", answer })}
           online={online}
           phase={endPhase}

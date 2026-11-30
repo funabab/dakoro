@@ -63,6 +63,8 @@ export interface EndScreenProps {
   onDidFinish(finished: boolean): void;
   onFinishedAnyway(finishedAnyway: boolean): void;
   onWhatGotInTheWay(answer: string): void;
+  /** Leave "What got in the way?" unanswered. */
+  onSkipWhatGotInTheWay?(): void;
   onExtend(minutes: number): void;
   onContinue(): void;
   onEnd(): void;
@@ -101,6 +103,7 @@ export function EndScreen({
   onDidFinish,
   onFinishedAnyway,
   onWhatGotInTheWay,
+  onSkipWhatGotInTheWay,
   onExtend,
   onContinue,
   onEnd,
@@ -217,6 +220,7 @@ export function EndScreen({
       onDidFinish,
       onFinishedAnyway,
       onWhatGotInTheWay,
+      onSkipWhatGotInTheWay,
       onExtend,
       onContinue,
       onEnd,
@@ -282,6 +286,7 @@ function awaitActions({
   onDidFinish,
   onFinishedAnyway,
   onWhatGotInTheWay,
+  onSkipWhatGotInTheWay,
   onExtend,
   onContinue,
   onEnd,
@@ -293,6 +298,7 @@ function awaitActions({
   onDidFinish(finished: boolean): void;
   onFinishedAnyway(finishedAnyway: boolean): void;
   onWhatGotInTheWay(answer: string): void;
+  onSkipWhatGotInTheWay?(): void;
   onExtend(minutes: number): void;
   onContinue(): void;
   onEnd(): void;
@@ -312,11 +318,16 @@ function awaitActions({
           label="What got in the way"
           listening={voice.listening}
           onCancel={voice.cancel}
+          // The question never traps the session: End is always one press
+          // away, as it is on every other end-of-session step (PRD 9.7).
+          onEnd={onEnd}
           onMic={voice.start}
           onSend={onWhatGotInTheWay}
+          onSkip={onSkipWhatGotInTheWay}
           onStop={voice.stop}
           placeholder={voiceReady ? "Type it, or tap the mic" : "Type it here"}
           secondsLeft={voice.listening ? voice.secondsLeft : undefined}
+          skipLabel={onSkipWhatGotInTheWay ? "Skip" : undefined}
           tip={SESSION_TIPS.blocker}
           voice={voiceReady}
         />

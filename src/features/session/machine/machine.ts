@@ -287,6 +287,7 @@ export function createSessionMachine(deps: SessionDeps) {
       finishedAnywayNo: ({ context, event }) =>
         context.question === "did-i-get-it-wrong" &&
         !(event as EventOf<"FINISHED_ANYWAY">).finishedAnyway,
+      whatGotInTheWayAsked: ({ context }) => context.question === "what-got-in-the-way",
       whatGotInTheWayAnswer: ({ context, event }) =>
         context.settings.conversation &&
         context.question === "what-got-in-the-way" &&
@@ -1410,6 +1411,18 @@ export function createSessionMachine(deps: SessionDeps) {
                           guard: "whatGotInTheWayAnswer",
                           target: "encouraging",
                           actions: "setWhatGotInTheWay",
+                        },
+                      ],
+                      // The answer is optional, like the plan (owner,
+                      // 2026-11-30). Nothing was said, so there is nothing
+                      // for Buddy to reply to: the fixed encouragement, then
+                      // the next step's choices, with no model call.
+                      SKIP_WHAT_GOT_IN_THE_WAY: [
+                        {
+                          guard: "whatGotInTheWayAsked",
+                          target: "awaiting",
+                          reenter: true,
+                          actions: ["fallbackEncouragement", "askNextStep"],
                         },
                       ],
                       EXTEND: [

@@ -479,6 +479,7 @@ Acceptance:
 - **Unclear:** Buddy says it couldn't confirm and asks "Did you finish?". Yes: Completed (confirmed by the user), and the session ends. No: Buddy asks what got in the way, replies with encouragement, then offers the next step.
 - **Not done:** Buddy explains what it saw (drift, idle stretches) and asks "Did you actually finish, and I got it wrong?". Yes: Completed (confirmed by the user), and the session ends. No: Buddy asks what got in the way, replies with encouragement, then offers the next step. Off-topic replies get a short answer.
 - The answer to "What got in the way?" is never stored.
+- "What got in the way?" can be left unanswered (owner, 30 November 2026): the question has a Skip, like the plan, and an End button. Skip gives the fixed line of encouragement, with no model call because nothing was said, and goes on to the next step; End ends the session as not completed.
 - **Without Gemini Nano (the cloud reader, 8.2),** Buddy doesn't ask what got in the way. After a No, it says in a fixed line that it noticed the task isn't finished and that the time still counted, then offers the next step directly (Extend or End, or Continue or End). The judge gets the same text log as on any device, with no plan, because none was asked for.
 
 **The next step, when the session isn't completed** (both modes).
