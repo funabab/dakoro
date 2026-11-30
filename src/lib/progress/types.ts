@@ -149,6 +149,8 @@ export interface CheckInDay {
 export interface CheckInSummary {
   /** Today, in the user's recorded zone. */
   today: string;
+  /** The recorded zone the days are counted in (PRD 9.15). */
+  timeZone: string;
   /** One entry per day, oldest first, ending today. */
   days: readonly CheckInDay[];
   /** Consecutive days with a completed session, ending today or yesterday. */
@@ -164,6 +166,11 @@ export interface CheckInRange {
   today?: string;
   /** How many days to return, today included. Defaults to 126 (18 weeks). */
   days?: number;
+  /**
+   * Finished sessions already loaded by the caller (the activity screen
+   * needs them for goals), so the store is not asked for them twice.
+   */
+  sessions?: readonly ProgressSession[];
 }
 
 export interface StreakSummary {
@@ -183,6 +190,13 @@ export interface ProgressSession {
   outcome: Exclude<SessionOutcome, "cancelled">;
   place: SessionPlace;
   mode: SessionMode | null;
+  /**
+   * The goal in full, as the session record stores it (PRD 9.7). Optional
+   * because the awards engine never needs it and older readers omitted it.
+   */
+  goal?: string;
+  /** The judge's one to three sentence summary, when it gave one. */
+  summary?: string | null;
   durationMinutes: number;
   extensionsMinutes: readonly number[];
   /**
@@ -290,4 +304,19 @@ export interface UnseenAward {
   title: string;
   tier: Tier | null;
   earnedAt: number;
+}
+
+/** One time an award was earned or upgraded, as the tier ladder shows it. */
+export interface AwardHistoryItem {
+  awardId: string;
+  /** Null for a one-off award. */
+  tier: Tier | null;
+  /** The calendar day it happened, in the recorded zone. */
+  day: string;
+}
+
+/** Every award activity entry, with the zone its days were counted in. */
+export interface AwardHistory {
+  timeZone: string;
+  items: readonly AwardHistoryItem[];
 }

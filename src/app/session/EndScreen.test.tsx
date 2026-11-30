@@ -1,4 +1,3 @@
-import { AnchorIcon, CheckListIcon, ComputerCheckIcon } from "@hugeicons/core-free-icons";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -81,21 +80,18 @@ const AWARDS: readonly EarnedAward[] = [
     id: "first-anchor",
     title: "First Anchor",
     tier: "one-off",
-    icon: AnchorIcon,
     detail: "Your first session",
   },
   {
     id: "game-plan",
     title: "Game Plan",
     tier: "one-off",
-    icon: CheckListIcon,
     detail: "You planned first",
   },
   {
     id: "screen-time",
     title: "Screen Time, Well Spent",
     tier: "one-off",
-    icon: ComputerCheckIcon,
     detail: "25 focused minutes",
   },
 ];

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ComingSoon } from "../app/shell/ComingSoon";
+import { AchievementsScreen } from "../app/achievements/AchievementsScreen";
 
 export interface AchievementsSearch {
   /** Open this award's detail (links from the activity log). */
@@ -17,5 +17,23 @@ export function validateAchievementsSearch(search: Record<string, unknown>): Ach
 
 export const Route = createFileRoute("/app/achievements")({
   validateSearch: validateAchievementsSearch,
-  component: () => <ComingSoon title="Achievements" />,
+  component: AchievementsRoute,
 });
+
+function AchievementsRoute() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
+    <AchievementsScreen
+      award={search.award}
+      fresh={search.fresh}
+      onAwardClosed={() => {
+        if (search.award === undefined) return;
+        void navigate({
+          replace: true,
+          search: (previous) => ({ ...previous, award: undefined }),
+        });
+      }}
+    />
+  );
+}

@@ -61,19 +61,17 @@
     display: block;
   }
 
-  /* The viewport-sized host for a tip that has no overlay of its own: React
-     Aria's offsets are viewport-relative, so the host must be exactly the
-     viewport, not the whole scrollable page. It never blocks the page. */
-  .info-tip-portal {
+  /* The screen-sized layer a tip opens in. Inside an overlay it sits in the
+     overlay's own backdrop, above the dialog; a tip with no overlay uses the
+     page's layer. The layer never blocks the page; the tip does. */
+  .info-tip-layer {
     position: fixed;
     inset: 0;
-    /* Its own stacking context: on the tip's step of the z scale, above the
-       page content (a plain `auto` host loses to positioned content). */
     z-index: var(--z-tooltip);
     pointer-events: none;
   }
 
-  .info-tip-portal > * {
+  .info-tip-layer > * {
     pointer-events: auto;
   }
 

@@ -108,6 +108,7 @@ export function checkInSummary(
   const counts = countCompletedDays(sessions, timeZone);
   return {
     today,
+    timeZone,
     days: checkInSeries(counts, today, days),
     streak: currentStreak(counts, today),
     longestStreak: longestStreak(counts),

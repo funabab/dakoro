@@ -1,4 +1,3 @@
-import { AnchorIcon, CheckListIcon, ComputerCheckIcon } from "@hugeicons/core-free-icons";
 import { defaultProgressApi, type ProgressApi } from "~/lib/progress";
 import type { EarnedAward } from "./AwardBadge";
 import { earnedAward } from "./catalog";
@@ -89,21 +88,18 @@ export const SAMPLE_AWARDS: readonly EarnedAward[] = [
     id: "first-anchor",
     title: "First Anchor",
     tier: "one-off",
-    icon: AnchorIcon,
     detail: "Your first session",
   },
   {
     id: "game-plan",
     title: "Game Plan",
     tier: "one-off",
-    icon: CheckListIcon,
     detail: "You planned first",
   },
   {
     id: "screen-time",
     title: "Screen Time, Well Spent",
     tier: "one-off",
-    icon: ComputerCheckIcon,
     detail: "25 focused minutes",
   },
 ];

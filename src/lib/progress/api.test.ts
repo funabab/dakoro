@@ -35,6 +35,23 @@ describe("the progress API", () => {
     });
   });
 
+  it("uses the sessions a screen already read instead of the collection again", async () => {
+    const store = createFakeProgressStore({ timeZone: "UTC" });
+    const api = createProgressApi({ store, now: () => store.clock.now });
+    store.seedSession(sessionAt("2026-01-01"));
+    let reads = 0;
+    const original = store.readSessions.bind(store);
+    store.readSessions = async () => {
+      reads += 1;
+      return original();
+    };
+    const sessions = await api.readSessions();
+    expect(reads).toBe(1);
+    const summary = await api.readCheckIns({ sessions, today: "2026-01-01", days: 2 });
+    expect(reads).toBe(1);
+    expect(summary.days.find((day) => day.day === "2026-01-01")?.count).toBe(1);
+  });
+
   it("accepts the dashboard's own today instead of reading the device clock", async () => {
     const { store, api } = setup({ timeZone: "UTC" });
     store.setNow(Date.UTC(2026, 0, 10));
@@ -65,6 +82,30 @@ describe("the progress API", () => {
     expect(anchored).toMatchObject({ progress: 2, target: 5, earned: false });
     const firstAnchor = awards.find((award) => award.id === "first-anchor");
     expect(firstAnchor).toMatchObject({ progress: 1, earned: true, unseen: true });
+  });
+
+  it("reads every session with its goal for the activity record", async () => {
+    const { store, api } = setup();
+    store.seedSession(sessionAt("2026-01-01", 25, { goal: "Draft the letter" }));
+    const sessions = await api.readSessions();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ goal: "Draft the letter", outcome: "completed" });
+  });
+
+  it("reads the day each award and tier was earned, in the recorded zone", async () => {
+    const { store, api } = setup({ timeZone: "America/New_York" });
+    // 2 January 03:30 UTC is still 1 January in New York.
+    store.setNow(at(2026, 1, 2, 3, 30));
+    store.seedSession(sessionAt("2026-01-01", 25));
+    await api.evaluateAwards({ kind: "app-open" });
+    const history = await api.readAwardHistory();
+    expect(history.timeZone).toBe("America/New_York");
+    expect(history.items.find((item) => item.awardId === "first-anchor")).toEqual({
+      awardId: "first-anchor",
+      tier: null,
+      day: "2026-01-01",
+    });
+    expect(history.items.every((item) => item.day === "2026-01-01")).toBe(true);
   });
 
   it("evaluates after a session, writes the awards and their entries once", async () => {

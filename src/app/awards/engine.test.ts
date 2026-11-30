@@ -1,4 +1,3 @@
-import { AnchorIcon } from "@hugeicons/core-free-icons";
 import { describe, expect, it } from "vitest";
 import { createFakeProgressStore, createProgressApi } from "~/lib/progress";
 import { makeSession } from "~/lib/progress/test-support";
@@ -26,7 +25,6 @@ describe("the default award engine", () => {
       tier: "one-off",
       detail: "Your first session",
     });
-    expect(first?.icon).toBe(AnchorIcon);
     expect(awards.map((award) => award.id)).toContain("screen-time");
 
     // The evaluation stored them, so a second call has nothing new to celebrate.
@@ -88,12 +86,11 @@ describe("award mapping", () => {
     expect(earnedAward("safe-harbour", null).detail).toBe("Signed in with Google");
   });
 
-  it("falls back to an anchor and a plain fact for an unknown id", () => {
+  it("falls back to plain words for an unknown id", () => {
     expect(earnedAward("not-a-real-award", null, "Mystery")).toMatchObject({
       title: "Mystery",
       tier: "one-off",
       detail: "Earned",
-      icon: AnchorIcon,
     });
   });
 });

@@ -1,12 +1,11 @@
 /**
  * Every achievement in PRD Appendix B, in the order of its tables.
  *
- * The ids, titles, sets and tier thresholds are the approved catalog from
- * `design/onboarding-slice` (`src/app/achievements/catalog.ts`). That file
- * carries the badge icons and the UI text; this one carries only what the
- * awards engine counts, so logic never imports React and icons. A test pins
- * the ids and thresholds, and the report asks the two catalogs to be merged
- * into one when the achievements UI lands (TECH-STACK 8.2).
+ * This is the one catalog, merged from the approved design slice's UI catalog
+ * when the Achievements screen landed: the ids, titles, sets, "how" sentences
+ * and tier thresholds all live here. It carries no React or icons, so the
+ * awards engine can import it in Node; the badge images are looked up by id
+ * from `src/app/badge-art.ts`. A test pins the ids and thresholds.
  */
 
 import type { Tier } from "./types";
@@ -26,6 +25,8 @@ export type AwardSet = (typeof AWARD_SETS)[number]["id"];
 export interface AwardDefinition {
   id: string;
   title: string;
+  /** How to earn it, as one sentence, in the owner-approved words. */
+  how: string;
   set: AwardSet;
   /** Tiered awards: what bronze, silver, gold and diamond need. */
   tiers?: readonly [number, number, number, number];
@@ -39,31 +40,76 @@ const sessions = ["session", "sessions"] as const;
 
 export const AWARDS: readonly AwardDefinition[] = [
   // B.2 Getting started (one-off)
-  { id: "first-anchor", title: "First Anchor", set: "start", unit: sessions },
-  { id: "meet-buddy", title: "Meet Buddy", set: "start", unit: sessions },
-  { id: "game-plan", title: "Game Plan", set: "start", unit: sessions },
-  { id: "screen-time", title: "Screen Time, Well Spent", set: "start", unit: sessions },
-  { id: "off-the-grid", title: "Off the Grid", set: "start", unit: sessions },
+  {
+    id: "first-anchor",
+    title: "First Anchor",
+    how: "Complete your first session.",
+    set: "start",
+    unit: sessions,
+  },
+  {
+    id: "meet-buddy",
+    title: "Meet Buddy",
+    how: "Set your own name or Buddy's avatar. If you never do, it's yours at the end of your first session.",
+    set: "start",
+    unit: sessions,
+  },
+  {
+    id: "game-plan",
+    title: "Game Plan",
+    how: "Tell Buddy your plan at the start of a session.",
+    set: "start",
+    unit: sessions,
+  },
+  {
+    id: "screen-time",
+    title: "Screen Time, Well Spent",
+    how: "Complete your first on-screen session.",
+    set: "start",
+    unit: sessions,
+  },
+  {
+    id: "off-the-grid",
+    title: "Off the Grid",
+    how: "Complete your first offline session.",
+    set: "start",
+    unit: sessions,
+  },
   {
     id: "creature-of-habit",
     title: "Creature of Habit",
+    how: "Create your first routine.",
     set: "start",
     unit: ["routine", "routines"],
   },
-  { id: "safe-harbour", title: "Safe Harbour", set: "start" },
+  {
+    id: "safe-harbour",
+    title: "Safe Harbour",
+    how: "Sign in with Google to keep your progress.",
+    set: "start",
+  },
   {
     id: "try-them-all",
     title: "Try Them All",
+    how: "Complete a session in each mode: Relaxed, Focused and Locked in.",
     set: "start",
     steps: 3,
     unit: ["mode", "modes"],
   },
 
   // B.3 Sessions completed
-  { id: "anchored", title: "Anchored", set: "sessions", tiers: [5, 25, 100, 500], unit: sessions },
+  {
+    id: "anchored",
+    title: "Anchored",
+    how: "Complete sessions.",
+    set: "sessions",
+    tiers: [5, 25, 100, 500],
+    unit: sessions,
+  },
   {
     id: "deep-water",
     title: "Deep Water",
+    how: "Add up focused time across completed sessions.",
     set: "sessions",
     tiers: [5, 25, 100, 500],
     unit: ["hour", "hours"],
@@ -71,6 +117,7 @@ export const AWARDS: readonly AwardDefinition[] = [
   {
     id: "buddy-noticed",
     title: "Buddy Noticed",
+    how: "Finish sessions where Buddy saw you were done, without asking.",
     set: "sessions",
     tiers: [10, 50, 200, 500],
     unit: sessions,
@@ -78,6 +125,7 @@ export const AWARDS: readonly AwardDefinition[] = [
   {
     id: "double-shift",
     title: "Double Shift",
+    how: "Complete several sessions in one day.",
     set: "sessions",
     tiers: [2, 3, 4, 5],
     unit: ["session in a day", "sessions in a day"],
@@ -87,6 +135,7 @@ export const AWARDS: readonly AwardDefinition[] = [
   {
     id: "on-a-roll",
     title: "On a Roll",
+    how: "Keep a daily streak: days in a row with a completed session.",
     set: "streaks",
     tiers: [3, 7, 30, 100],
     unit: ["day in a row", "days in a row"],
@@ -94,6 +143,7 @@ export const AWARDS: readonly AwardDefinition[] = [
   {
     id: "show-up",
     title: "Show Up",
+    how: "Add up check-in days. They don't need to be in a row.",
     set: "streaks",
     tiers: [10, 50, 150, 365],
     unit: ["day", "days"],
@@ -101,6 +151,7 @@ export const AWARDS: readonly AwardDefinition[] = [
   {
     id: "weekend-warrior",
     title: "Weekend Warrior",
+    how: "Complete a session on both Saturday and Sunday.",
     set: "streaks",
     tiers: [1, 4, 12, 26],
     unit: ["weekend", "weekends"],
@@ -110,6 +161,7 @@ export const AWARDS: readonly AwardDefinition[] = [
   {
     id: "right-on-time",
     title: "Right on Time",
+    how: "Join routine sessions on time and complete them.",
     set: "routines",
     tiers: [5, 25, 100, 250],
     unit: sessions,
@@ -117,6 +169,7 @@ export const AWARDS: readonly AwardDefinition[] = [
   {
     id: "never-miss",
     title: "Never Miss",
+    how: "Complete one routine's sessions in a row with no miss. Skips don't break the run.",
     set: "routines",
     tiers: [5, 10, 25, 50],
     unit: ["in a row", "in a row"],
@@ -124,17 +177,33 @@ export const AWARDS: readonly AwardDefinition[] = [
   {
     id: "routine-builder",
     title: "Routine Builder",
+    how: "Keep several routines active at the same time.",
     set: "routines",
     tiers: [2, 3, 5, 8],
     unit: ["routine", "routines"],
   },
 
   // B.6 Modes and focus
-  { id: "locked-in", title: "Locked In", set: "focus", tiers: [5, 25, 100, 250], unit: sessions },
-  { id: "unbroken", title: "Unbroken", set: "focus", tiers: [1, 10, 50, 100], unit: sessions },
+  {
+    id: "locked-in",
+    title: "Locked In",
+    how: "Complete sessions in Locked in mode.",
+    set: "focus",
+    tiers: [5, 25, 100, 250],
+    unit: sessions,
+  },
+  {
+    id: "unbroken",
+    title: "Unbroken",
+    how: "Complete a Focused or Locked in session of 25 minutes or more without a nudge.",
+    set: "focus",
+    tiers: [1, 10, 50, 100],
+    unit: sessions,
+  },
   {
     id: "back-on-track",
     title: "Back on Track",
+    how: "Complete a session after Buddy nudged you during it.",
     set: "focus",
     tiers: [5, 25, 100, 250],
     unit: sessions,
@@ -142,22 +211,55 @@ export const AWARDS: readonly AwardDefinition[] = [
   {
     id: "second-wind",
     title: "Second Wind",
+    how: "Complete a session after extending it.",
     set: "focus",
     tiers: [1, 10, 50, 100],
     unit: sessions,
   },
-  { id: "hands-on", title: "Hands On", set: "focus", tiers: [5, 25, 100, 250], unit: sessions },
+  {
+    id: "hands-on",
+    title: "Hands On",
+    how: "Complete offline sessions.",
+    set: "focus",
+    tiers: [5, 25, 100, 250],
+    unit: sessions,
+  },
 
   // B.7 Time of day and long sessions (one-off)
-  { id: "early-bird", title: "Early Bird", set: "time", unit: sessions },
-  { id: "night-owl", title: "Night Owl", set: "time", unit: sessions },
-  { id: "long-haul", title: "The Long Haul", set: "time", unit: sessions },
-  { id: "marathon", title: "Marathon", set: "time", unit: sessions },
+  {
+    id: "early-bird",
+    title: "Early Bird",
+    how: "Complete a session that starts before 7 am.",
+    set: "time",
+    unit: sessions,
+  },
+  {
+    id: "night-owl",
+    title: "Night Owl",
+    how: "Complete a session that starts after 10 pm.",
+    set: "time",
+    unit: sessions,
+  },
+  {
+    id: "long-haul",
+    title: "The Long Haul",
+    how: "Complete a single session of 60 minutes or more.",
+    set: "time",
+    unit: sessions,
+  },
+  {
+    id: "marathon",
+    title: "Marathon",
+    how: "Complete a single session of 2 hours or more.",
+    set: "time",
+    unit: sessions,
+  },
 
   // B.8 Collector
   {
     id: "badge-collector",
     title: "Badge Collector",
+    how: "Earn other awards, at any level.",
     set: "collector",
     tiers: [5, 15, 25, 27],
     unit: ["award", "awards"],

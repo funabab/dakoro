@@ -120,6 +120,8 @@ function toSession(id: string, data: DocumentData): ProgressSession | null {
     outcome,
     place,
     mode,
+    goal: text(data.goal) ?? undefined,
+    summary: text(data.summary),
     durationMinutes,
     extensionsMinutes: extensions,
     workedMinutes,
