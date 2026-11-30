@@ -26,6 +26,7 @@ import {
   watchUserRecord,
 } from "../auth/user-record";
 import { createGuestReminderState, type GuestReminderState } from "../dashboard/GuestReminder";
+import { ErrorState } from "../errors/ErrorState";
 import { getOnboardingChecks } from "../onboarding/checks";
 import {
   type AppStep,
@@ -454,14 +455,20 @@ export function AppGate() {
   const resolvedPathname = useRouterState({
     select: (state) => state.resolvedLocation?.pathname,
   });
+  // The splat route is a real 404 for a signed-in account: it must not be
+  // bounced to the dashboard, or the page could never be reached.
+  const catchAll = useRouterState({
+    select: (state) => state.matches.at(-1)?.routeId === "/app/$",
+  });
   const navigate = useNavigate();
   const expected = gate.step ? appStepPath(gate.step) : null;
   // The signed-in app shares one gate step: every shell destination is a
   // valid URL once nothing is missing, so the gate must not bounce the
-  // sidebar's links back to the dashboard.
+  // sidebar's links back to the dashboard. The 404 is valid in the same way.
   const onStepPath =
     expected !== null &&
-    (pathname === expected || (gate.step?.kind === "dashboard" && APP_PAGE_PATHS.has(pathname)));
+    (pathname === expected ||
+      (gate.step?.kind === "dashboard" && (APP_PAGE_PATHS.has(pathname) || catchAll)));
   const redirected = useRef(false);
   const online = useOnline();
   const inApp = gate.step?.kind === "dashboard";
@@ -622,21 +629,22 @@ function ChecksError({ onRetry }: { onRetry: () => void }) {
   return (
     <section
       aria-labelledby="checks-error-title"
-      className="app-screen app-screen--narrow"
+      className="error-page error-page--fullscreen"
       role="alert"
     >
-      <h1 className="font-display text-h2 font-bold" id="checks-error-title" tabIndex={-1}>
-        Dakoro couldn&apos;t get ready
-      </h1>
-      <p className="text-body-l text-muted">
-        Something stopped Dakoro from finishing its checks. Try again; if it keeps happening, reload
-        the page.
-      </p>
-      <div className="app-actions">
-        <Button onPress={onRetry} variant="primary">
-          Try again
-        </Button>
-      </div>
+      <ErrorState
+        actions={
+          <Button onPress={onRetry} size="lg" variant="primary">
+            Try again
+          </Button>
+        }
+        headingId="checks-error-title"
+        pose="sad"
+        title="Dakoro couldn't get ready"
+      >
+        Something stopped Dakoro from finishing its checks. Try&nbsp;again; if it keeps happening,
+        reload the page.
+      </ErrorState>
     </section>
   );
 }

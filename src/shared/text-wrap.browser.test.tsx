@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DESKTOP, endsOnOneWord, mount, PHONE, SMALL_PHONE, TABLET } from "#test/layout";
 import { ActivityPage } from "../features/activity/ActivityPage";
+import { ErrorState } from "../features/errors/ErrorState";
 import { CannotRunNanoStep } from "../features/onboarding/CannotRunNanoStep";
 import { DownloadStep } from "../features/onboarding/DownloadStep";
 import { PromptApiMissingStep } from "../features/onboarding/PromptApiMissingStep";
@@ -128,6 +129,25 @@ const SCREENS: { name: string; node: React.ReactNode; selectors: string[] }[] = 
       />
     ),
     selectors: [".setup-modal__title", ".setup-running"],
+  },
+  {
+    name: "the 404",
+    node: (
+      <ErrorState headingId="not-found-title" pose="lost" title="This page isn't here">
+        The link may be old, or the page may have moved.
+      </ErrorState>
+    ),
+    selectors: [".error-state__title", ".error-state__text"],
+  },
+  {
+    name: "a full-page error",
+    node: (
+      <ErrorState headingId="root-error-title" pose="sad" title="Something went wrong">
+        Dakoro hit a problem it couldn&apos;t get past. Try again; if it keeps happening, reload the
+        page.
+      </ErrorState>
+    ),
+    selectors: [".error-state__title", ".error-state__text"],
   },
   {
     name: "the delete confirmation, failed part-way",
