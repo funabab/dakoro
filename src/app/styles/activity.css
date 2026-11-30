@@ -152,6 +152,11 @@
     font-size: var(--text-small);
   }
 
+  .act__more-error {
+    color: var(--danger);
+    font-size: var(--text-small);
+  }
+
   .act .eri-empty {
     display: flex;
     flex-direction: row;

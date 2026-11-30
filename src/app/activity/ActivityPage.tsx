@@ -71,6 +71,7 @@ export function ActivityPage({
   status,
   nextBefore,
   loadingMore,
+  loadMoreFailed = false,
   buddyAvatar,
   onLoadEarlier,
   onRetry,
@@ -85,6 +86,7 @@ export function ActivityPage({
   status: "loading" | "ready" | "error";
   nextBefore: boolean;
   loadingMore: boolean;
+  loadMoreFailed?: boolean;
   buddyAvatar: BuddyAvatarChoice;
   onLoadEarlier: () => void;
   onRetry: () => void;
@@ -217,6 +219,11 @@ export function ActivityPage({
               </Button>
             ) : oldest ? (
               <span>That&apos;s everything since {sinceLabel(isoDay(oldest.at, timeZone))}.</span>
+            ) : null}
+            {loadMoreFailed ? (
+              <span className="act__more-error" role="alert">
+                Couldn&apos;t load earlier entries. Try again.
+              </span>
             ) : null}
           </p>
         </div>

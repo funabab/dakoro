@@ -22,6 +22,7 @@ interface ActivityState {
   summary: CheckInSummary | null;
   nextBefore: ActivityPageResult["nextBefore"];
   loadingMore: boolean;
+  moreFailed: boolean;
 }
 
 const EMPTY: Omit<ActivityState, "uid" | "status"> = {
@@ -30,6 +31,7 @@ const EMPTY: Omit<ActivityState, "uid" | "status"> = {
   summary: null,
   nextBefore: null,
   loadingMore: false,
+  moreFailed: false,
 };
 
 /**
@@ -78,6 +80,7 @@ export function useActivityData(uid: string | null, api: ActivityApi = DEFAULT_A
               summary,
               nextBefore: page.nextBefore,
               loadingMore: false,
+              moreFailed: false,
             });
           },
           (error: unknown) => {
@@ -97,33 +100,29 @@ export function useActivityData(uid: string | null, api: ActivityApi = DEFAULT_A
   }, [uid, api, attempt]);
 
   const loadEarlier = useCallback(() => {
-    setState((previous) => {
-      if (previous.loadingMore || previous.nextBefore === null || previous.status !== "ready") {
-        return previous;
-      }
-      const before = previous.nextBefore;
-      const owner = previous.uid;
-      api.readActivity({ before, limit: ACTIVITY_PAGE_SIZE }).then(
-        (page) => {
-          setState((current) => {
-            if (current.uid !== owner || current.status !== "ready") return current;
-            const seen = new Set(current.items.map((item) => item.id));
-            return {
-              ...current,
-              items: [...current.items, ...page.items.filter((item) => !seen.has(item.id))],
-              nextBefore: page.nextBefore,
-              loadingMore: false,
-            };
-          });
-        },
-        (error: unknown) => {
-          console.error("Dakoro couldn't load earlier activity.", error);
-          setState((current) => ({ ...current, loadingMore: false }));
-        },
-      );
-      return { ...previous, loadingMore: true };
-    });
-  }, [api]);
+    if (state.status !== "ready" || state.loadingMore || state.nextBefore === null) return;
+    const before = state.nextBefore;
+    const owner = state.uid;
+    setState((previous) => ({ ...previous, loadingMore: true, moreFailed: false }));
+    api.readActivity({ before, limit: ACTIVITY_PAGE_SIZE }).then(
+      (page) => {
+        setState((current) => {
+          if (current.uid !== owner || current.status !== "ready") return current;
+          const seen = new Set(current.items.map((item) => item.id));
+          return {
+            ...current,
+            items: [...current.items, ...page.items.filter((item) => !seen.has(item.id))],
+            nextBefore: page.nextBefore,
+            loadingMore: false,
+          };
+        });
+      },
+      (error: unknown) => {
+        console.error("Dakoro couldn't load earlier activity.", error);
+        setState((current) => ({ ...current, loadingMore: false, moreFailed: true }));
+      },
+    );
+  }, [api, state.status, state.loadingMore, state.nextBefore, state.uid]);
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
@@ -135,6 +134,7 @@ export function useActivityData(uid: string | null, api: ActivityApi = DEFAULT_A
     summary: fresh ? state.summary : null,
     nextBefore: fresh ? state.nextBefore : null,
     loadingMore: fresh ? state.loadingMore : false,
+    moreFailed: fresh ? state.moreFailed : false,
     loadEarlier,
     retry,
   };

@@ -260,4 +260,12 @@ describe("the activity page", () => {
     expect(screen.getByText("Show earlier to keep looking through your log.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show earlier" })).toBeTruthy();
   });
+
+  it("says when earlier entries couldn't load", () => {
+    render(
+      <ActivityPage {...base} items={[completed]} loadMoreFailed nextBefore sessions={[session]} />,
+    );
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't load earlier entries");
+    expect(screen.getByRole("button", { name: "Show earlier" })).toBeTruthy();
+  });
 });

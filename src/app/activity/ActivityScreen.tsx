@@ -31,6 +31,7 @@ export function ActivityScreen() {
         buddyAvatar={buddyAvatar}
         items={data.items}
         loadingMore={data.loadingMore}
+        loadMoreFailed={data.moreFailed}
         nextBefore={data.nextBefore !== null}
         onLoadEarlier={data.loadEarlier}
         onOpenAward={(award) => void navigate({ to: "/app/achievements", search: { award } })}
