@@ -50,10 +50,47 @@ async function startSession(
   await expect(page.locator(".ses")).toBeVisible();
 }
 
+/**
+ * Waits until the pointer has left and the label is back at rest. A hovered
+ * primary button lifts 2px and springs back over ~220ms; a slower CI worker
+ * can still be mid-flight when the measurement runs, which reads as the lift.
+ */
+async function expectAtRest(label: Locator) {
+  // Let the pointer move reach the page before looking for transitions.
+  await label.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  // Wait out the hover lift's return, then any follow-up transition.
+  await label.evaluate(async (element) => {
+    for (let round = 0; round < 2; round += 1) {
+      await Promise.allSettled(
+        element.getAnimations({ subtree: true }).map((animation) => animation.finished),
+      );
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+  });
+  // Backstop: the box itself must hold still for two consecutive samples.
+  let previous: string | null = null;
+  await expect
+    .poll(
+      async () => {
+        const box = await label.boundingBox();
+        if (!box) return false;
+        const current = `${box.x},${box.y},${box.width},${box.height}`;
+        const still = current === previous;
+        previous = current;
+        return still;
+      },
+      { message: "the label never came to rest", intervals: [50], timeout: 5_000 },
+    )
+    .toBe(true);
+}
+
 /** The (i)'s svg is centred on the label's box, centre to centre within 1px. */
 async function expectCentred(page: Page, about: string, label: Locator, where: string) {
   // A hovered primary button lifts on its ink shadow; measure the resting box.
   await page.mouse.move(1, 1);
+  await expectAtRest(label);
   const icon = page.getByRole("button", { name: about, exact: true }).locator("svg");
   await expect(icon, `${where}: ${about} is not on the page`).toBeVisible();
   const iconBox = await icon.boundingBox();
