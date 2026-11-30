@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteUserRecords, USER_RECORD_COLLECTIONS } from "./delete-user-data";
+import {
+  deleteUserRecords,
+  USER_RECORD_COLLECTIONS,
+  USER_RECORD_SINGLETONS,
+} from "./delete-user-data";
 
 const mocks = vi.hoisted(() => {
   const batch = { delete: vi.fn(), commit: vi.fn(async () => undefined) };
@@ -50,13 +54,19 @@ describe("deleteUserRecords", () => {
     expect(readPaths).toEqual(USER_RECORD_COLLECTIONS.map((name) => `users/guest-1/${name}`));
 
     expect(mocks.batch.delete).toHaveBeenCalledTimes(USER_RECORD_COLLECTIONS.length);
-    expect(mocks.deleteDoc).toHaveBeenCalledTimes(1);
-    expect(mocks.deleteDoc).toHaveBeenCalledWith(
+    // The two single documents and the user record, the user record last.
+    expect(mocks.deleteDoc).toHaveBeenCalledTimes(USER_RECORD_SINGLETONS.length + 1);
+    expect(mocks.deleteDoc).toHaveBeenLastCalledWith(
       expect.objectContaining({ path: "users/guest-1" }),
     );
+    for (const path of USER_RECORD_SINGLETONS) {
+      expect(mocks.deleteDoc).toHaveBeenCalledWith(
+        expect.objectContaining({ path: `users/guest-1/${path.join("/")}` }),
+      );
+    }
 
     const markOrder = mocks.updateDoc.mock.invocationCallOrder[0] ?? 0;
-    const lastDelete = mocks.deleteDoc.mock.invocationCallOrder[0] ?? 0;
+    const lastDelete = mocks.deleteDoc.mock.invocationCallOrder.at(-1) ?? 0;
     for (const order of mocks.getDocs.mock.invocationCallOrder) {
       expect(order).toBeGreaterThan(markOrder);
       expect(order).toBeLessThan(lastDelete);

@@ -2,17 +2,17 @@ import { getFirestoreDb } from "~/lib/firebase";
 import { ensureUserRecord } from "./user-record";
 
 /**
- * Every subcollection a user's records live in (TECH-STACK 8): sessions and
- * the one-session slot, routines and the routine state, the activity log and
- * award records. There are no nested subcollections below these.
+ * The subcollections a user's records live in (TECH-STACK 8): sessions,
+ * routines, the activity log and award records. Each holds documents the
+ * owner can list. The one-session slot and the routine state are single
+ * documents whose rules allow only that document, so they are deleted by
+ * path instead of listed.
  */
-export const USER_RECORD_COLLECTIONS = [
-  "sessions",
-  "sessionState",
-  "routines",
-  "activity",
-  "awards",
-  "routineState",
+export const USER_RECORD_COLLECTIONS = ["sessions", "routines", "activity", "awards"] as const;
+
+export const USER_RECORD_SINGLETONS = [
+  ["sessionState", "current"],
+  ["routineState", "main"],
 ] as const;
 
 /** Firestore's batch limit is 500; leave room for a retry's own writes. */
@@ -52,6 +52,9 @@ export async function deleteUserRecords(uid: string): Promise<void> {
       await batch.commit();
       if (page.size < DELETE_BATCH_SIZE) break;
     }
+  }
+  for (const path of USER_RECORD_SINGLETONS) {
+    await deleteDoc(doc(db, "users", uid, ...path));
   }
 
   await deleteDoc(user);

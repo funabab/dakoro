@@ -6,8 +6,8 @@ import {
   UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useGuestSignIn } from "../auth/GuestSignIn";
 import { InfoTip } from "../InfoTip";
-import { SoonTooltip } from "../SoonTooltip";
 import type { ShellUser } from "./nav";
 
 function initials(name: string) {
@@ -18,30 +18,28 @@ function initials(name: string) {
     .join("");
 }
 
-/**
- * Signing a guest in to Google would link the account, and that flow is not
- * built yet. The card stays visible (it is the standing nudge from the
- * approved design) with the action disabled and the reason in a tooltip.
- */
-function GuestSignIn({ collapsed }: { collapsed: boolean }) {
+function GuestSignInButton({
+  collapsed,
+  pending,
+  onPress,
+}: {
+  collapsed: boolean;
+  pending: boolean;
+  onPress: () => void;
+}) {
   return (
-    <SoonTooltip
-      label="Sign in with Google"
-      placement={collapsed ? "right" : "top"}
-      className={collapsed ? "side__guest-rail-wrap" : undefined}
+    <Button
+      aria-label={collapsed ? "Sign in with Google" : undefined}
+      className={collapsed ? "side__guest-rail" : undefined}
+      fullWidth={!collapsed}
+      isPending={pending}
+      onPress={onPress}
+      size="sm"
+      variant="secondary"
     >
-      <Button
-        aria-label={collapsed ? "Sign in with Google" : undefined}
-        className={collapsed ? "side__guest-rail" : undefined}
-        fullWidth={!collapsed}
-        isDisabled
-        size="sm"
-        variant="secondary"
-      >
-        <HugeiconsIcon icon={Login01Icon} size={collapsed ? 20 : 16} strokeWidth={1.8} />
-        {collapsed ? null : "Sign in with Google"}
-      </Button>
-    </SoonTooltip>
+      <HugeiconsIcon icon={Login01Icon} size={collapsed ? 20 : 16} strokeWidth={1.8} />
+      {collapsed ? null : "Sign in with Google"}
+    </Button>
   );
 }
 
@@ -49,7 +47,7 @@ function GuestSignIn({ collapsed }: { collapsed: boolean }) {
  * The account, at the sidebar's foot (PRD 9.2). A signed-in user gets a
  * menu with Settings and Sign out. A guest gets no sign-out anywhere,
  * because it would cut them off from their records; they get a standing,
- * gentle nudge to sign in instead.
+ * gentle nudge to sign in instead, which upgrades the guest in place.
  */
 export function AccountArea({
   user,
@@ -62,12 +60,15 @@ export function AccountArea({
   onSignOut?: () => void;
   onSettings?: () => void;
 }) {
+  const guestSignIn = useGuestSignIn();
+
   if (user.kind === "guest") {
     if (collapsed) {
       return (
         <div className="side__guest-rail-wrap">
-          <GuestSignIn collapsed />
+          <GuestSignInButton collapsed onPress={guestSignIn.start} pending={guestSignIn.pending} />
           <span aria-hidden="true" className="side__nudge-dot" />
+          {guestSignIn.dialog}
         </div>
       );
     }
@@ -85,7 +86,12 @@ export function AccountArea({
           </span>
         </p>
         <p className="side__guest-text">As a guest, they live in this browser only.</p>
-        <GuestSignIn collapsed={false} />
+        <GuestSignInButton
+          collapsed={false}
+          onPress={guestSignIn.start}
+          pending={guestSignIn.pending}
+        />
+        {guestSignIn.dialog}
       </section>
     );
   }

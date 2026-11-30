@@ -126,7 +126,7 @@ describe("AppShell", () => {
     }
   });
 
-  it("gives a guest the sign-in nudge, no sign-out and a disabled sign-in", async () => {
+  it("gives a guest the sign-in nudge, no sign-out and an enabled sign-in", () => {
     renderInRouter(
       <AppShell user={guest} variant="main">
         <p>Dashboard content</p>
@@ -135,10 +135,7 @@ describe("AppShell", () => {
 
     expect(screen.getByText("Sign in to keep your records")).toBeInTheDocument();
     const signIn = screen.getByRole("button", { name: "Sign in with Google" });
-    expect(signIn).toBeDisabled();
-    // The explanation lives on a focusable group, because a disabled button
-    // takes no focus (the e2e run checks the tooltip itself).
-    expect(screen.getByRole("group", { name: "Sign in with Google" })).toBeInTheDocument();
+    expect(signIn).toBeEnabled();
     expect(screen.queryByText(/sign out/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /account/i })).not.toBeInTheDocument();
   });
