@@ -46,6 +46,11 @@ export interface RoutinesViewProps {
   syncClock?: () => Promise<unknown>;
   /** Writes the hand-off and opens the session (PRD 9.11). */
   onJoined: (handoff: RoutineSessionHandoff) => void;
+  /**
+   * A routine was created or deleted: the awards that count routines
+   * (Creature of Habit, Routine Builder) may have changed (PRD B.2, B.5).
+   */
+  onRoutinesChanged?: () => void;
   /** Fix the goal placeholder (previews, tests). */
   example?: string;
 }
@@ -65,6 +70,7 @@ export function RoutinesView({
   joinWindowMinutes,
   syncClock,
   onJoined,
+  onRoutinesChanged,
   example,
 }: RoutinesViewProps) {
   const data = useRoutines({ api, online: !offline, syncClock });
@@ -141,7 +147,10 @@ export function RoutinesView({
       // Let the row appear behind the dialog, so closing it lands on the
       // list the user just added to, not on a stale empty page.
       await data.refresh();
-      if (wasNew) setCreated(saved);
+      if (wasNew) {
+        setCreated(saved);
+        onRoutinesChanged?.();
+      }
     } catch (error) {
       console.error("Dakoro couldn't save the routine.", error);
       setSaveError(

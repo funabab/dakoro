@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { env } from "~/config/runtime";
+import { recheckAwards } from "../app-open";
 import { useAppGate } from "../gate/AppGate";
 import { rememberRoutineSession } from "../session-setup/handoff";
 import { useOnline } from "../shell/useOnline";
@@ -30,6 +31,9 @@ export function RoutinesScreen() {
       maxMinutes={env.VITE_MAX_SESSION_MINUTES}
       now={routinesClock.now}
       offline={!online}
+      // Creating a routine can earn an award outside a session; the
+      // dashboard celebrates it on the next visit (PRD 9.3).
+      onRoutinesChanged={() => void recheckAwards()}
       onJoined={(handoff) => {
         rememberRoutineSession(handoff);
         void navigate({ to: "/app/session" });
