@@ -1,15 +1,14 @@
-import { AnchorIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import type { CSSProperties } from "react";
+import { AwardImage } from "../achievements/Badge";
+import { BADGE_ART_IDS, type BadgeArtId, type BadgeTier, ONE_OFF_BADGES } from "../badge-art";
 
-export type AwardTier = "one-off" | "bronze" | "silver" | "gold" | "diamond";
+export type AwardTier = BadgeTier;
 
 export type Award = {
-  /** The progress engine's id; the title is the fallback before #16. */
+  /** The progress engine's id; the badge art is keyed by it. */
   id?: string;
   title: string;
   tier: AwardTier;
-  icon: IconSvgElement;
 };
 
 /** An award the user just earned, with the fact that earned it. */
@@ -20,14 +19,21 @@ export type EarnedAward = Award & {
   detail: string;
 };
 
+/** The art has a one-off badge or four tiers, never a mix of the two. */
+function artTier(id: BadgeArtId, tier: AwardTier): BadgeTier {
+  if (ONE_OFF_BADGES.has(id)) return "one-off";
+  return tier === "one-off" ? "bronze" : tier;
+}
+
 /**
- * A stand-in for the generated badge images, drawn to the badge style
- * guide (PRD B.10): a round medallion with a thick rim whose material is
- * the tier, one icon in the centre, the anchor worked into the rim at the
- * bottom, and a ribbon under one-off awards. The title sits under the
- * badge, never in it.
+ * One badge from the approved art (PRD B.10), in the same wrapper the award
+ * moment and the dashboard cards position and rotate. The real medallion
+ * already carries its rim and ribbon, so the wrapper only sizes it; an id
+ * with no art (only defensive callers) leaves the space empty.
  */
 export function AwardBadge({ award, size }: { award: Award; size: number }) {
+  const id = award.id;
+  const known = id !== undefined && (BADGE_ART_IDS as readonly string[]).includes(id);
   return (
     <span
       aria-hidden="true"
@@ -35,15 +41,9 @@ export function AwardBadge({ award, size }: { award: Award; size: number }) {
       data-tier={award.tier}
       style={{ "--award": `${size}px` } as CSSProperties}
     >
-      {award.tier === "one-off" ? <span className="award-badge__ribbon" /> : null}
-      <span className="award-badge__rim">
-        <span className="award-badge__centre">
-          <HugeiconsIcon icon={award.icon} size={Math.round(size * 0.4)} strokeWidth={1.8} />
-        </span>
-        <span className="award-badge__anchor">
-          <HugeiconsIcon icon={AnchorIcon} size={Math.round(size * 0.13)} strokeWidth={2.6} />
-        </span>
-      </span>
+      {known ? (
+        <AwardImage id={id} size={size} tier={artTier(id as BadgeArtId, award.tier)} />
+      ) : null}
     </span>
   );
 }

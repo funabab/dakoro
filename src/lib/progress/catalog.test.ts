@@ -3,16 +3,27 @@ import { AWARDS, awardById, nextTarget, tierForProgress } from "./catalog";
 import { TIERS } from "./types";
 
 /**
- * The catalog is a contract with `design/onboarding-slice`'s
- * `src/app/achievements/catalog.ts`. These ids and thresholds come from PRD
- * Appendix B and must not drift, or the award records the engine writes will
- * not match the badges the UI shows.
+ * The catalog is the one approved list from PRD Appendix B. These ids and
+ * thresholds were the contract with `design/onboarding-slice`'s UI catalog;
+ * the two are merged now, so they must not drift from the awards the engine
+ * writes or the badges the Achievements screen shows.
  */
 describe("the approved achievements catalog", () => {
   it("has all 12 one-off and 16 tiered awards, in table order", () => {
     expect(AWARDS).toHaveLength(28);
     expect(AWARDS.filter((award) => award.tiers === undefined)).toHaveLength(12);
     expect(AWARDS.filter((award) => award.tiers !== undefined)).toHaveLength(16);
+  });
+
+  it("gives every award its approved how-to sentence", () => {
+    for (const award of AWARDS) {
+      expect(award.how.trim(), award.id).not.toBe("");
+      expect(award.how.length, award.id).toBeLessThanOrEqual(120);
+    }
+    expect(awardById("anchored")?.how).toBe("Complete sessions.");
+    expect(awardById("unbroken")?.how).toBe(
+      "Complete a Focused or Locked in session of 25 minutes or more without a nudge.",
+    );
   });
 
   it("keeps every id", () => {

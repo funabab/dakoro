@@ -1,6 +1,6 @@
 import { type ActivityDraft, activityItem, sessionActivity } from "./activity";
 import { AWARDS, awardById, nextTarget } from "./catalog";
-import { isIsoDay, resolveTimeZone, todayIn } from "./dates";
+import { isIsoDay, isoDay, resolveTimeZone, todayIn } from "./dates";
 import { type AwardChangeKind, computeAwards, pendingAwardChanges } from "./evaluate";
 import { createFirestoreProgressStore } from "./firestore-progress";
 import type { NewActivityEntry, ProgressStore } from "./store";
@@ -17,6 +17,7 @@ import type {
   ActivityPageResult,
   AwardCelebration,
   AwardEvaluation,
+  AwardHistory,
   AwardRecord,
   AwardTrigger,
   AwardView,
@@ -53,9 +54,13 @@ export interface ProgressApiOptions {
 
 export interface ProgressApi {
   readActivity(page?: ActivityPage): Promise<ActivityPageResult>;
+  /** Every finished session, for the activity screen's goals and records. */
+  readSessions(): Promise<ProgressSession[]>;
   readCheckIns(range?: CheckInRange): Promise<CheckInSummary>;
   readStreak(): Promise<StreakSummary>;
   readAwards(): Promise<AwardView[]>;
+  /** The days each award and tier was earned, from the activity log. */
+  readAwardHistory(): Promise<AwardHistory>;
   readUnseenAward(): Promise<UnseenAward | null>;
   evaluateAwards(trigger: AwardTrigger): Promise<AwardEvaluation>;
   markAwardsSeen(awardIds?: readonly string[]): Promise<void>;
@@ -152,8 +157,15 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
       } satisfies ActivityPageResult;
     },
 
+    async readSessions() {
+      return readSessions();
+    },
+
     async readCheckIns(range = {}) {
-      const [sessions, profile] = await Promise.all([readSessions(), readProfile()]);
+      const [sessions, profile] = await Promise.all([
+        range.sessions ?? readSessions(),
+        readProfile(),
+      ]);
       const zone = resolveTimeZone(profile.timeZone);
       const today = range.today && isIsoDay(range.today) ? range.today : todayIn(now(), zone);
       const days = clamp(range.days ?? DEFAULT_CHECK_IN_DAYS, 0, MAX_CHECK_IN_DAYS);
@@ -177,6 +189,24 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
       const records = await store.readAwards();
       const byId = new Map(records.map((record) => [record.id, record]));
       return AWARDS.map((award) => awardView(award.id, byId.get(award.id)));
+    },
+
+    async readAwardHistory() {
+      const [activity, profile] = await Promise.all([store.readActivity(), readProfile()]);
+      const timeZone = resolveTimeZone(profile.timeZone);
+      return {
+        timeZone,
+        items: activity
+          .filter(
+            (entry): entry is StoredActivityEntry & { awardId: string } =>
+              entry.kind === "award" && typeof entry.awardId === "string",
+          )
+          .map((entry) => ({
+            awardId: entry.awardId,
+            tier: entry.tier ?? null,
+            day: isoDay(entry.at, timeZone),
+          })),
+      } satisfies AwardHistory;
     },
 
     async readUnseenAward() {
@@ -283,9 +313,11 @@ export function toActivityItems(entries: readonly StoredActivityEntry[]): Activi
  * later "today" comes from the trusted clock (TECH-STACK 8.1).
  */
 export const readActivity = (page?: ActivityPage) => defaultProgressApi().readActivity(page);
+export const readSessions = () => defaultProgressApi().readSessions();
 export const readCheckIns = (range?: CheckInRange) => defaultProgressApi().readCheckIns(range);
 export const readStreak = () => defaultProgressApi().readStreak();
 export const readAwards = () => defaultProgressApi().readAwards();
+export const readAwardHistory = () => defaultProgressApi().readAwardHistory();
 export const readUnseenAward = () => defaultProgressApi().readUnseenAward();
 export const evaluateAwards = (trigger: AwardTrigger) =>
   defaultProgressApi().evaluateAwards(trigger);

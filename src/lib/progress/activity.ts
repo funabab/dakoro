@@ -200,28 +200,34 @@ export function activityItem(entry: StoredActivityEntry): ActivityItem {
       return {
         ...base,
         tone: "neutral",
-        title: `Skipped ${entry.routineName ?? "a routine"}`,
+        title: `You skipped ${entry.routineName ?? "a routine"}`,
         detail: null,
       };
     case "routine-created":
       return {
         ...base,
         tone: "neutral",
-        title: `Created ${entry.routineName ?? "a routine"}`,
+        title: entry.routineName
+          ? `You created the routine ${entry.routineName}`
+          : "You created a routine",
         detail: null,
       };
     case "routine-changed":
       return {
         ...base,
         tone: "neutral",
-        title: `Changed ${entry.routineName ?? "a routine"}`,
+        title: entry.routineName
+          ? `You changed the routine ${entry.routineName}`
+          : "You changed a routine",
         detail: null,
       };
     case "routine-deleted":
       return {
         ...base,
         tone: "neutral",
-        title: `Deleted ${entry.routineName ?? "a routine"}`,
+        title: entry.routineName
+          ? `You deleted the routine ${entry.routineName}`
+          : "You deleted a routine",
         detail: null,
       };
     case "award": {

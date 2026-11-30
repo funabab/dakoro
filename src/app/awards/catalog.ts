@@ -1,76 +1,14 @@
-import {
-  AlarmClockIcon,
-  AnchorIcon,
-  ArrowTurnForwardIcon,
-  Award02Icon,
-  BirdIcon,
-  CalendarCheckIn01Icon,
-  CheckListIcon,
-  Clock05Icon,
-  ComputerCheckIcon,
-  CookingPotIcon,
-  FastWindIcon,
-  FireIcon,
-  GaugeIcon,
-  HourglassIcon,
-  LaurelWreath01Icon,
-  Layers01Icon,
-  LighthouseIcon,
-  Link04Icon,
-  MinusSignCircleIcon,
-  Moon02Icon,
-  RepeatIcon,
-  SlidersHorizontalIcon,
-  SquareLock02Icon,
-  Sun03Icon,
-  ViewIcon,
-  WavingHand01Icon,
-  Wrench01Icon,
-} from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
-import { type AwardDefinition, awardById } from "~/lib/progress/catalog";
+import type { AwardDefinition } from "~/lib/progress/catalog";
+import { awardById } from "~/lib/progress/catalog";
 import { TIERS, type Tier } from "~/lib/progress/types";
-import type { AwardTier, EarnedAward } from "./AwardBadge";
+import type { EarnedAward } from "./AwardBadge";
 
 /**
- * The award UI's side of the catalog: the stand-in badge icon for each
- * award (PRD B.10) and the few words that say what earned a one-off.
- * Ids, titles and thresholds come from the progress catalog, so the logic
- * owns them; this file only maps them to what the badge and the cards show.
- * The icons are the approved ones from `design/onboarding-slice`.
+ * The award UI's side of the catalog: the few words that say what earned a
+ * one-off. Ids, titles and thresholds come from the progress catalog, so the
+ * logic owns them; the badge art comes from `badge-art.ts`, also keyed by the
+ * same id. This file only supplies the copy the cards have room for.
  */
-const ICONS: Record<string, IconSvgElement> = {
-  "first-anchor": AnchorIcon,
-  "meet-buddy": WavingHand01Icon,
-  "game-plan": CheckListIcon,
-  "screen-time": ComputerCheckIcon,
-  "off-the-grid": CookingPotIcon,
-  "creature-of-habit": RepeatIcon,
-  "safe-harbour": LighthouseIcon,
-  "try-them-all": SlidersHorizontalIcon,
-  anchored: AnchorIcon,
-  "deep-water": GaugeIcon,
-  "buddy-noticed": ViewIcon,
-  "double-shift": Clock05Icon,
-  "on-a-roll": FireIcon,
-  "show-up": CalendarCheckIn01Icon,
-  "weekend-warrior": Sun03Icon,
-  "right-on-time": AlarmClockIcon,
-  "never-miss": Link04Icon,
-  "routine-builder": Layers01Icon,
-  "locked-in": SquareLock02Icon,
-  unbroken: MinusSignCircleIcon,
-  "back-on-track": ArrowTurnForwardIcon,
-  "second-wind": FastWindIcon,
-  "hands-on": Wrench01Icon,
-  "early-bird": BirdIcon,
-  "night-owl": Moon02Icon,
-  "long-haul": HourglassIcon,
-  marathon: LaurelWreath01Icon,
-  "badge-collector": Award02Icon,
-};
-
-/** What earned a one-off award, in the few words the cards have room for. */
 const ONE_OFF_DETAILS: Record<string, string> = {
   "first-anchor": "Your first session",
   "meet-buddy": "You named yourself or Buddy",
@@ -105,17 +43,16 @@ function detailFor(def: AwardDefinition | undefined, tier: Tier | null): string 
 
 /**
  * One award as the end moment and the dashboard cards show it. The
- * progress API reports the id and the tier reached; the title, the icon,
- * the rim and the fact come from the catalogs.
+ * progress API reports the id and the tier reached; the title and the fact
+ * come from the catalogs, and the badge art from `badge-art.ts`.
  */
 export function earnedAward(awardId: string, tier: Tier | null, title?: string): EarnedAward {
   const def = awardById(awardId);
-  const badgeTier: AwardTier = tier ?? "one-off";
+  const badgeTier: EarnedAward["tier"] = tier ?? "one-off";
   return {
     id: awardId,
     title: def?.title ?? title ?? "Achievement",
     tier: badgeTier,
-    icon: ICONS[awardId] ?? AnchorIcon,
     detail: detailFor(def, tier),
   };
 }
