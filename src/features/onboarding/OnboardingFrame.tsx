@@ -64,10 +64,13 @@ export function OnboardingFrame({
   return (
     <div className="app-frame">
       <header className="app-frame__bar">
-        <span className="app-frame__mark">
-          <img alt="Dakoro" className="app-mark-light" height={40} src={lockupLight} width={156} />
-          <img alt="Dakoro" className="app-mark-dark" height={40} src={lockupDark} width={156} />
-        </span>
+        {/* The mark goes home, to the landing page (owner, 2026-11-30). A
+            plain link: the landing page is a prerendered document. Leaving
+            mid-download is safe: the gate brings the step back on return. */}
+        <a aria-label="Dakoro home" className="app-frame__mark" href="/">
+          <img alt="" className="app-mark-light" height={40} src={lockupLight} width={156} />
+          <img alt="" className="app-mark-dark" height={40} src={lockupDark} width={156} />
+        </a>
         {current ? <StepTracker current={current} done={done} /> : null}
       </header>
       {/* Focusable so the gate can fall back to it when a screen has no h1. */}
