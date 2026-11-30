@@ -40,7 +40,28 @@ function Wordmark({ decorative = false }: { decorative?: boolean }) {
       {marks}
     </span>
   ) : (
-    <a aria-label="Dakoro home" className="nav-wordmark" href="/">
+    <a
+      aria-label="Dakoro home"
+      className="nav-wordmark"
+      href="/"
+      onClick={(event) => {
+        // On the landing page itself the link would reload the page and
+        // Chrome would restore the scroll position, so nothing seemed to
+        // happen. Go to the top instead, the same instant way the menu's
+        // section links jump. /privacy and /terms follow the link.
+        if (
+          window.location.pathname !== "/" ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        event.preventDefault();
+        if (window.location.hash) window.history.pushState(window.history.state, "", "/");
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }}
+    >
       {marks}
     </a>
   );
