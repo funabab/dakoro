@@ -1,4 +1,5 @@
 import { VOICE_LOAD_OPTIONS } from "~/lib/device/voice-options";
+import { keepPitch } from "./time-stretch";
 
 /**
  * Buddy's voice in a session (PRD 9.6, 9.7, 9.9, TECH-STACK 7). Phonon runs in
@@ -37,8 +38,6 @@ export interface VoiceSourceLike {
   start(when?: number): void;
   stop(when?: number): void;
   onended: (() => void) | null;
-  /** Present on a real `AudioBufferSourceNode`: 1 is the recorded speed. */
-  playbackRate?: { value: number };
 }
 
 /** The parts of `AudioContext` the adapter uses. */
@@ -64,7 +63,10 @@ export interface SessionVoiceOptions {
   sharedModel?: boolean;
   /** "Buddy's voice" (PRD 9.15): a name the model knows, or none for its default. */
   voice?: () => string | undefined;
-  /** "Voice speed" (PRD 9.15) as a playback rate; 1 is normal. */
+  /**
+   * "Voice speed" (PRD 9.15): how much faster (above 1) or slower Buddy
+   * speaks; 1 is normal. The pitch does not change with it.
+   */
   rate?: () => number;
 }
 
@@ -228,12 +230,13 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
         resolve();
       };
       try {
-        const buffer = audioContext.createBuffer(1, audio.samples.length, audio.sampleRate);
-        buffer.copyToChannel(audio.samples, 0);
+        // "Voice speed": the samples are stretched, so the pitch stays put.
+        // The source's own `playbackRate` would move the pitch with it.
+        const samples = keepPitch(audio.samples, audio.sampleRate, options.rate?.() ?? 1);
+        const buffer = audioContext.createBuffer(1, samples.length, audio.sampleRate);
+        buffer.copyToChannel(samples, 0);
         const next = audioContext.createBufferSource();
         next.buffer = buffer;
-        const rate = options.rate?.() ?? 1;
-        if (next.playbackRate && Number.isFinite(rate) && rate > 0) next.playbackRate.value = rate;
         next.connect(audioContext.destination);
         next.onended = () => {
           if (source === next) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appVoiceModel } from "~/lib/models/shared";
+import { keepPitch } from "~/lib/session/time-stretch";
 import type { VoiceModelLike } from "~/lib/session/voice";
 import type { VoiceListState } from "./pickers";
 import { DEFAULT_VOICE } from "./settings";
@@ -125,11 +126,13 @@ export function useVoicePicker(rate: number, deps: VoicePickerDeps = {}) {
             return;
           }
           if (audio.state === "suspended") void audio.resume().catch(() => undefined);
-          const buffer = audio.createBuffer(1, samples.length, model.sampleRate);
-          buffer.copyToChannel(samples, 0);
+          // The same stretch a session uses, so the preview is what Buddy
+          // will sound like: faster or slower, at the voice's own pitch.
+          const paced = keepPitch(samples, model.sampleRate, rate);
+          const buffer = audio.createBuffer(1, paced.length, model.sampleRate);
+          buffer.copyToChannel(paced, 0);
           const next = audio.createBufferSource();
           next.buffer = buffer;
-          if (next.playbackRate && rate > 0) next.playbackRate.value = rate;
           next.connect(audio.destination);
           next.onended = () => {
             if (source.current === next) {
