@@ -1,10 +1,12 @@
 /**
- * The owner-approved Eri pose set (rounds 7 to 9), as web-optimised images.
+ * The owner-approved Eri pose set (rounds 7 to 9, plus the error-page poses),
+ * as web-optimised images.
  *
  * Six head-and-shoulders poses framed for a circular avatar, two walk
- * frames that face right, a perching pose, five standing poses (wave,
- * think, cheer, oops, point) and a sitting, sleeping pose. The walk frames
- * and the standing poses share one scale and baseline, so they can swap in
+ * frames that face right, a perching pose, seven standing poses (wave,
+ * think, cheer, oops, point, sad and lost) and a sitting, sleeping pose.
+ * Sad carries the full-page errors and lost the 404; the walk frames and
+ * the standing poses share one scale and baseline, so they can swap in
  * place on the trail; sleep sits on the same baseline. Files live under
  * `src/assets/eri/` as `<id>-<width>w.avif` and `.webp`; regenerate them
  * with `node scripts/build-eri-art.mjs --src <eri-art-dir>`.
@@ -35,6 +37,8 @@ export const ERI_ART_IDS = [
   "eri-cheer",
   "eri-sleep",
   "eri-point",
+  "eri-sad",
+  "eri-lost",
 ] as const;
 
 /** Stable ids of the Eri pose set. Misspelled ids fail to type-check. */
