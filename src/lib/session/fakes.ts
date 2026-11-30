@@ -34,11 +34,26 @@ import type { SessionVoice } from "./voice";
  * Firestore (TECH-STACK 11).
  */
 
+export interface FakeNanoStreamOptions {
+  /** The chunks `stream()` yields; defaults to the whole buddy answer once. */
+  readonly chunks?: readonly string[];
+  /** Milliseconds before the first chunk. */
+  readonly firstChunkMs?: number;
+  /** Milliseconds between chunks. */
+  readonly chunkMs?: number;
+  /** How many chunks are out before `hold` is awaited; defaults to all. */
+  readonly holdAfter?: number;
+  /** The stream pauses or stays open until this settles, for tests. */
+  readonly hold?: Promise<void>;
+}
+
 export interface FakeNanoOptions {
   /** One answer, or a list consumed per call; the last one repeats. */
   readonly frame?: string | readonly string[];
   readonly keyNames?: string | readonly string[];
   readonly buddy?: string | readonly string[];
+  /** Chunk timing for streamed replies (PRD 9.9). */
+  readonly stream?: FakeNanoStreamOptions;
   /** The model state `availability()` and every call see. */
   readonly availability?: NanoAvailability;
   /** One reload result, or a list consumed per call; the last one repeats. */
@@ -89,12 +104,33 @@ export function createFakeNano(options: FakeNanoOptions = {}): FakeNano {
   let loads = 0;
   let reloadCount = 0;
 
+  function wait(ms: number): Promise<void> {
+    return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+  }
+
   const client: NanoClient = {
     availability: async () => availability,
     async generate(request) {
       if (availability !== "available") throw new NanoUnavailableError(availability);
       calls.push(request);
       return take(queues[request.schema]);
+    },
+    async *stream(request) {
+      if (availability !== "available") throw new NanoUnavailableError(availability);
+      calls.push(request);
+      const answer = take(queues[request.schema]);
+      const chunks = options.stream?.chunks ?? [answer];
+      if (chunks.length === 0) return;
+      const holdAfter = options.stream?.holdAfter ?? chunks.length;
+      await wait(options.stream?.firstChunkMs ?? 0);
+      for (let index = 0; index < chunks.length; index += 1) {
+        if (request.signal?.aborted) return;
+        if (index > 0) await wait(options.stream?.chunkMs ?? 0);
+        if (request.signal?.aborted) return;
+        yield chunks[index] ?? "";
+        if (options.stream?.hold && index + 1 === holdAfter) await options.stream.hold;
+      }
+      if (options.stream?.hold && holdAfter > chunks.length) await options.stream.hold;
     },
     async ensureLoaded() {
       if (availability !== "available") throw new NanoUnavailableError(availability);
@@ -368,31 +404,114 @@ export function createFakePipManager(options: FakePipManagerOptions = {}): FakeP
 
 export interface FakeSessionVoice extends SessionVoice {
   readonly prepared: string[][];
+  /** Every line requested, including each streamed chunk. */
   readonly spoken: string[];
+  /** Lines requested but not started yet; End or a stop clears these. */
+  readonly pending: string[];
+  /** Lines whose audio started, in order. */
+  readonly started: string[];
+  /** When each started line began, matching `started` by index. */
+  readonly startedAt: number[];
   readonly unloads: number;
+  readonly stops: number;
+  /** Starts the next queued line in manual mode. */
+  playNext(): void;
 }
 
-export function createFakeSessionVoice(): FakeSessionVoice {
+export interface FakeSessionVoiceOptions {
+  /**
+   * Lines wait for `playNext()` instead of starting on `speak()`, so a test
+   * can hold audio behind the text and prove captions never run ahead.
+   */
+  readonly manual?: boolean;
+}
+
+export function createFakeSessionVoice(options: FakeSessionVoiceOptions = {}): FakeSessionVoice {
   const prepared: string[][] = [];
   const spoken: string[] = [];
+  const started: string[] = [];
+  const startedAt: number[] = [];
+  const queue: string[] = [];
+  const startListeners = new Set<(text: string) => void>();
+  const endListeners = new Set<(text: string) => void>();
+  let streamedWhole: string | null = null;
   let unloads = 0;
+  let stops = 0;
   let loaded = false;
+
+  function settle(text: string): void {
+    for (const listener of endListeners) listener(text);
+  }
+
+  function startNext(): void {
+    const line = queue.shift();
+    if (line === undefined) return;
+    started.push(line);
+    startedAt.push(performance.now());
+    for (const listener of startListeners) listener(line);
+    settle(line);
+  }
+
   return {
     prepared,
     spoken,
+    get pending() {
+      return [...queue];
+    },
+    started,
+    startedAt,
     get unloads() {
       return unloads;
+    },
+    get stops() {
+      return stops;
     },
     async prepareNudgeLines(lines) {
       prepared.push([...lines]);
       loaded = true;
     },
-    speak(text) {
-      spoken.push(text);
+    speak(text, speakOptions) {
+      const line = text.replace(/\s+/g, " ").trim();
+      if (line.length === 0) return;
+      if (streamedWhole !== null && line === streamedWhole) {
+        streamedWhole = null;
+        return;
+      }
+      if (speakOptions?.dedupe !== false && queue.includes(line)) {
+        // Like the real voice: the duplicate is not spoken, but its line
+        // settles so a caption waiting on it cannot stick.
+        settle(line);
+        return;
+      }
+      spoken.push(line);
       loaded = true;
+      queue.push(line);
+      if (!options.manual) startNext();
+    },
+    markSpoken(text) {
+      const line = text.replace(/\s+/g, " ").trim();
+      streamedWhole = line.length > 0 ? line : null;
+    },
+    onLineStart(listener) {
+      startListeners.add(listener);
+      return () => startListeners.delete(listener);
+    },
+    onLineEnd(listener) {
+      endListeners.add(listener);
+      return () => endListeners.delete(listener);
+    },
+    stop() {
+      stops += 1;
+      queue.length = 0;
+      streamedWhole = null;
+    },
+    playNext() {
+      startNext();
     },
     unload() {
       unloads += 1;
+      stops += 1;
+      queue.length = 0;
       loaded = false;
     },
     isLoaded: () => loaded,
@@ -537,6 +656,10 @@ export interface FakeSessionOptions {
   pip?: boolean | readonly boolean[];
   /** The quality onboarding settled on; absent means voice input is off. */
   speechQuality?: SpeechQuality | (() => SpeechQuality | undefined);
+  /** Hold each spoken line until the test calls `playNext()`. */
+  voice?: FakeSessionVoiceOptions;
+  /** Whether Buddy speaks aloud; defaults to true. */
+  speaksAloud?: boolean;
 }
 
 export interface FakeSessionEnvironment extends SessionEnvironment {
@@ -573,7 +696,7 @@ export function createFakeSessionEnvironment(
   const judge = createFakeJudge(options.judge);
   const persistence = createFakePersistence();
   const notifications = createFakeNotifications(options.notifications);
-  const voice = createFakeSessionVoice();
+  const voice = createFakeSessionVoice(options.voice);
   const pip = createFakePipManager({ open: options.pip });
   const speech = createFakeSpeechSession({ quality: options.speechQuality });
   const clock = createFakeTrustedClock({ now: options.now });
@@ -599,6 +722,7 @@ export function createFakeSessionEnvironment(
     clock,
     now: options.now,
     newSessionId: options.newSessionId,
+    speaksAloud: () => options.speaksAloud ?? true,
     onEvent: (event) => sink?.(event),
   });
 
@@ -624,9 +748,9 @@ export function createFakeSessionEnvironment(
   environment.screen.stopShare = () => undefined;
 
   const fakeBuddy = environment.buddy.reply;
-  environment.buddy.reply = (input) => {
+  environment.buddy.reply = (input, signal) => {
     buddyInputs.push(input);
-    return fakeBuddy(input);
+    return fakeBuddy(input, signal);
   };
 
   return {

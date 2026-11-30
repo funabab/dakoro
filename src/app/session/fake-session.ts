@@ -19,6 +19,8 @@ import type { SessionSetup } from "./types";
  */
 export const FAKE_SESSION_SCENARIOS = [
   "default",
+  "streaming",
+  "streaming-end",
   "pip",
   "in-progress",
   "notify-off",
@@ -80,6 +82,8 @@ export interface FakeSessionRun {
   notifyOff: boolean;
   /** Awards the end-of-session engine reports for this scenario. */
   awards: readonly EarnedAward[];
+  /** Lets the streaming-end scenario send the chunk it was holding. */
+  releaseStream: (() => void) | null;
 }
 
 function judgeFor(scenario: FakeSessionScenario): JudgeResult | readonly JudgeResult[] {
@@ -120,6 +124,7 @@ function buddyLines(scenario: FakeSessionScenario, setup: SessionSetup) {
 function environmentOptions(
   scenario: FakeSessionScenario,
   setup: SessionSetup,
+  streamHold?: Promise<void>,
 ): FakeSessionOptions {
   const names = setup.keyNames.length > 0 ? setup.keyNames : ["focus"];
   const options: FakeSessionOptions = {
@@ -135,6 +140,32 @@ function environmentOptions(
   };
   if (scenario === "wrong-surface") options.share = { kind: "wrong-surface", surface: "tab" };
   if (scenario === "cancelled") options.share = { kind: "cancelled" };
+  if (scenario === "streaming") {
+    // Audio waits for the test's playNext so the caption can be checked
+    // between the two sentences (PRD 9.9), while the text is already done.
+    options.nano = {
+      keyNames: JSON.stringify({ keyNames: names }),
+      buddy: "So that's the plan. Share your whole screen and I'll start.",
+      stream: { chunks: ["So that's the plan. ", "Share your whole screen and I'll start. "] },
+    };
+    options.voice = { manual: true };
+  }
+  if (scenario === "streaming-end") {
+    // The second sentence waits at a hold after the first, so End lands while
+    // the model is still writing (PRD 9.9); the test releases the hold to see
+    // whether the abandoned stream still delivers it. Audio waits for
+    // playNext so the queue can be checked after End.
+    options.nano = {
+      keyNames: JSON.stringify({ keyNames: names }),
+      buddy: "So that's the plan. Share your whole screen and I'll start.",
+      stream: {
+        chunks: ["So that's the plan. ", "Share your whole screen and I'll start. "],
+        holdAfter: 1,
+        hold: streamHold,
+      },
+    };
+    options.voice = { manual: true };
+  }
   return options;
 }
 
@@ -144,7 +175,14 @@ export function createFakeSessionRun(
   setup: SessionSetup,
   config: SessionConfig,
 ): FakeSessionRun {
-  const environment = createFakeSessionEnvironment(environmentOptions(scenario, setup));
+  let releaseStream: (() => void) | null = null;
+  let streamHold: Promise<void> | undefined;
+  if (scenario === "streaming-end") {
+    streamHold = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+  }
+  const environment = createFakeSessionEnvironment(environmentOptions(scenario, setup, streamHold));
   if (scenario === "judge-offline") {
     environment.judge = async () => {
       throw new Error("The judge could not be reached.");
@@ -166,6 +204,7 @@ export function createFakeSessionRun(
     modelLoading: scenario === "loading",
     notifyOff: scenario === "notify-off",
     awards: scenario === "awards" ? SAMPLE_AWARDS : [],
+    releaseStream,
   };
 }
 
@@ -179,6 +218,12 @@ export interface FakeSessionBridge {
   pipOpen(): boolean;
   notifications(): string[];
   spoken(): string[];
+  voiceQueued(): string[];
+  voiceStarted(): string[];
+  playNextVoice(): void;
+  /** Releases the chunk the streaming-end scenario is holding. */
+  releaseStream(): void;
+  caption(): string;
   finishes(): number;
   phase(): unknown;
   context(): { place: unknown; mode: unknown; setupProblem: unknown };
@@ -194,6 +239,7 @@ export function createFakeSessionBridge(
   environment: FakeSessionEnvironment,
   phase: () => unknown,
   context: () => { place: unknown; mode: unknown; setupProblem: unknown },
+  releaseStream?: () => void,
 ): FakeSessionBridge {
   return {
     emitFrame(verdict, changed, note) {
@@ -219,6 +265,21 @@ export function createFakeSessionBridge(
     },
     spoken() {
       return [...environment.spoken];
+    },
+    voiceQueued() {
+      return [...environment.voice.pending];
+    },
+    voiceStarted() {
+      return [...environment.voice.started];
+    },
+    playNextVoice() {
+      environment.voice.playNext();
+    },
+    releaseStream() {
+      releaseStream?.();
+    },
+    caption() {
+      return environment.captions.getSnapshot().text;
     },
     finishes() {
       return environment.persistenceRecords.finishes.length;

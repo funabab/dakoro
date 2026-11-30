@@ -40,9 +40,12 @@ export function Composer({
   onStop,
   onCancel,
   onSkip,
+  onEnd,
 }: {
   /** Accessible name; Buddy's words above are the visible question. */
   label: string;
+  /** A way out while the answer is still being written. */
+  onEnd?: () => void;
   placeholder: string;
   /** On-device speech recognition is available. */
   voice: boolean;
@@ -123,6 +126,11 @@ export function Composer({
           {skipLabel ? (
             <Button isDisabled={isDisabled} onPress={onSkip} size="sm" variant="ghost">
               {skipLabel}
+            </Button>
+          ) : null}
+          {onEnd ? (
+            <Button onPress={onEnd} size="sm" variant="ghost">
+              End
             </Button>
           ) : null}
           {about && tip ? <InfoTip content={tip} label={about} placement="bottom" /> : null}

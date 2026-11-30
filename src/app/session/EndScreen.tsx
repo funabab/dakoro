@@ -44,6 +44,8 @@ export interface EndScreenProps {
   voiceReady: boolean;
   voice: EndVoice;
   step: EndStep;
+  /** Buddy's streamed congratulation, revealed with its voice (PRD 9.9). */
+  caption?: string;
   awards: readonly EarnedAward[];
   awardsLoading: boolean;
   onDidFinish(finished: boolean): void;
@@ -78,6 +80,7 @@ export function EndScreen({
   voiceReady,
   voice,
   step,
+  caption,
   awards,
   awardsLoading,
   onDidFinish,
@@ -94,11 +97,15 @@ export function EndScreen({
 }: EndScreenProps) {
   const failed = context.saveError !== null;
   const saving = phase === "saving";
+  // The congratulation streams like every reply: its words take over the
+  // bubble as the voice starts them (PRD 9.9), the dots only fill the gap
+  // before the first line, and a caption still waiting on its audio holds
+  // back the settled line even after the save has started.
   const thinking =
     phase === "settle" ||
     phase === "judging" ||
     phase === "encouraging" ||
-    phase === "congratulating";
+    (phase === "congratulating" && caption === undefined);
 
   if (step === "awards") {
     return (
@@ -138,10 +145,18 @@ export function EndScreen({
   }
 
   const turn =
-    phase === "awaiting" ? endTurn(context, online) : outcomeTurn(context, online, saving);
+    phase === "awaiting"
+      ? endTurn(context, online)
+      : caption !== undefined
+        ? { id: "caption", who: "buddy" as const, text: caption }
+        : phase === "congratulating"
+          ? null
+          : outcomeTurn(context, online, saving);
   const turns: Turn[] = turn ? [turn] : [];
   const completed = context.outcome === "completed";
-  const status = completed && !thinking ? "done" : "none";
+  // The celebrating face waits until the words are done, as it did while
+  // the reply was only a thinking state.
+  const status = completed && !thinking && caption === undefined ? "done" : "none";
   const moment =
     context.outcome === "technical-issue" ? { art: <Eri pose="oops" size={152} /> } : undefined;
 
@@ -157,7 +172,9 @@ export function EndScreen({
         </Button>
       </div>
     );
-  } else if (thinking) {
+  } else if (thinking || phase === "congratulating") {
+    // The congratulation is still being written or spoken; the save gets
+    // the next step, so there is nothing to press yet.
     actions = null;
   } else if (phase === "awaiting") {
     actions = awaitActions({

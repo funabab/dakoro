@@ -146,6 +146,26 @@ describe("the end flow", () => {
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
   });
 
+  it("shows the streamed congratulation as its voice starts it", () => {
+    renderEnd(
+      { outcome: "completed", congratulation: null },
+      { phase: "congratulating", caption: "You did it." },
+    );
+    expect(screen.getByText("You did it.")).toBeVisible();
+    expect(screen.queryByText("Buddy is thinking")).toBeNull();
+    // The save has not settled, so there is no way out yet (PRD 9.7).
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+  });
+
+  it("holds the settled line while its audio is still queued", () => {
+    renderEnd(
+      { outcome: "completed", congratulation: "You did it. Bill paid." },
+      { phase: "saving", caption: "You did it." },
+    );
+    expect(screen.getByText("You did it.")).toBeVisible();
+    expect(screen.queryByText("You did it. Bill paid.")).toBeNull();
+  });
+
   it("congratulates on a completed session and offers Done", () => {
     renderEnd(
       { outcome: "completed", congratulation: "You did it. Bill paid." },

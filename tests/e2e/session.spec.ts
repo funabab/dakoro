@@ -165,6 +165,91 @@ test("@session start, skip, share, nudge, stop sharing and the end flow", async 
   await expect(page).toHaveURL(/\/app\/dashboard/);
 });
 
+test("@session streamed captions follow the voice and the stage stays put", async ({ page }) => {
+  await startSession(page, { scenario: "streaming", goal: "Pay the electricity bill" });
+  await bridge(page);
+  await page.getByRole("textbox", { name: "Your plan" }).fill("read the chapter");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  // Both sentences are written and queued; none has started audio yet.
+  await page.waitForFunction(() => window.__sessionFake?.voiceQueued().length === 2);
+  await expect(page.getByRole("button", { name: "Share screen" })).toBeVisible();
+  expect(await page.evaluate(() => window.__sessionFake?.caption())).toBe("");
+
+  const face = await page.locator(".stage__face").boundingBox();
+  const slot = await page.locator(".stage__slot").boundingBox();
+
+  // The first sentence starts: it is captioned, the second is not shown.
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
+  await expect(page.locator(".stage__say")).toContainText("So that's the plan.");
+  await expect(page.locator(".stage__say")).not.toContainText("Share your whole screen");
+  expect(await page.evaluate(() => window.__sessionFake?.caption())).toBe("So that's the plan.");
+
+  // The second starts: the whole reply is now captioned, and nothing moved.
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
+  await expect(page.locator(".stage__say")).toContainText(
+    "So that's the plan. Share your whole screen and I'll start.",
+  );
+  const faceAfter = await page.locator(".stage__face").boundingBox();
+  const slotAfter = await page.locator(".stage__slot").boundingBox();
+  expect(faceAfter?.x).toBe(face?.x);
+  expect(faceAfter?.y).toBe(face?.y);
+  expect(slotAfter?.x).toBe(slot?.x);
+  expect(slotAfter?.y).toBe(slot?.y);
+});
+
+test("@session End stops a streamed reply's queued speech", async ({ page }) => {
+  await startSession(page, { scenario: "streaming", goal: "Pay the electricity bill" });
+  await bridge(page);
+  await page.getByRole("textbox", { name: "Your plan" }).fill("read the chapter");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.waitForFunction(() => window.__sessionFake?.voiceQueued().length === 2);
+  // The Share screen and End are usable from their first frame: the slot must
+  // not fade them in, so a screenshot never catches them dimmed.
+  await expect(page.locator(".stage__slot .ses-actions")).toHaveCSS("animation-name", "none");
+
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
+  await expect(page.locator(".stage__say")).toContainText("So that's the plan.");
+
+  // End clears the second, already-queued line and the caption with it.
+  // Before the session starts, End closes it without a record (PRD 9.4).
+  await page.getByRole("button", { name: "End" }).click();
+  await expect(page.getByRole("heading", { name: "Session closed" })).toBeVisible();
+
+  // Playing the queue now must start nothing: End cleared the second line.
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
+  expect(await page.evaluate(() => window.__sessionFake?.voiceStarted())).toEqual([
+    "So that's the plan.",
+  ]);
+  expect(await page.evaluate(() => window.__sessionFake?.caption())).toBe("");
+});
+
+test("@session End stops a reply the model is still writing", async ({ page }) => {
+  await startSession(page, { scenario: "streaming-end", goal: "Pay the electricity bill" });
+  await bridge(page);
+  await page.getByRole("textbox", { name: "Your plan" }).fill("read the chapter");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  // The first sentence is out and queued; the model is still writing the rest.
+  await page.waitForFunction(() => window.__sessionFake?.voiceQueued().length === 1);
+  await page.getByRole("button", { name: "End", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Session closed" })).toBeVisible();
+
+  // The scenario held the second chunk until now. An abandoned reply must not
+  // take it: it would otherwise reach the voice after the session ended.
+  await page.evaluate(() => window.__sessionFake?.releaseStream());
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.__sessionFake?.spoken())).toEqual([
+    "So that's the plan.",
+  ]);
+  expect(await page.evaluate(() => window.__sessionFake?.voiceQueued())).toEqual([]);
+  expect(await page.evaluate(() => window.__sessionFake?.caption())).toBe("");
+
+  // The queued first sentence was cleared too, so nothing starts after End.
+  await page.evaluate(() => window.__sessionFake?.playNextVoice());
+  expect(await page.evaluate(() => window.__sessionFake?.voiceStarted())).toEqual([]);
+});
+
 for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
