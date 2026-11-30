@@ -129,6 +129,8 @@ export interface CaptureTicker {
 
 export interface TickerWorker {
   onmessage: ((event: unknown) => void) | null;
+  /** Fired asynchronously when the Worker fails after it was created. */
+  onerror: ((event: unknown) => void) | null;
   postMessage(message: unknown): void;
   terminate(): void;
 }
@@ -165,28 +167,58 @@ export function createWorkerTicker(environment: TickerEnvironment = {}): Capture
   let worker: TickerWorker | null = null;
   let objectUrl: string | null = null;
   let fallback: ReturnType<typeof setInterval> | null = null;
+  let activeTick: (() => void) | null = null;
+  let activeIntervalMs = 0;
 
-  function stop(): void {
+  function releaseWorker(): void {
     if (worker) worker.terminate();
     worker = null;
     if (objectUrl !== null) revokeObjectUrl(objectUrl);
     objectUrl = null;
+  }
+
+  function stopPageTicks(): void {
     if (fallback !== null) clearInterval(fallback);
     fallback = null;
+  }
+
+  function startPageTicks(): void {
+    if (activeTick === null || fallback !== null) return;
+    fallback = setInterval(activeTick, activeIntervalMs);
+  }
+
+  function stop(): void {
+    releaseWorker();
+    stopPageTicks();
+    activeTick = null;
   }
 
   return {
     start(intervalMs, tick) {
       stop();
+      activeTick = tick;
+      activeIntervalMs = intervalMs;
       if (!canUseWorker) {
-        fallback = setInterval(tick, intervalMs);
+        startPageTicks();
         return;
       }
-      objectUrl = createObjectUrl(new Blob([TICKER_WORKER_SOURCE], { type: "text/javascript" }));
-      const created = createWorker(objectUrl);
-      created.onmessage = () => tick();
-      worker = created;
-      created.postMessage({ intervalMs });
+      try {
+        objectUrl = createObjectUrl(new Blob([TICKER_WORKER_SOURCE], { type: "text/javascript" }));
+        const created = createWorker(objectUrl);
+        worker = created;
+        created.onmessage = () => tick();
+        // A CSP-blocked blob Worker fires an async error instead of throwing;
+        // without this the session would stop reading the screen.
+        created.onerror = () => {
+          if (worker !== created) return;
+          releaseWorker();
+          startPageTicks();
+        };
+        created.postMessage({ intervalMs });
+      } catch {
+        releaseWorker();
+        startPageTicks();
+      }
     },
     stop,
   };
@@ -465,7 +497,7 @@ interface CanvasContextLike {
 export interface CanvasLike {
   width: number;
   height: number;
-  getContext(contextId: "2d"): CanvasContextLike | null;
+  getContext(contextId: "2d", options?: { willReadFrequently?: boolean }): CanvasContextLike | null;
   convertToBlob?(options?: { type?: string; quality?: number }): Promise<Blob>;
   toBlob?(callback: (blob: Blob | null) => void, type?: string, quality?: number): void;
 }
@@ -546,7 +578,12 @@ export function createVideoFrameSource(
     read: null,
   };
 
-  function draw(kind: "small" | "read", width: number, height: number): CanvasLike | null {
+  interface DrawnFrame {
+    readonly canvas: CanvasLike;
+    readonly context: CanvasContextLike;
+  }
+
+  function draw(kind: "small" | "read", width: number, height: number): DrawnFrame | null {
     if (!(video.videoWidth > 0) || !(video.videoHeight > 0)) return null;
     let canvas = canvases[kind];
     if (canvas === null) {
@@ -556,21 +593,25 @@ export function createVideoFrameSource(
       canvas.width = width;
       canvas.height = height;
     }
-    const context = canvas.getContext("2d");
+    // The change check reads its pixels back on every tick. The hint keeps
+    // that small canvas on the CPU and silences Chrome's readback warning;
+    // the JPEG canvas is only encoded, never read back.
+    const context =
+      kind === "small"
+        ? canvas.getContext("2d", { willReadFrequently: true })
+        : canvas.getContext("2d");
     if (!context) return null;
     context.drawImage(video as unknown as CanvasImageSource, 0, 0, width, height);
-    return canvas;
+    return { canvas, context };
   }
 
   return {
     async grabSmall() {
       const size = downscaleSize(video.videoWidth, video.videoHeight, CHANGE_FRAME_MAX_SIDE);
       if (size.width === 0) return null;
-      const canvas = draw("small", size.width, size.height);
-      if (!canvas) return null;
-      const context = canvas.getContext("2d");
-      if (!context) return null;
-      const pixels = context.getImageData(0, 0, size.width, size.height);
+      const drawn = draw("small", size.width, size.height);
+      if (!drawn) return null;
+      const pixels = drawn.context.getImageData(0, 0, size.width, size.height);
       return {
         width: size.width,
         height: size.height,
@@ -581,9 +622,9 @@ export function createVideoFrameSource(
     async grabJpeg() {
       const size = downscaleSize(video.videoWidth, video.videoHeight, READ_FRAME_MAX_SIDE);
       if (size.width === 0) return null;
-      const canvas = draw("read", size.width, size.height);
-      if (!canvas) return null;
-      const blob = await canvasToBlob(canvas);
+      const drawn = draw("read", size.width, size.height);
+      if (!drawn) return null;
+      const blob = await canvasToBlob(drawn.canvas);
       if (!blob) return null;
       return {
         data: await blobToBase64(blob),
