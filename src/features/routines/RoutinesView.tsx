@@ -34,6 +34,8 @@ function focusAfterDelete(nextName: string | null) {
 
 export interface RoutinesViewProps {
   api: RoutineApi;
+  /** The account's session defaults, for a new routine (PRD 9.15). */
+  sessionDefaults?: Parameters<typeof newRoutineDefaults>[1];
   /** The account's recorded IANA zone (PRD 9.2). */
   timeZone: string;
   /** The trusted clock, in milliseconds. */
@@ -72,6 +74,7 @@ export function RoutinesView({
   onJoined,
   onRoutinesChanged,
   example,
+  sessionDefaults,
 }: RoutinesViewProps) {
   const data = useRoutines({ api, online: !offline, syncClock });
   const [now, setNow] = useState(nowOf);
@@ -273,7 +276,7 @@ export function RoutinesView({
 
       <RoutineEditor
         busy={busy}
-        defaults={newRoutineDefaults(today)}
+        defaults={newRoutineDefaults(today, sessionDefaults)}
         error={saveError ?? undefined}
         example={example}
         isOpen={editor !== null}

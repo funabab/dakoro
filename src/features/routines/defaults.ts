@@ -19,11 +19,18 @@ export function newRoutineSchedule(today: string): Schedule {
   };
 }
 
-export function newRoutineDefaults(today: string) {
+/**
+ * What a new routine starts from: the account's session defaults (PRD 9.15),
+ * as the dashboard's composer uses, or the app's own when none are given.
+ */
+export function newRoutineDefaults(
+  today: string,
+  account: { minutes?: number; mode?: typeof DEFAULT_SETUP.mode } = {},
+) {
   return {
     where: DEFAULT_SETUP.where,
-    minutes: DEFAULT_SETUP.minutes,
-    mode: DEFAULT_SETUP.mode,
+    minutes: account.minutes ?? DEFAULT_SETUP.minutes,
+    mode: account.mode ?? DEFAULT_SETUP.mode,
     schedule: newRoutineSchedule(today),
   };
 }
