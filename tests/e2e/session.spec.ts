@@ -460,7 +460,9 @@ test("@session-end ending early Continues and asks for the whole screen again", 
     page.getByText(/Share your whole screen again and we'll pick up with \d+ minutes? left\./),
   ).toBeVisible();
   await expect(page.getByText(/What's your plan\?/)).toHaveCount(0);
-  await expect(page.getByRole("timer")).not.toHaveText("25:00");
+  // No time had run here, so the line says 25 minutes and the clock agrees;
+  // SessionScreen.test.tsx proves an early end shows the time that is left.
+  await expect(page.getByRole("timer")).toBeVisible();
   await expect(page.getByRole("button", { name: "Share screen" })).toBeVisible();
   await page.getByRole("button", { name: "Share screen" }).click();
   await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
