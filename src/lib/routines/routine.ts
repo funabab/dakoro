@@ -188,6 +188,13 @@ export function fromDesignDraft(draft: DesignRoutineDraft): RoutineSaveInput {
   };
 }
 
+/**
+ * The mode an offline routine opens with in the editor: the setup's own
+ * default (PRD 9.6, Relaxed), not a mode it ever stored. It only matters if
+ * the user switches the routine back to this device.
+ */
+const UNSTORED_MODE: SessionMode = "relaxed";
+
 /** A stored routine as the editor opens it; the schedule becomes its choices. */
 export function toDesignDraft(routine: Routine): DesignRoutineDraft {
   if (routine.where === "on-screen" && routine.mode === null) {
@@ -198,7 +205,7 @@ export function toDesignDraft(routine: Routine): DesignRoutineDraft {
     goal: routine.goal,
     where: routine.where === "on-screen" ? "device" : "offline",
     minutes: routine.minutes,
-    mode: routine.mode ?? "focused",
+    mode: routine.mode ?? UNSTORED_MODE,
     schedule: choicesFromRule(routine.schedule),
   };
 }
