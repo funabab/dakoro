@@ -1,8 +1,12 @@
+import { Button } from "@heroui/react";
+import { buttonVariants } from "@heroui/styles";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   ClientOnly,
   createRootRouteWithContext,
+  type ErrorComponentProps,
   HeadContent,
+  Link,
   Outlet,
   Scripts,
   useRouter,
@@ -10,6 +14,9 @@ import {
 import type { ReactNode } from "react";
 import { ThemeProvider } from "../design-system/theme";
 import themeInitScript from "../design-system/theme-init.js?raw";
+import { ErrorState } from "../features/errors/ErrorState";
+import { NotFoundPage } from "../features/errors/NotFoundPage";
+import { PublicPage } from "../features/errors/PublicPage";
 import appCss from "../styles/global.css?url";
 
 export interface RouterContext {
@@ -27,8 +34,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     links: [{ rel: "stylesheet", href: appCss }],
   }),
   component: RootComponent,
-  // Placeholder until a real not-found page is designed.
-  notFoundComponent: () => <main />,
+  errorComponent: RootError,
+  notFoundComponent: RootNotFound,
 });
 
 function RootComponent() {
@@ -63,6 +70,57 @@ function RootComponent() {
       </QueryClientProvider>
     </RootDocument>
   );
+}
+
+/**
+ * The root error boundary replaces the root component, so it brings the
+ * document with it. The page is the public one: an error can land before
+ * the app has an account or a shell.
+ */
+function RootError({ reset }: ErrorComponentProps) {
+  const router = useRouter();
+  return (
+    <RootDocument prerendered={false}>
+      <ThemeProvider>
+        <PublicPage>
+          <ErrorState
+            actions={
+              <>
+                <Button
+                  onPress={() => {
+                    reset();
+                    void router.invalidate();
+                  }}
+                  size="lg"
+                  variant="primary"
+                >
+                  Try again
+                </Button>
+                <Link className={buttonVariants({ size: "lg", variant: "secondary" })} to="/">
+                  Go home
+                </Link>
+              </>
+            }
+            headingId="root-error-title"
+            pose="sad"
+            title="Something went wrong"
+          >
+            Dakoro hit a problem it couldn&apos;t get past. Try&nbsp;again; if it keeps happening,
+            reload the page.
+          </ErrorState>
+        </PublicPage>
+      </ThemeProvider>
+    </RootDocument>
+  );
+}
+
+/**
+ * The public 404. Unlike the error boundary, the not-found component is
+ * rendered inside the root component's Outlet, so the document and the
+ * theme provider are already around it.
+ */
+function RootNotFound() {
+  return <NotFoundPage />;
 }
 
 function RootDocument({ children, prerendered }: { children: ReactNode; prerendered: boolean }) {

@@ -12,10 +12,12 @@ const POSE_ART = {
   oops: ERI_ART["eri-oops"],
   sleep: ERI_ART["eri-sleep"],
   point: ERI_ART["eri-point"],
+  sad: ERI_ART["eri-sad"],
+  lost: ERI_ART["eri-lost"],
 } as const;
 
-/** `oops` is for things that went wrong. */
-export type EriPose = "wave" | "think" | "sleep" | "cheer" | "point" | "oops";
+/** `sad` is for a full-page error, `lost` for a page that isn't there. */
+export type EriPose = "wave" | "think" | "sleep" | "cheer" | "point" | "oops" | "sad" | "lost";
 
 /**
  * Eri, Dakoro's mascot, as a painted sticker. Decorative: it never carries

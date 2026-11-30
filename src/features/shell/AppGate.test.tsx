@@ -14,6 +14,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import type { UserRecord } from "../auth/user-record";
+import { NotFoundPage } from "../errors/NotFoundPage";
 import type { OnboardingChecks, OnboardingStepId, PromptApiStatus } from "../onboarding/steps";
 import { DEFAULT_SETTINGS, type Settings } from "../settings/settings";
 import { AppGate, AppGateProvider, useAppGate } from "./AppGate";
@@ -230,10 +231,21 @@ function renderGateRouter({
     path: "routines",
     component: () => <h1 tabIndex={-1}>Routines screen</h1>,
   });
+  const notFoundRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "$",
+    component: () => <NotFoundPage inApp />,
+  });
 
   const router = createRouter({
     routeTree: rootRoute.addChildren([
-      appRoute.addChildren([signInRoute, dashboardRoute, onboardingRoute, routinesRoute]),
+      appRoute.addChildren([
+        signInRoute,
+        dashboardRoute,
+        onboardingRoute,
+        routinesRoute,
+        notFoundRoute,
+      ]),
     ]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
     scrollRestoration: false,
@@ -840,6 +852,45 @@ describe("AppGate", () => {
 
     expect(await screen.findByRole("heading", { name: "Routines screen" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/app/routines");
+  });
+
+  it("shows the 404 inside the shell for an unknown app URL", async () => {
+    signInAs("alice");
+    const { router } = renderGateRouter({ initialPath: "/app/not-a-page" });
+
+    expect(
+      await screen.findByRole("heading", { name: "This page isn't here" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/app/not-a-page");
+    expect(screen.getByRole("link", { name: "Back to dashboard" })).toHaveAttribute(
+      "href",
+      "/app/dashboard",
+    );
+  });
+
+  it("sends a signed-out visitor from an unknown app URL to sign-in", async () => {
+    const { router } = renderGateRouter({ initialPath: "/app/not-a-page" });
+
+    expect(await screen.findByRole("heading", { name: "Sign in screen" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/app/sign-in");
+  });
+
+  it("shows Eri sad when the checks fail", async () => {
+    signInAs("alice");
+    renderGateRouter({
+      stepChecks: checks({
+        promptApi: async () => {
+          throw new Error("boom");
+        },
+      }),
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Dakoro couldn't get ready" }),
+    ).toBeInTheDocument();
+    expect(document.querySelector(".error-state__eri img")?.getAttribute("src")).toContain(
+      "eri-sad",
+    );
   });
 
   it("takes a returning account from sign-in straight to the dashboard", async () => {

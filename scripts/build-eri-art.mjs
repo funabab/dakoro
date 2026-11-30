@@ -40,8 +40,10 @@ const POSES = [
   "eri-cheer",
   "eri-sleep",
   "eri-point",
+  "eri-sad",
+  "eri-lost",
 ];
-/** Eri is drawn at 44 to 120 CSS pixels, so 512 covers the largest at 2x. */
+/** Eri is drawn at 44 to 152 CSS pixels, so 512 covers the largest at 2x. */
 const WIDTHS = [256, 512];
 const OUT = "src/assets/eri";
 const FILES_OUT = "src/shared/eri-art-files.generated.json";

@@ -168,6 +168,30 @@
     "bytes": 38946
   },
   {
+    "file": "eri-lost-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6646
+  },
+  {
+    "file": "eri-lost-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10360
+  },
+  {
+    "file": "eri-lost-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 23564
+  },
+  {
+    "file": "eri-lost-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 32846
+  },
+  {
     "file": "eri-oops-256w.avif",
     "width": 256,
     "height": 256,
@@ -238,6 +262,30 @@
     "width": 512,
     "height": 512,
     "bytes": 33852
+  },
+  {
+    "file": "eri-sad-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6485
+  },
+  {
+    "file": "eri-sad-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10552
+  },
+  {
+    "file": "eri-sad-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 22457
+  },
+  {
+    "file": "eri-sad-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 33392
   },
   {
     "file": "eri-sleep-256w.avif",
