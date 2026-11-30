@@ -49,6 +49,7 @@ describe("9.7 end of session", () => {
     expect(session.spies.judge).toHaveBeenCalledOnce();
     expect(session.spies.buddyReply).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "congratulation" }),
+      expect.any(AbortSignal),
     );
     expect(finishRecord(session)).toMatchObject({
       outcome: "completed",
@@ -279,6 +280,7 @@ describe("9.7 end of session", () => {
     expect(session.actor.getSnapshot().context.canExtend).toBe(true);
     expect(session.spies.buddyReply).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "encouragement", whatGotInTheWay: "A friend called" }),
+      expect.any(AbortSignal),
     );
   });
 

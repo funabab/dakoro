@@ -612,6 +612,7 @@ describe("9.5 offline sessions", () => {
     });
     expect(session.spies.buddyReply).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "congratulation", plan: "Read chapter 4" }),
+      expect.any(AbortSignal),
     );
     expect(session.spies.persistenceFinish.mock.calls[0]?.[0]).toMatchObject({
       outcome: "completed",
@@ -637,6 +638,7 @@ describe("9.5 offline sessions", () => {
     expect(session.actor.getSnapshot().context.canExtend).toBe(true);
     expect(session.spies.buddyReply).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "encouragement", whatGotInTheWay: "A phone call" }),
+      expect.any(AbortSignal),
     );
     expect(session.spies.persistenceFinish).not.toHaveBeenCalled();
   });

@@ -1,5 +1,5 @@
 import type { GenerativeModel } from "firebase/ai";
-import { abortReason } from "~/lib/device/abort";
+import { abortReason, throwIfAborted } from "~/lib/device/abort";
 import { NANO_CREATE_OPTIONS, type NanoAvailability } from "~/lib/device/prompt-api";
 
 /**
@@ -28,6 +28,13 @@ export interface NanoGenerateRequest {
 
 export interface NanoBackendModel {
   generate(request: NanoGenerateRequest): Promise<string>;
+  /**
+   * Yields only the new text of each chunk, in order. Chrome's on-device
+   * streaming reports the answer so far on every chunk, so the backend turns
+   * those cumulative chunks into deltas. Optional because a test backend can
+   * answer whole; the client then yields that answer as one chunk.
+   */
+  stream?(request: NanoGenerateRequest): AsyncIterable<string>;
 }
 
 export interface NanoBackend {
@@ -40,6 +47,8 @@ export interface NanoBackend {
 export interface NanoClient {
   availability(): Promise<NanoAvailability>;
   generate(request: NanoGenerateRequest): Promise<string>;
+  /** The same call, streamed: yields the reply's new text as it arrives. */
+  stream(request: NanoGenerateRequest): AsyncIterable<string>;
   ensureLoaded(): Promise<void>;
   reload(): Promise<boolean>;
 }
@@ -158,20 +167,47 @@ export async function createFirebaseNanoBackend(): Promise<NanoBackend> {
     },
 
     model(schema) {
+      function partsFor(request: NanoGenerateRequest) {
+        return request.image
+          ? [
+              request.prompt,
+              {
+                type: "inlineData" as const,
+                inlineData: { mimeType: request.image.mimeType, data: request.image.data },
+              },
+            ]
+          : request.prompt;
+      }
+
       return {
         async generate(request) {
           const model = await modelFor(schema);
-          const parts = request.image
-            ? [
-                request.prompt,
-                {
-                  type: "inlineData" as const,
-                  inlineData: { mimeType: request.image.mimeType, data: request.image.data },
-                },
-              ]
-            : request.prompt;
-          const result = await model.generateContent(parts);
+          const result = await model.generateContent(partsFor(request));
           return result.response.text();
+        },
+
+        async *stream(request) {
+          const model = await modelFor(schema);
+          const result = await model.generateContentStream(partsFor(request));
+          // The SDK tees the stream and aggregates it into `response`. Nobody
+          // waits for that here; without a handler a cancelled read would
+          // surface as an unhandled rejection.
+          void result.response.catch(() => undefined);
+          let seen = "";
+          try {
+            for await (const chunk of result.stream) {
+              const text = chunk.text();
+              // On-device chunks carry the answer so far; a cloud-style
+              // backend would send just the new text. Both reach us as deltas.
+              const cumulative = text.startsWith(seen);
+              const delta = cumulative ? text.slice(seen.length) : text;
+              seen = cumulative ? text : seen + text;
+              if (delta.length > 0) yield delta;
+            }
+          } finally {
+            // Stop pulling as soon as the consumer is done (End or unmount).
+            await result.stream.return(undefined).catch(() => undefined);
+          }
         },
       };
     },
@@ -188,7 +224,7 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
     : null;
   let loaded = false;
   let loading: Promise<void> | null = null;
-  let queue: Promise<unknown> = Promise.resolve();
+  let queueTail: Promise<void> = Promise.resolve();
 
   function backend(): Promise<NanoBackend> {
     if (options.backend) return Promise.resolve(options.backend);
@@ -199,14 +235,29 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
     return backendPromise;
   }
 
+  /**
+   * One call at a time, in order, for whole and streamed calls alike. A
+   * stream holds its turn until its consumer stops reading (the final chunk,
+   * End or unmount), so the next call cannot destroy the session mid-answer.
+   */
+  function acquire(): Promise<() => void> {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const turn = queueTail.then(() => release);
+    queueTail = queueTail.then(() => gate);
+    return turn;
+  }
+
   /** One call at a time, in order. A failed call never poisons the queue. */
-  function enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const run = queue.then(task, task);
-    queue = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    return run;
+  async function enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const release = await acquire();
+    try {
+      return await task();
+    } finally {
+      release();
+    }
   }
 
   async function warmUp(instance: NanoBackend): Promise<void> {
@@ -264,6 +315,66 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
         if (request.signal?.aborted) throw abortReason(request.signal);
         return text;
       });
+    },
+
+    async *stream(request) {
+      const release = await acquire();
+      const signal = request.signal;
+      let onAbort: (() => void) | null = null;
+      // Rejects the moment the consumer abandons the reply, even while the
+      // backend is slow between chunks. Waiting for the next chunk would
+      // keep the one-at-a-time queue blocked for a reader that is gone.
+      const abandoned = new Promise<never>((_, reject) => {
+        if (!signal) return;
+        onAbort = () => reject(abortReason(signal));
+        signal.addEventListener("abort", onAbort, { once: true });
+      });
+      // The stream can finish before the signal ever aborts; that later
+      // rejection still needs a handler or it is unhandled.
+      void abandoned.catch(() => undefined);
+      try {
+        throwIfAborted(signal);
+        const instance = await backend();
+        // The same gate as every other call, immediately before this one.
+        const availability = await instance.availability();
+        if (availability !== NANO_READY) throw new NanoUnavailableError(availability);
+        const model = instance.model(request.schema);
+        try {
+          if (model.stream) {
+            const deltas = model.stream(request)[Symbol.asyncIterator]();
+            try {
+              for (;;) {
+                const next = await Promise.race([deltas.next(), abandoned]);
+                if (next.done) break;
+                throwIfAborted(signal);
+                if (next.value.length > 0) yield next.value;
+              }
+            } finally {
+              // Stop pulling as soon as the consumer is gone. A backend that
+              // is mid-chunk queues this after its pending read; the queue
+              // above is already free, which is what End and unmount need.
+              const stop = deltas.return?.(undefined);
+              void stop?.catch(() => undefined);
+            }
+          } else {
+            // A backend without streaming (tests, older adapters) answers
+            // whole; one chunk is the same text in the same order.
+            const text = await Promise.race([model.generate(request), abandoned]);
+            throwIfAborted(signal);
+            if (text.length > 0) yield text;
+          }
+        } catch (error) {
+          if (signal?.aborted) throw abortReason(signal);
+          const after = await instance.availability().catch(() => "unavailable" as const);
+          if (after !== NANO_READY) throw new NanoUnavailableError(after);
+          throw error;
+        }
+        throwIfAborted(signal);
+      } finally {
+        if (onAbort) signal?.removeEventListener("abort", onAbort);
+        // A consumer that stops early (End, unmount) hands the queue on.
+        release();
+      }
     },
 
     ensureLoaded() {
