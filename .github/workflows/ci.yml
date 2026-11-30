@@ -1,13 +1,17 @@
 # CI and deployment (TECH-STACK 12).
 #
+# Every job runs on the owner's one self-hosted Linux x64 runner
+# (`runs-on: self-hosted`): GitHub-hosted minutes ran out on 2026-11-30.
+# `docs/TECH-STACK.md` 12 says why and what the machine must have.
+#
 # Job layout (why it looks like this):
-# - Three check jobs run in parallel so the wall-clock time is the slowest
-#   job, not the sum: `lint` (commit messages, Biome, banned inference
-#   modes, typecheck, build), `unit` (unit tests) and `rules` (Firestore
-#   rules tests in the emulator). Each extra job pays for its own checkout,
-#   toolchain setup and `pnpm install` (~30 s), so the checks are grouped
-#   into three jobs: splitting further (for example one job per check)
-#   costs more in setup than it saves in parallelism.
+# - Three check jobs group the checks: `lint` (commit messages, Biome, banned
+#   inference modes, typecheck, build), `unit` (unit tests) and `rules`
+#   (Firestore rules tests in the emulator). On the one self-hosted runner
+#   they queue rather than overlap, so a run costs the sum of the jobs plus
+#   each job's setup. Splitting further (for example one job per check) would
+#   add a checkout, toolchain setup and `pnpm install` (~30 s) per job without
+#   gaining parallelism.
 # - `checks` is a gate, not a check: it succeeds only when every check job
 #   succeeded. No check job can be skipped at the job level, so only
 #   `success` is accepted. Branch protection may require a status check
@@ -55,7 +59,7 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       # commitlint needs the base and head SHAs present, so pull requests
       # check out the full history. Pushes run no history-based check, so
@@ -98,7 +102,7 @@ jobs:
         run: cp .env.example .env.local && pnpm build
 
   unit:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
         with:
@@ -118,7 +122,7 @@ jobs:
         run: pnpm test
 
   rules:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       # The relevance diff needs the PR's base, head and merge base, so
       # pull requests check out the full history directly instead of
@@ -210,7 +214,7 @@ jobs:
     # job failed, instead of going silently skipped.
     needs: [lint, unit, rules]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Require every check job to pass
         run: |
@@ -226,7 +230,7 @@ jobs:
   deploy:
     needs: checks
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     # The deploy authenticates with the service-account secret, not the
     # token.
     environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
