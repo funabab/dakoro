@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createCaptionStore } from "./captions";
 import {
   createSessionVoice,
   type VoiceAudioContextLike,
@@ -156,6 +157,36 @@ describe("Buddy's session voice", () => {
     expect(context.sources).toHaveLength(1);
   });
 
+  it("settles a dropped duplicate so a waiting caption cannot stick", async () => {
+    const { context, voice } = setup();
+    const ended: string[] = [];
+    voice.onLineEnd((text) => ended.push(text));
+
+    voice.speak("First line.");
+    await settle();
+    voice.speak("Second line.");
+    voice.speak("Second line.");
+    expect(ended).toEqual(["Second line."]);
+
+    context.sources[0]?.finish();
+    await settle();
+    expect(context.sources).toHaveLength(2);
+  });
+
+  it("says identical streamed chunks twice when dedupe is off", async () => {
+    const { context, model, voice } = setup();
+    voice.speak("You've got this.", { dedupe: false });
+    await settle();
+    voice.speak("You've got this.", { dedupe: false });
+    await settle();
+    expect(context.sources).toHaveLength(1);
+
+    context.sources[0]?.finish();
+    await settle();
+    expect(context.sources).toHaveLength(2);
+    expect(model.spoken).toEqual(["You've got this.", "You've got this."]);
+  });
+
   it("synthesises a line that was not pre-rendered", async () => {
     const { model, context, voice } = setup();
     voice.speak("Well done. You finished your session.");
@@ -193,5 +224,91 @@ describe("Buddy's session voice", () => {
     await settle();
     expect(load).toHaveBeenCalledTimes(2);
     expect(model.spoken).toHaveLength(2);
+  });
+
+  it("stops the line and clears the queue without unloading", async () => {
+    const { context, voice } = setup();
+    voice.speak("First line.");
+    await settle();
+    voice.speak("Second line.");
+    voice.speak("Third line.");
+    voice.stop();
+    expect(context.sources[0]?.stops).toBe(1);
+    expect(voice.isLoaded()).toBe(true);
+
+    // A line after the stop still speaks: only the queue was cleared.
+    voice.speak("Fourth line.");
+    await settle();
+    expect(context.sources).toHaveLength(2);
+    expect(context.sources[1]?.starts).toBe(1);
+  });
+
+  it("reports each line when its audio starts and ends", async () => {
+    const { context, voice } = setup();
+    const started: string[] = [];
+    const ended: string[] = [];
+    voice.onLineStart((text) => started.push(text));
+    voice.onLineEnd((text) => ended.push(text));
+
+    voice.speak("First line.");
+    await settle();
+    expect(started).toEqual(["First line."]);
+    expect(ended).toEqual([]);
+    context.sources[0]?.finish();
+    await settle();
+    expect(ended).toEqual(["First line."]);
+  });
+
+  it("waits for a one-sentence reply's audio before its caption", async () => {
+    const { context, voice } = setup();
+    const captions = createCaptionStore();
+    voice.onLineStart((line) => captions.playing(line));
+    voice.onLineEnd((line) => captions.settled(line));
+
+    // An earlier line is still being spoken when the one-chunk reply arrives.
+    voice.speak("Shall we start?");
+    await settle();
+    captions.begin(true);
+    captions.generated("Nice plan.");
+    voice.speak("Nice plan.", { dedupe: false });
+    captions.finish();
+    voice.markSpoken("Nice plan.");
+
+    // The machine speaks the whole reply after it streamed. The words are the
+    // same, but the chunk is still queued behind the earlier line: its caption
+    // must stay hidden until its own audio starts (PRD 9.9).
+    voice.speak("Nice plan.");
+    await settle();
+    expect(captions.getSnapshot()).toEqual({ text: "", live: true });
+
+    context.sources[0]?.finish();
+    await settle();
+    expect(captions.getSnapshot()).toEqual({ text: "Nice plan.", live: false });
+  });
+
+  it("does not repeat a reply that was already spoken in chunks", async () => {
+    const { context, model, voice } = setup();
+    voice.speak("Nice plan.");
+    await settle();
+    context.sources[0]?.finish();
+    await settle();
+    voice.speak("Go get lesson 4.");
+    await settle();
+    context.sources[1]?.finish();
+    await settle();
+    voice.markSpoken("Nice plan. Go get lesson 4.");
+
+    // The machine's whole-line speak after the reply is the same words.
+    voice.speak("Nice plan. Go get lesson 4.");
+    await settle();
+    expect(context.sources).toHaveLength(2);
+    expect(model.spoken).toEqual(["Nice plan.", "Go get lesson 4."]);
+
+    // The guard is one-shot: a later new line with the same text is new.
+    voice.speak("Nice plan. Go get lesson 4.");
+    await settle();
+    context.sources[2]?.finish();
+    await settle();
+    expect(model.spoken).toHaveLength(3);
   });
 });

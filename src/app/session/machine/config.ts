@@ -30,6 +30,9 @@ export const DEFAULT_SESSION_CONFIG: SessionConfig = {
   endPromptReminderSeconds: 300,
   endPromptInterruptSeconds: 60,
   heartbeatSeconds: 60,
+  // Do not lower: even a Worker can stall for ~45s in a frozen hidden tab,
+  // and the three-minute timeout is the safety net that covers it (TECH-STACK
+  // 5.1). It must match VITE_HEARTBEAT_TIMEOUT_SECONDS and firestore.rules.
   heartbeatTimeoutSeconds: 180,
   judgeTimeoutSeconds: 30,
   callTimeoutSeconds: 30,

@@ -132,17 +132,21 @@ function fakeCanvasEnvironment() {
     async () => new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }),
   );
   const canvases: CanvasLike[] = [];
+  const contextOptions: Array<{ willReadFrequently?: boolean } | undefined> = [];
   const createCanvas = vi.fn((width: number, height: number) => {
     const canvas: CanvasLike = {
       width,
       height,
-      getContext: () => ({ drawImage, getImageData }) as never,
+      getContext: (_contextId, options) => {
+        contextOptions.push(options);
+        return { drawImage, getImageData } as never;
+      },
       convertToBlob,
     };
     canvases.push(canvas);
     return canvas;
   });
-  return { createCanvas, canvases, drawImage, getImageData, convertToBlob };
+  return { createCanvas, canvases, contextOptions, drawImage, getImageData, convertToBlob };
 }
 
 function fakeVideo() {
@@ -427,6 +431,7 @@ describe("screen capture", () => {
       createWorker: (url) => {
         const worker: TickerWorker = {
           onmessage: null,
+          onerror: null,
           postMessage: vi.fn(),
           terminate: vi.fn(),
         };
@@ -450,6 +455,45 @@ describe("screen capture", () => {
     ticker.stop();
     expect(created?.worker.terminate).toHaveBeenCalled();
     expect(revoke).toHaveBeenCalledWith("blob:ticker");
+  });
+
+  it("falls back to page ticks when the ticker Worker errors after it starts", () => {
+    vi.useFakeTimers();
+    const workers: TickerWorker[] = [];
+    const revoke = vi.fn();
+    let ticks = 0;
+    const ticker = createWorkerTicker({
+      createWorker: () => {
+        const worker: TickerWorker = {
+          onmessage: null,
+          onerror: null,
+          postMessage: vi.fn(),
+          terminate: vi.fn(),
+        };
+        workers.push(worker);
+        return worker;
+      },
+      createObjectUrl: () => "blob:ticker",
+      revokeObjectUrl: revoke,
+    });
+
+    ticker.start(1000, () => {
+      ticks += 1;
+    });
+    workers[0]?.onerror?.({});
+    expect(workers[0]?.terminate).toHaveBeenCalledOnce();
+    expect(revoke).toHaveBeenCalledWith("blob:ticker");
+
+    vi.advanceTimersByTime(999);
+    expect(ticks).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(ticks).toBe(1);
+    vi.advanceTimersByTime(1000);
+    expect(ticks).toBe(2);
+
+    ticker.stop();
+    vi.advanceTimersByTime(5000);
+    expect(ticks).toBe(2);
   });
 
   it("stops the share on request and releases the stream", async () => {
@@ -515,6 +559,19 @@ describe("the video frame source", () => {
     expect(video.pause).toHaveBeenCalledOnce();
     expect(video.srcObject).toBeNull();
     expect(video.remove).toHaveBeenCalledOnce();
+  });
+
+  it("asks for willReadFrequently only on the change-check canvas", async () => {
+    const environment = fakeCanvasEnvironment();
+    const source = createVideoFrameSource(fakeStream(fakeTrack("monitor")), {
+      createVideo: () => fakeVideo(),
+      createCanvas: environment.createCanvas,
+    });
+
+    await source.grabSmall();
+    await source.grabJpeg();
+
+    expect(environment.contextOptions).toEqual([{ willReadFrequently: true }, undefined]);
   });
 
   it("returns no frame until the video has a size", async () => {
