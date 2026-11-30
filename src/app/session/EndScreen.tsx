@@ -320,7 +320,11 @@ function awaitActions({
 function AwardsMoment({ awards }: { awards: readonly EarnedAward[] }) {
   const host = useAwardConfetti<HTMLUListElement>(".stage");
   return (
-    <ul aria-label={`${awards.length} new awards`} className="awards" ref={host}>
+    <ul
+      aria-label={awards.length === 1 ? "1 new award" : `${awards.length} new awards`}
+      className="awards"
+      ref={host}
+    >
       {awards.map((award) => (
         <li key={award.title}>
           <AwardBadge award={award} size={88} />
