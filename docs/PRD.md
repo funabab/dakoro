@@ -275,6 +275,9 @@ Acceptance:
 - Buddy's avatar appears with the greeting at the top of the dashboard. Empty states and other brand moments show Eri, the mascot, whatever avatar the user picked.
 - When the app opens, Dakoro records any occurrences missed since the last visit (see 9.11), then checks for awards. Awards earned outside a session are celebrated here, on the dashboard.
 - The streak shows on the dashboard. If there's no completed session yet today, it still shows the count so far, with a hint to keep it going today.
+- While a session is running in another tab or on another device, the dashboard says "A session is in progress" in place of the composer's Start, and the setup window says the same.
+- Each list (upcoming, check-ins, activity) says it is loading, shows its empty state, or says it couldn't load with a Try again. The composer never waits for them.
+- Creating a routine also checks for awards, so "Creature of Habit" is celebrated straight away.
 
 ### 9.4 Session setup and intro (P0)
 
@@ -498,7 +501,7 @@ A log of everything the user has done in Dakoro, newest first. Entries include:
 - session ended without finishing (Not completed);
 - session interrupted;
 - session ended by a technical issue, with what went wrong;
-- session extended, and by how long;
+- session extended, and by how long (each extension is logged once, when the session's record is saved);
 - routine occurrence missed;
 - routine occurrence skipped;
 - routine created, changed or deleted;
@@ -520,6 +523,8 @@ The log is permanent. There is no way to clear it; deleting the account is the o
 Awards for milestones. The full list, rules and badge style are in Appendix B.
 
 - Earning or upgrading an award adds an activity entry and a short celebration that respects "Reduce motion".
+- A session's end celebrates every award the user has not been shown yet. That is nearly always what the session itself earned; in the rare case that an award earned outside a session is still waiting, it is celebrated there rather than on the dashboard. Either way an award is celebrated once.
+- Awards celebrated at a session's end are marked "New" the next time Achievements is opened in that tab, once, the same as awards celebrated from the dashboard.
 - **No award is ever shown while a session is active.** Awards earned during a session are celebrated after Buddy's end message. Awards earned outside a session, such as on opening the app, are celebrated on the dashboard.
 - Awards and tiers are never taken away. Only deleting the account removes them.
 - Locked awards are shown in a greyed-out state so users can see what's still to earn.
@@ -531,11 +536,11 @@ All settings are saved to the user's account and follow them across devices, inc
 
 **Appearance**
 - Theme: System (default), Light or Dark.
-- Reduce motion: follows the system setting by default; calms Buddy's emoji animations and award celebrations.
+- Reduce motion: System (default, follows the device) or Always; calms Buddy's emoji animations and award celebrations.
 
 **Time zone**
 - Shows the recorded time zone (see 9.2).
-- It can be changed at most once per time zone change interval (a developer setting, default 30 days). A change applies from the next day: today finishes in the old zone, and past days are never recalculated.
+- It can be changed at most once per time zone change interval (a developer setting, default 30 days). A change applies from the next day in the zone being left: today finishes in the old zone, and past days are never recalculated.
 - Settings shows when the next change is allowed. The limit is enforced on Google's servers, not only in the app.
 
 **You and Buddy**
@@ -545,21 +550,23 @@ All settings are saved to the user's account and follow them across devices, inc
 - Buddy speaks aloud: on by default.
 - Voice speed: Slower, Normal (default) or Faster.
 - Show Buddy's words while it speaks: on by default.
+- Talk to Buddy by voice: on once Chrome's speech pack is installed. Choosing "Not now" at the speech step turns it off, so the step is not asked again on this or another device, and it can be turned on here later.
 
 **Session defaults**
 - Default mode: Relaxed (default), Focused or Locked in.
 - Default duration: the same slider and minutes input as session setup (default 25 minutes).
-- Default extension offered when a session reaches its end time: the same picker (default 10 minutes).
+- More time: how long Buddy offers when a session reaches its end time, with the same picker (default 10 minutes).
 - Open picture-in-picture automatically: on by default.
 - Calming music: off by default, with a volume control and a choice of three original lounge tracks (Lounge is the default, then Trio and Guitar). The tracks are pre-rendered files played only while music is on.
 
 **Notifications**
 - Status (notifications are essential), with a "Send a test notification" button.
 - Notification sound: on by default.
+- Whether Dakoro has already asked for notifications is saved to the account, so the dashboard asks once per account, not once per browser. Chrome's own permission is still per browser.
 
 **Models and storage**
-- Model loading: **Eager** (default), loading in the background as soon as the app opens; or **When starting a session**, loading once the user starts setting up a session or joins a routine occurrence.
-- Model unloading: **Never** (default); or **After a period unused**, unloading when the models haven't been used for a set number of minutes (minimum 1).
+- Model loading: **When the app opens** (default), loading in the background; or **When a session starts**, loading once the user starts setting up a session or joins a routine occurrence.
+- Model unloading: **Never** (default); or **When unused for** a set number of minutes (minimum 1, default 15). Only Buddy's voice can be unloaded: Chrome gives a web page no way to unload Gemini Nano. The models reload when session setup opens and are never unloaded during a session.
 - Status of each on-device model in this browser (Gemini Nano, the Phonon voice, Chrome's speech pack), with a download button when one is missing. There is no remove: a web page can't remove Gemini Nano or Chrome's speech pack, so the browser manages that storage for all three.
 
 **Account and data**
@@ -568,14 +575,19 @@ All settings are saved to the user's account and follow them across devices, inc
 - What leaves your device: a short explanation. Screenshots stay on the device. The text activity log goes to the cloud judge and is never stored. The plan and the answer to "What got in the way?" are never stored. The goal, the verdict and the summary are saved to the account.
 - Deleting, with confirmation, removes every Firestore record for the user (sessions, activity, routines, awards, settings) and the Firebase Auth user, then returns to the sign-in screen. The downloaded on-device models stay, since they belong to the browser.
 - There is no "Clear activity history" (see 9.12).
+- A link to the credits page (9.16a).
 
 ### 9.16 Landing page (P2)
 
-A public page that explains Dakoro, with a call to action that opens the app. Its design is still to be decided.
+A public page that explains Dakoro, with a call to action that opens the app. It has a hero, who it is for, how a session goes, privacy, questions and a final call to action. The film it offers is a placeholder until the real one is made.
+
+### 9.16a Credits (P2)
+
+A public page, linked from the site footer and from Settings, that names the artists, fonts, emoji, music and open-source software Dakoro is made with, and the licence of each. Buddy's avatar styles that need attribution (CC BY) are offered only because this page credits their artists.
 
 ### 9.17 Calming music (P2)
 
-An optional music control in the session view, off by default. It plays a small set of bundled, royalty-free tracks on a loop. The project owner will provide the tracks. The default on or off and the volume come from Settings, and the control in the session view changes them live for that session only.
+An optional music control in the session view, off by default. It plays one of the owner's three original lounge tracks (Lounge, the default, then Trio and Guitar) on a loop. The default on or off, the volume and the track come from Settings, and the control in the session view changes them live for that session only.
 
 ### 9.18 Offline mode (P1)
 
