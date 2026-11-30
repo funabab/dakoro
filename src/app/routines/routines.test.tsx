@@ -12,9 +12,30 @@ import { RoutineEditor } from "./RoutineEditor";
 import { RoutinesPage } from "./RoutinesPage";
 import { RoutinesView } from "./RoutinesView";
 
+// The calendar chunk is mocked: the page's job is to load it early and keep
+// its two actions working once it is loaded, which the real module's ICS
+// generation (covered by its own tests and the e2e) would only slow down.
+const calendar = vi.hoisted(() => ({
+  imports: 0,
+  downloads: [] as string[],
+  opens: [] as string[],
+}));
+
+vi.mock("./calendar", () => {
+  calendar.imports += 1;
+  return {
+    downloadRoutineCalendar: (routine: { name: string }) => calendar.downloads.push(routine.name),
+    openRoutineGoogleCalendar: (routine: { name: string }) => calendar.opens.push(routine.name),
+    routineCalendarFile: () => "",
+    routineGoogleCalendarUrl: () => "",
+  };
+});
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  calendar.downloads.length = 0;
+  calendar.opens.length = 0;
 });
 
 // Rendering the whole editor (two date pickers, a time field and the setup
@@ -307,23 +328,50 @@ describe("the routine created dialog (PRD 9.11)", () => {
 });
 
 describe("the routines screen wiring", () => {
-  function renderView(api = createFakeRoutineApi({ now: () => NOW, timeZone: "Europe/London" })) {
+  function renderView(
+    api = createFakeRoutineApi({ now: () => NOW, timeZone: "Europe/London" }),
+    offline = false,
+  ) {
     const onJoined = vi.fn();
-    render(
+    const view = (isOffline: boolean) => (
       <RoutinesView
         api={api}
         example="Read one chapter"
         joinWindowMinutes={10}
         maxMinutes={180}
         now={() => NOW}
-        offline={false}
+        offline={isOffline}
         onJoined={onJoined}
         syncClock={async () => undefined}
         timeZone="Europe/London"
-      />,
+      />
     );
-    return { onJoined, api };
+    const rendered = render(view(offline));
+    return {
+      onJoined,
+      api,
+      offline: (next: boolean) => rendered.rerender(view(next)),
+    };
   }
+
+  it("loads the calendar chunk once the list is up, so its actions work offline", async () => {
+    const user = userEvent.setup({ delay: null });
+    const api = createFakeRoutineApi({
+      now: () => NOW,
+      timeZone: "Europe/London",
+      routines: [tomorrowRoutine],
+    });
+    const { offline } = renderView(api);
+    await screen.findByText("Desk tidy");
+    // No menu was opened and no action was pressed yet.
+    await waitFor(() => expect(calendar.imports).toBe(1));
+
+    offline(true);
+    await user.click(screen.getByRole("button", { name: "More for Desk tidy" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Calendar file" }));
+    await waitFor(() => expect(calendar.downloads).toEqual(["Desk tidy"]));
+    expect(screen.queryByText(/Couldn't (make|load) the calendar file/)).toBeNull();
+  });
 
   it("creates, edits, skips and deletes a routine through the engine", async () => {
     const user = userEvent.setup({ delay: null });

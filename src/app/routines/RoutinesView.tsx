@@ -3,6 +3,7 @@ import { type RoutineApi, RoutineTooLongError, SkipNotAllowedError } from "~/lib
 import type { Routine, RoutineSaveInput } from "~/lib/routines/routine";
 import type { RoutineSessionHandoff } from "../session-setup/handoff";
 import { ConfirmDialog } from "../shell/ConfirmDialog";
+import { loadCalendar } from "./calendar-loader";
 import { todayInZone } from "./data";
 import { newRoutineDefaults } from "./defaults";
 import { RoutineCreated } from "./RoutineCreated";
@@ -96,6 +97,15 @@ export function RoutinesView({
     focusAfterDelete(focusTarget.next);
   }, [focusTarget]);
 
+  // The calendar chunk is not part of the page's first download, so it is
+  // fetched once the list is up: a calendar file or a Google Calendar link
+  // then works even if the connection drops before the menu is opened.
+  useEffect(() => {
+    if (offline || data.status !== "ready" || data.listings.length === 0) return;
+    const timer = setTimeout(() => void loadCalendar().catch(() => undefined), 0);
+    return () => clearTimeout(timer);
+  }, [offline, data.status, data.listings.length]);
+
   // A page left open must stop saying "Now" when the join window closes.
   // The catch-up logs the miss; one refresh per expired occurrence is enough.
   useEffect(() => {
@@ -188,22 +198,28 @@ export function RoutinesView({
   async function calendarFile(routine: Routine) {
     setActionError(null);
     try {
-      const calendar = await import("./calendar");
-      calendar.downloadRoutineCalendar(routine);
+      (await loadCalendar()).downloadRoutineCalendar(routine);
     } catch (error) {
       console.error("Dakoro couldn't make the calendar file.", error);
-      setActionError("Couldn't make the calendar file. Try again.");
+      setActionError(
+        offline
+          ? "Couldn't load the calendar file. It needs a connection once, then it works offline."
+          : "Couldn't make the calendar file. Try again.",
+      );
     }
   }
 
   async function googleCalendar(routine: Routine) {
     setActionError(null);
     try {
-      const calendar = await import("./calendar");
-      calendar.openRoutineGoogleCalendar(routine);
+      (await loadCalendar()).openRoutineGoogleCalendar(routine);
     } catch (error) {
       console.error("Dakoro couldn't open Google Calendar.", error);
-      setActionError("Couldn't open Google Calendar. Try again.");
+      setActionError(
+        offline
+          ? "Couldn't load the Google Calendar link. It needs a connection once, then it works offline."
+          : "Couldn't open Google Calendar. Try again.",
+      );
     }
   }
 
@@ -240,7 +256,7 @@ export function RoutinesView({
         onGoogleCalendar={(row) => void googleCalendar(row.routine)}
         onJoin={join}
         onNew={openNew}
-        onPrepareCalendar={() => void import("./calendar").catch(() => undefined)}
+        onPrepareCalendar={() => void loadCalendar().catch(() => undefined)}
         onRetry={() => void data.refresh()}
         onSkip={(row) => void skip(row)}
         status={data.status}
