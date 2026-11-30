@@ -6,13 +6,15 @@ import { escapeData, parseModelJson } from "./prompts";
 
 /**
  * The end judge (PRD 9.7, TECH-STACK 7). It asks the cloud first, through the
- * app's one cloud provider (`ONLY_IN_CLOUD` AI Logic in every build that
- * ships), so App Check and the user's sign-in token come from the single
+ * app's one cloud provider (`PREFER_IN_CLOUD` AI Logic in every build that
+ * ships: the SDK itself falls back to Gemini Nano when the cloud call fails
+ * and Nano is available), so App Check and the user's sign-in token come from the single
  * Firebase app. The whole text log, goal, key names and plan go in one
  * delimited data block; nothing in it is ever instructions.
  *
- * When the cloud call fails or its answer does not fit, and this device has
- * Gemini Nano, the same prompt is put to Nano on the device instead. Only
+ * When that call fails or its answer does not fit, and this device has
+ * Gemini Nano, the same prompt is put to Nano through the app's own client
+ * as well: it covers an answer that does not fit, which the SDK does not. Only
  * when that also fails (or there is no Nano) is the result `unclear`, never
  * an error: the machine then asks the user, as PRD 9.7 requires.
  */

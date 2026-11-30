@@ -13,7 +13,7 @@ import {
  * to the Firestore emulator and back.
  *
  * What is answered at the network edge:
- * - the cloud judge (Firebase AI Logic, ONLY_IN_CLOUD): a spec sets the
+ * - the cloud judge (Firebase AI Logic, PREFER_IN_CLOUD): a spec sets the
  *   verdict it wants, and the request is kept so the spec can prove what the
  *   app sent;
  * - on a device without Gemini Nano, the two other cloud calls (a frame
