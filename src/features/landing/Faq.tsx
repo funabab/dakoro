@@ -20,14 +20,14 @@ const ITEMS = [
   {
     question: "Does Buddy see my screen?",
     answer:
-      "Only while you share it for an on-screen session, and only on your computer. Chrome's built-in AI reads it there. Screenshots are never uploaded or saved.",
-    eri: "Only while you share. Only on your laptop.",
+      "Only while you share it for an on-screen session. It is read on your computer: by Chrome's built-in AI where that can run, and by a small text reader where it can't. Screenshots are never uploaded or saved.",
+    eri: "Only while you share. Pictures stay on your laptop.",
   },
   {
     question: "What leaves my computer?",
     answer:
-      "At the end of an on-screen session, a short text note of what Buddy saw goes to Google's Gemini to decide whether you finished. It isn't stored. Dakoro keeps only the result and a one-line summary.",
-    eri: "A short text note. Never pictures.",
+      "At the end of an on-screen session, a short text note of what Buddy saw goes to Google's Gemini to decide whether you finished. If your computer can't run Chrome's built-in AI, the words on your screen go to Gemini during the session too, after private details such as emails, card numbers and passwords are taken out; Dakoro tells you so before your first session. Nothing sent is stored. Dakoro keeps only the result and a one-line summary.",
+    eri: "Text only. Never pictures.",
   },
   {
     question: "Will Buddy nag me?",
@@ -44,13 +44,13 @@ const ITEMS = [
   {
     question: "What do I need?",
     answer:
-      "Chrome on a laptop or desktop. The first time, Dakoro downloads Chrome's on-device AI (a few gigabytes) and Buddy's voice (about 66 MB).",
+      "Chrome on a laptop or desktop. The first time, Dakoro downloads Chrome's on-device AI (a few gigabytes) and Buddy's voice (about 66 MB). If your computer can't run Chrome's AI, it downloads a small text reader instead (about 15 MB).",
     eri: "Chrome on a computer. That's it.",
   },
   {
     question: "Can I use it on my phone?",
     answer:
-      "You can read this page on any device. Sessions run in Chrome on a computer, because that's where the on-device AI lives.",
+      "You can read this page on any device. Sessions run in Chrome on a computer, because that's where Buddy can read a shared screen.",
     eri: "Read here, focus there.",
   },
   {
