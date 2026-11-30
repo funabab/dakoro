@@ -5,7 +5,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
 let testEnv: RulesTestEnvironment;
@@ -103,5 +103,25 @@ describe("account deletion", () => {
   it("still allows an ordinary update before the mark", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await assertSucceeds(updateDoc(doc(db, "users/alice"), { timeZone: "Europe/Berlin" }));
+  });
+
+  it("lets a marked account delete a full batch of log entries", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore();
+      const seed = writeBatch(admin);
+      for (let index = 0; index < 450; index++) {
+        seed.set(doc(admin, `users/alice/activity/entry-${index}`), { seeded: true });
+      }
+      await seed.commit();
+    });
+
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertSucceeds(updateDoc(doc(db, "users/alice"), { deletingAt: serverTimestamp() }));
+
+    const batch = writeBatch(db);
+    for (let index = 0; index < 450; index++) {
+      batch.delete(doc(db, `users/alice/activity/entry-${index}`));
+    }
+    await assertSucceeds(batch.commit());
   });
 });
