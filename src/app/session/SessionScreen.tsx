@@ -13,6 +13,7 @@ import { createActor } from "xstate";
 import { env } from "~/config/runtime";
 import { type SpeechQuality, speechCheck } from "~/lib/device/speech";
 import { isVoiceInputOff } from "~/lib/device/voice-input";
+import type { CaptionSnapshot } from "~/lib/session/captions";
 import { createSessionDeps, type SessionEnvironment } from "~/lib/session/create-session-deps";
 import { createFirestoreSessionStore } from "~/lib/session/firestore-sessions";
 import type { SpeechSession } from "~/lib/session/speech";
@@ -204,6 +205,12 @@ function useNow(active: boolean, now: () => number) {
   return value;
 }
 
+/** Buddy's streamed words, revealed with the voice (PRD 9.9). */
+function useCaptions(environment: SessionEnvironment): CaptionSnapshot {
+  const { subscribe, getSnapshot } = environment.captions;
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
 /**
  * The voice turn: Chrome's recognition starts, the view shows Listening,
  * and Stop sends the one final transcript. Cancel throws it away. The words
@@ -344,6 +351,13 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
   const quality: { current: SpeechQuality | undefined } = {
     current: fake ? (voiceInputOff ? undefined : "command") : undefined,
   };
+  const settings: SessionSettings = {
+    ...DEFAULT_SESSION_SETTINGS,
+    ...props.settings,
+    defaultDurationMinutes: setup.minutes,
+    defaultMode: setup.mode ?? "relaxed",
+    voiceInputAvailable: !voiceInputOff,
+  };
   const events = createEventQueue();
   let environment: SessionEnvironment;
   if (props.createEnvironment) {
@@ -360,16 +374,10 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
       },
       speechQuality: () => quality.current,
       spokenReplyLimitSeconds: config.spokenReplyLimitSeconds,
+      speaksAloud: () => settings.speaksAloud,
       onEvent: events.sink,
     });
   }
-  const settings: SessionSettings = {
-    ...DEFAULT_SESSION_SETTINGS,
-    ...props.settings,
-    defaultDurationMinutes: setup.minutes,
-    defaultMode: setup.mode ?? "relaxed",
-    voiceInputAvailable: !voiceInputOff,
-  };
   return {
     environment,
     events,
@@ -459,6 +467,7 @@ function SessionRunner({
   const now = useNow(ticking(phase), run.environment.now);
   const clock = clockFor(snapshot, setup, now);
   const status = statusFor(snapshot);
+  const captions = useCaptions(run.environment);
   const online = useOnline();
   const model = useModelStatus();
   const modelLoading = forceLoading ?? run.fake?.modelLoading ?? model === "loading";
@@ -628,7 +637,15 @@ function SessionRunner({
     actor.send({ type: "SUBMIT_PLAN", plan: text }),
   );
 
-  const send = (event: SessionEvent) => actor.send(event);
+  const send = (event: SessionEvent) => {
+    // End and Skip stop the reply and the voice at the click, not when the
+    // screen finally unmounts (PRD 9.9).
+    if (event.type === "END" || event.type === "SKIP_PLAN") {
+      run.environment.buddy.cancel();
+      run.environment.voice.stop();
+    }
+    actor.send(event);
+  };
   const leaveDialog = (
     <LeaveSessionDialog
       open={blocker.status === "blocked" && !leaveConfirmed && !endingByItself}
@@ -648,9 +665,9 @@ function SessionRunner({
     who: "buddy",
     text: buddyIntro(setup, voiceReady, run.notifyOff, run.config.focusedOffTaskSeconds),
   };
-  const replyTurn: Turn | null = context.buddyReply
-    ? { id: "reply", who: "buddy", text: context.buddyReply }
-    : null;
+  const liveReply = captions.live ? captions.text : null;
+  const replyText = liveReply ?? context.buddyReply;
+  const replyTurn: Turn | null = replyText ? { id: "reply", who: "buddy", text: replyText } : null;
   const shareProblemLine =
     context.shareProblem === "wrong-surface"
       ? WRONG_SURFACE_LINE
@@ -712,6 +729,7 @@ function SessionRunner({
         onMic={voice.start}
         onSend={(plan) => send({ type: "SUBMIT_PLAN", plan })}
         onSkip={() => send({ type: "SKIP_PLAN" })}
+        onEnd={phase === "reply" ? () => send({ type: "END" }) : undefined}
         onStop={voice.stop}
         placeholder={voiceReady ? "Type it, or tap the mic" : "Type it here"}
         secondsLeft={voice.listening ? voice.secondsLeft : undefined}
@@ -757,11 +775,12 @@ function SessionRunner({
   useEffect(() => {
     run.environment.pip.update(() => (
       <BuddyWindow
+        caption={liveReply ?? undefined}
         clock={clock}
         goal={goal}
         look={buddy}
         nudge={nudge ? nudgeKey(nudge) : undefined}
-        onEnd={() => actor.send({ type: "END" })}
+        onEnd={() => send({ type: "END" })}
         status={status}
       />
     ));
@@ -781,6 +800,9 @@ function SessionRunner({
           setupProblem: current.setupProblem,
         };
       },
+      // The streaming-end scenario holds a chunk until the bridge releases it;
+      // without this the e2e could not tell End from simply never releasing.
+      run.fake.releaseStream ?? undefined,
     );
     return () => {
       delete window.__sessionFake;
@@ -858,7 +880,13 @@ function SessionRunner({
     );
   }
 
-  const thinking = phase === "reply" || phase === "starting";
+  // Buddy is thinking until its first words are ready to show; those words
+  // then take the bubble over while the rest streams (PRD 9.9). A reply that
+  // is live with nothing shown yet is still thinking: between the model
+  // finishing and its first audio, the stage would otherwise fall back to
+  // the intro text while the Share button is already up.
+  const thinking =
+    phase === "starting" || (captions.text.length === 0 && (phase === "reply" || captions.live));
 
   return (
     <>

@@ -52,11 +52,32 @@ export interface SessionVoiceOptions {
   createAudioContext?: () => VoiceAudioContextLike | null;
 }
 
+/** How one `speak()` request should treat a line already playing or queued. */
+export interface VoiceSpeakOptions {
+  /**
+   * Defaults to true: a repeated nudge is not restarted. A streamed reply
+   * passes false, because two identical chunks are two things Buddy said.
+   */
+  dedupe?: boolean;
+}
+
 export interface SessionVoice {
   /** Prepare the fixed nudge lines before sharing; never rejects. */
   prepareNudgeLines(lines: readonly string[]): Promise<void>;
   /** Speak one line. A failed load or synthesis is quiet; a session goes on. */
-  speak(text: string): void;
+  speak(text: string, options?: VoiceSpeakOptions): void;
+  /**
+   * A line that has already been spoken as streamed chunks (PRD 9.9). The
+   * machine's usual `speak()` of the whole reply is then ignored once: the
+   * voice has said those words, and saying them again would repeat the reply.
+   */
+  markSpoken(text: string): void;
+  /** Fires when a line's audio starts, so captions can follow the voice. */
+  onLineStart(listener: (text: string) => void): () => void;
+  /** Fires when a line ends, was stopped, or could not be synthesised. */
+  onLineEnd(listener: (text: string) => void): () => void;
+  /** Stops the line playing and clears the queue; keeps the model loaded. */
+  stop(): void;
   unload(): void;
   isLoaded(): boolean;
 }
@@ -91,8 +112,31 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
   let finishCurrent: (() => void) | null = null;
   let draining = false;
   let generation = 0;
+  let streamedWhole: string | null = null;
   const queue: string[] = [];
   const prerendered = new Map<string, VoiceAudio>();
+  const startListeners = new Set<(text: string) => void>();
+  const endListeners = new Set<(text: string) => void>();
+
+  function emitStart(text: string): void {
+    for (const listener of startListeners) {
+      try {
+        listener(text);
+      } catch {
+        // A caption listener must never break the voice.
+      }
+    }
+  }
+
+  function emitEnd(text: string): void {
+    for (const listener of endListeners) {
+      try {
+        listener(text);
+      } catch {
+        // A caption listener must never break the voice.
+      }
+    }
+  }
 
   function ensureModel(): Promise<VoiceModelLike> {
     if (model) return Promise.resolve(model);
@@ -142,7 +186,11 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
    */
   function play(audio: VoiceAudio, text: string): Promise<void> {
     const audioContext = ensureContext();
-    if (!audioContext || audio.samples.length === 0) return Promise.resolve();
+    if (!audioContext || audio.samples.length === 0) {
+      // No speakers or no audio: the line is over before it starts.
+      emitEnd(text);
+      return Promise.resolve();
+    }
     stopCurrent();
     return new Promise((resolve) => {
       let settled = false;
@@ -150,6 +198,7 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
         if (settled) return;
         settled = true;
         if (finishCurrent === done) finishCurrent = null;
+        emitEnd(text);
         resolve();
       };
       try {
@@ -174,6 +223,7 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
           void audioContext.resume().catch(() => undefined);
         }
         next.start();
+        emitStart(text);
       } catch {
         source = null;
         playing = null;
@@ -195,6 +245,8 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
           try {
             audio = await synthesize(line);
           } catch {
+            // A line that never reaches audio still settles its caption.
+            emitEnd(line);
             continue;
           }
           if (run !== generation) return;
@@ -224,15 +276,49 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
         }
       }
     },
-    speak(text) {
+    speak(text, options) {
       const line = normaliseLine(text);
-      if (line.length === 0 || line === playing || queue.includes(line)) return;
+      if (line.length === 0) return;
+      if (streamedWhole !== null && line === streamedWhole) {
+        // The reply was already spoken chunk by chunk (PRD 9.9); the whole
+        // line the machine sends afterwards is the same words, not a new one.
+        // Check this before the duplicate guard: when the voice is still busy
+        // the last chunk may be queued, and settling it here would reveal the
+        // caption before its audio starts.
+        streamedWhole = null;
+        return;
+      }
+      if (options?.dedupe !== false && (line === playing || queue.includes(line))) {
+        // The word will not be said again, but a caption may be holding it
+        // until its line settles: settle it now so captions never stick.
+        emitEnd(line);
+        return;
+      }
       queue.push(line);
       void drain();
+    },
+    markSpoken(text) {
+      const line = normaliseLine(text);
+      streamedWhole = line.length > 0 ? line : null;
+    },
+    onLineStart(listener) {
+      startListeners.add(listener);
+      return () => startListeners.delete(listener);
+    },
+    onLineEnd(listener) {
+      endListeners.add(listener);
+      return () => endListeners.delete(listener);
+    },
+    stop() {
+      generation += 1;
+      queue.length = 0;
+      streamedWhole = null;
+      stopCurrent();
     },
     unload() {
       generation += 1;
       queue.length = 0;
+      streamedWhole = null;
       stopCurrent();
       const loaded = model;
       model = null;
