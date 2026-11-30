@@ -107,6 +107,18 @@
     .award-moment__badges .award-badge + .award-badge {
       margin-left: -28px;
     }
+
+    /* Two badges on a phone, so "9 new awards" has room to be read whole. */
+    .award-moment__badges .award-badge:nth-child(n + 3) {
+      display: none;
+    }
+  }
+
+  /* One badge on the narrowest phones, for the same reason. */
+  @media (max-width: 380px) {
+    .award-moment__badges .award-badge:nth-child(n + 2) {
+      display: none;
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {

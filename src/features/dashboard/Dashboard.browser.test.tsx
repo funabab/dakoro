@@ -134,6 +134,22 @@ describe("the dashboard: nothing jumps when a state changes", () => {
   });
 });
 
+describe("the award card on a phone", () => {
+  for (const viewport of [PHONE, SMALL_PHONE]) {
+    it(`says how many awards without cutting the words, at ${viewport.width}`, async () => {
+      const nine = Array.from({ length: 9 }, (_, index) => ({
+        ...(SAMPLE_AWARDS[index % SAMPLE_AWARDS.length] as (typeof SAMPLE_AWARDS)[number]),
+        id: `award-${index}`,
+        title: `Award number ${index}`,
+      }));
+      await mount(<Dashboard data={{ ...FULL, awards: nine }} hour={19} />, viewport);
+      const title = one(".award-moment__title");
+      expect(title.textContent).toBe("9 new awards");
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+    });
+  }
+});
+
 describe("the dashboard: it fits a phone", () => {
   for (const viewport of [PHONE, SMALL_PHONE]) {
     it(`never scrolls sideways at ${viewport.width}, empty or full`, async () => {
