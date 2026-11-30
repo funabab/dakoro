@@ -47,7 +47,9 @@ async function expectPillOnPointer(page: Page, x: number, y: number) {
   expect(cursor, "cursor over the window").toBe("none");
 }
 
-test("the play pill follows the pointer at rest, mid-grow and full bleed", async ({ page }) => {
+test("@landing the play pill follows the pointer at rest, mid-grow and full bleed", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.locator(".hero")).toHaveAttribute("data-measured", "true");
 
@@ -92,7 +94,7 @@ test("the play pill follows the pointer at rest, mid-grow and full bleed", async
   await expectPillOnPointer(page, 720, 450);
 });
 
-test("outside the window the pill disappears and the illustrated cursor returns", async ({
+test("@landing outside the window the pill disappears and the illustrated cursor returns", async ({
   page,
 }) => {
   await page.goto("/");
@@ -120,7 +122,9 @@ test("outside the window the pill disappears and the illustrated cursor returns"
   expect(outside, "cursor outside the window").toContain("url(");
 });
 
-test("the pill appears when the window grows under a stationary pointer", async ({ page }) => {
+test("@landing the pill appears when the window grows under a stationary pointer", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.locator(".hero")).toHaveAttribute("data-measured", "true");
 
@@ -149,7 +153,7 @@ test("the pill appears when the window grows under a stationary pointer", async 
 test.describe("coarse pointers", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("static corner chip, never the pill", async ({ page }) => {
+  test("@landing static corner chip, never the pill", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".hero")).toHaveAttribute("data-measured", "true");
     await expect(page.locator(".hero-chip:visible")).toBeVisible();
@@ -161,7 +165,9 @@ test.describe("coarse pointers", () => {
   });
 });
 
-test("a fast scroll flings the pill away instead of leaving it stale", async ({ page }) => {
+test("@landing a fast scroll flings the pill away instead of leaving it stale", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.locator(".hero")).toHaveAttribute("data-measured", "true");
   const range = await heroRange(page);

@@ -13,7 +13,7 @@ async function expectCursorArt(locator: Locator, file: string, hot: string) {
   expect(cursor, "illustrated art first").toContain("url(");
 }
 
-test("landing controls resolve to the 28px illustrated cursors", async ({ page }) => {
+test("@landing landing controls resolve to the 28px illustrated cursors", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".hero")).toHaveAttribute("data-measured", "true");
 
@@ -39,7 +39,7 @@ test("landing controls resolve to the 28px illustrated cursors", async ({ page }
   }
 });
 
-test("the portaled menu resolves to the 28px illustrated cursors", async ({ page }) => {
+test("@landing the portaled menu resolves to the 28px illustrated cursors", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open menu" }).click();
   await expect(page.locator(".nav-menu-overlay")).toBeVisible();
@@ -64,7 +64,9 @@ test("the portaled menu resolves to the 28px illustrated cursors", async ({ page
   await expectCursorArt(page.locator(".nav-menu-close button"), "cursor-pointer-28.png", "3 3");
 });
 
-test("the portaled film dialog resolves to the 28px illustrated cursors", async ({ page }) => {
+test("@landing the portaled film dialog resolves to the 28px illustrated cursors", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.locator(".hero")).toHaveAttribute("data-measured", "true");
   // Click the visible window (a real pointer hit), not the button's
@@ -85,7 +87,7 @@ test("the portaled film dialog resolves to the 28px illustrated cursors", async 
 test.describe("2x displays", () => {
   test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 
-  test("2x pins the exact 56px hotspots", async ({ page }) => {
+  test("@landing 2x pins the exact 56px hotspots", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".hero")).toHaveAttribute("data-measured", "true");
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);

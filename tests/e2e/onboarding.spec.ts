@@ -60,7 +60,7 @@ const VIEWPORTS = [
 ] as const;
 
 for (const viewport of VIEWPORTS) {
-  test(`the Nano download never moves a box at ${viewport.width}`, async ({ page }) => {
+  test(`@onboarding the Nano download never moves a box at ${viewport.width}`, async ({ page }) => {
     await openNanoStep(page, viewport.width, viewport.height);
 
     const before = await partBoxes(page);
@@ -90,7 +90,9 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test("a stopped download keeps its composition and offers Try again", async ({ page }) => {
+test("@onboarding a stopped download keeps its composition and offers Try again", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app?fakeChecks=errorMidDownload");
   await page.getByRole("button", { name: "Continue as guest" }).click();
@@ -104,7 +106,7 @@ test("a stopped download keeps its composition and offers Try again", async ({ p
   expectSameBoxes(before, await partBoxes(page), "error");
 });
 
-test("every onboarding step focuses the heading it lands on", async ({ page }) => {
+test("@onboarding every onboarding step focuses the heading it lands on", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app?fakeChecks=slowDownloadsHeld");
   await page.getByRole("button", { name: "Continue as guest" }).click();
@@ -141,21 +143,21 @@ test("every onboarding step focuses the heading it lands on", async ({ page }) =
   await expect(page.locator("#dash-title")).toBeFocused();
 });
 
-test("the Prompt API step focuses its heading", async ({ page }) => {
+test("@onboarding the Prompt API step focuses its heading", async ({ page }) => {
   await page.goto("/app?fakeChecks=no-prompt-api");
 
   await expect(page).toHaveURL(/\/app\/onboarding\/prompt-api\?fakeChecks=no-prompt-api$/);
   await expect(page.locator("#prompt-api-title")).toBeFocused();
 });
 
-test("the cannot-run step focuses its heading", async ({ page }) => {
+test("@onboarding the cannot-run step focuses its heading", async ({ page }) => {
   await page.goto("/app?fakeChecks=cannot-run");
 
   await expect(page).toHaveURL(/\/app\/onboarding\/prompt-api\?fakeChecks=cannot-run$/);
   await expect(page.locator("#cannot-run-title")).toBeFocused();
 });
 
-test("a skipped speech step stays away after a reload", async ({ page }) => {
+test("@onboarding a skipped speech step stays away after a reload", async ({ page }) => {
   await page.goto("/app?fakeChecks=speech-install-fails");
   await page.getByRole("button", { name: "Continue as guest" }).click();
 
@@ -180,7 +182,7 @@ test("a skipped speech step stays away after a reload", async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem("dakoro.voice-input-choice"))).toBe("off");
 });
 
-test("a browser without the Prompt API gets the switches", async ({ page }) => {
+test("@onboarding a browser without the Prompt API gets the switches", async ({ page }) => {
   await page.goto("/app?fakeChecks=no-prompt-api");
 
   await expect(page.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
@@ -197,7 +199,9 @@ test("a browser without the Prompt API gets the switches", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Switch on Chrome's AI" })).toBeVisible();
 });
 
-test("a device that can't run Nano gets the requirements, not a guess", async ({ page }) => {
+test("@onboarding a device that can't run Nano gets the requirements, not a guess", async ({
+  page,
+}) => {
   await page.goto("/app?fakeChecks=cannot-run");
 
   await expect(page.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeVisible();
