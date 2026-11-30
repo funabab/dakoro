@@ -104,8 +104,13 @@ test.describe("@progress the dashboard", () => {
     await page.getByRole("link", { name: "Dashboard", exact: true }).click();
     await expect(page.getByRole("heading", { name: "What are we getting done?" })).toBeVisible();
     await expect(page.getByRole("status", { name: "New awards" })).toHaveCount(0);
-    const awards = await readCollection(`users/${uid}/awards`);
-    expect(awards.filter((award) => award.earnedAt !== null && award.seenAt === null)).toEqual([]);
+    await expect
+      .poll(async () =>
+        (await readCollection(`users/${uid}/awards`)).filter(
+          (award) => award.earnedAt !== null && award.seenAt === null,
+        ),
+      )
+      .toEqual([]);
   });
 });
 

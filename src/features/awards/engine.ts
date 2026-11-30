@@ -30,6 +30,9 @@ export type AwardProgressApi = Pick<
   "evaluateAwards" | "readAwards" | "markAwardsSeen" | "recordSessionActivity"
 >;
 
+/** Marks on their way to the server, shared by every engine on the page. */
+const marking = new Set<Promise<void>>();
+
 /**
  * The real engine over the progress API. `evaluateAwards` both logs the
  * finished session once and writes the awards it earned, so a repeated
@@ -52,6 +55,10 @@ export function createDefaultAwardEngine(
       await api().recordSessionActivity(sessionId);
     },
     async unseen() {
+      // Done marks awards seen without waiting for the write. A dashboard
+      // opened a moment later must not read them as unseen and celebrate
+      // them twice, so the read waits for any mark still on its way.
+      await Promise.allSettled([...marking]);
       const awards = await api().readAwards();
       return awards
         .filter((award) => award.unseen)
@@ -59,7 +66,13 @@ export function createDefaultAwardEngine(
     },
     async markSeen(awardIds) {
       if (awardIds.length === 0) return;
-      await api().markAwardsSeen(awardIds);
+      const write = api().markAwardsSeen(awardIds);
+      marking.add(write);
+      try {
+        await write;
+      } finally {
+        marking.delete(write);
+      }
     },
   };
 }

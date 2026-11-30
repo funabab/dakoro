@@ -58,6 +58,32 @@ describe("the default award engine", () => {
     expect(await engine.unseen("uid-1")).toEqual([]);
   });
 
+  it("never reads awards as unseen while their mark is still being written", async () => {
+    const { api } = progress();
+    const first = createDefaultAwardEngine(api);
+    await first.session("session-1");
+    const unseen = await first.unseen("uid-1");
+    expect(unseen.length).toBeGreaterThan(0);
+
+    // Done does not wait for the write; another screen's engine reads at once.
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow = createDefaultAwardEngine({
+      ...api,
+      markAwardsSeen: async (ids) => {
+        await held;
+        await api.markAwardsSeen(ids);
+      },
+    });
+    const marked = slow.markSeen(unseen.map((award) => award.id));
+    const read = createDefaultAwardEngine(api).unseen("uid-1");
+    release();
+    expect(await read).toEqual([]);
+    await marked;
+  });
+
   it("does not call the store for an empty seen list", async () => {
     const { api } = progress();
     let called = 0;
