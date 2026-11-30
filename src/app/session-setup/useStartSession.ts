@@ -1,45 +1,52 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionSetup } from "../dashboard/types";
-import { useModelStatus } from "../model-status";
+import { appModelLoader } from "../model-status";
 import { rememberSessionSetup } from "./handoff";
 
 /**
  * Starting a session from either setup form (PRD 9.4). The setup is kept for
  * the session screen, which reads it once and runs the session machine.
  *
+ * `prepare()` is called when the user begins setting a session up: it loads
+ * the models (or warms them again, since Chrome may have unloaded Gemini
+ * Nano), whatever the loading setting says (PRD 9.10).
+ *
  * Starting while the models are still loading is a loading state, never an
- * error (PRD 9.10): the press waits for `ready` and then opens the session.
+ * error: the press waits for the load to settle and then opens the session.
+ * A model that could not be loaded doesn't block it either; the session
+ * itself handles a model that isn't there (PRD 9.6).
  */
 export function useStartSession() {
   const navigate = useNavigate();
-  const model = useModelStatus();
-  const [waiting, setWaiting] = useState<SessionSetup | null>(null);
+  const [busy, setBusy] = useState(false);
+  const live = useRef(true);
 
-  const open = useCallback(
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  const prepare = useCallback(() => {
+    void appModelLoader().ensure();
+  }, []);
+
+  const start = useCallback(
     (setup: SessionSetup) => {
-      rememberSessionSetup(setup);
-      void navigate({ to: "/app/session", search: true });
+      setBusy(true);
+      void appModelLoader()
+        .ensure()
+        .then(() => {
+          if (!live.current) return;
+          setBusy(false);
+          rememberSessionSetup(setup);
+          void navigate({ to: "/app/session" });
+        });
     },
     [navigate],
   );
 
-  useEffect(() => {
-    if (!waiting || model !== "ready") return;
-    setWaiting(null);
-    open(waiting);
-  }, [waiting, model, open]);
-
-  const start = useCallback(
-    (setup: SessionSetup) => {
-      if (model !== "ready") {
-        setWaiting(setup);
-        return;
-      }
-      open(setup);
-    },
-    [model, open],
-  );
-
-  return { start, busy: waiting !== null };
+  return { start, busy, prepare };
 }

@@ -205,6 +205,12 @@
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 22%, transparent);
   }
 
+  /* Not loaded: the same dot, hollow and quiet. */
+  .side__dot[data-idle] {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--muted) 70%, transparent);
+  }
+
   .side__status[data-tone="warning"] {
     align-items: flex-start;
     padding-block: 10px;

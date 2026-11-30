@@ -64,22 +64,45 @@ function StatusRow({
   );
 }
 
-/** PRD 9.10: whether the on-device models are loading or ready. */
+const MODEL_TIP =
+  "Buddy's AI runs on this computer. This shows whether it's loaded and ready for a session.";
+
+/**
+ * PRD 9.10: whether the on-device models are loaded. `idle` is not an error:
+ * with "When a session starts", or after they were unloaded, they load the
+ * moment the user begins setting a session up.
+ */
 export function ModelIndicator({ status, collapsed }: { status: ModelStatus; collapsed: boolean }) {
-  return status === "loading" ? (
-    <StatusRow
-      collapsed={collapsed}
-      detail="Loading on this computer"
-      icon={<Spinner color="current" size="sm" />}
-      title="Getting Buddy ready…"
-      tone="quiet"
-    />
-  ) : (
+  if (status === "loading") {
+    return (
+      <StatusRow
+        collapsed={collapsed}
+        detail="Loading on this computer"
+        icon={<Spinner color="current" size="sm" />}
+        tip={MODEL_TIP}
+        title="Getting Buddy ready…"
+        tone="quiet"
+      />
+    );
+  }
+  if (status === "idle") {
+    return (
+      <StatusRow
+        collapsed={collapsed}
+        detail="Loads when you start a session"
+        icon={<span className="side__dot" data-idle />}
+        tip={MODEL_TIP}
+        title="Buddy is resting"
+        tone="quiet"
+      />
+    );
+  }
+  return (
     <StatusRow
       collapsed={collapsed}
       detail="Models loaded on this computer"
       icon={<span className="side__dot" />}
-      tip="Buddy's AI runs on this computer. This shows whether it's loaded and ready for a session."
+      tip={MODEL_TIP}
       title="Buddy is ready"
       tone="ready"
     />
