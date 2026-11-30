@@ -1,5 +1,11 @@
 import type { CSSProperties } from "react";
-import { type BadgeArtId, type BadgeTier, badgeArt, badgeIcon, ONE_OFF_BADGES } from "../badge-art";
+import {
+  BADGE_ICONS,
+  type BadgeArtId,
+  type BadgeTier,
+  badgeArt,
+  ONE_OFF_BADGES,
+} from "../badge-art";
 
 /**
  * One composed badge, from the approved art (PRD B.10). Decorative: the
@@ -45,9 +51,10 @@ export function AwardImage({
   );
 }
 
-/** An award's centre icon alone, for a log row. */
+/** An award's centre icon alone, for a log row. Unknown ids draw nothing. */
 export function AwardIcon({ id, size = 24 }: { id: string; size?: number }) {
-  const art = badgeIcon(id);
+  const art = BADGE_ICONS[id as BadgeArtId];
+  if (!art) return null;
   return (
     <picture>
       <source sizes={`${size}px`} srcSet={art.avifSrcset} type="image/avif" />

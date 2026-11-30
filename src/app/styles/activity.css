@@ -113,6 +113,14 @@
     width: 100%;
   }
 
+  /* Long facts (a technical issue) wrap to two lines, never under the time. */
+  .act-rows .rows__main small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
   .act-rows .rows__time {
     display: block;
     font-variant-numeric: tabular-nums;

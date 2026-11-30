@@ -75,8 +75,10 @@ function Body({
       {award.tiers ? (
         <>
           <p className="ach-detail__label">
-            Tiers
-            <InfoTip content={ACHIEVEMENT_TIPS.tiers} label="Tiers" />
+            <span className="info-line">
+              <span>Tiers</span>
+              <InfoTip content={ACHIEVEMENT_TIPS.tiers} label="Tiers" />
+            </span>
           </p>
           <ol className="ach-ladder">
             {TIERS.map((name, index) => {

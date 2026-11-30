@@ -106,8 +106,10 @@ function SessionFacts({
           <BuddyAvatar avatar={buddyAvatar} size={36} />
           <div>
             <p className="act-verdict__label">
-              Buddy&apos;s verdict
-              <InfoTip content={ACTIVITY_TIPS.verdict} label="Buddy's verdict" />
+              <span className="info-line">
+                <span>Buddy&apos;s verdict</span>
+                <InfoTip content={ACTIVITY_TIPS.verdict} label="Buddy's verdict" />
+              </span>
             </p>
             <p className="act-verdict__line">{verdict}</p>
             {session.summary ? <p className="act-verdict__summary">{session.summary}</p> : null}

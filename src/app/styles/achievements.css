@@ -49,7 +49,7 @@
 
   .ach-set__items {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
     gap: 12px;
   }
 
