@@ -39,6 +39,7 @@ import {
   type PromptApiStatus,
   resolveAppStep,
 } from "../onboarding/steps";
+import { useActiveSession } from "../session/useActiveSession";
 import { forgetAppearance, useAppliedAppearance } from "../settings/appearance";
 import {
   DEFAULT_SETTINGS,
@@ -423,6 +424,10 @@ export function AppGate() {
 
   useEffect(() => {
     if (!expected || onStepPath) return;
+    // A link from inside the app to a public page (the credits, the landing
+    // page) changes the address before this layout unmounts: that is the
+    // user leaving, not a wrong screen to correct.
+    if (!pathname.startsWith("/app")) return;
     const target = appPathTarget(expected);
     redirected.current = true;
     if (target.to === "/app/onboarding/$step") {
@@ -430,7 +435,7 @@ export function AppGate() {
     } else {
       void navigate({ to: target.to, replace: true });
     }
-  }, [expected, onStepPath, navigate]);
+  }, [expected, onStepPath, pathname, navigate]);
 
   // A gate redirect lands on an already-mounted screen, so focus would fall to
   // <body> and nothing would announce it. Once the URL settles and the target
@@ -494,6 +499,27 @@ export function AppGate() {
   }
 
   const variant = gate.step.kind === "dashboard" ? "main" : "fullscreen";
+  return (
+    <SignedInApp gate={gate} variant={variant}>
+      <Outlet />
+    </SignedInApp>
+  );
+}
+
+/**
+ * The shell around a signed-in page. A component of its own so the watch on
+ * the one-session slot only runs for an account that is inside the app.
+ */
+function SignedInApp({
+  gate,
+  variant,
+  children,
+}: {
+  gate: AppGateValue;
+  variant: "main" | "fullscreen";
+  children: ReactNode;
+}) {
+  const running = useActiveSession(variant === "main" ? (gate.auth.user?.uid ?? null) : null);
   const signOut = () => {
     void gate.auth
       .signOutAccount()
@@ -511,10 +537,11 @@ export function AppGate() {
         mode: gate.settings.defaultMode,
       }}
       onSignOut={signOut}
+      running={running}
       user={shellUser(gate.auth)}
       variant={variant}
     >
-      <Outlet />
+      {children}
     </AppShell>
   );
 }

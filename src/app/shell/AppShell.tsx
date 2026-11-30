@@ -21,6 +21,8 @@ export interface AppShellProps {
   user?: ShellUser;
   /** What a new session starts from: the account's session defaults (PRD 9.15). */
   defaults?: Omit<SetupDraft, "goal">;
+  /** The goal of a session already running elsewhere (PRD 9.4). */
+  running?: string;
   onSignOut?: () => void;
   children: ReactNode;
 }
@@ -30,7 +32,7 @@ export interface AppShellProps {
  * this component; onboarding keeps the plain fullscreen wrapper until its
  * approved frame is ported.
  */
-export function AppShell({ variant, user, defaults, onSignOut, children }: AppShellProps) {
+export function AppShell({ variant, user, defaults, running, onSignOut, children }: AppShellProps) {
   if (variant === "fullscreen") {
     return (
       <div className="app-shell app-shell--fullscreen">
@@ -45,6 +47,7 @@ export function AppShell({ variant, user, defaults, onSignOut, children }: AppSh
     <SignedInShell
       defaults={defaults ?? DEFAULT_SETUP}
       onSignOut={onSignOut}
+      running={running}
       user={user ?? { kind: "guest" }}
     >
       {children}
@@ -64,11 +67,13 @@ export function AppShell({ variant, user, defaults, onSignOut, children }: AppSh
 function SignedInShell({
   user,
   defaults,
+  running,
   onSignOut,
   children,
 }: {
   user: ShellUser;
   defaults: Omit<SetupDraft, "goal">;
+  running?: string;
   onSignOut?: () => void;
   children: ReactNode;
 }) {
@@ -109,6 +114,7 @@ function SignedInShell({
         isOpen={setupOpen}
         maxMinutes={env.VITE_MAX_SESSION_MINUTES}
         onOpenChange={setSetupOpen}
+        running={running}
         onStart={(setup) => {
           setSetupOpen(false);
           start(setup);

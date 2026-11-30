@@ -18,6 +18,7 @@ import {
 } from "../notifications";
 import { createAppRoutineApi } from "../routines/data";
 import { occurrenceSetup } from "../routines/rows";
+import { useActiveSession } from "../session/useActiveSession";
 import { rememberRoutineSession } from "../session-setup/handoff";
 import { useStartSession } from "../session-setup/useStartSession";
 import { useOnline } from "../shell/useOnline";
@@ -45,6 +46,9 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
   const { start, busy, prepare } = useStartSession();
   const uid = auth.user?.uid ?? null;
   const [engine] = useState(() => awards ?? createDefaultAwardEngine());
+  // PRD 9.4: a session running in another tab or on another device means
+  // this one can't start one, and says so before any setup is done.
+  const running = useActiveSession(uid);
   const { status, snapshot, reload } = useDashboardData({ uid, timeZone, awards: engine });
   const [now, setNow] = useState(() => appClock.now());
   const [notifications, setNotifications] = useState<NotificationChoice>(notificationChoice);
@@ -182,6 +186,7 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
       onSkip={(occurrence) => void skip(occurrence)}
       onStart={start}
       routineError={routineError}
+      running={running}
       skipping={skipping}
       status={status}
       upcomingWeeks={UPCOMING_WEEKS}
