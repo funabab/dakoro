@@ -4,7 +4,7 @@ import type {
   SessionOutcome,
   SessionPlace,
   SessionVerdict,
-} from "~/app/session/machine/types";
+} from "~/features/session/machine/types";
 import type { ZoneChange, ZoneLike } from "./dates";
 
 /**

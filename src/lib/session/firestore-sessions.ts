@@ -1,5 +1,5 @@
 import type { Firestore } from "firebase/firestore";
-import type { SessionRecord, SessionStartRecord } from "~/app/session/machine/types";
+import type { SessionRecord, SessionStartRecord } from "~/features/session/machine/types";
 import {
   isRecordStale,
   isSlotFree,

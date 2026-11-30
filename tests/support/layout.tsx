@@ -3,8 +3,8 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 // The app's real stylesheets, as its routes load them: the base and tokens,
 // then the app's own component set.
-import "~/styles.css";
-import "~/app/app.css";
+import "~/styles/global.css";
+import "~/styles/app.css";
 
 /**
  * Helpers for the browser-mode layout tests (TECH-STACK 11). They render a

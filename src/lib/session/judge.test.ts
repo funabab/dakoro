@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { JudgeInput } from "~/app/session/machine/types";
+import type { JudgeInput } from "~/features/session/machine/types";
 import { buildJudgePrompt, createJudge, formatLogLine, JUDGE_FAILED_RESULT } from "./judge";
 
 const INPUT: JudgeInput = {

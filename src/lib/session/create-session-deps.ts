@@ -1,4 +1,4 @@
-import type { SessionConfig, SessionDeps, SessionEvent } from "~/app/session/machine/types";
+import type { SessionConfig, SessionDeps, SessionEvent } from "~/features/session/machine/types";
 import type { SpeechQuality } from "~/lib/device/speech";
 import { createBuddyReplies } from "./buddy";
 import { createCaptionStore, type ReplyCaptions } from "./captions";

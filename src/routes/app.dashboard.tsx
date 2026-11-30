@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { DashboardScreen } from "../app/dashboard/DashboardScreen";
-import { useAppGate } from "../app/gate/AppGate";
+import { DashboardScreen } from "../features/dashboard/DashboardScreen";
+import { useAppGate } from "../features/shell/AppGate";
 
 export const Route = createFileRoute("/app/dashboard")({
   component: DashboardRoute,

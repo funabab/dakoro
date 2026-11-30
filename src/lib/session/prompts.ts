@@ -1,4 +1,4 @@
-import type { BuddyReplyInput } from "~/app/session/machine/types";
+import type { BuddyReplyInput } from "~/features/session/machine/types";
 
 /**
  * Prompts for the three on-device jobs (PRD 8.2, 9.4-9.7). Everything the user

@@ -1,4 +1,4 @@
-import type { OnboardingChecks, OnboardingStepId } from "~/app/onboarding/steps";
+import type { OnboardingChecks, OnboardingStepId } from "~/features/onboarding/steps";
 import { createPromptApiAdapter, type PromptApiAdapter, type PromptApiCheck } from "./prompt-api";
 import { createSpeechAdapter, type SpeechAdapter } from "./speech";
 import { createVoiceModelAdapter, type VoiceModelAdapter } from "./voice";

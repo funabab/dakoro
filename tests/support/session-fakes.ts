@@ -9,7 +9,7 @@ import type {
   SessionRecord,
   SessionScreenEvent,
   SessionStartRecord,
-} from "~/app/session/machine/types";
+} from "~/features/session/machine/types";
 import type { NanoAvailability } from "~/lib/device/prompt-api";
 import type { SpeechQuality } from "~/lib/device/speech";
 import { createSessionDeps, type SessionEnvironment } from "~/lib/session/create-session-deps";

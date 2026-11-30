@@ -10,7 +10,7 @@ import {
 import type { ReactNode } from "react";
 import { ThemeProvider } from "../design-system/theme";
 import themeInitScript from "../design-system/theme-init.js?raw";
-import appCss from "../styles.css?url";
+import appCss from "../styles/global.css?url";
 
 export interface RouterContext {
   queryClient: QueryClient;

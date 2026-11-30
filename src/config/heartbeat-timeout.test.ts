@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SESSION_CONFIG } from "~/app/session/machine/config";
+import { DEFAULT_SESSION_CONFIG } from "~/features/session/machine/config";
 import { envSchema } from "./env";
 
 // The heartbeat timeout lives in three places that must agree: the rules

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useAppGate } from "../app/gate/AppGate";
-import { SettingsScreen } from "../app/settings/SettingsScreen";
-import { isSettingsSection, type SettingsSection } from "../app/settings/types";
+import { SettingsScreen } from "../features/settings/SettingsScreen";
+import { isSettingsSection, type SettingsSection } from "../features/settings/types";
+import { useAppGate } from "../features/shell/AppGate";
 
 export const Route = createFileRoute("/app/settings")({
   // `?section=` keeps the section in the address, so a reload or a link from

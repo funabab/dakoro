@@ -1,5 +1,5 @@
-import { FALLBACK_REPLIES } from "~/app/session/machine/messages";
-import type { BuddyReplyInput } from "~/app/session/machine/types";
+import { FALLBACK_REPLIES } from "~/features/session/machine/messages";
+import type { BuddyReplyInput } from "~/features/session/machine/types";
 import { abortReason } from "~/lib/device/abort";
 import type { CaptionStore } from "./captions";
 import { createReplyChunker } from "./chunker";

@@ -1,4 +1,4 @@
-import type { SessionConfig, ShareSurface } from "~/app/session/machine/types";
+import type { SessionConfig, ShareSurface } from "~/features/session/machine/types";
 import {
   CHANGE_FRAME_MAX_SIDE,
   changedPercent,

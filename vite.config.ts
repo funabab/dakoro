@@ -23,8 +23,8 @@ export default defineConfig(({ mode }) => {
         "#buddy-credit-styles": fileURLToPath(
           new URL(
             shipCreditStyles
-              ? "./src/app/buddy/credit-styles.ts"
-              : "./src/app/buddy/credit-styles.empty.ts",
+              ? "./src/shared/buddy/credit-styles.ts"
+              : "./src/shared/buddy/credit-styles.empty.ts",
             import.meta.url,
           ),
         ),

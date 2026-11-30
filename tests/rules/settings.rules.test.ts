@@ -7,7 +7,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import { doc, serverTimestamp, setDoc, Timestamp, updateDoc } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, SETTINGS_KEYS } from "~/app/settings/settings";
+import { DEFAULT_SETTINGS, SETTINGS_KEYS } from "~/features/settings/settings";
 
 /**
  * The account's settings and the recorded time zone (PRD 9.15, TECH-STACK

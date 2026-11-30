@@ -1,5 +1,5 @@
-import type { EarnedAward } from "~/app/awards/AwardBadge";
-import type { AwardEngine } from "~/app/awards/engine";
+import type { EarnedAward } from "~/features/awards/AwardBadge";
+import type { AwardEngine } from "~/features/awards/engine";
 
 export interface FakeAwardEngine extends AwardEngine {
   readonly sessionCalls: string[];

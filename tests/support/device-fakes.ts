@@ -1,4 +1,4 @@
-import type { OnboardingChecks, PromptApiStatus } from "~/app/onboarding/steps";
+import type { OnboardingChecks, PromptApiStatus } from "~/features/onboarding/steps";
 import { abortReason } from "~/lib/device/abort";
 import { createDeviceChecks } from "~/lib/device/device-checks";
 import { createProgressReporter } from "~/lib/device/progress";

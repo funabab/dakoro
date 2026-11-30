@@ -7,7 +7,8 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
     alias: {
-      "#buddy-credit-styles": new URL("./src/app/buddy/credit-styles.ts", import.meta.url).pathname,
+      "#buddy-credit-styles": new URL("./src/shared/buddy/credit-styles.ts", import.meta.url)
+        .pathname,
     },
   },
   test: {

@@ -1,4 +1,4 @@
-import type { PromptApiStatus } from "~/app/onboarding/steps";
+import type { PromptApiStatus } from "~/features/onboarding/steps";
 import { abortReason, throwIfAborted } from "./abort";
 import { createProgressReporter } from "./progress";
 

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SignInScreen } from "../app/auth/SignInScreen";
-import { useAppGate } from "../app/gate/AppGate";
+import { SignInScreen } from "../features/auth/SignInScreen";
+import { useAppGate } from "../features/shell/AppGate";
 
 export const Route = createFileRoute("/app/sign-in")({
   component: SignInRoute,

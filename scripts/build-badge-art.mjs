@@ -36,7 +36,7 @@ import { join } from "node:path";
 const BADGE_WIDTHS = [128, 256];
 const ICON_WIDTHS = [64, 128];
 const OUT = "src/assets/badges";
-const FILES_OUT = "src/app/badge-art-files.generated.json";
+const FILES_OUT = "src/features/awards/badge-art-files.generated.json";
 
 const BADGE_IDS = [
   "first-anchor",

@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import type { ModelLoader, ModelStatus } from "~/lib/models/loader";
 
 /**
- * A stand-in for `~/app/model-status` in component tests: the real module
+ * A stand-in for `~/features/shell/model-status` in component tests: the real module
  * owns the app's one model loader, which reaches for Gemini Nano and the
  * voice model. A test replaces it with
  *

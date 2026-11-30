@@ -12,8 +12,8 @@ import {
   createSessionMachine,
   DEFAULT_SESSION_CONFIG,
   DEFAULT_SESSION_SETTINGS,
-} from "~/app/session/machine";
-import type { SessionEvent } from "~/app/session/machine/types";
+} from "~/features/session/machine";
+import type { SessionEvent } from "~/features/session/machine/types";
 import { createSessionDeps } from "./create-session-deps";
 import { type SessionRecordStore, SessionSlotLostError } from "./persistence";
 

@@ -1,5 +1,5 @@
-import { frameReadingSchema } from "~/app/session/machine/schemas";
-import type { FrameVerdict } from "~/app/session/machine/types";
+import { frameReadingSchema } from "~/features/session/machine/schemas";
+import type { FrameVerdict } from "~/features/session/machine/types";
 import type { NanoClient, NanoImage } from "./nano";
 import { buildFramePrompt, parseModelJson } from "./prompts";
 

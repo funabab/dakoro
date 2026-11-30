@@ -5,7 +5,7 @@
  * when the Achievements screen landed: the ids, titles, sets, "how" sentences
  * and tier thresholds all live here. It carries no React or icons, so the
  * awards engine can import it in Node; the badge images are looked up by id
- * from `src/app/badge-art.ts`. A test pins the ids and thresholds.
+ * from `src/features/awards/badge-art.ts`. A test pins the ids and thresholds.
  */
 
 import type { Tier } from "./types";

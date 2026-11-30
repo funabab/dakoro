@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { HERO_ART } from "../landing/hero-art";
-import { LandingPage } from "../landing-page/LandingPage";
-import { pageHead } from "../landing-page/site-head";
+import { HERO_ART } from "../features/landing/art/hero-art";
+import { LandingPage } from "../features/landing/LandingPage";
+import { pageHead } from "../features/landing/site-head";
 
 export const Route = createFileRoute("/")({
   head: () => {

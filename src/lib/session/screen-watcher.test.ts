@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SessionScreenEvent } from "~/app/session/machine/types";
+import type { SessionScreenEvent } from "~/features/session/machine/types";
 import { NanoUnavailableError } from "./nano";
 import type { CapturedFrame, ScreenCapture, ShareStartResult } from "./screen";
 import { createScreenWatcher } from "./screen-watcher";

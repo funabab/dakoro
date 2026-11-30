@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFakeFirestore } from "#test/fake-firestore";
-import type { SessionStartRecord } from "~/app/session/machine/types";
+import type { SessionStartRecord } from "~/features/session/machine/types";
 import { createFirestoreSessionStore } from "./firestore-sessions";
 import {
   SessionOutcomeConflictError,

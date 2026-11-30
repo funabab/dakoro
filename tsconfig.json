@@ -20,7 +20,7 @@
     "paths": {
       "~/*": ["./src/*"],
       "#test/*": ["./tests/support/*"],
-      "#buddy-credit-styles": ["./src/app/buddy/credit-styles.ts"]
+      "#buddy-credit-styles": ["./src/shared/buddy/credit-styles.ts"]
     }
   },
   "include": ["src", "tests", "scripts", "*.ts"],

@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useAuth } from "../app/auth/AuthProvider";
-import { buddyAvatarFromProfile } from "../app/buddy/avatar";
-import { useAppGate } from "../app/gate/AppGate";
-import { SessionScreen } from "../app/session/SessionScreen";
-import { consumeSessionHandoff, readSessionHandoff } from "../app/session-setup/handoff";
+import { useAuth } from "../features/auth/AuthProvider";
+import { SessionScreen } from "../features/session/SessionScreen";
+import { consumeSessionHandoff, readSessionHandoff } from "../features/session-setup/handoff";
+import { useAppGate } from "../features/shell/AppGate";
+import { buddyAvatarFromProfile } from "../shared/buddy/avatar";
 
 export const Route = createFileRoute("/app/session")({
   component: SessionRoute,

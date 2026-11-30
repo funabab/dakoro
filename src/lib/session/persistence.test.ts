@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SessionRecord, SessionStartRecord } from "~/app/session/machine/types";
+import type { SessionRecord, SessionStartRecord } from "~/features/session/machine/types";
 import { sessionFinishData, sessionStartData } from "./firestore-sessions";
 import {
   createSessionPersistence,
