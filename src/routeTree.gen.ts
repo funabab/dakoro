@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as CreditsRouteImport } from './routes/credits'
-import { Route as DesignSystemRouteImport } from './routes/design-system'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AppIndexRouteImport } from './routes/app.index'
@@ -39,11 +38,6 @@ const AppRoute = AppRouteImport.update({
 const CreditsRoute = CreditsRouteImport.update({
   id: '/credits',
   path: '/credits',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DesignSystemRoute = DesignSystemRouteImport.update({
-  id: '/design-system',
-  path: '/design-system',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -111,7 +105,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/credits': typeof CreditsRoute
-  '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/app/$': typeof AppSplatRoute
@@ -128,7 +121,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/credits': typeof CreditsRoute
-  '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/app/$': typeof AppSplatRoute
@@ -147,7 +139,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/credits': typeof CreditsRoute
-  '/design-system': typeof DesignSystemRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/app/$': typeof AppSplatRoute
@@ -167,7 +158,6 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/credits'
-    | '/design-system'
     | '/privacy'
     | '/terms'
     | '/app/$'
@@ -184,7 +174,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/credits'
-    | '/design-system'
     | '/privacy'
     | '/terms'
     | '/app/$'
@@ -202,7 +191,6 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/credits'
-    | '/design-system'
     | '/privacy'
     | '/terms'
     | '/app/$'
@@ -221,7 +209,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   CreditsRoute: typeof CreditsRoute
-  DesignSystemRoute: typeof DesignSystemRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
 }
@@ -247,13 +234,6 @@ declare module '@tanstack/react-router' {
       path: '/credits'
       fullPath: '/credits'
       preLoaderRoute: typeof CreditsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/design-system': {
-      id: '/design-system'
-      path: '/design-system'
-      fullPath: '/design-system'
-      preLoaderRoute: typeof DesignSystemRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -375,7 +355,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   CreditsRoute: CreditsRoute,
-  DesignSystemRoute: DesignSystemRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
 }
