@@ -94,6 +94,12 @@ test.describe("@session an on-screen session", () => {
     expect(judge.requests).toHaveLength(1);
     expect(judge.requests[0]).not.toContain("inlineData");
     expect(judge.requests[0]).not.toContain("image/");
+    // The verdict is asked for with settings that never vary (review).
+    expect(JSON.parse(judge.requests[0] ?? "{}").generationConfig).toMatchObject({
+      temperature: 0,
+      topK: 1,
+      candidateCount: 1,
+    });
     expect(outside).toEqual([]);
   });
 

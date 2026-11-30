@@ -4,6 +4,7 @@ import type { AppCheck } from "firebase/app-check";
 import { type Auth, connectAuthEmulator, getAuth } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
 import { env } from "~/config/runtime";
+import { JUDGE_GENERATION_CONFIG } from "./session/judge-config";
 
 /**
  * The single Firebase app instance (TECH-STACK 6). Authentication lives on the
@@ -188,12 +189,17 @@ export function getFirebaseAI(): Promise<AI> {
  * The cloud judge (PRD 9.7): ONLY_IN_CLOUD, text only. With a hybrid mode set,
  * the SDK ignores top-level model settings, so the model goes in inCloudParams.
  * On-device (Gemini Nano) models follow TECH-STACK 7.1 and are added with the
- * screen-reading work.
+ * screen-reading work. The generation settings make the verdict the same for
+ * the same log (`judge-config.ts`); like the model, they must be in
+ * inCloudParams to be sent at all.
  */
 export async function getJudgeModel() {
   const { getGenerativeModel, InferenceMode } = await import("firebase/ai");
   return getGenerativeModel(await getFirebaseAI(), {
     mode: InferenceMode.ONLY_IN_CLOUD,
-    inCloudParams: { model: env.VITE_JUDGE_MODEL },
+    inCloudParams: {
+      model: env.VITE_JUDGE_MODEL,
+      generationConfig: { ...JUDGE_GENERATION_CONFIG },
+    },
   });
 }

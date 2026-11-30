@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   persistentMultipleTabManager: vi.fn(() => ({ kind: "multi-tab" })),
   terminate: vi.fn(async () => undefined),
   clearIndexedDbPersistence: vi.fn(async () => undefined),
+  getGenerativeModel: vi.fn((_ai: unknown, _params: unknown) => ({ name: "judge" })),
 }));
 
 vi.mock("firebase/app", () => ({ initializeApp: mocks.initializeApp }));
@@ -25,6 +26,17 @@ vi.mock("firebase/firestore", () => ({
   persistentLocalCache: mocks.persistentLocalCache,
   persistentMultipleTabManager: mocks.persistentMultipleTabManager,
   terminate: mocks.terminate,
+}));
+vi.mock("firebase/app-check", () => ({
+  initializeAppCheck: vi.fn(() => ({ name: "app-check" })),
+  ReCaptchaEnterpriseProvider: class {},
+  ReCaptchaV3Provider: class {},
+}));
+vi.mock("firebase/ai", () => ({
+  getAI: vi.fn(() => ({ name: "ai" })),
+  GoogleAIBackend: class {},
+  getGenerativeModel: mocks.getGenerativeModel,
+  InferenceMode: { ONLY_IN_CLOUD: "only_in_cloud", ONLY_ON_DEVICE: "only_on_device" },
 }));
 vi.mock("~/config/runtime", () => ({
   env: {
@@ -117,5 +129,25 @@ describe("clearFirestoreAccountCache", () => {
     // The failure is the caller's to log; the reset must not wedge sign-in.
     await expect(getFirestoreDb()).resolves.toBeTruthy();
     expect(mocks.initializeFirestore).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the cloud judge's model (PRD 9.7)", () => {
+  it("asks only the cloud, for the configured model, with settings that never vary", async () => {
+    const { getJudgeModel } = await import("./firebase");
+
+    await getJudgeModel();
+
+    expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(1);
+    const params = mocks.getGenerativeModel.mock.calls[0]?.[1];
+    expect(params).toEqual({
+      mode: "only_in_cloud",
+      // With a hybrid mode the SDK reads the model and the generation
+      // settings from here only; at the top level they would be ignored.
+      inCloudParams: {
+        model: "gemini-3.5-flash-lite",
+        generationConfig: { temperature: 0, topP: 0.1, topK: 1, candidateCount: 1 },
+      },
+    });
   });
 });

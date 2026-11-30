@@ -97,6 +97,11 @@ Decide:
 - "not-done": the log shows the task was not finished.
 - "unclear": the evidence is weak or missing; prefer this over guessing.
 
+Tie-break, so the same session always gets the same verdict:
+- Judge only from the data above. Do not imagine what happened off the log.
+- If "done" and "not-done" both seem to fit, answer "unclear".
+- If you are choosing between "unclear" and another verdict, answer "unclear".
+
 Reply with JSON only, in this shape:
 {"verdict":"done|not-done|unclear","summary":"one to three sentences describing what you saw"}`;
 }
