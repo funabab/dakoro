@@ -47,9 +47,22 @@ export function createDefaultAwardEngine(
   return {
     async session(sessionId) {
       const evaluation = await api().evaluateAwards({ kind: "session", sessionId });
-      return evaluation.celebrated.map((award) =>
+      const earned = evaluation.celebrated.map((award) =>
         earnedAward(award.awardId, award.tier, award.title),
       );
+      // The app-open check can still be running when a short session ends,
+      // and whichever check stores an award first is the one told about it.
+      // So the session's moment also takes every award nobody has been shown
+      // yet: what this session earned is celebrated here, whoever stored it,
+      // and the screen marks all of them seen.
+      const shown = new Set(earned.map((award) => award.id));
+      const stored = await api()
+        .readAwards()
+        .catch(() => []);
+      const waiting = stored
+        .filter((award) => award.unseen && !shown.has(award.id))
+        .map((award) => earnedAward(award.id, award.tier, award.title));
+      return [...earned, ...waiting];
     },
     async log(sessionId) {
       await api().recordSessionActivity(sessionId);

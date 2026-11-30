@@ -28,8 +28,21 @@ describe("the default award engine", () => {
     });
     expect(awards.map((award) => award.id)).toContain("screen-time");
 
-    // The evaluation stored them, so a second call has nothing new to celebrate.
+    // Once the screen has shown them and marked them seen, a second call
+    // has nothing to celebrate.
+    await engine.markSeen(awards.map((award) => award.id));
     expect(await engine.session("session-1")).toEqual([]);
+  });
+
+  it("celebrates a session's awards even when another check stored them first", async () => {
+    const { api } = progress();
+    // The app-open check ran as the session was saved and got there first.
+    const stolen = await api.evaluateAwards({ kind: "app-open" });
+    expect(stolen.celebrated.map((award) => award.awardId)).toContain("first-anchor");
+
+    const awards = await createDefaultAwardEngine(api).session("session-1");
+    expect(awards.map((award) => award.id)).toContain("first-anchor");
+    expect(new Set(awards.map((award) => award.id)).size).toBe(awards.length);
   });
 
   it("shows unseen awards until they are marked seen", async () => {

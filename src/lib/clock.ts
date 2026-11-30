@@ -24,8 +24,22 @@ export const appClock = {
  * device clock or the default minimum by accident.
  */
 export function appProgressApi(): ProgressApi {
-  return defaultProgressApi({
+  const api = defaultProgressApi({
     now: appClock.now,
     minSessionMinutes: env.VITE_AWARD_MIN_SESSION_MINUTES,
   });
+  return {
+    ...api,
+    // One awards check at a time on a page. The app-open check, a session's
+    // end and a new routine can all ask within the same moment; two checks
+    // working out the same award at once made one of them fail, or left it
+    // unclear which of them had earned it.
+    evaluateAwards(trigger) {
+      const run = evaluating.catch(() => {}).then(() => api.evaluateAwards(trigger));
+      evaluating = run;
+      return run;
+    },
+  };
 }
+
+let evaluating: Promise<unknown> = Promise.resolve();
