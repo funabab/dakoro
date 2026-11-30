@@ -23,7 +23,10 @@ const SECTIONS: Record<SettingsSection, { label: string; icon: IconSvgElement }>
   account: { label: "Account and data", icon: UserCircleIcon },
 };
 
-/** `saved` shows the tick for a moment after a change; `failed` stays until retried. */
+/**
+ * `saved` shows the tick for a moment after a change. `failed` stays, on the
+ * section whose setting didn't save, until a retry or a later save succeeds.
+ */
 export type SaveState = "idle" | "saved" | "failed";
 
 /**
@@ -35,6 +38,7 @@ export type SaveState = "idle" | "saved" | "failed";
 export function SettingsPage({
   initial = "appearance",
   save = "idle",
+  failedIn,
   onRetry,
   onSectionChange,
   sections,
@@ -44,6 +48,11 @@ export function SettingsPage({
   /** The user chose another section (the address keeps it). */
   onSectionChange?: (section: SettingsSection) => void;
   save?: SaveState;
+  /**
+   * The section whose setting didn't save. "Couldn't save" shows only while
+   * that section is open; every section when omitted.
+   */
+  failedIn?: SettingsSection;
   onRetry?: () => void;
   /** Each section's content, by id. */
   sections: Record<SettingsSection, ReactNode>;
@@ -60,6 +69,10 @@ export function SettingsPage({
     row.scrollLeft = item.offsetLeft - (row.clientWidth - item.offsetWidth) / 2;
   }, [current]);
 
+  // A failed save is said where it happened, not over every section.
+  const shown: SaveState =
+    save === "failed" && failedIn !== undefined && failedIn !== current ? "idle" : save;
+
   return (
     <section aria-labelledby="settings-title" className="page set">
       <header className="page__head">
@@ -67,14 +80,14 @@ export function SettingsPage({
           Settings
         </h1>
         {/* Always there, so saving moves nothing. */}
-        <p aria-live="polite" className="set-save" data-state={save}>
-          {save === "saved" ? (
+        <p aria-live="polite" className="set-save" data-state={shown}>
+          {shown === "saved" ? (
             <>
               <HugeiconsIcon aria-hidden="true" icon={Tick02Icon} size={16} strokeWidth={2.4} />
               Saved
             </>
           ) : null}
-          {save === "failed" ? (
+          {shown === "failed" ? (
             <>
               Couldn't save
               <Button onPress={onRetry} size="sm" variant="secondary">
