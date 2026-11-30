@@ -3,8 +3,10 @@ import { redactLines, redactText } from "./redact";
 
 /**
  * The redactor's checks, ported from the experiment that validated the cloud
- * reader (TECH-STACK 7.4): 68 single-line cases and one form whose labels and
- * values are separate boxes. `gone` must not survive, `kinds` must appear as
+ * reader (TECH-STACK 7.4): its single-line cases and one form whose labels and
+ * values are separate boxes. Three of its 68 documented misses (a titled
+ * name, a labelled balance, a date of birth) are caught now and moved to the
+ * "more kinds" cases below. `gone` must not survive, `kinds` must appear as
  * placeholders, `keep` must survive, and `same` means the line is untouched.
  */
 interface Expectation {
@@ -131,19 +133,16 @@ const CASES: [name: string, input: string, expected: Expectation][] = [
   ["small numbers row", "1 2 3 4 5 6 7 8 9 10 11 12", { same: true }],
   ["year list", "2024 2025 2026", { same: true }],
   ["camelCase identifier", "handleCheckoutSubmitButtonClickEvent", { same: true }],
-  ["MISS personal name", "Dear Ms. Okafor, thank you for the offer", { same: true }],
   ["MISS message body", "see you at the clinic on Friday, bring the test results", { same: true }],
   ["MISS address without number", "Flat above the bakery, Ashgrove Lane", { same: true }],
   ["MISS username / handle", "@priya-k requested your review", { same: true }],
-  ["MISS balance", "Available balance $12,480.22", { same: true }],
   ["MISS card last four", "Visa ending in 4242", { same: true }],
-  ["MISS date of birth", "Date of birth 04/12/1991", { same: true }],
   ["MISS short password with no label", "hunter2", { same: true }],
 ];
 
 describe("redactText", () => {
   it("has every case from the experiment", () => {
-    expect(CASES).toHaveLength(68);
+    expect(CASES).toHaveLength(65);
   });
 
   it.each(CASES)("%s", (_name, input, expected) => {
@@ -208,5 +207,181 @@ describe("redactLines", () => {
   it("keeps each line's box", () => {
     const { lines } = redactLines([{ x: 1, y: 2, w: 3, h: 4, text: "to a@b.co" }]);
     expect(lines).toEqual([{ x: 1, y: 2, w: 3, h: 4, text: "to [REDACTED:email]" }]);
+  });
+});
+
+/** The kinds added after the experiment (PRD 8.2: redact as much as is reliable). */
+const MORE: [name: string, input: string, expected: Expectation][] = [
+  // names, where something marks them as names
+  [
+    "titled name",
+    "Dear Ms. Okafor, thank you for the offer",
+    { gone: ["Okafor"], kinds: ["name"], keep: ["Dear Ms.", "thank you for the offer"] },
+  ],
+  [
+    "titled full name",
+    "Appointment with Dr Amina Bello at 3pm",
+    { gone: ["Amina", "Bello"], kinds: ["name"], keep: ["Appointment with Dr", "at 3pm"] },
+  ],
+  [
+    "greeted name",
+    "Hi Jordan, your order has shipped",
+    { gone: ["Jordan"], kinds: ["name"], keep: ["your order has shipped"] },
+  ],
+  ["sign-off name", "Best regards, Priya Kapoor", { gone: ["Priya", "Kapoor"], kinds: ["name"] }],
+  [
+    "labelled name",
+    "Full name: Jordan Morales",
+    { gone: ["Jordan Morales"], kinds: ["name"], keep: ["Full name:"] },
+  ],
+  [
+    "from header",
+    "From: Adaeze Okafor  Subject: Offer",
+    { gone: ["Adaeze"], kinds: ["name"], keep: ["Subject: Offer"] },
+  ],
+  ["account holder", "Account holder: T. Adeyemi", { gone: ["Adeyemi"], kinds: ["name"] }],
+  // dates of birth
+  [
+    "date of birth",
+    "Date of birth 04/12/1991",
+    { gone: ["04/12/1991"], kinds: ["dob"], keep: ["Date of birth"] },
+  ],
+  ["dob iso", "DOB: 1991-12-04", { gone: ["1991-12-04"], kinds: ["dob"] }],
+  [
+    "born on",
+    "Born on 4 December 1991 in Ibadan",
+    { gone: ["4 December 1991"], kinds: ["dob"], keep: ["in Ibadan"] },
+  ],
+  // network addresses
+  [
+    "ipv4",
+    "Signed in from 197.210.54.18 on Chrome",
+    { gone: ["197.210.54.18"], kinds: ["ip"], keep: ["on Chrome"] },
+  ],
+  ["ipv4 with port", "ssh root@10.0.0.12:2222", { gone: ["10.0.0.12"] }],
+  ["ipv6", "inet6 2001:0db8:85a3:0000:0000:8a2e:0370:7334", { gone: ["85a3"], kinds: ["ip"] }],
+  ["mac", "ether a4:83:e7:2b:19:0c", { gone: ["a4:83:e7"], kinds: ["mac"] }],
+  // the private part of a link
+  [
+    "link query",
+    "mail.example.com/reset?token=abc123&email=jo@x.io",
+    { gone: ["abc123", "jo@x.io"], keep: ["mail.example.com/reset?"] },
+  ],
+  [
+    "link fragment",
+    "https://mail.google.com/mail/u/0/#sent/QgrcJHsHq",
+    { gone: ["QgrcJHsHq"], kinds: ["link"], keep: ["https://mail.google.com/mail/u/0/#"] },
+  ],
+  [
+    "search query",
+    "www.google.com/search?q=symptoms+of+anxiety",
+    { gone: ["symptoms", "anxiety"], kinds: ["link"] },
+  ],
+  // crypto wallets
+  [
+    "eth wallet",
+    "Send to 0x52908400098527886E0F7030069857D2E4169EE7",
+    { gone: ["52908400"], kinds: ["wallet"] },
+  ],
+  [
+    "btc wallet",
+    "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+    { gone: ["qar0srrr7"], kinds: ["wallet"] },
+  ],
+  [
+    "btc legacy wallet",
+    "Deposit address 1BoatSLRHtKNngkdXEeobR76b53LETtpyT",
+    { gone: ["BoatSLRH"], kinds: ["wallet"] },
+  ],
+  // national and tax identifiers
+  [
+    "uk national insurance",
+    "NI number QQ 12 34 56 C",
+    { gone: ["12 34 56"], kinds: ["id-number"] },
+  ],
+  ["uk nino solid", "AB123456C", { gone: ["123456"], kinds: ["id-number"] }],
+  ["us ein", "EIN 12-3456789", { gone: ["3456789"], kinds: ["id-number"] }],
+  ["nigerian nin", "NIN: 12345678901", { gone: ["12345678901"] }],
+  ["nigerian bvn", "BVN 22123456789", { gone: ["22123456789"] }],
+  ["bare eleven digits", "22123456789", { gone: ["22123456789"], kinds: ["number"] }],
+  ["vat number", "VAT GB123456789", { gone: ["123456789"], kinds: ["id-number"] }],
+  ["vat reg", "VAT Reg No: 123 4567 89", { gone: ["4567"], kinds: ["id-number"] }],
+  ["tax id", "Tax ID: 98-7654321", { gone: ["7654321"], kinds: ["id-number"] }],
+  [
+    "driving licence",
+    "Driving licence MORGA657054SM9IJ",
+    { gone: ["657054"], kinds: ["id-number"] },
+  ],
+  // money beside a label that makes it private
+  [
+    "balance",
+    "Available balance $12,480.22",
+    { gone: ["12,480.22"], kinds: ["amount"], keep: ["Available balance"] },
+  ],
+  [
+    "salary",
+    "Salary: ₦450,000 per month",
+    { gone: ["450,000"], kinds: ["amount"], keep: ["per month"] },
+  ],
+  ["net pay", "Net pay £2,310.55", { gone: ["2,310.55"], kinds: ["amount"] }],
+  ["negative balance", "Overdraft -$642.18", { gone: ["642.18"], kinds: ["amount"] }],
+
+  // --- must stay readable ---
+  ["price of the thing being bought", "Solid oak bookshelf £60", { same: true }],
+  ["amount due on the bill", "Amount due: $84.20 · Due Dec 5, 2026", { same: true }],
+  ["an ordinary date", "Statement date: Nov 18, 2026", { same: true }],
+  ["a version number", "Chrome version 158.0.7204.93", { same: true }],
+  ["a short version", "Node v26.13.0 installed", { same: true }],
+  ["a time", "Meeting 10:35:20 to 11:00:00", { same: true }],
+  ["a link with no private part", "https://github.com/shop-api/pull/482/files", { same: true }],
+  ["an issue reference", "Fixes #482 in checkout", { same: true }],
+  ["a greeting to nobody", "Hi there, welcome back", { same: true }],
+  ["a greeting to a group", "Dear Team, the build is green", { same: true }],
+  ["a thank-you with no name", "Thanks for the update.", { same: true }],
+  ["a capitalised product after a label", "To: the whole class", { same: true }],
+  ["a title with no name", "Ask your Dr. about side effects", { same: true }],
+  ["an app name", "Open Northfield Bank", { same: true }],
+  ["a heading with a colon", "Name: required", { same: true }],
+  ["a sentence with a capital", "Hello World", { same: true }],
+
+  // --- still not caught: documented, so a later fix shows up here ---
+  ["MISS name in running text", "Lunch with Adaeze Okafor on Friday", { same: true }],
+  ["MISS amount with no label", "Transferred $3,218.44 yesterday", { same: true }],
+  ["MISS licence plate", "Parked car KJA-123-AB outside", { same: true }],
+  ["MISS date of birth with no label", "04/12/1991", { same: true }],
+];
+
+describe("the kinds added after the experiment", () => {
+  it.each(MORE)("%s", (_name, input, expected) => {
+    const out = redactText(input).text;
+    for (const gone of expected.gone ?? []) expect(out).not.toContain(gone);
+    for (const kind of expected.kinds ?? []) expect(out).toContain(`[REDACTED:${kind}]`);
+    for (const keep of expected.keep ?? []) expect(out).toContain(keep);
+    if (expected.same) expect(out).toBe(input);
+  });
+});
+
+describe("names the task is about", () => {
+  it("keeps a name the goal or a key name carries", () => {
+    const keep = ["Email Ms. Okafor to accept the internship offer", "Brightline Partners"];
+    expect(redactText("Dear Ms. Okafor,", { keep }).text).toBe("Dear Ms. Okafor,");
+    expect(redactText("To: Adaeze Okafor", { keep }).text).toBe("To: Adaeze Okafor");
+    expect(redactText("From: Jordan Morales", { keep }).text).toBe("From: [REDACTED:name]");
+  });
+
+  it("spares names only: everything else in the goal is still redacted on screen", () => {
+    const keep = ["Email jo@x.io about card 4242 4242 4242 4242"];
+    const out = redactText("To jo@x.io, card 4242 4242 4242 4242", { keep }).text;
+    expect(out).toBe("To [REDACTED:email], card [REDACTED:card]");
+  });
+
+  it("passes the goal and key names through redactLines", () => {
+    const { lines } = redactLines(
+      [{ x: 0, y: 0, w: 1, h: 1, text: "Hi Fenna, still available?" }],
+      {
+        keep: ["Message Fenna Ashdown about the oak bookshelf"],
+      },
+    );
+    expect(lines[0]?.text).toBe("Hi Fenna, still available?");
   });
 });

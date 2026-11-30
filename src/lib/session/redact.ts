@@ -8,9 +8,11 @@
  * of that kind was there. The rule when in doubt is to redact: a wrong
  * redaction costs a little evidence; a miss sends private text off the device.
  *
- * It removes patterns, not meaning. Names, the body of a message or a
- * document, balances and anything in a picture are not patterns, and stay.
- * The notice a person acknowledges before their first session says so.
+ * It removes patterns, not meaning. It catches a name only where something
+ * marks it as one (a title, a greeting, a field label); a name in running
+ * text, the body of a message or a document, an amount with no label and
+ * anything in a picture are not patterns, and stay. The notice a person
+ * acknowledges before their first session says so.
  */
 
 export type RedactionKind =
@@ -25,7 +27,24 @@ export type RedactionKind =
   | "password"
   | "secret"
   | "address"
-  | "number";
+  | "number"
+  | "name"
+  | "dob"
+  | "amount"
+  | "ip"
+  | "mac"
+  | "link"
+  | "wallet";
+
+export interface RedactOptions {
+  /**
+   * Text that is going to the cloud anyway and that the verdict depends on:
+   * the goal and the key names. A name that appears in one of them is not
+   * redacted, so "Email Ms. Okafor" can still be judged against the screen.
+   * Only names are spared this way; every other kind is always redacted.
+   */
+  readonly keep?: readonly string[];
+}
 
 export interface RedactedText {
   text: string;
@@ -105,7 +124,66 @@ const US_ZIP = /\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g;
 const UK_POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b/g;
 const PO_BOX = /\bP\.?\s?O\.?\s?Box\s+\d+\b/gi;
 
-function collect(text: string): Span[] {
+// --- more kinds (PRD 8.2: redact as much as can be done reliably) ---
+const DATE =
+  "(?:\\d{1,2}[\\/.-]\\d{1,2}[\\/.-]\\d{2,4}|\\d{4}[\\/.-]\\d{1,2}[\\/.-]\\d{1,2}|\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Z][a-z]{2,8},?\\s+\\d{4}|[A-Z][a-z]{2,8}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4})";
+const KEYED_DOB = new RegExp(
+  `\\b(date of birth|birth ?date|birthday|d\\.?o\\.?b\\.?|born(?: on)?)\\b[^0-9A-Za-z]{0,6}(${DATE})`,
+  "gi",
+);
+const IPV4 =
+  /(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?::\d{2,5})?(?![\w.]*\d)/g;
+const IPV6 = /(?<![\w:])(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}(?![\w:])/gi;
+const MAC = /(?<![\w:-])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}(?![\w:-])/gi;
+/** The part of a link after "?" or "#": session ids, tokens, emails, search words. */
+const LINK_PRIVATE_PART =
+  /(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s?#]*)?([?#][^\s]+)/gi;
+const WALLET =
+  /\b(?:0x[a-fA-F0-9]{40}|bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|T[a-km-zA-HJ-NP-Z1-9]{33})\b/g;
+/** UK National Insurance number: two letters, six digits, one letter. */
+const UK_NINO = /\b[A-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b/g;
+/** US employer identification number. */
+const US_EIN = /(?<![\d-])\d{2}-\d{7}(?![\d-])/g;
+/** EU and UK VAT numbers with their country prefix. */
+const VAT = /\b(?:GB|IE|DE|FR|NL|ES|IT|BE|AT|PL|PT|SE|DK|FI)\s?\d{8,12}\b/g;
+const KEYED_TAX =
+  /\b(vat(?: reg(?:istration)?)?(?: no| number)?|tin|utr|ein|tax (?:id|no|number|ref(?:erence)?)|national insurance(?: no| number)?|ni number|nhs (?:no|number)|driving licen[cs]e(?: no| number)?|voter(?:'s)? (?:id|card)(?: no| number)?)\b[^A-Za-z0-9]{0,6}([A-Z]{0,6}\d[\dA-Z -]{5,18}[\dA-Z])/gi;
+const MONEY =
+  "(?:[$£€₦¥₹]\\s?\\d[\\d,]*(?:\\.\\d+)?[kKmM]?|\\d[\\d,]*(?:\\.\\d+)?\\s?(?:USD|NGN|EUR|GBP|naira|dollars|pounds|euros))";
+const KEYED_AMOUNT = new RegExp(
+  `\\b(balance|salary|net pay|gross pay|take[- ]home|income|wages?|earnings|credit limit|overdraft|net worth|savings|you owe|amount owed|outstanding|available)\\b[^0-9\\n]{0,24}?(-?${MONEY})`,
+  "gi",
+);
+const NAME_WORD = "[A-Z][\\p{L}'’-]+";
+/** One to three capitalised words on one run of single spaces, an initial allowed. */
+const NAME = `(?:[A-Z]\\.[ ])?${NAME_WORD}(?:[ ](?:[A-Z]\\.|${NAME_WORD})){0,2}`;
+/** A label in any letter case, without making the name's capitals optional. */
+const anyCase = (label: string) => label.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
+/** A name after a title: "Ms. Okafor", "Dr Amina Bello". */
+const TITLED_NAME = new RegExp(
+  `\\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Sir|Madam|Alhaji|Alhaja|Chief|Engr|Barr)\\.?[ ](${NAME})`,
+  "gu",
+);
+/** A name being greeted: "Hi Jordan,", "Dear Adaeze:". The punctuation is what marks it. */
+const GREETED_NAME = new RegExp(
+  `\\b(?:${["dear", "hi", "hello", "hey", "thanks", "thank you"].map(anyCase).join("|")}),?[ ](${NAME})(?=[ ]?[,!:])`,
+  "gu",
+);
+/** A name signing off: "Regards, Priya Kapoor", at the end of its line. */
+const SIGNED_NAME = new RegExp(
+  `\\b(?:${["regards", "best regards", "kind regards", "warm regards", "sincerely", "yours sincerely", "yours faithfully", "cheers", "best"].map(anyCase).join("|")}),[ ](${NAME})[ ]?$`,
+  "gu",
+);
+/** A name after its field label: "Full name: Jordan Morales", "From: A. Okafor". */
+const LABELLED_NAME = new RegExp(
+  `(?:^|[\\s(])(?:${["full name", "first name", "last name", "surname", "name", "account holder", "cardholder", "card holder", "patient", "from", "to", "cc", "bcc", "attn", "signed", "sent by", "prepared for"].map(anyCase).join("|")})[ ]?:[ ]{0,2}(${NAME})`,
+  "gu",
+);
+/** Words that follow a greeting or a title and are not a person. */
+const NOT_A_NAME =
+  /^(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Required|Optional|None|Unknown|Me|All|Team|Everyone|There|Sir|Madam|Customer|Support|Sales|Hiring|Admin|You|Again|God|So|For|In|On|To|The|And|Me|Us|Inbox|Sent|Drafts)\b/;
+
+function collect(text: string, keep: readonly string[]): Span[] {
   const spans: Span[] = [];
   const add = (start: number, end: number, kind: RedactionKind, rank: number) => {
     if (end > start) spans.push({ start, end, kind, rank });
@@ -163,6 +241,8 @@ function collect(text: string): Span[] {
     if (/^\d{4}[-./]\d{1,2}[-./]\d{1,2}/.test(raw) || /^\d{1,2}[-./]\d{1,2}[-./]\d{2,4}/.test(raw))
       return;
     if (!intl && !/[ ().-]/.test(raw)) return;
+    // "158.0.7204.93": four dotted groups are a version or an address, not a phone number
+    if (/^\d+(?:\.\d+){3,}$/.test(raw)) return;
     // a run of small groups ("1 2 3 4 5 6 7 8 9 10") is a table row or ruler, not a phone number
     const groups = raw.split(/[ .-]+/);
     if (!intl && groups.filter((g) => digitsOf(g).length <= 2).length > 2) return;
@@ -173,6 +253,49 @@ function collect(text: string): Span[] {
     add(m.index, m.index + raw.length, "phone", 6);
   });
   each(LONG_NUMBER, (m) => add(m.index, m.index + m[0].length, "number", 8));
+  each(KEYED_DOB, (m) => add(...groupSpan(m, 2), "dob", 3));
+  each(KEYED_TAX, (m) => add(...groupSpan(m, 2), "id-number", 3));
+  each(UK_NINO, (m) => add(m.index, m.index + m[0].length, "id-number", 4));
+  each(US_EIN, (m) => add(m.index, m.index + m[0].length, "id-number", 4));
+  each(VAT, (m) => add(m.index, m.index + m[0].length, "id-number", 4));
+  each(MAC, (m) => add(m.index, m.index + m[0].length, "mac", 4));
+  each(IPV6, (m) => add(m.index, m.index + m[0].length, "ip", 4));
+  each(IPV4, (m) => {
+    // "1.2.3.4" inside a version string ("v1.2.3.4", "version 10.0.19045.1") is not an address
+    if (/(?:\bv|version\s*|build\s*)$/i.test(text.slice(0, m.index))) return;
+    add(m.index, m.index + m[0].length, "ip", 4);
+  });
+  each(WALLET, (m) => add(m.index, m.index + m[0].length, "wallet", 2));
+  each(LINK_PRIVATE_PART, (m) => {
+    // the host and the path stay: they are what says which page this is
+    const [a, b] = groupSpan(m, 1);
+    add(a + 1, b, "link", 6);
+  });
+  each(KEYED_AMOUNT, (m) => add(...groupSpan(m, 2), "amount", 6));
+  const lowerKeep = keep.map((entry) => entry.toLowerCase());
+  const name = (m: RegExpExecArray) => {
+    const value = (m[1] ?? "").replace(/[.'’-]+$/, "");
+    if (value.length < 2 || NOT_A_NAME.test(value)) return;
+    // a name the goal or a key name already carries is what the task is about
+    const lower = value.toLowerCase();
+    const parts = lower.split(/\s+/).filter((part) => part.length > 1 && !part.endsWith("."));
+    if (
+      lowerKeep.some(
+        (entry) =>
+          entry.includes(lower) ||
+          parts.some((part) =>
+            new RegExp(`\\b${part.replace(/[^\p{L}]/gu, "")}\\b`, "u").test(entry),
+          ),
+      )
+    )
+      return;
+    const [a] = groupSpan(m, 1);
+    add(a, a + value.length, "name", 7);
+  };
+  each(TITLED_NAME, name);
+  each(GREETED_NAME, name);
+  each(SIGNED_NAME, name);
+  each(LABELLED_NAME, name);
   each(STREET, (m) => add(m.index, m.index + m[0].length, "address", 7));
   each(PO_BOX, (m) => add(m.index, m.index + m[0].length, "address", 7));
   each(US_ZIP, (m) => add(m.index, m.index + m[0].length, "address", 7));
@@ -185,10 +308,12 @@ function collect(text: string): Span[] {
 }
 
 /** Redacts one line of text. */
-export function redactText(text: string): RedactedText {
+export function redactText(text: string, options: RedactOptions = {}): RedactedText {
   // an earlier pass's placeholders are never re-read
   if (!text) return { text, counts: {} };
-  const spans = collect(text).sort((a, b) => a.rank - b.rank || a.start - b.start || b.end - a.end);
+  const spans = collect(text, options.keep ?? []).sort(
+    (a, b) => a.rank - b.rank || a.start - b.start || b.end - a.end,
+  );
   const kept: Span[] = [];
   for (const s of spans) {
     const hit = kept.find((k) => s.start < k.end && k.start < s.end);
@@ -249,6 +374,7 @@ const labelKind = (label: string): RedactionKind =>
  */
 export function redactLines<T extends TextLine>(
   lines: readonly T[],
+  options: RedactOptions = {},
 ): { lines: T[]; counts: Partial<Record<RedactionKind, number>> } {
   const counts: Partial<Record<RedactionKind, number>> = {};
   const bump = (c: Partial<Record<RedactionKind, number>>) => {
@@ -256,7 +382,7 @@ export function redactLines<T extends TextLine>(
       counts[k as RedactionKind] = (counts[k as RedactionKind] ?? 0) + (v ?? 0);
   };
   const out = lines.map((l) => {
-    const r = redactText(l.text);
+    const r = redactText(l.text, options);
     bump(r.counts);
     return { ...l, text: r.text };
   });

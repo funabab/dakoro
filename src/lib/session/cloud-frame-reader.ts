@@ -130,7 +130,10 @@ export function createCloudFrameReader(options: CloudFrameReaderOptions): CloudF
       // An OCR failure is the reader itself being lost: it is thrown, and the
       // watcher turns it into the reload path.
       const read = await options.ocr.read(frame);
-      const payload = buildPayload(read.items, read.width, read.height);
+      const payload = buildPayload(read.items, read.width, read.height, [
+        input.goal,
+        ...input.keyNames,
+      ]);
       if (payload.lines.length === 0) return UNSURE;
 
       const text = payloadText(payload);

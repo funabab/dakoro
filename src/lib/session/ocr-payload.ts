@@ -98,8 +98,10 @@ export function buildPayload(
   items: readonly OcrItem[],
   width: number,
   height: number,
+  /** The goal and key names: a name they carry is not redacted (redact.ts). */
+  keep: readonly string[] = [],
 ): ScreenPayload {
-  const { lines, counts } = redactLines(toLines(items));
+  const { lines, counts } = redactLines(toLines(items), { keep });
   return {
     width,
     height,
@@ -157,9 +159,10 @@ of it on the person's own device:
   sides, are menus, tabs, bookmarks, sidebars and suggestions.
 - The text reader makes spelling mistakes and misses some text. Pictures and
   video are not described.
-- "[REDACTED:kind]" stands for private text of that kind (an email address,
-  a phone, card or account number, a password, a code, an address) that was
-  removed on the device. It is not evidence for or against the person.
+- "[REDACTED:kind]" stands for private text of that kind (a name, an email
+  address, a phone, card, account or ID number, a password, a code, an
+  address, an amount, part of a link) that was removed on the device. It is
+  not evidence for or against the person.
 
 <screen-text width="${screen.width}" height="${screen.height}">
 ${screen.lines.map(escapeData).join("\n")}
