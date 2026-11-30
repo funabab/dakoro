@@ -153,6 +153,8 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+let claiming: Promise<unknown> = Promise.resolve();
+
 /** The awards out of `awards` that this tab may celebrate. */
 async function claim(
   api: () => AwardProgressApi,
@@ -162,7 +164,12 @@ async function claim(
   if (typeof navigator !== "undefined" && navigator.onLine === false) return awards;
   try {
     const ids = awards.map((award) => award.id);
-    const mine = new Set(await within(api().claimAwards(ids, tabId()), CLAIM_TIMEOUT_MS));
+    // One claim at a time per page: the dashboard reads twice on a fresh
+    // load, and two transactions over the same records would only make the
+    // second one retry.
+    const asking = claiming.then(() => api().claimAwards(ids, tabId()));
+    claiming = asking.catch(() => undefined);
+    const mine = new Set(await within(asking, CLAIM_TIMEOUT_MS));
     for (const id of mine) held.add(id);
     keepRenewing(api);
     if (mine.size < awards.length) recheckLater();
