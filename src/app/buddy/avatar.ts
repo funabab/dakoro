@@ -1,19 +1,18 @@
 import { Avatar, Style } from "@dicebear/core";
 import { useEffect, useState } from "react";
 import { CREDIT_STYLE_FACES, CREDIT_STYLE_LOADERS } from "#buddy-credit-styles";
+import { SHIP_CC_BY_AVATAR_STYLES } from "~/config/credit-styles";
 import { BUDDY_STYLES as ALL_BUDDY_STYLES, type BuddyStyleId } from "./styles";
 
 export { type BuddyStyleId, seedAt } from "./styles";
 
 /**
- * Whether this build carries the CC BY 4.0 styles at all. Development always
- * does, so the design can be reviewed; a production build only with
- * `VITE_BUDDY_CC_BY_STYLES` (TECH-STACK 4). `vite.config.ts` makes the same
- * call and swaps `#buddy-credit-styles` for an empty module when they must not
- * ship; this constant decides the picker and the profile fallback.
+ * Whether this build carries the CC BY 4.0 styles at all. One constant
+ * decides it (`src/config/credit-styles.ts`): `vite.config.ts` reads the same
+ * value and swaps `#buddy-credit-styles` for an empty module when they must
+ * not ship; here it decides the picker and the profile fallback.
  */
-export const SHIP_CREDIT_STYLES =
-  import.meta.env.DEV || import.meta.env.VITE_BUDDY_CC_BY_STYLES === "true";
+export const SHIP_CREDIT_STYLES = SHIP_CC_BY_AVATAR_STYLES;
 
 /**
  * The styles this build may show. Keeping the credit-only ones out here (and

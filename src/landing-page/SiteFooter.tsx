@@ -116,6 +116,9 @@ export function SiteFooter() {
             <li>
               <FooterLink href="/terms">Terms</FooterLink>
             </li>
+            <li>
+              <FooterLink href="/credits">Credits</FooterLink>
+            </li>
           </ul>
         </div>
 

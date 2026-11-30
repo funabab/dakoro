@@ -7,6 +7,44 @@
     text-underline-offset: 0.2em;
   }
 
+  /* ---------- Credits ---------- */
+
+  .credits {
+    display: grid;
+    gap: 12px;
+  }
+
+  .credits__list {
+    display: grid;
+    gap: 0;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    border-top: 2px solid color-mix(in srgb, var(--border) 28%, transparent);
+  }
+
+  .credits__item {
+    display: grid;
+    gap: 2px;
+    padding: 12px 0;
+    border-bottom: 2px solid color-mix(in srgb, var(--border) 28%, transparent);
+  }
+
+  .credits__name {
+    font-weight: 700;
+    overflow-wrap: break-word;
+  }
+
+  .credits__by {
+    font-weight: 400;
+  }
+
+  .credits__facts {
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+  }
+
   @media (max-width: 767px) {
     .t-hero {
       font-size: 16.6vw;
