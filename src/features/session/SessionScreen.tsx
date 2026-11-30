@@ -35,8 +35,10 @@ import {
   continueShareLine,
   GETTING_READY_LINE,
   READY_FOR_START_LINE,
+  READY_TO_SHARE_LINE,
   SHARE_CANCELLED_LINE,
   SHARE_LOADING_LINE,
+  timeLeftWords,
   WRONG_SURFACE_LINE,
 } from "./copy";
 import { type EndPhase, EndScreen } from "./EndScreen";
@@ -811,13 +813,18 @@ function SessionRunner({
     turns.push({
       id: "share-continue",
       who: "buddy",
-      text: continueShareLine(Math.max(1, Math.ceil(context.remainingMs / 60_000))),
+      text: continueShareLine(timeLeftWords(context.remainingMs)),
     });
   } else if (inIntroOrShare) {
     turns.push(introTurn);
     if (replyTurn) turns.push(replyTurn);
     if (phase === "ready" && !replyTurn) {
       turns.push({ id: "ready", who: "buddy", text: READY_FOR_START_LINE });
+    }
+    if (phase === "share" && !replyTurn && !modelLoading) {
+      // The plan was skipped: the intro's "What's your plan?" must not stay
+      // beside the Share screen button.
+      turns.push({ id: "share", who: "buddy", text: READY_TO_SHARE_LINE });
     }
     if (phase === "share" && modelLoading) {
       turns.push({ id: "share-loading", who: "buddy", text: SHARE_LOADING_LINE });
@@ -916,6 +923,13 @@ function SessionRunner({
       />
     ));
   });
+
+  // A finished session has nothing left for Buddy's window to show or do,
+  // so it closes with the session instead of sitting on "00:00 End".
+  const pip = run.environment.pip;
+  useEffect(() => {
+    if (phase === "finished") pip.close();
+  }, [phase, pip]);
 
   if (!started) return null;
 

@@ -138,12 +138,13 @@ export function YesNoActions({ onYes, onNo }: { onYes?: () => void; onNo?: () =>
 
 /** Ended early and not completed: resume the time that was left, or end. */
 export function ContinueActions({
-  minutesLeft,
+  left,
   where = "device",
   onContinue,
   onEnd,
 }: {
-  minutesLeft: number;
+  /** The time left as the clock writes it: "4:26". */
+  left: string;
   /** An on-screen session shares the screen again before it resumes. */
   where?: SessionSetup["where"];
   onContinue?: () => void;
@@ -153,7 +154,7 @@ export function ContinueActions({
     <ActionRow about="Continue and End" tip={continueTip(where)}>
       <Button onPress={onContinue} size="lg" variant="primary">
         Continue
-        <span className="ses-actions__detail">{minutesLeft} min</span>
+        <span className="ses-actions__detail">{left}</span>
       </Button>
       <Button onPress={onEnd} size="lg" variant="secondary">
         End

@@ -5,7 +5,7 @@ import { useGuestSignIn } from "../auth/GuestSignIn";
 import { AwardBadge, type EarnedAward } from "../awards/AwardBadge";
 import { useAwardConfetti } from "../awards/confetti";
 import { BuddyPortrait } from "./BuddyFace";
-import { SAVE_FAILED_LINE, SAVED_OFFLINE_LINE, SAVING_LINE } from "./copy";
+import { SAVE_FAILED_LINE, SAVED_OFFLINE_LINE, SAVING_LINE, timeLeftClock } from "./copy";
 import { type EndStep, endTurn, outcomeLine } from "./end";
 import type { SessionContext, SessionQuestion } from "./machine/types";
 import { ContinueActions, GuestActions, NextAction, YesNoActions } from "./parts/Actions";
@@ -305,7 +305,7 @@ function awaitActions({
     case "continue-or-end":
       return (
         <ContinueActions
-          minutesLeft={Math.max(1, Math.ceil(context.remainingMs / 60_000))}
+          left={timeLeftClock(context.remainingMs)}
           onContinue={onContinue}
           onEnd={onEnd}
           where={setup.where}

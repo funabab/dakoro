@@ -171,10 +171,10 @@ test.describe("@session an on-screen session", () => {
     await expect(page.getByText(/A missing login code, that happens\./)).toBeVisible();
 
     // Ended early, so the offer is Continue with the time that was left.
-    await expect(page.getByText(/You have \d+ minutes left\./)).toBeVisible();
+    await expect(page.getByText(/You have .+ left\./)).toBeVisible();
     await page.getByRole("button", { name: /^Continue/ }).click();
     await expect(
-      page.getByText(/Share your whole screen again and we'll pick up with \d+ minutes? left\./),
+      page.getByText(/Share your whole screen again and we'll pick up with .+ left\./),
     ).toBeVisible();
     // The intro is not played again.
     await expect(page.getByText(/What's your plan\?/)).toHaveCount(0);
@@ -268,6 +268,8 @@ test.describe("@session Buddy's window", () => {
     await page.getByRole("button", { name: "Open Buddy window" }).click();
     await buddyWindow(page).getByRole("button", { name: "End" }).click();
     await expect(page.getByRole("img", { name: "Completed" })).toBeVisible();
+    // A finished session closes Buddy's window with it.
+    await expect(page.locator('[data-testid="buddy-window"]')).toHaveCount(0);
   });
 });
 
@@ -356,6 +358,8 @@ test.describe("@session an offline session", () => {
 
     await page.getByRole("button", { name: "End" }).click();
     await expect(page.getByText(/Did you finish\?/)).toBeVisible();
+    // Ended with time on the clock, so Buddy does not say the time is up.
+    await expect(page.getByText(/Time's up/)).toHaveCount(0);
     await page.getByRole("button", { name: "Yes" }).click();
     await expect(page.getByRole("img", { name: "Completed" })).toBeVisible();
 

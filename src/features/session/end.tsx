@@ -1,5 +1,12 @@
 import type { ReactNode } from "react";
-import { INTERRUPTED_LINE, NO_NETWORK_LINE, OFFLINE_ASK_LINE, TECHNICAL_LINE } from "./copy";
+import {
+  INTERRUPTED_LINE,
+  NO_NETWORK_LINE,
+  OFFLINE_ASK_LINE,
+  OFFLINE_EARLY_ASK_LINE,
+  TECHNICAL_LINE,
+  timeLeftWords,
+} from "./copy";
 import { COULD_NOT_CONFIRM_LINE, FALLBACK_REPLIES, QUESTION_LINES } from "./machine/messages";
 import type { SessionContext, SessionLogEntry } from "./machine/types";
 import { SessionRibbon, type Stretch } from "./parts/Extras";
@@ -56,7 +63,9 @@ function questionText(context: SessionContext, online: boolean): string | null {
   switch (context.question) {
     case "did-finish":
       if (!online) return NO_NETWORK_LINE;
-      if (context.place === "offline") return OFFLINE_ASK_LINE;
+      if (context.place === "offline") {
+        return context.endReason === "ended-early" ? OFFLINE_EARLY_ASK_LINE : OFFLINE_ASK_LINE;
+      }
       return `${COULD_NOT_CONFIRM_LINE} ${QUESTION_LINES["did-finish"]}`;
     case "did-i-get-it-wrong": {
       const summary = context.judgeSummary?.trim();
@@ -71,8 +80,7 @@ function questionText(context: SessionContext, online: boolean): string | null {
         .filter((line): line is string => Boolean(line))
         .join(" ");
     case "continue-or-end": {
-      const minutes = Math.max(1, Math.ceil(context.remainingMs / 60_000));
-      const left = minutes === 1 ? "1 minute" : `${minutes} minutes`;
+      const left = timeLeftWords(context.remainingMs);
       // One question: the encouragement already asks "Want to keep going?",
       // so the time left is a statement, and the buttons name the choice.
       return [context.encouragement, `You have ${left} left.`]
@@ -90,10 +98,8 @@ function questionText(context: SessionContext, online: boolean): string | null {
  * Done, so it must not ask anything.
  */
 function closingLine(context: SessionContext): string {
-  const minutes = Math.max(0, Math.ceil(context.remainingMs / 60_000));
-  if (minutes === 0) return "You've stopped here.";
-  const left = minutes === 1 ? "1 minute" : `${minutes} minutes`;
-  return `You've stopped here with ${left} left.`;
+  if (context.remainingMs < 1000) return "You've stopped here.";
+  return `You've stopped here with ${timeLeftWords(context.remainingMs)} left.`;
 }
 
 /**
