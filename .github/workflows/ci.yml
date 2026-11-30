@@ -61,7 +61,11 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A new commit on a pull request cancels its older run. Push runs never
+  # cancel: a push may already be deploying, and a run cut in half would
+  # leave Hosting, rules and indexes at different commits. A newer push
+  # waits for the running one instead.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
