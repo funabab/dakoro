@@ -580,7 +580,11 @@ test("@session-end an unanswered prompt reminds at 5 minutes, then interrupts at
 test("@session-end the awards moment bursts confetti once, then releases it", async ({ page }) => {
   const confettiRequests: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("canvas-confetti")) confettiRequests.push(request.url());
+    // The dev server serves the package module (`canvas-confetti.js`); the
+    // built app serves its chunk, which Vite names `confetti-<hash>.js` (CI).
+    if (/\/canvas-confetti\.js|\/confetti-[^/]+\.js/.test(request.url())) {
+      confettiRequests.push(request.url());
+    }
   });
 
   await reachWatchingWithClock(page, "awards");
@@ -632,7 +636,11 @@ test("@session-end reduced motion shows the awards with no confetti", async ({ p
   await page.emulateMedia({ reducedMotion: "reduce" });
   const confettiRequests: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("canvas-confetti")) confettiRequests.push(request.url());
+    // The dev server serves the package module (`canvas-confetti.js`); the
+    // built app serves its chunk, which Vite names `confetti-<hash>.js` (CI).
+    if (/\/canvas-confetti\.js|\/confetti-[^/]+\.js/.test(request.url())) {
+      confettiRequests.push(request.url());
+    }
   });
 
   await reachWatchingWithClock(page, "awards");
