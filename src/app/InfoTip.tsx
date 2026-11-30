@@ -1,28 +1,32 @@
 import { Button, Popover, Tooltip } from "@heroui/react";
 import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
+import { UNSAFE_PortalProvider as PortalProvider } from "react-aria";
 
 const TOUCH = "(hover: none)";
 
-/**
- * Where a tip with no overlay of its own is portalled. React Aria places a
- * tooltip or popover with an absolute offset against the viewport, so the
- * container must be exactly the viewport: on a page taller than the screen,
- * a plain `body` host puts the tip near the bottom of the document, off
- * screen. The host never takes pointer events itself; the tip does.
- */
-const VIEWPORT_PORTAL = "info-tip-portal";
+/** HeroUI's screen-sized overlay boxes: Modal, AlertDialog and Drawer. */
+const OVERLAYS = ".modal__backdrop, .alert-dialog__backdrop, .drawer__backdrop";
 
-function viewportPortal(): HTMLElement {
-  let host = document.getElementById(VIEWPORT_PORTAL);
-  if (!host) {
-    host = document.createElement("div");
-    host.id = VIEWPORT_PORTAL;
-    host.className = "info-tip-portal";
-    document.body.append(host);
+/**
+ * Tips open in a screen-sized layer of their own: a fixed box above the page
+ * content, inside the overlay they were opened from. A body-level layer would
+ * be inert while a dialog is open (React Aria makes everything outside the
+ * dialog inert), so a tip there could not be hovered, tapped or read out.
+ * Inside the backdrop it is a sibling of the dialog and above it.
+ */
+function tipLayer(button: HTMLElement | null): HTMLElement {
+  const host = button?.closest<HTMLElement>(OVERLAYS) ?? document.body;
+  for (const child of host.children) {
+    if (child.classList.contains("info-tip-layer")) return child as HTMLElement;
   }
-  return host;
+  const layer = document.createElement("div");
+  layer.className = "info-tip-layer";
+  // React Aria's own mark for a layer that must not be made inert.
+  layer.dataset.reactAriaTopLayer = "true";
+  host.append(layer);
+  return layer;
 }
 
 /** One line of a structured tip: the label in bold, its explanation after it. */
@@ -104,15 +108,6 @@ export function InfoTip({
   const touch = useTouch();
   const name = `About ${label}`;
   const trigger = useRef<HTMLButtonElement>(null);
-  const [portal, setPortal] = useState<HTMLElement | null>(null);
-  // A tip opened inside a modal, drawer or popover belongs to that overlay's
-  // own layer; a body-level portal would sit under its backdrop (owner bug).
-  useLayoutEffect(() => {
-    setPortal(
-      trigger.current?.closest<HTMLElement>('.popover, [class*="__popover"], [role="dialog"]') ??
-        viewportPortal(),
-    );
-  }, []);
   const button = (
     <Button
       aria-label={name}
@@ -129,32 +124,30 @@ export function InfoTip({
 
   if (touch) {
     return (
-      <Popover>
-        {button}
-        <Popover.Content
-          UNSTABLE_portalContainer={portal ?? undefined}
-          className="info-tip__pop"
-          placement={placement === "bottom" ? "bottom" : "top"}
-        >
-          <Popover.Dialog aria-label={name}>
-            <TipBody content={content} />
-          </Popover.Dialog>
-        </Popover.Content>
-      </Popover>
+      <PortalProvider getContainer={() => tipLayer(trigger.current)}>
+        <Popover>
+          {button}
+          <Popover.Content
+            className="info-tip__pop"
+            placement={placement === "bottom" ? "bottom" : "top"}
+          >
+            <Popover.Dialog aria-label={name}>
+              <TipBody content={content} />
+            </Popover.Dialog>
+          </Popover.Content>
+        </Popover>
+      </PortalProvider>
     );
   }
 
   return (
-    <Tooltip closeDelay={0} delay={150}>
-      {button}
-      <Tooltip.Content
-        UNSTABLE_portalContainer={portal ?? undefined}
-        className="info-tip__tip"
-        offset={8}
-        placement={placement}
-      >
-        <TipBody content={content} />
-      </Tooltip.Content>
-    </Tooltip>
+    <PortalProvider getContainer={() => tipLayer(trigger.current)}>
+      <Tooltip closeDelay={0} delay={150}>
+        {button}
+        <Tooltip.Content className="info-tip__tip" offset={8} placement={placement}>
+          <TipBody content={content} />
+        </Tooltip.Content>
+      </Tooltip>
+    </PortalProvider>
   );
 }
