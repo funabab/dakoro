@@ -206,13 +206,13 @@ test.describe("@auth", () => {
     await expect(page.locator(".shell")).toHaveAttribute("data-collapsed");
     await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
 
-    // The rail's destinations are real links, and the placeholder route shows.
+    // The rail's destinations are real links, and the routines page shows.
     const routines = page.getByRole("link", { name: "Routines" });
     await expect(routines).toHaveAttribute("href", /^\/app\/routines/);
     await routines.click();
     await expect(page).toHaveURL(/\/app\/routines/);
     await expect(page.getByRole("heading", { name: "Routines" })).toBeVisible();
-    await expect(page.getByText("Coming soon")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No routines yet" })).toBeVisible();
   });
 
   test("the phone drawer moves focus to the chosen page", async ({ page }) => {
@@ -230,7 +230,7 @@ test.describe("@auth", () => {
     await expect(page).toHaveURL(/\/app\/routines/);
     await expect(page.getByRole("heading", { name: "Routines" })).toBeVisible();
     // The drawer's focus restore must not leave the user on <body>.
-    await expect(page.locator("#coming-soon-title")).toBeFocused();
+    await expect(page.locator("#routines-title")).toBeFocused();
   });
 
   test("gate redirects replace history so Back leaves the app", async ({ page }) => {
