@@ -49,11 +49,15 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
   function startRead(frame: CapturedFrame): void {
     const run = (async () => {
       try {
-        if (setup === null) return;
+        if (setup === null) {
+          frame.bitmap?.close();
+          return;
+        }
         const reading = await readFrame({
           goal: setup.goal,
           keyNames: setup.keyNames,
           image: { mimeType: frame.mimeType, data: frame.data },
+          ...(frame.bitmap ? { bitmap: frame.bitmap } : {}),
         });
         deliverFrame(reading.verdict, frame.changed, reading.note);
       } catch (error) {
@@ -83,8 +87,13 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
   }
 
   function accept(frame: CapturedFrame): void {
-    if (send === null || settling || modelLost) return;
+    if (send === null || settling || modelLost) {
+      frame.bitmap?.close();
+      return;
+    }
     if (inFlight !== null) {
+      // A replaced frame was never read: free its bitmap.
+      waiting?.bitmap?.close();
       waiting = frame;
       return;
     }

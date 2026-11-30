@@ -11,9 +11,11 @@ import {
 } from "react";
 import { createActor } from "xstate";
 import { env } from "~/config/runtime";
+import { cloudAi } from "~/lib/cloud-ai";
 import { type SpeechQuality, speechCheck } from "~/lib/device/speech";
 import { isVoiceInputOff } from "~/lib/device/voice-input";
-import { appNano, appVoiceModel } from "~/lib/models/shared";
+import { type ReaderRoute, readerRoute } from "~/lib/models/route";
+import { appCloudKeyNames, appNano, appOcr, appVoiceModel } from "~/lib/models/shared";
 import type { CaptionSnapshot } from "~/lib/session/captions";
 import { createSessionDeps, type SessionEnvironment } from "~/lib/session/create-session-deps";
 import { createFirestoreSessionStore } from "~/lib/session/firestore-sessions";
@@ -344,6 +346,8 @@ export interface SessionScreenProps {
   config?: SessionConfig;
   /** Test seam: the user's settings snapshot. */
   settings?: SessionSettings;
+  /** Test seam: which reader the device uses; the app reads `readerRoute()`. */
+  reader?: ReaderRoute;
   /**
    * The account's settings (PRD 9.15). They are read once, when the session
    * starts, and stay fixed for it: a change made during the session applies
@@ -369,6 +373,8 @@ interface ScreenRun {
   events: EventQueue;
   config: SessionConfig;
   settings: SessionSettings;
+  /** Gemini Nano on the device, or the text reader and the cloud without it. */
+  reader: ReaderRoute;
   input: SessionInput;
   /** The account's settings as they were when the session started. */
   account: Settings;
@@ -394,6 +400,9 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
         ? false
         : account.voiceInput === "off" || isVoiceInputOff();
   const quality: { current: SpeechQuality | undefined } = { current: undefined };
+  // Which reader this device uses is fixed for the session, like the
+  // settings. Without Gemini Nano there is no conversation with Buddy.
+  const reader: ReaderRoute = props.reader ?? readerRoute();
   const settings: SessionSettings = {
     ...DEFAULT_SESSION_SETTINGS,
     defaultExtensionMinutes: account.extensionMinutes,
@@ -401,6 +410,7 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
     speaksAloud: account.speaksAloud,
     buddyVoice: account.voice,
     musicTrack: account.musicTrack,
+    conversation: reader === "device",
     ...props.settings,
     defaultDurationMinutes: setup.minutes,
     defaultMode: setup.mode ?? "relaxed",
@@ -418,8 +428,23 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
         heartbeatTimeoutMs: env.VITE_HEARTBEAT_TIMEOUT_SECONDS * 1000,
       },
       // The app's one Nano client and one voice model (TECH-STACK 7.1): the
-      // model loader has usually loaded both already (PRD 9.10).
-      nano: appNano(),
+      // model loader has usually loaded both already (PRD 9.10). A device
+      // without Nano gets the on-device text reader and the cloud instead
+      // (TECH-STACK 7.4), and never creates a Nano client.
+      ...(reader === "cloud"
+        ? {
+            reader,
+            ocr: appOcr(),
+            cloud: cloudAi,
+            cloudKeyNames: appCloudKeyNames(),
+            cloudReads: {
+              minIntervalMs: env.VITE_CLOUD_READ_MIN_SECONDS * 1000,
+              sameScreenMs: env.VITE_STILL_FRAME_INTERVAL_SECONDS * 1000,
+              backoffMs: env.VITE_STILL_FRAME_INTERVAL_SECONDS * 1000,
+              maxCallsPerSession: env.VITE_CLOUD_READS_PER_SESSION,
+            },
+          }
+        : { nano: appNano() }),
       voice: createSessionVoice({
         load: () => appVoiceModel().load(),
         sharedModel: true,
@@ -438,6 +463,7 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
     events,
     config,
     settings,
+    reader,
     account,
     input: {
       config,
@@ -812,7 +838,13 @@ function SessionRunner({
   const introTurn: Turn = {
     id: "hello",
     who: "buddy",
-    text: buddyIntro(setup, voiceReady, run.notifyOff, run.config.focusedOffTaskSeconds),
+    text: buddyIntro(
+      setup,
+      voiceReady,
+      run.notifyOff,
+      run.config.focusedOffTaskSeconds,
+      run.reader,
+    ),
   };
   // "Show Buddy's words while it speaks" (PRD 9.9): with it off, the words
   // wait until Buddy has said them. With speech off they are the only way to

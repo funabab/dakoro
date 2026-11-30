@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { appNano } from "~/lib/models/shared";
+import { readerRoute } from "~/lib/models/route";
+import { appCloudKeyNames, appNano } from "~/lib/models/shared";
 import {
   createKeyNamesAdapter,
   KEY_NAMES_DEBOUNCE_MS,
@@ -21,7 +22,17 @@ export type KeyNamesNano = Pick<NanoClient, "availability" | "generate">;
  * The default is the app's one Nano client (`appNano`), the same one the
  * model loader and the session use, so Firebase AI is set up once per page.
  */
-export function useKeyNames(goal: string, nano: KeyNamesNano = appNano()) {
+/**
+ * On a device without Gemini Nano the names come from the cloud, from the
+ * goal alone, and each one is a cloud call: wait for a longer pause.
+ */
+const CLOUD_KEY_NAMES_DEBOUNCE_MS = 1500;
+
+function defaultModel(): KeyNamesNano {
+  return readerRoute() === "cloud" ? appCloudKeyNames() : appNano();
+}
+
+export function useKeyNames(goal: string, nano: KeyNamesNano = defaultModel()) {
   const wants = goal.trim().length > 2;
   const [nanoState, setNanoState] = useState<"idle" | "checking" | "ready" | "unavailable">("idle");
   const [answer, setAnswer] = useState<{ goal: string; names: string[] } | null>(null);
@@ -43,11 +54,14 @@ export function useKeyNames(goal: string, nano: KeyNamesNano = appNano()) {
   useEffect(() => {
     if (!wants || nanoState !== "ready") return;
     let live = true;
-    const timer = setTimeout(() => {
-      void adapter.prepareNow(goal).then((names) => {
-        if (live) setAnswer({ goal, names });
-      });
-    }, KEY_NAMES_DEBOUNCE_MS);
+    const timer = setTimeout(
+      () => {
+        void adapter.prepareNow(goal).then((names) => {
+          if (live) setAnswer({ goal, names });
+        });
+      },
+      readerRoute() === "cloud" ? CLOUD_KEY_NAMES_DEBOUNCE_MS : KEY_NAMES_DEBOUNCE_MS,
+    );
     return () => {
       live = false;
       clearTimeout(timer);

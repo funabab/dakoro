@@ -1,9 +1,15 @@
 import type { SessionConfig, SessionDeps, SessionEvent } from "~/features/session/machine/types";
+import type { CloudAi } from "~/lib/cloud-ai";
 import type { SpeechQuality } from "~/lib/device/speech";
+import type { ReaderRoute } from "~/lib/models/route";
+import type { OcrEngine } from "~/lib/ocr/engine";
 import { createBuddyReplies } from "./buddy";
 import { createCaptionStore, type ReplyCaptions } from "./captions";
+import { type CloudFrameReaderOptions, createCloudFrameReader } from "./cloud-frame-reader";
+import { createCloudKeyNames } from "./cloud-text";
+import { createFixedBuddyReplies } from "./fixed-buddy";
 import { createFrameReader } from "./frame-reader";
-import { createJudge, type JudgeAdapter } from "./judge";
+import { createJudge, createNanoJudgeModel, type JudgeAdapter } from "./judge";
 import { createKeyNamesAdapter } from "./key-names";
 import { createNanoClient, type NanoClient } from "./nano";
 import { createSessionNotifications, type SessionNotifications } from "./notifications";
@@ -75,6 +81,24 @@ export interface CreateSessionDepsOptions {
    */
   persistence: SessionPersistence | SessionPersistenceStore;
   clock?: TrustedClock;
+  /**
+   * Which reader this device uses (PRD 8.2). `"device"`, the default, is
+   * Gemini Nano for everything on the device, exactly as before. `"cloud"` is
+   * a device without Nano: `ocr` and `cloud` are then required, Nano is never
+   * asked, and Buddy's lines are fixed copy.
+   */
+  reader?: ReaderRoute;
+  /** The on-device text reader, on the cloud route. */
+  ocr?: OcrEngine;
+  /** The cloud provider, on the cloud route. */
+  cloud?: () => Promise<Pick<CloudAi, "generate">>;
+  /** The key names model on the cloud route; defaults to one over `cloud`. */
+  cloudKeyNames?: Pick<NanoClient, "generate">;
+  /** How carefully the cloud reader spends calls (TECH-STACK 7.4). */
+  cloudReads?: Pick<
+    CloudFrameReaderOptions,
+    "minIntervalMs" | "sameScreenMs" | "backoffMs" | "maxCallsPerSession"
+  >;
   nano?: NanoClient;
   judge?: JudgeAdapter;
   screen?: ScreenCapture;
@@ -138,13 +162,30 @@ function reportSlotLoss(
 }
 
 export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnvironment {
-  const nano = options.nano ?? createNanoClient();
-  const judge = options.judge ?? createJudge();
+  const onCloud = options.reader === "cloud";
+  const ocr = options.ocr;
+  const cloud = options.cloud;
+  if (onCloud && (!ocr || !cloud)) {
+    throw new Error("The cloud reader needs the text reader and the cloud provider.");
+  }
+  // On the cloud route there is no Nano: the client is never created, so no
+  // on-device call can be attempted by mistake.
+  const nano = onCloud ? null : (options.nano ?? createNanoClient());
+  // Cloud first on every device; Nano stands in when the cloud can't answer
+  // and this device has it (PRD 9.7).
+  const judge =
+    options.judge ??
+    createJudge({
+      fallback: nano ? () => Promise.resolve(createNanoJudgeModel(nano)) : null,
+    });
   const clock = options.clock ?? createTrustedClock();
   const capture =
     options.screen ??
     createScreenCapture({
       config: options.config,
+      // Without Nano the frame is a bitmap for the on-device text reader; no
+      // JPEG of the screen is ever made on that route.
+      read: onCloud ? "bitmap" : "jpeg",
     });
   const voice = options.voice ?? createSessionVoice();
   const notifications = options.notifications ?? createSessionNotifications();
@@ -185,7 +226,10 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
   });
 
   const keyNames = createKeyNamesAdapter({
-    nano,
+    nano:
+      nano ??
+      options.cloudKeyNames ??
+      createCloudKeyNames(cloud as () => Promise<Pick<CloudAi, "generate">>),
     onPrepared: (goal, names) => {
       state.goal = goal;
       state.keyNames = [...names];
@@ -195,16 +239,26 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
 
   const watcher = createScreenWatcher({
     capture,
-    readFrame: createFrameReader(nano).read,
+    readFrame: nano
+      ? createFrameReader(nano).read
+      : createCloudFrameReader({
+          ocr: ocr as OcrEngine,
+          cloud: cloud as () => Promise<Pick<CloudAi, "generate">>,
+          ...options.cloudReads,
+        }).read,
   });
 
   const captions = createCaptionStore();
-  const buddy = createBuddyReplies({
-    nano,
-    voice,
-    speaksAloud: options.speaksAloud ?? (() => true),
-    captions,
-  });
+  // With Nano, Buddy's replies are written on the device. Without it they
+  // would need the cloud, so they are fixed lines instead (PRD 9.4, 9.7).
+  const buddy = nano
+    ? createBuddyReplies({
+        nano,
+        voice,
+        speaksAloud: options.speaksAloud ?? (() => true),
+        captions,
+      })
+    : createFixedBuddyReplies();
 
   return {
     now: options.now ?? (() => performance.now()),
@@ -221,10 +275,24 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
     speech,
     clock,
     screen: watcher,
-    models: {
-      ensureLoaded: () => nano.ensureLoaded(),
-      reload: () => nano.reload(),
-    },
+    models: nano
+      ? {
+          ensureLoaded: () => nano.ensureLoaded(),
+          reload: () => nano.reload(),
+        }
+      : {
+          ensureLoaded: () => (ocr as OcrEngine).load(),
+          async reload() {
+            // A lost text reader gets a fresh worker; the models are cached.
+            (ocr as OcrEngine).unload();
+            try {
+              await (ocr as OcrEngine).load();
+              return true;
+            } catch {
+              return false;
+            }
+          },
+        },
     pip,
 
     share: {

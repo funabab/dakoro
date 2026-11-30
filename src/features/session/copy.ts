@@ -92,14 +92,30 @@ function modeLine(mode: SessionMode, focusedOffTaskSeconds: number) {
  * text log of what Buddy saw goes to the cloud judge at the end. When the
  * browser has no notification permission, Buddy also says what that costs
  * (owner, round 5).
+ *
+ * On a device without Gemini Nano (`reader: "cloud"`) the privacy line is the
+ * other true one, and Buddy does not ask for a plan: nothing a person says
+ * to Buddy may go to the cloud, so Buddy does not converse there.
  */
 export function buddyIntro(
   setup: SessionSetup,
   voice: boolean,
   notificationsOff: boolean,
   focusedOffTaskSeconds: number,
+  reader: "device" | "cloud" = "device",
 ) {
   const reach = notificationsOff ? ` ${NOTIFICATIONS_OFF_LINE}` : "";
+  if (reader === "cloud") {
+    // No Gemini Nano here (PRD 8.2, 9.4): Buddy says exactly what is sent,
+    // asks for no plan, and tells the person to start when they're ready.
+    if (setup.where === "offline") {
+      return `Hi, I'm Buddy. I'm not watching anything this time, just keeping time.${reach} Start whenever you're ready.`;
+    }
+    return `Hi, I'm Buddy. I read the words on your screen on this computer, take out private details I can spot, and send the rest as text to check you're on task. No picture of your screen is ever sent. ${modeLine(
+      setup.mode ?? "relaxed",
+      focusedOffTaskSeconds,
+    )}${reach} Share your screen whenever you're ready.`;
+  }
   const plan = `What's your plan? ${how(voice)}`;
   if (setup.where === "offline") {
     return `Hi, I'm Buddy. I'm not watching anything this time, just keeping time.${reach} ${plan}`;

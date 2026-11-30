@@ -125,6 +125,13 @@ export interface SessionSettings {
   autoOpenPip: boolean;
   speaksAloud: boolean;
   voiceInputAvailable: boolean;
+  /**
+   * Whether Buddy converses (asks for the plan, asks what got in the way).
+   * True on a device with Gemini Nano, where the conversation stays on the
+   * device. False without Nano: Buddy's lines are fixed then, and nothing a
+   * person says or types to Buddy is sent anywhere (PRD 9.4, 9.7).
+   */
+  conversation: boolean;
   /** Kept here so a settings change can be shown to leave it untouched. */
   buddyVoice: string;
   /** Which of the three calming tracks plays (PRD 9.15); Lounge by default. */

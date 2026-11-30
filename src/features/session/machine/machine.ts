@@ -243,7 +243,19 @@ export function createSessionMachine(deps: SessionDeps) {
       modelReloaded: ({ event }) => outputOf<boolean>(event) === true,
       judgeDone: ({ event }) => outputOf<JudgeResult>(event).verdict === "done",
       judgeUnclear: ({ event }) => outputOf<JudgeResult>(event).verdict === "unclear",
-      planNotBlank: ({ event }) => (event as EventOf<"SUBMIT_PLAN">).plan.trim().length > 0,
+      planNotBlank: ({ context, event }) =>
+        context.settings.conversation && (event as EventOf<"SUBMIT_PLAN">).plan.trim().length > 0,
+      // A device without Gemini Nano: nothing a person says to Buddy may go
+      // to the cloud, so Buddy asks nothing that needs an answer in words.
+      noConversation: ({ context }) => !context.settings.conversation,
+      didFinishNoQuiet: ({ context, event }) =>
+        !context.settings.conversation &&
+        context.question === "did-finish" &&
+        !(event as EventOf<"DID_FINISH">).finished,
+      finishedAnywayNoQuiet: ({ context, event }) =>
+        !context.settings.conversation &&
+        context.question === "did-i-get-it-wrong" &&
+        !(event as EventOf<"FINISHED_ANYWAY">).finishedAnyway,
       didFinishYes: ({ context, event }) =>
         context.question === "did-finish" && (event as EventOf<"DID_FINISH">).finished,
       didFinishNo: ({ context, event }) =>
@@ -255,6 +267,7 @@ export function createSessionMachine(deps: SessionDeps) {
         context.question === "did-i-get-it-wrong" &&
         !(event as EventOf<"FINISHED_ANYWAY">).finishedAnyway,
       whatGotInTheWayAnswer: ({ context, event }) =>
+        context.settings.conversation &&
         context.question === "what-got-in-the-way" &&
         (event as EventOf<"WHAT_GOT_IN_THE_WAY">).answer.trim().length > 0,
       extensionOffered: ({ context, event }) => {
@@ -954,6 +967,10 @@ export function createSessionMachine(deps: SessionDeps) {
                 initial: "greeting",
                 states: {
                   greeting: {
+                    // Without a conversation Buddy asks for no plan: its
+                    // hello ends with "start when you're ready", and the
+                    // next screen (Share, or Start offline) is that click.
+                    always: [{ guard: "noConversation", target: "done", actions: "skipPlan" }],
                     on: {
                       SUBMIT_PLAN: {
                         guard: "planNotBlank",
@@ -1327,6 +1344,10 @@ export function createSessionMachine(deps: SessionDeps) {
                           target: "congratulating",
                           actions: "completeByUser",
                         },
+                        // No conversation: Buddy doesn't ask what got in the
+                        // way. It encourages with a fixed line and goes
+                        // straight to the next step's choices.
+                        { guard: "didFinishNoQuiet", target: "encouraging" },
                         {
                           guard: "didFinishNo",
                           target: "awaiting",
@@ -1340,6 +1361,7 @@ export function createSessionMachine(deps: SessionDeps) {
                           target: "congratulating",
                           actions: "completeByUser",
                         },
+                        { guard: "finishedAnywayNoQuiet", target: "encouraging" },
                         {
                           guard: "finishedAnywayNo",
                           target: "awaiting",

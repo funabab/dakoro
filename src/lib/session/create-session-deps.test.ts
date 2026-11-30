@@ -290,3 +290,134 @@ describe("createSessionDeps", () => {
     expect(frameReads[0]?.prompt).toContain("<key-name>focus</key-name>");
   });
 });
+
+describe("the reader a device uses", () => {
+  function frame(
+    extra: Partial<Parameters<ReturnType<typeof createFakeScreenCapture>["emitFrame"]>[0]> = {},
+  ) {
+    return {
+      data: "",
+      mimeType: "image/jpeg" as const,
+      width: 1536,
+      height: 960,
+      changed: true,
+      at: 0,
+      ...extra,
+    };
+  }
+
+  it("with Gemini Nano reads each frame on the device and never touches the cloud", async () => {
+    const nano = createFakeNano({ frame: '{"verdict":"off-task","note":"videos"}' });
+    const capture = createFakeScreenCapture();
+    const cloud = vi.fn();
+    const events: unknown[] = [];
+    const environment = createSessionDeps({
+      config: CONFIG,
+      persistence: createFakePersistence(),
+      nano,
+      judge: createFakeJudge(),
+      screen: capture,
+    });
+
+    await environment.share.request();
+    environment.screen.watch((event) => events.push(event), { goal: "g", keyNames: ["k"] });
+    capture.emitFrame(frame({ data: "AQID", width: 1024, height: 576 }));
+    await settle();
+
+    expect(events).toContainEqual({
+      type: "FRAME_READ",
+      verdict: "off-task",
+      changed: true,
+      note: "videos",
+    });
+    expect(nano.calls.filter((call) => call.schema === "frame")).toHaveLength(1);
+    expect(nano.calls[0]?.image).toEqual({ mimeType: "image/jpeg", data: "AQID" });
+    expect(cloud).not.toHaveBeenCalled();
+    environment.dispose();
+  });
+
+  it("without Nano reads the text on the device, sends only text, and never creates a Nano client", async () => {
+    const capture = createFakeScreenCapture();
+    const generate = vi.fn(async (request: { schema: string; prompt: string }) =>
+      request.schema === "key-names"
+        ? '{"keyNames":["invoice 2087"]}'
+        : '{"verdict":"on-task","note":"Editing the invoice."}',
+    );
+    const bitmap = { width: 1536, height: 960, close: vi.fn() } as unknown as ImageBitmap;
+    const ocr = {
+      load: vi.fn(async () => undefined),
+      unload: vi.fn(),
+      isLoaded: () => true,
+      read: vi.fn(async () => ({
+        items: [
+          {
+            text: "Invoice 2087 for billing@corvid.example",
+            score: 0.9,
+            poly: [
+              [0, 0],
+              [300, 20],
+            ],
+          },
+        ],
+        width: 1536,
+        height: 960,
+        provider: "wasm",
+      })),
+    };
+    const events: unknown[] = [];
+    const environment = createSessionDeps({
+      config: CONFIG,
+      persistence: createFakePersistence(),
+      reader: "cloud",
+      ocr,
+      cloud: async () => ({ generate }),
+      judge: createFakeJudge(),
+      screen: capture,
+      onEvent: (event) => events.push(event),
+    });
+
+    await environment.share.request();
+    environment.screen.watch((event) => events.push(event), {
+      goal: "Send invoice 2087",
+      keyNames: [],
+    });
+    capture.emitFrame(frame({ bitmap }));
+    await settle(30);
+
+    expect(ocr.read).toHaveBeenCalledWith(bitmap);
+    expect(events).toContainEqual({
+      type: "FRAME_READ",
+      verdict: "on-task",
+      changed: true,
+      note: "Editing the invoice.",
+    });
+    const sent = generate.mock.calls.map((call) => call[0]);
+    expect(sent).toHaveLength(1);
+    expect(Object.keys(sent[0] ?? {}).sort()).toEqual(["prompt", "schema"]);
+    expect(sent[0]?.prompt).toContain("[REDACTED:email]");
+    expect(sent[0]?.prompt).not.toContain("billing@corvid.example");
+
+    // Loading and reloading the "model" is the text reader on this route.
+    await environment.models.ensureLoaded();
+    expect(ocr.load).toHaveBeenCalledOnce();
+    await expect(environment.models.reload()).resolves.toBe(true);
+    expect(ocr.unload).toHaveBeenCalledOnce();
+
+    // Buddy answers from fixed lines: nothing said to Buddy reaches the cloud.
+    const reply = await environment.buddy.reply({
+      kind: "encouragement",
+      goal: "Send invoice 2087",
+      whatGotInTheWay: "my landlord called about the rent",
+    });
+    expect(reply.length).toBeGreaterThan(0);
+    expect(generate).toHaveBeenCalledOnce();
+    expect(JSON.stringify(generate.mock.calls)).not.toContain("landlord");
+    environment.dispose();
+  });
+
+  it("refuses the cloud route without the text reader or the provider", () => {
+    expect(() =>
+      createSessionDeps({ config: CONFIG, persistence: createFakePersistence(), reader: "cloud" }),
+    ).toThrow(/needs the text reader/);
+  });
+});

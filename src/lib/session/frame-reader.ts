@@ -11,7 +11,13 @@ export interface FrameReading {
 export interface FrameReaderInput {
   readonly goal: string;
   readonly keyNames: readonly string[];
+  /** The JPEG Gemini Nano reads. Only ever handed to the on-device model. */
   readonly image: NanoImage;
+  /**
+   * The same frame as a bitmap, on a device without Gemini Nano: its text is
+   * read on the device and the bitmap goes no further (cloud-frame-reader.ts).
+   */
+  readonly bitmap?: ImageBitmap;
 }
 
 export interface FrameReader {
