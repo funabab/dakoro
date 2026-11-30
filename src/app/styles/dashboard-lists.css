@@ -184,6 +184,8 @@
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       align-items: start;
+      /* The blocked message wraps to two lines here; reserve it (above). */
+      min-block-size: 6.875rem;
     }
 
     .dash__notice .button {
