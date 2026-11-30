@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BuddyGlimpse } from "./BuddyGlimpse";
 import { SignInScreen } from "./SignInScreen";
@@ -37,6 +38,24 @@ describe("SignInGlimpse", () => {
     expect(desk).toHaveAttribute("inert");
     // The real controls stay in the accessible tree.
     expect(screen.getByRole("main")).toBeInTheDocument();
+  });
+
+  it("keeps Eri in one calm pose when the buttons are hovered or focused", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<SignInScreen />);
+    const pose = () => container.querySelector(".sig__eri img")?.getAttribute("src");
+    const before = pose();
+    expect(before).toContain("eri-wave");
+
+    await user.hover(screen.getByRole("button", { name: "Continue with Google" }));
+    expect(pose()).toBe(before);
+
+    await user.hover(screen.getByRole("button", { name: "Continue as guest" }));
+    expect(pose()).toBe(before);
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toHaveFocus();
+    expect(pose()).toBe(before);
   });
 });
 
