@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, type Firestore, getDoc, setDoc } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { SessionRecord, SessionStartRecord } from "~/app/session/machine/types";
+import type { SessionRecord, SessionStartRecord } from "~/features/session/machine/types";
 import { createFirestoreSessionStore } from "~/lib/session/firestore-sessions";
 import type { SlotSnapshot } from "~/lib/session/persistence";
 import { SessionOutcomeConflictError, SessionSlotLostError } from "~/lib/session/persistence";

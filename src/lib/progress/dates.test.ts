@@ -8,8 +8,11 @@ import {
   isoDay,
   minutesOfDay,
   resolveTimeZone,
+  startOfNextDay,
   todayIn,
   weekdayOf,
+  zoneAt,
+  zoneHistoryFrom,
 } from "./dates";
 
 describe("calendar days in the recorded zone", () => {
@@ -61,5 +64,68 @@ describe("calendar days in the recorded zone", () => {
     expect(isIsoDay("2026-11-29")).toBe(true);
     expect(isIsoDay("2026-02-31")).toBe(false);
     expect(isIsoDay("29-11-2026")).toBe(false);
+  });
+});
+
+describe("a time zone change (PRD 9.15)", () => {
+  // Lagos (UTC+1) until its midnight on 30 November, then Tokyo (UTC+9).
+  const until = startOfNextDay(Date.parse("2026-11-30T11:00:00Z"), "Africa/Lagos");
+  const zones = { zone: "Asia/Tokyo", history: [{ zone: "Africa/Lagos", until }] };
+
+  it("applies from the next day: today finishes in the old zone", () => {
+    expect(until).toBe(Date.parse("2026-11-30T23:00:00Z"));
+    // 22:30 UTC is 23:30 in Lagos, still the 30th; in Tokyo it is already the 1st.
+    const late = Date.parse("2026-11-30T22:30:00Z");
+    expect(zoneAt(zones, late)).toBe("Africa/Lagos");
+    expect(isoDay(late, zones)).toBe("2026-11-30");
+    expect(isoDay(late, "Asia/Tokyo")).toBe("2026-12-01");
+  });
+
+  it("counts from the new zone once the old day has ended", () => {
+    expect(zoneAt(zones, until)).toBe("Asia/Tokyo");
+    expect(isoDay(until, zones)).toBe("2026-12-01");
+    expect(hourOfDay(until, zones)).toBe(8);
+  });
+
+  it("never recalculates a past day", () => {
+    // 23:30 in Lagos on the 20th was the 20th then, and stays the 20th.
+    const past = Date.parse("2026-11-20T22:30:00Z");
+    expect(isoDay(past, zones)).toBe("2026-11-20");
+    expect(isoDay(past, "Asia/Tokyo")).toBe("2026-11-21");
+  });
+
+  it("walks several changes in order", () => {
+    const twice = {
+      zone: "America/New_York",
+      history: [
+        { zone: "Africa/Lagos", until },
+        { zone: "Asia/Tokyo", until: until + 40 * 86_400_000 },
+      ],
+    };
+    expect(zoneAt(twice, until - 1)).toBe("Africa/Lagos");
+    expect(zoneAt(twice, until + 86_400_000)).toBe("Asia/Tokyo");
+    expect(zoneAt(twice, until + 41 * 86_400_000)).toBe("America/New_York");
+  });
+
+  it("ends the old zone's day at its own midnight, across a daylight saving change", () => {
+    // Berlin leaves summer time on 25 October 2026: that day has 25 hours.
+    const morning = Date.parse("2026-10-25T08:00:00Z");
+    expect(startOfNextDay(morning, "Europe/Berlin")).toBe(Date.parse("2026-10-25T23:00:00Z"));
+  });
+
+  it("reads a stored history leniently and in order", () => {
+    expect(
+      zoneHistoryFrom([
+        { zone: "Asia/Tokyo", until: 200 },
+        { zone: "Africa/Lagos", until: 100 },
+        { zone: "Not/AZone", until: 50 },
+        { zone: "Europe/Berlin" },
+        "junk",
+      ]),
+    ).toEqual([
+      { zone: "Africa/Lagos", until: 100 },
+      { zone: "Asia/Tokyo", until: 200 },
+    ]);
+    expect(zoneHistoryFrom(undefined)).toEqual([]);
   });
 });

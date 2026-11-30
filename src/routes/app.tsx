@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import "../app/app.css";
-import { AuthProvider } from "../app/auth/AuthProvider";
-import { AppGate, AppGateProvider } from "../app/gate/AppGate";
+import "../styles/app.css";
+import { AuthProvider } from "../features/auth/AuthProvider";
+import { AppGate, AppGateProvider } from "../features/shell/AppGate";
 
 export const Route = createFileRoute("/app")({
   // The whole app subtree is client-only: its loaders must never run during a

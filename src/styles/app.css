@@ -1,0 +1,187 @@
+/**
+ * The app's HeroUI component subset, per route like the landing page
+ * (TECH-STACK 4): only the components the /app screens use are imported,
+ * after the same reference prelude so nothing inherits the landing's set.
+ */
+@import "tailwindcss" reference;
+@import "@heroui/styles/themes/default" reference;
+@import "@heroui/styles/utilities" reference;
+@import "@heroui/styles/variants" reference;
+@import "@heroui/styles/components/description.css" layer(components);
+@import "@heroui/styles/components/error-message.css" layer(components);
+@import "@heroui/styles/components/field-error.css" layer(components);
+@import "@heroui/styles/components/label.css" layer(components);
+@import "@heroui/styles/components/link.css" layer(components);
+@import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/toggle-button.css" layer(components);
+@import "@heroui/styles/components/toggle-button-group.css" layer(components);
+@import "@heroui/styles/components/dropdown.css" layer(components);
+@import "@heroui/styles/components/list-box-item.css" layer(components);
+@import "@heroui/styles/components/list-box-section.css" layer(components);
+@import "@heroui/styles/components/list-box.css" layer(components);
+@import "@heroui/styles/components/menu-item.css" layer(components);
+@import "@heroui/styles/components/menu.css" layer(components);
+@import "@heroui/styles/components/tag-group.css" layer(components);
+@import "@heroui/styles/components/tag.css" layer(components);
+@import "@heroui/styles/components/slider.css" layer(components);
+@import "@heroui/styles/components/chip.css" layer(components);
+@import "@heroui/styles/components/alert.css" layer(components);
+@import "@heroui/styles/components/empty-state.css" layer(components);
+@import "@heroui/styles/components/progress-bar.css" layer(components);
+@import "@heroui/styles/components/spinner.css" layer(components);
+@import "@heroui/styles/components/progress-circle.css" layer(components);
+@import "@heroui/styles/components/input.css" layer(components);
+@import "@heroui/styles/components/number-field.css" layer(components);
+@import "@heroui/styles/components/textarea.css" layer(components);
+@import "@heroui/styles/components/calendar.css" layer(components);
+@import "@heroui/styles/components/date-field.css" layer(components);
+@import "@heroui/styles/components/time-field.css" layer(components);
+@import "@heroui/styles/components/date-input-group.css" layer(components);
+@import "@heroui/styles/components/date-picker.css" layer(components);
+@import "@heroui/styles/components/textfield.css" layer(components);
+@import "@heroui/styles/components/card.css" layer(components);
+@import "@heroui/styles/components/avatar.css" layer(components);
+@import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/drawer.css" layer(components);
+@import "@heroui/styles/components/modal.css" layer(components);
+@import "@heroui/styles/components/alert-dialog.css" layer(components);
+@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/tooltip.css" layer(components);
+@import "@heroui/styles/components/kbd.css" layer(components);
+@import "@heroui/styles/components/switch.css" layer(components);
+@import "@heroui/styles/components/input-group.css" layer(components);
+@import "@heroui/styles/components/combo-box.css" layer(components);
+
+/* Our design-system overrides ride with the HeroUI set (same layer, right
+   after it), exactly as landing.css does. */
+@import "../design-system/components.css";
+
+@import "../features/onboarding/frame.css";
+@import "../shared/info-tip.css";
+@import "../shared/eri.css";
+@import "../features/auth/sign-in-form.css";
+@import "../features/auth/sign-in-glimpse.css";
+@import "../features/onboarding/steps.css";
+@import "../features/onboarding/download.css";
+@import "../features/shell/shell.css";
+@import "../features/shell/sidebar.css";
+@import "../features/shell/phone-menu.css";
+@import "../features/dashboard/dashboard.css";
+@import "../features/dashboard/composer.css";
+@import "../features/dashboard/upcoming.css";
+@import "../features/session-setup/setup.css";
+@import "../features/dashboard/dashboard-lists.css";
+@import "../shared/buddy/buddy.css";
+@import "../features/shell/page.css";
+@import "../features/activity/activity.css";
+@import "../features/achievements/achievements.css";
+@import "../features/routines/routines.css";
+@import "../features/settings/settings.css";
+
+/* The session view, once the app enters /app/session (remove the shell). */
+@import "../features/awards/award-badge.css";
+@import "../features/awards/award-moment.css";
+@import "../features/session/styles/frame.css";
+@import "../features/session/styles/buddy-face.css";
+@import "../features/session/styles/parts.css";
+@import "../features/session/styles/stage.css";
+@import "../features/session/styles/buddy-window.css";
+@import "../features/session/styles/awards.css";
+
+@layer components {
+  :root {
+    /* The app is calmer and more compact than the landing page (TECH-STACK 4):
+       a narrower measure, a shorter bar and smaller block rhythm. */
+    --a-gutter: clamp(16px, 3vw, 32px);
+    --a-max: 1120px;
+    --a-screen-max: 34rem;
+    --a-block: clamp(16px, 2.5vw, 24px);
+  }
+
+  /* The mark is one asset per theme; never show both. */
+  .app-mark-dark,
+  .dark .app-mark-light,
+  [data-theme="dark"] .app-mark-light {
+    display: none;
+  }
+
+  .dark .app-mark-dark,
+  [data-theme="dark"] .app-mark-dark {
+    display: block;
+  }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+  }
+
+  .app-shell--fullscreen {
+    background: var(--background);
+  }
+
+  .app-fullscreen {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    width: 100%;
+    padding: clamp(24px, 6vw, 64px) var(--a-gutter);
+  }
+
+  .app-screen {
+    display: flex;
+    flex-direction: column;
+    gap: var(--a-block);
+    width: 100%;
+    max-width: var(--a-max);
+  }
+
+  /* After a gate redirect, focus moves to the new screen's heading (or to the
+     main region when it has none) so the screen is announced. Those targets
+     are not controls, so they never show a focus ring; keyboard rings on
+     links, buttons and fields stay exactly as they are. */
+  :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus,
+  #main[tabindex="-1"]:focus {
+    outline: none;
+  }
+
+  .app-screen--narrow {
+    max-width: var(--a-screen-max);
+    margin-inline: auto;
+  }
+
+  .app-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .app-splash {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    text-align: center;
+  }
+
+  /* A destination with no design yet: Eri, one name, one line. */
+  .app-later {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 8px;
+    min-height: min(70svh, 560px);
+    padding: 24px;
+    text-align: center;
+  }
+
+  .app-later h1 {
+    font: 800 var(--text-h2) / 1 var(--font-display);
+  }
+
+  .app-later p {
+    max-width: 26rem;
+    color: var(--muted);
+  }
+}

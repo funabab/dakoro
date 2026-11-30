@@ -253,6 +253,111 @@ service cloud.firestore {
         && isValidAvatar(buddy.avatar);
     }
 
+    // The account's settings (PRD 9.15, src/app/settings/settings.ts). The
+    // map is closed to the app's keys; a key may be absent (it then reads as
+    // its default), but one that is present must be a value the app can use.
+    // Keep in step with `settingsSchema`; a unit test pins the keys.
+    function isValidSettings(s) {
+      return s is map
+        && s.keys().hasOnly([
+          'theme', 'reduceMotion', 'voice', 'speaksAloud', 'voiceSpeed',
+          'captions', 'voiceInput', 'defaultMode', 'defaultMinutes',
+          'extensionMinutes', 'autoPip', 'music', 'musicVolume', 'musicTrack',
+          'notificationSound', 'notificationsAsked', 'modelLoading',
+          'modelUnloading', 'unloadAfterMinutes'
+        ])
+        && (!('theme' in s) || s.theme in ['system', 'light', 'dark'])
+        && (!('reduceMotion' in s) || s.reduceMotion in ['system', 'always'])
+        && (!('voice' in s) || isProfileText(s.voice, 64))
+        && (!('speaksAloud' in s) || s.speaksAloud is bool)
+        && (!('voiceSpeed' in s) || s.voiceSpeed in ['slower', 'normal', 'faster'])
+        && (!('captions' in s) || s.captions is bool)
+        && (!('voiceInput' in s) || s.voiceInput in ['on', 'off'])
+        && (!('defaultMode' in s) || s.defaultMode in ['relaxed', 'focused', 'locked-in'])
+        && (
+          !('defaultMinutes' in s)
+          || (s.defaultMinutes is int && s.defaultMinutes >= 5 && s.defaultMinutes <= 1440)
+        )
+        && (
+          !('extensionMinutes' in s)
+          || (s.extensionMinutes is int && s.extensionMinutes >= 1 && s.extensionMinutes <= 60)
+        )
+        && (!('autoPip' in s) || s.autoPip is bool)
+        && (!('music' in s) || s.music is bool)
+        && (
+          !('musicVolume' in s)
+          || (s.musicVolume is int && s.musicVolume >= 0 && s.musicVolume <= 100)
+        )
+        && (!('musicTrack' in s) || s.musicTrack in ['lounge', 'trio', 'guitar'])
+        && (!('notificationSound' in s) || s.notificationSound is bool)
+        && (!('notificationsAsked' in s) || s.notificationsAsked is bool)
+        && (!('modelLoading' in s) || s.modelLoading in ['eager', 'on-start'])
+        && (!('modelUnloading' in s) || s.modelUnloading in ['never', 'after-unused'])
+        && (
+          !('unloadAfterMinutes' in s)
+          || (
+            s.unloadAfterMinutes is int
+            && s.unloadAfterMinutes >= 1
+            && s.unloadAfterMinutes <= 1440
+          )
+        );
+    }
+
+    // An IANA zone name, in the shape `Intl` can read (as in routine schedules).
+    function isZoneName(value) {
+      return isText(value, 64) && value.matches('^[A-Za-z][A-Za-z0-9_+./-]*$');
+    }
+
+    // An ordinary update leaves the recorded zone, the time of its last
+    // change and its history exactly as they were (PRD 9.15).
+    function zoneKept() {
+      return request.resource.data.timeZone == resource.data.timeZone
+        && request.resource.data.get('timeZoneChangedAt', null)
+          == resource.data.get('timeZoneChangedAt', null)
+        && request.resource.data.get('zoneHistory', [])
+          == resource.data.get('zoneHistory', []);
+    }
+
+    // The history gains exactly one entry: the zone being replaced, and the
+    // instant it stops applying. A change applies from the next day (PRD
+    // 9.15), so that instant is the start of tomorrow in the old zone. Rules
+    // can't work out a zone's midnight, so they bound it instead: after now
+    // and at most 26 hours ahead (a day is 25 hours when clocks go back).
+    function isNextZoneHistory(next, previous, oldZone) {
+      return next is list
+        && next.size() == previous.size() + 1
+        && next.size() <= 400
+        // A range needs at least one element, so an empty history is its own case.
+        && (previous.size() == 0 || next[0:previous.size()] == previous)
+        && next[previous.size()] is map
+        && next[previous.size()].keys().hasOnly(['zone', 'until'])
+        && next[previous.size()].zone == oldZone
+        && next[previous.size()].until is int
+        && next[previous.size()].until > request.time.toMillis()
+        && next[previous.size()].until <= request.time.toMillis() + 93600000;
+    }
+
+    // A time zone change (PRD 9.15): a valid zone, stamped with the server's
+    // time, and only when the change interval has passed since the last one.
+    // The first change of an account is allowed at once; the zone recorded at
+    // sign-in is not a change. This is the enforcement PRD 9.15 means by "on
+    // Google's servers, not only in the app".
+    function zoneChanged() {
+      return request.resource.data.timeZone != resource.data.timeZone
+        && isZoneName(request.resource.data.timeZone)
+        && request.resource.data.get('timeZoneChangedAt', null) == request.time
+        && (
+          resource.data.get('timeZoneChangedAt', null) == null
+          || resource.data.timeZoneChangedAt.toMillis()
+            + timeZoneChangeDays() * 86400000 <= request.time.toMillis()
+        )
+        && isNextZoneHistory(
+          request.resource.data.get('zoneHistory', []),
+          resource.data.get('zoneHistory', []),
+          resource.data.timeZone
+        );
+    }
+
     // A routine's session setup (PRD 9.11): an on-screen routine has a mode,
     // an offline one never does, and every text is the same shape the app's
     // Zod schema writes (TECH-STACK 6).
@@ -650,19 +755,29 @@ service cloud.firestore {
         && request.resource.data.timeZone is string
         && request.resource.data.timeZone.size() > 0
         && request.resource.data.createdAt == request.time;
-      // Later work adds the time zone change limit (PRD 9.15). For now the
-      // owner may update the record, but not rewrite when it was created,
-      // never leave the zone empty, and only write a valid Buddy profile.
+      // The owner may update the record, but not rewrite when it was created,
+      // and only write a valid Buddy profile and valid settings (PRD 9.15).
+      // The recorded time zone changes only through `zoneChanged()`: at most
+      // once per change interval, stamped with the server's time, with the
+      // old zone added to the history so past days are never recalculated.
       // `deletingAt` is the one marker the account deletion writes first
       // (PRD 9.2): it must be the server's time, and once set it can never be
       // removed or followed by another ordinary update, so the marker cannot
       // be used to clear history and then keep the account.
       allow update: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['timeZone', 'createdAt', 'buddy', 'deletingAt'])
+        && request.resource.data.keys().hasOnly([
+          'timeZone', 'createdAt', 'buddy', 'deletingAt', 'settings',
+          'timeZoneChangedAt', 'zoneHistory'
+        ])
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.timeZone is string
         && request.resource.data.timeZone.size() > 0
+        && (zoneKept() || zoneChanged())
         && (!('buddy' in request.resource.data) || isValidBuddy(request.resource.data.buddy))
+        && (
+          !('settings' in request.resource.data)
+          || isValidSettings(request.resource.data.settings)
+        )
         && (
           request.resource.data.get('deletingAt', null) == request.time
           || (

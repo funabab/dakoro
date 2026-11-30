@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { at, makeSession } from "#test/progress-fixtures";
 import {
   activityItem,
   awardActivity,
@@ -8,7 +9,6 @@ import {
   sessionActivity,
   sessionActivityId,
 } from "./activity";
-import { at, makeSession } from "./test-support";
 
 describe("the activity log model (PRD 9.12)", () => {
   it("logs a completed session once, with the details awards need", () => {

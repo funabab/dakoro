@@ -1,5 +1,5 @@
-import { judgeResultSchema } from "~/app/session/machine/schemas";
-import type { JudgeInput, JudgeResult, SessionLogEntry } from "~/app/session/machine/types";
+import { judgeResultSchema } from "~/features/session/machine/schemas";
+import type { JudgeInput, JudgeResult, SessionLogEntry } from "~/features/session/machine/types";
 import { escapeData, parseModelJson } from "./prompts";
 
 /**

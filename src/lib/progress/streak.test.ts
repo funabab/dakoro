@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { makeSession, sessionAt } from "#test/progress-fixtures";
 import { isoDay } from "./dates";
 import {
   checkInSeries,
@@ -10,7 +11,6 @@ import {
   longestStreak,
   totalCheckInDays,
 } from "./streak";
-import { makeSession, sessionAt } from "./test-support";
 import type { ProgressSession } from "./types";
 
 const ZONE = "America/New_York";

@@ -11,8 +11,8 @@
  * Usage (from the repository root):
  *   node scripts/build-landing-art.mjs --src <path-to-art-dir>
  *     [--out src/assets/landing]
- *     [--placeholders src/landing/placeholders.generated.ts]
- *     [--files-out src/landing/art-files.generated.json]
+ *     [--placeholders src/features/landing/art/placeholders.generated.ts]
+ *     [--files-out src/features/landing/art/art-files.generated.json]
  *     [--report <path-to-sizes-json>]
  *
  * Requires `ffmpeg` (scaling, probing), `cwebp` (WebP) and `avifenc`
@@ -143,8 +143,8 @@ function usage() {
     "Usage: node scripts/build-landing-art.mjs --src <art-dir> [options]",
     "  --src <dir>           Directory with the 35 owner-approved source PNGs (required)",
     "  --out <dir>           Output directory (default: src/assets/landing)",
-    "  --placeholders <file> Generated placeholders module (default: src/landing/placeholders.generated.ts)",
-    "  --files-out <file>    Generated image file list (default: src/landing/art-files.generated.json)",
+    "  --placeholders <file> Generated placeholders module (default: src/features/landing/art/placeholders.generated.ts)",
+    "  --files-out <file>    Generated image file list (default: src/features/landing/art/art-files.generated.json)",
     "  --report <file>       Write a JSON size report (for the PR asset table)",
   ].join("\n");
 }
@@ -152,8 +152,8 @@ function usage() {
 function parseArgs(argv) {
   const args = {
     out: "src/assets/landing",
-    placeholders: "src/landing/placeholders.generated.ts",
-    filesOut: "src/landing/art-files.generated.json",
+    placeholders: "src/features/landing/art/placeholders.generated.ts",
+    filesOut: "src/features/landing/art/art-files.generated.json",
   };
   const flags = ["--src", "--out", "--placeholders", "--files-out", "--report"];
   for (let i = 0; i < argv.length; i += 1) {

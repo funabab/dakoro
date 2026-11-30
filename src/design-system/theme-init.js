@@ -25,6 +25,15 @@
         ? "dark"
         : "light";
   const root = document.documentElement;
+  // The account's "Reduce motion: Always", remembered on this device so the
+  // first paint is already calm.
+  try {
+    if (localStorage.getItem("dakoro-motion") === "always") {
+      root.setAttribute("data-motion", "reduce");
+    }
+  } catch {
+    // Follow the system when storage is unavailable.
+  }
   root.classList.remove(resolved === "dark" ? "light" : "dark");
   root.classList.add(resolved);
   root.setAttribute("data-theme", resolved);

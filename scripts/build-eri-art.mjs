@@ -44,7 +44,7 @@ const POSES = [
 /** Eri is drawn at 44 to 120 CSS pixels, so 512 covers the largest at 2x. */
 const WIDTHS = [256, 512];
 const OUT = "src/assets/eri";
-const FILES_OUT = "src/app/eri-art-files.generated.json";
+const FILES_OUT = "src/shared/eri-art-files.generated.json";
 
 function run(cmd, args) {
   return execFileSync(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });

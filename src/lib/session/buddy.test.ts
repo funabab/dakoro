@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { FALLBACK_REPLIES } from "~/app/session/machine/messages";
+import { FALLBACK_REPLIES } from "~/features/session/machine/messages";
 import { createBuddyReplies } from "./buddy";
 import { createCaptionStore } from "./captions";
 import type { NanoGenerateRequest } from "./nano";

@@ -6,7 +6,7 @@ import {
   type FakePromptApiOptions,
   type FakeSpeechOptions,
   type FakeVoiceModelOptions,
-} from "./fakes";
+} from "#test/device-fakes";
 import {
   createPromptApiAdapter,
   type NanoAvailability,

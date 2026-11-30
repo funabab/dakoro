@@ -1,4 +1,3 @@
-import { Label, ListBox, Select } from "@heroui/react";
 import {
   createContext,
   type ReactNode,
@@ -112,45 +111,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 /** The shared theme setting, or null outside the provider. */
 export function useThemeSetting() {
   return useContext(ThemeContext);
-}
-
-const choices = [
-  { id: "system", label: "System" },
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-] as const;
-
-/**
- * System/Light/Dark picker for the development showcase. Product pages have
- * no toggle; the app's Settings screen will set this choice for real.
- */
-export function ThemeToggle() {
-  const setting = useThemeSetting();
-
-  return (
-    <Select
-      className="min-w-32"
-      isDisabled={!setting}
-      value={setting?.theme ?? "system"}
-      onChange={(value) => {
-        if (isThemeChoice(value)) setting?.setTheme(value);
-      }}
-    >
-      <Label>Theme</Label>
-      <Select.Trigger>
-        <Select.Value />
-        <Select.Indicator />
-      </Select.Trigger>
-      <Select.Popover>
-        <ListBox items={choices}>
-          {(choice) => (
-            <ListBox.Item id={choice.id} textValue={choice.label}>
-              {choice.label}
-              <ListBox.ItemIndicator />
-            </ListBox.Item>
-          )}
-        </ListBox>
-      </Select.Popover>
-    </Select>
-  );
 }

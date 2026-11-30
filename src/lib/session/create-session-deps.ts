@@ -1,4 +1,4 @@
-import type { SessionConfig, SessionDeps, SessionEvent } from "~/app/session/machine/types";
+import type { SessionConfig, SessionDeps, SessionEvent } from "~/features/session/machine/types";
 import type { SpeechQuality } from "~/lib/device/speech";
 import { createBuddyReplies } from "./buddy";
 import { createCaptionStore, type ReplyCaptions } from "./captions";
@@ -32,7 +32,7 @@ type WatchConfig = Pick<
  * screen needs around it.
  *
  * `persistence` and the adapter set are required by the real app but every
- * one can be replaced with the fakes for UI development and Playwright.
+ * one can be replaced by a unit test.
  */
 export interface SessionEnvironment extends SessionDeps {
   persistence: SessionPersistence;

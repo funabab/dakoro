@@ -142,9 +142,9 @@ export function clockWorkerMain(
 export const CLOCK_WORKER_SOURCE = `(${clockWorkerMain.toString()})(self, () => performance.now(), (callback, delayMs) => setTimeout(callback, delayMs), (handle) => clearTimeout(handle));`;
 
 /**
- * The page-timer clock: the Worker clock's fallback, and the clock the fake
- * session scenarios use so a test's installed page clock can drive them
- * (Playwright's clock does not reach into a Worker).
+ * The page-timer clock: the Worker clock's fallback, and the clock a test
+ * picks when its installed page clock has to drive the session (a test's
+ * clock does not reach into a Worker).
  */
 export function createPageClock(): WorkerClock {
   const timers = new Map<number, ReturnType<typeof setTimeout>>();

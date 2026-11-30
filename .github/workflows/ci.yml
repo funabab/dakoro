@@ -3,8 +3,9 @@
 # Job layout (why it looks like this):
 # - Four check jobs run in parallel so the wall-clock time is the slowest
 #   job, not the sum: `lint` (commit messages, Biome, banned inference
-#   modes, typecheck, build), `unit` (unit tests), `rules` (Firestore
-#   rules tests in the emulator) and `e2e` (the whole Playwright suite).
+#   modes, test-only imports, typecheck, build), `unit` (unit tests, then
+#   the layout tests in the runner's Chrome), `rules` (Firestore rules
+#   tests in the emulator) and `e2e` (the whole Playwright suite).
 #   Each extra job pays for its own checkout, toolchain setup and
 #   `pnpm install` (~30 s), so the checks are grouped by what they need:
 #   splitting further (for example one job per check) costs more in setup
@@ -31,10 +32,19 @@
 #   emulator runs; the Firebase emulator download cached on the
 #   firebase-tools version (with any older cache as fallback); and
 #   `pnpm install --prefer-offline` against the setup-node store cache.
-# - The e2e job uses the Google Chrome that ships with ubuntu-latest
-#   (`channel: "chrome"`), so there is no `playwright install` download, and
-#   serves a production build with fakes (VITE_E2E_FAKES) instead of the Vite
-#   dev server, so it pays no on-demand route transforms.
+# - The e2e job and the layout tests use the Google Chrome that ships with
+#   ubuntu-latest (`channel: "chrome"`), so there is no `playwright install`
+#   download. The layout tests (`pnpm test:browser`, about 15 seconds) ride
+#   in the `unit` job, the shortest one, rather than paying for a fifth
+#   checkout and install.
+# - The e2e job serves the real production build, pointed at the emulators
+#   (`pnpm build:e2e`), instead of the Vite dev server, so it pays no
+#   on-demand route transforms. There are no fakes to switch on: the specs
+#   drive the app that ships (TECH-STACK 11).
+# - The prerender step used to fail now and then with a connect timeout.
+#   The cause was the build fetching its own preview server by the name
+#   "localhost"; vite.config.ts now binds it to 127.0.0.1, so no build
+#   step needs a retry.
 # - Token scope: `contents: read` at the top level — the least privilege
 #   this workflow needs. Cache saves (setup-node's store cache, the
 #   emulator download) authenticate with the runner's own token, not
@@ -104,6 +114,9 @@ jobs:
       - name: Banned inference modes
         run: pnpm check:modes
 
+      - name: No app code imports test-only code
+        run: pnpm check:test-code
+
       - name: Type check
         run: pnpm typecheck
 
@@ -111,9 +124,9 @@ jobs:
         # The example values pass validation; the deploy job builds with real config.
         run: cp .env.example .env.local && pnpm build
 
-      - name: Check the build has no e2e fakes
-        # A production build must tree-shake every fake path (TECH-STACK 11).
-        run: node scripts/check-dist-fakes.mjs
+      - name: Check the build has no test code
+        # Nothing written for tests may reach a build (TECH-STACK 11).
+        run: node scripts/check-dist-test-code.mjs
 
       - name: Check every prerendered page is in the build
         # The prerender can skip a page and still exit 0 (TECH-STACK 3).
@@ -138,6 +151,11 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+
+      - name: Layout tests
+        # Component tests that need real layout, in the runner's own Chrome
+        # (vitest.browser.config.ts).
+        run: pnpm test:browser
 
   rules:
     runs-on: ubuntu-latest
@@ -300,15 +318,13 @@ jobs:
 
       - name: Build for e2e
         if: steps.changes.outputs.e2e == 'true'
-        # The production build plus the fakes: E2E_ALLOW_FAKES is the
-        # CI-only second opt-in, so a deploy that inherits VITE_E2E_FAKES
-        # fails instead of shipping them (vite.config.ts).
-        env:
-          VITE_E2E_FAKES: "true"
-          E2E_ALLOW_FAKES: "true"
+        # The real production build, pointed at the emulators and with the
+        # e2e developer settings (scripts/e2e-build.mjs). The same dist
+        # checks as any other build run on it.
         run: |
           cp .env.example .env.local
-          VITE_USE_EMULATORS=true VITE_FIREBASE_PROJECT_ID=demo-dakoro pnpm build
+          pnpm build:e2e
+          pnpm check:dist
 
       - name: Playwright
         if: steps.changes.outputs.e2e == 'true'
@@ -393,10 +409,9 @@ jobs:
           VITE_APPCHECK_DEBUG: ${{ secrets.VITE_APPCHECK_DEBUG }}
         run: pnpm build
 
-      - name: Check the build has no e2e fakes
-        # The deploy must never ship a fake, even if VITE_E2E_FAKES is added
-        # to the environment (vite.config.ts also fails such a build).
-        run: node scripts/check-dist-fakes.mjs
+      - name: Check the build has no test code
+        # The deploy must never ship anything written for tests.
+        run: node scripts/check-dist-test-code.mjs
 
       - name: Check every prerendered page is in the build
         # The prerender can skip a page and still exit 0 (TECH-STACK 3), and

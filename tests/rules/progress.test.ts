@@ -489,12 +489,12 @@ describe("the progress store against the rules", () => {
     });
   }
 
-  function storeFor(db: RulesDb) {
+  function storeFor(db: RulesDb, google = false) {
     return createFirestoreProgressStore({
       sdk: firestoreSdk,
       getDb: async () => db as unknown as Firestore,
       getUserId: () => "alice",
-      isGoogleUser: () => false,
+      isGoogleUser: () => google,
     });
   }
 
@@ -525,6 +525,41 @@ describe("the progress store against the rules", () => {
     expect(second.celebrated).toEqual([]);
     const after = await api.readActivity({ limit: 100 });
     expect(after.items.filter((item) => item.kind === "award")).toHaveLength(4);
+  });
+
+  it("writes a first evaluation that earns many awards at once", async () => {
+    // Several days of different sessions, found together by one check: a
+    // returning account's first evaluation. Ten or more awards and their log
+    // entries go in one transaction, and the rules must accept all of it.
+    const variety: Record<number, Record<string, unknown>> = {
+      18: { planGiven: true },
+      19: { place: "offline", mode: null, completionSource: "user", verdict: null, summary: null },
+      20: { mode: "locked-in", offTaskNudges: 2 },
+      21: { mode: "relaxed", durationMinutes: 90, workedMinutes: 90 },
+      22: { mode: "focused" },
+    };
+    for (const [day, overrides] of Object.entries(variety)) {
+      await seedFinishedSession(`s${day}`, {
+        startedAt: new Date(`2026-11-${day}T05:00:00.000Z`),
+        heartbeatAt: new Date(`2026-11-${day}T05:25:00.000Z`),
+        endedAt: new Date(`2026-11-${day}T05:25:00.000Z`),
+        ...overrides,
+      });
+    }
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const api = createProgressApi({ store: storeFor(db, true), now: () => Date.now() });
+
+    const first = await api.evaluateAwards({ kind: "app-open" });
+    expect(first.celebrated.length).toBeGreaterThanOrEqual(10);
+    const stored = (await api.readAwards()).filter((award) => award.earned);
+    expect(stored.length).toBe(first.celebrated.length);
+    const entries = await api.readActivity({ limit: 100 });
+    expect(entries.items.filter((item) => item.kind === "award")).toHaveLength(
+      first.celebrated.length,
+    );
+
+    const second = await api.evaluateAwards({ kind: "app-open" });
+    expect(second.celebrated).toEqual([]);
   });
 
   it("earns a one-off award from a stored progress record, once", async () => {

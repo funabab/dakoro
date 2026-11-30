@@ -128,8 +128,12 @@ describe("the user record at users/{userId}", () => {
     const record = doc(db, "users/alice");
     await setDoc(record, { timeZone: "Africa/Lagos", createdAt: serverTimestamp() });
 
-    await assertSucceeds(updateDoc(record, { timeZone: "Europe/Berlin" }));
+    await assertSucceeds(
+      updateDoc(record, { buddy: { userName: "Ada", avatar: { kind: "eri" } } }),
+    );
     await assertFails(updateDoc(record, { createdAt: new Date("2026-01-01") }));
+    // The zone only changes through the time zone change (settings.rules.test.ts).
+    await assertFails(updateDoc(record, { timeZone: "Europe/Berlin" }));
   });
 
   it("lets the owner store the name Buddy calls the user and Buddy's look", async () => {

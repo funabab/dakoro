@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SessionMode, SessionPlace } from "~/app/session/machine/types";
+import type { SessionMode, SessionPlace } from "~/features/session/machine/types";
 import {
   choicesFromRule,
   type Schedule,
@@ -163,7 +163,7 @@ export const routineSaveInputSchema = z
 
 /**
  * The design branch's editor shape (`RoutineDraft` in
- * `src/app/routines/types.ts`): it says "device" where the stored routine says
+ * `src/features/routines/types.ts`): it says "device" where the stored routine says
  * "on-screen", and it always carries a mode. These two adapters keep the UI
  * lane from duplicating either mapping.
  */

@@ -6,6 +6,7 @@ import type {
   QueryConstraint,
 } from "firebase/firestore";
 import { activityItem, awardActivityId } from "./activity";
+import { zoneHistoryFrom } from "./dates";
 import type { AwardChange } from "./evaluate";
 import type { NewActivityEntry, ProgressStore } from "./store";
 import type {
@@ -334,6 +335,7 @@ export function createFirestoreProgressStore(
         : await defaultGoogleUser();
       return {
         timeZone: text(data.timeZone) ?? "UTC",
+        zoneHistory: zoneHistoryFrom(data.zoneHistory),
         personalizedBuddy,
         signedInWithGoogle,
       } satisfies ProgressProfile;

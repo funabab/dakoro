@@ -3,19 +3,19 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [viteReact()],
-  // Tests are a development-like build: the e2e fake paths stay available
-  // (vite.config.ts replaces this constant in the app builds).
-  define: { __E2E_FAKES__: "true" },
-  // Tests are a development-like build, so they see every avatar style.
+  // The same avatar styles the app ships (src/config/credit-styles.ts).
   resolve: {
     tsconfigPaths: true,
     alias: {
-      "#buddy-credit-styles": new URL("./src/app/buddy/credit-styles.ts", import.meta.url).pathname,
+      "#buddy-credit-styles": new URL("./src/shared/buddy/credit-styles.ts", import.meta.url)
+        .pathname,
     },
   },
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
+    // Layout tests need a real browser; they run with vitest.browser.config.ts.
+    exclude: ["src/**/*.browser.test.{ts,tsx}", "node_modules/**"],
     setupFiles: ["./tests/setup.ts"],
     // Unit tests run without .env.local (CI has no env file). The app parses
     // every VITE_* value at import, so give it a valid test configuration:

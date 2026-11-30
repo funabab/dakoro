@@ -3,7 +3,7 @@ import type {
   ScreenSetup,
   SessionDeps,
   SessionScreenEvent,
-} from "~/app/session/machine/types";
+} from "~/features/session/machine/types";
 import type { FrameReader } from "./frame-reader";
 import { modelLostReason } from "./nano";
 import type { CapturedFrame, ScreenCapture } from "./screen";

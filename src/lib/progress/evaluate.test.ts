@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { at, makeEntry, makeSession, sessionAt } from "#test/progress-fixtures";
 import { addDays } from "./dates";
 import {
   type AwardInput,
@@ -9,7 +10,6 @@ import {
   planAwardChanges,
 } from "./evaluate";
 import { sessionLengthMinutes } from "./session";
-import { at, makeEntry, makeSession, sessionAt } from "./test-support";
 import type { AwardRecord, ProgressProfile, ProgressSession } from "./types";
 
 const PROFILE: ProgressProfile = {

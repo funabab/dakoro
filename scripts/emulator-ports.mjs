@@ -72,7 +72,7 @@ const AUTO_OFFSETS = (() => {
 
 /**
  * A stable offset for a worktree path. Two checkouts of the same project get
- * different offsets (about a 1-in-49 chance of a clash), and the same path
+ * different offsets (about a 1-in-48 chance of a clash for two, more as worktrees add up), and the same path
  * always gets the same one, so a restart reuses the same ports.
  */
 export function autoPortOffset(worktreePath) {
@@ -223,6 +223,12 @@ export function run(action, extraArgs = []) {
   const stop = (signal) => child.kill(signal);
   process.once("SIGINT", () => stop("SIGINT"));
   process.once("SIGTERM", () => stop("SIGTERM"));
+  // A failed spawn (firebase-tools missing) fires "error" and never "exit".
+  child.once("error", (error) => {
+    cleanup();
+    console.error(`Couldn't start the Firebase emulators: ${error.message}`);
+    process.exit(1);
+  });
   child.once("exit", (code) => {
     cleanup();
     process.exit(code ?? 1);

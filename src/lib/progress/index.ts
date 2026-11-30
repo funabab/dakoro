@@ -4,6 +4,7 @@ export {
   awardActivity,
   awardActivityId,
   extensionActivity,
+  extensionActivityId,
   isSessionActivityKind,
   type RoutineActivityInput,
   routineActivity,
@@ -19,6 +20,7 @@ export {
   markAwardsSeen,
   type ProgressApi,
   type ProgressApiOptions,
+  profileZones,
   readActivity,
   readAwardHistory,
   readAwards,
@@ -48,8 +50,14 @@ export {
   isValidTimeZone,
   minutesOfDay,
   resolveTimeZone,
+  startOfNextDay,
   todayIn,
   weekdayOf,
+  type ZoneChange,
+  type ZoneLike,
+  type ZoneTimeline,
+  zoneAt,
+  zoneHistoryFrom,
 } from "./dates";
 export {
   type AwardChange,
@@ -63,11 +71,6 @@ export {
   planAwardChanges,
   routineEvents,
 } from "./evaluate";
-export {
-  createFakeProgressStore,
-  type FakeProgressStore,
-  type FakeProgressStoreOptions,
-} from "./fakes";
 export {
   createFirestoreProgressStore,
   type FirestoreProgressStoreOptions,

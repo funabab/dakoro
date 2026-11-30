@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./firestore-progress", async () => {
-  const { createFakeProgressStore } = await import("./fakes");
+  const { createFakeProgressStore } = await import("#test/progress-fakes");
   return {
     createFirestoreProgressStore: () => createFakeProgressStore({ timeZone: "UTC" }),
   };

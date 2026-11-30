@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { THEME_STORAGE_KEY, ThemeProvider, ThemeToggle, useThemeSetting } from "./theme";
+import { THEME_STORAGE_KEY, ThemeProvider, useThemeSetting } from "./theme";
 import themeInitScript from "./theme-init.js?raw";
 
 const legacyKey = "heroui-theme";
@@ -203,23 +203,33 @@ describe("ThemeProvider", () => {
   });
 });
 
-describe("ThemeToggle", () => {
+/** What Settings does with the theme: read the choice and set another. */
+function Chooser() {
+  const setting = useThemeSetting();
+  return (
+    <button onClick={() => setting?.setTheme("dark")} type="button">
+      {setting?.theme}
+    </button>
+  );
+}
+
+describe("the theme setting", () => {
   it("shows the saved selection and changes it", async () => {
     const user = userEvent.setup();
     mockSystemTheme(false);
 
     render(
       <ThemeProvider>
-        <ThemeToggle />
+        <Chooser />
       </ThemeProvider>,
     );
-    const trigger = screen.getByRole("button", { name: /theme/i });
-    expect(trigger).toHaveTextContent("System");
+    const button = screen.getByRole("button");
+    expect(button).toHaveTextContent("system");
     expectTheme("light");
 
-    await user.click(trigger);
-    await user.click(await screen.findByRole("option", { name: "Dark" }));
-    expect(trigger).toHaveTextContent("Dark");
+    await user.click(button);
+    expect(button).toHaveTextContent("dark");
+    // Kept on this device so the next load paints it before the account is read.
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
     expectTheme("dark");
   });
@@ -230,11 +240,11 @@ describe("ThemeToggle", () => {
 
     render(
       <ThemeProvider>
-        <ThemeToggle />
+        <Chooser />
       </ThemeProvider>,
     );
 
-    expect(screen.getByRole("button", { name: /theme/i })).toHaveTextContent("Light");
+    expect(screen.getByRole("button")).toHaveTextContent("light");
     expectTheme("light");
   });
 });

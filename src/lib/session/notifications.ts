@@ -1,5 +1,5 @@
-import { NUDGE_LINES, QUESTION_LINES } from "~/app/session/machine/messages";
-import type { SessionNotification } from "~/app/session/machine/types";
+import { NUDGE_LINES, QUESTION_LINES } from "~/features/session/machine/messages";
+import type { SessionNotification } from "~/features/session/machine/types";
 
 /**
  * The open tab's notifications (PRD 9.6, 9.7, TECH-STACK 7). No service worker

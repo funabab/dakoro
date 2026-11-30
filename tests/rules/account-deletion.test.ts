@@ -176,7 +176,9 @@ describe("account deletion", () => {
 
   it("still allows an ordinary update before the mark", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
-    await assertSucceeds(updateDoc(doc(db, "users/alice"), { timeZone: "Europe/Berlin" }));
+    await assertSucceeds(
+      updateDoc(doc(db, "users/alice"), { buddy: { userName: "Ada", avatar: { kind: "eri" } } }),
+    );
   });
 
   it("refuses every new record once the account is marked for deletion", async () => {

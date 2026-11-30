@@ -3,47 +3,40 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
+import { SHIP_CC_BY_AVATAR_STYLES } from "./src/config/credit-styles.ts";
 import { parseEnv } from "./src/config/env.ts";
 import { prerenderedPages, spaMaskPath, spaShellPath } from "./src/config/prerender.ts";
 
 export default defineConfig(({ mode }) => {
   // Fail the dev server and the build on any missing or invalid setting (TECH-STACK 9).
-  const env = parseEnv(loadEnv(mode, process.cwd(), "VITE_"));
-  // TECH-STACK 4: the CC BY avatar styles must not ship until the credits page
-  // exists. Their data and faces live in one module; a production build
-  // without the flag gets an empty one, so Vite never emits their files.
-  const shipCreditStyles = mode !== "production" || env.VITE_BUDDY_CC_BY_STYLES;
-  // The e2e fakes (?fakeChecks=, ?fakeSession=, ...) are a development and
-  // test tool. A production build carries them only when an e2e run asks for
-  // them explicitly, and then only with the second, CI-only opt-in: a deploy
-  // that accidentally inherits VITE_E2E_FAKES fails here instead of shipping
-  // strings that can switch the app into a fake. CI also scans the production
-  // dist for fake markers (scripts/check-dist-fakes.mjs).
-  if (mode === "production" && env.VITE_E2E_FAKES && process.env.E2E_ALLOW_FAKES !== "true") {
-    throw new Error(
-      "VITE_E2E_FAKES is set in a production build. Only the e2e job may set it, " +
-        "together with E2E_ALLOW_FAKES=true; deploys must never enable the fakes.",
-    );
-  }
-  const e2eFakes = mode !== "production" || env.VITE_E2E_FAKES;
+  parseEnv(loadEnv(mode, process.cwd(), "VITE_"));
+  // The CC BY avatar styles ship only while the credits page names their
+  // artists (src/config/credit-styles.ts, the one decision point). With it
+  // off, their data and faces live in a module that is swapped for an empty
+  // one, so Vite never emits their files.
+  const shipCreditStyles = SHIP_CC_BY_AVATAR_STYLES;
 
   return {
-    // One compile-time constant for every fake path, so a production build
-    // tree-shakes all of them (src/env.d.ts declares it).
-    define: { __E2E_FAKES__: JSON.stringify(e2eFakes) },
     resolve: {
       tsconfigPaths: true,
       alias: {
         "#buddy-credit-styles": fileURLToPath(
           new URL(
             shipCreditStyles
-              ? "./src/app/buddy/credit-styles.ts"
-              : "./src/app/buddy/credit-styles.empty.ts",
+              ? "./src/shared/buddy/credit-styles.ts"
+              : "./src/shared/buddy/credit-styles.empty.ts",
             import.meta.url,
           ),
         ),
       },
     },
+    // The prerender step starts `vite preview` on a free port and fetches
+    // each page from the address the server reports. With the default host,
+    // "localhost", that fetch resolves the name to both ::1 and 127.0.0.1 and
+    // races them with a 250ms attempt timeout, while the server listens on
+    // only one; on a busy CI runner the race timed out and the build failed
+    // now and then. A literal IPv4 address has nothing to resolve or race.
+    preview: { host: "127.0.0.1" },
     plugins: [
       // SPA mode with prerendered landing pages (TECH-STACK 3). The shell
       // mask must NOT be a content path: the shell entry wins the prerender

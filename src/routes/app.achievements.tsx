@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AchievementsScreen } from "../app/achievements/AchievementsScreen";
+import { AchievementsScreen } from "../features/achievements/AchievementsScreen";
 
 export interface AchievementsSearch {
   /** Open this award's detail (links from the activity log). */

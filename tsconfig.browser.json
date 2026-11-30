@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/**/*.browser.test.tsx",
+    "tests/support/layout.tsx",
+    "tests/support/award-fakes.ts",
+    "vitest.browser.config.ts"
+  ],
+  "exclude": []
+}

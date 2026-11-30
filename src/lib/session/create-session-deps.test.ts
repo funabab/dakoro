@@ -1,20 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createActor } from "xstate";
 import {
-  createSessionMachine,
-  DEFAULT_SESSION_CONFIG,
-  DEFAULT_SESSION_SETTINGS,
-} from "~/app/session/machine";
-import type { SessionEvent } from "~/app/session/machine/types";
-import { createSessionDeps } from "./create-session-deps";
-import {
   createFakeJudge,
   createFakeNano,
   createFakePersistence,
   createFakeScreenCapture,
   createFakeSessionEnvironment,
   createFakeTrustedClock,
-} from "./fakes";
+} from "#test/session-fakes";
+import {
+  createSessionMachine,
+  DEFAULT_SESSION_CONFIG,
+  DEFAULT_SESSION_SETTINGS,
+} from "~/features/session/machine";
+import type { SessionEvent } from "~/features/session/machine/types";
+import { createSessionDeps } from "./create-session-deps";
 import { type SessionRecordStore, SessionSlotLostError } from "./persistence";
 
 afterEach(() => {

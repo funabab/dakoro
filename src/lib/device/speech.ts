@@ -52,7 +52,7 @@ export interface SpeechRecognitionStatic {
   install(options: SpeechRecognitionOptions): Promise<boolean>;
 }
 
-/** The globals the check reads; injectable so tests and the fake work offline. */
+/** The globals the check reads; injectable so tests work offline. */
 export interface SpeechEnvironment {
   SpeechRecognition?: SpeechRecognitionStatic;
 }
@@ -164,7 +164,7 @@ export function installSpeechPack(
   return speech.install(speechRecognitionOptions(quality));
 }
 
-/** The adapter shape `createDeviceChecks()` and the fakes share. */
+/** The adapter shape `createDeviceChecks()` and the tests share. */
 export function createSpeechAdapter(
   environment: SpeechEnvironment = globalThis as SpeechEnvironment,
 ): SpeechAdapter {

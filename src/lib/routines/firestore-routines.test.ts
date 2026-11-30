@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFakeFirestore } from "../../../tests/support/fake-firestore";
+import { createFakeFirestore } from "#test/fake-firestore";
 import { changedEntryId, createdEntryId, missedEntryId, skipEntryId } from "./activity";
 import { createRoutineApi } from "./api";
 import {

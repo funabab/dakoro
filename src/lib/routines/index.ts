@@ -27,14 +27,6 @@ export {
   googleCalendarUrl,
 } from "./calendar";
 export {
-  createFakeRoutineApi,
-  createFakeRoutineStore,
-  type FakeRoutineApi,
-  type FakeRoutineApiOptions,
-  type FakeRoutineStore,
-  type FakeRoutineStoreOptions,
-} from "./fakes";
-export {
   createFirestoreRoutineStore,
   type FirestoreRoutineStoreOptions,
   type RoutineStore,

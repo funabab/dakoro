@@ -1,4 +1,4 @@
-import type { SessionRecord, SessionStartRecord } from "~/app/session/machine/types";
+import type { SessionRecord, SessionStartRecord } from "~/features/session/machine/types";
 
 /**
  * Session records in Firestore (PRD 9.7, TECH-STACK 5.1, 8.1). The machine

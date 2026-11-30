@@ -1,19 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDeviceChecks } from "./device-checks";
 import {
   createFakeDeviceChecks,
   createFakePromptApi,
   createFakeSpeech,
   createFakeVoiceModel,
-} from "./fakes";
+} from "#test/device-fakes";
+import { createDeviceChecks } from "./device-checks";
 import type { PromptApiAdapter } from "./prompt-api";
-import {
-  isVoiceInputOff,
-  isVoiceInputSkipped,
-  setVoiceInputOff,
-  skipVoiceInput,
-  turnVoiceInputOn,
-} from "./voice-input";
+import { isVoiceInputOff, setVoiceInputOff } from "./voice-input";
 
 function checks(options: Parameters<typeof createFakeDeviceChecks>[0] = {}) {
   return createFakeDeviceChecks(options);
@@ -151,14 +145,12 @@ describe("createDeviceChecks", () => {
 });
 
 describe("the voice input flag", () => {
-  afterEach(() => turnVoiceInputOn());
+  afterEach(() => setVoiceInputOff(false));
 
   it("turns voice input off when the browser has no on-device pack", async () => {
     setVoiceInputOff(false);
     await checks({ speech: { status: "unsupported" } }).missingSteps();
     expect(isVoiceInputOff()).toBe(true);
-    // A probe finding no pack is not the user's own Skip.
-    expect(isVoiceInputSkipped()).toBe(false);
   });
 
   it("leaves voice input on when the pack is ready", async () => {
@@ -184,36 +176,21 @@ describe("the voice input flag", () => {
     expect(isVoiceInputOff()).toBe(true);
   });
 
-  it("keeps the speech step away after the user skipped voice input", async () => {
-    skipVoiceInput();
-
-    await expect(checks({ speech: { status: "missing" } }).missingSteps()).resolves.not.toContain(
-      "speech",
-    );
-    // Every app open runs the checks again; none may overwrite the choice.
-    await expect(checks({ speech: { status: "missing" } }).missingSteps()).resolves.not.toContain(
-      "speech",
-    );
-
-    expect(isVoiceInputSkipped()).toBe(true);
-    expect(isVoiceInputOff()).toBe(true);
-  });
-
-  it("does not clear a Skip when Chrome reports a ready pack", async () => {
-    skipVoiceInput();
-    await checks({ speech: { status: "ready" } }).missingSteps();
-
-    expect(isVoiceInputSkipped()).toBe(true);
-    expect(isVoiceInputOff()).toBe(true);
-  });
-
-  it("brings the step back when Settings turns voice input on again", async () => {
-    skipVoiceInput();
-    turnVoiceInputOn();
-
+  it("reports a missing pack whatever the user chose; the account decides the step", async () => {
+    // A Skip is the account's setting (PRD 9.15): the gate leaves the step
+    // out for an account that skipped. The device check only says what this
+    // browser can do, and keeps the mic off until the pack is here.
+    setVoiceInputOff(true);
     await expect(checks({ speech: { status: "missing" } }).missingSteps()).resolves.toContain(
       "speech",
     );
-    expect(isVoiceInputSkipped()).toBe(false);
+    expect(isVoiceInputOff()).toBe(true);
+  });
+
+  it("clears the key an earlier build kept the Skip under", async () => {
+    window.localStorage.setItem("dakoro.voice-input-choice", "off");
+    await checks({ speech: { status: "ready" } }).missingSteps();
+    expect(window.localStorage.getItem("dakoro.voice-input-choice")).toBeNull();
+    expect(isVoiceInputOff()).toBe(false);
   });
 });
