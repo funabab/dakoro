@@ -560,7 +560,7 @@ Firebase config values (`VITE_FIREBASE_*`), the reCAPTCHA site key (`VITE_RECAPT
 - **Deploy key roles:** the service account behind the key needs Firebase Hosting Admin (added by `firebase init hosting:github`), Firebase Rules Admin and Cloud Datastore Index Admin.
 - **While there's one Firebase project,** both branches deploy to the same live site (`trydakoro.web.app`) and the same Firestore rules, so a `development` deploy also replaces what's live. This is accepted until the separate development project exists.
 - **No pull-request preview channels.** To check a branch, run it locally.
-- **End-to-end tests run in CI.** The browser stubs (§11) stand in for Gemini Nano, speech and screen capture, so the suite needs no developer's Chrome. Locally, run one area by tag; CI runs the whole suite in one job on every pull request and push. A local run uses the Vite dev server (no build needed); CI serves the static build.
+- **End-to-end tests run in CI.** The browser stubs (§11) stand in for Gemini Nano, speech and screen capture, so the suite needs no developer's Chrome. CI runs the whole suite in one job on every pull request and push, and that is where it is meant to run: don't run e2e locally, tagged or whole, except to reproduce a specific CI failure by running just that spec (owner, 2026-11-30; tagged local runs on a busy machine timed out specs that pass in CI in seconds and cost more than they told anyone). Such a local run uses the Vite dev server (no build needed); CI serves the static build.
 
 ## 13. Not in the stack
 
