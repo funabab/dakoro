@@ -48,7 +48,7 @@ import { type EndPhase, EndScreen } from "./EndScreen";
 import type { EndStep } from "./end";
 import { DEFAULT_SESSION_SETTINGS, sessionConfigFromEnv } from "./machine/config";
 import { createSessionMachine } from "./machine/machine";
-import { nudgeLine } from "./machine/messages";
+import { nudgeLine, nudgeTurn } from "./machine/messages";
 import type {
   NudgeKind,
   RoutineSessionSetup,
@@ -863,7 +863,9 @@ function SessionRunner({
   const keyNames = context.keyNames.length > 0 ? context.keyNames : setup.keyNames;
   const nudge = phase === "watching" || phase === "issue" ? context.watch.nudge : null;
   // A question where Buddy converses; a statement on a device without Nano.
-  const nudgeWords = nudge ? nudgeLine(nudge, run.settings.conversation) : undefined;
+  const nudgeWords = nudge
+    ? nudgeLine(nudge, run.settings.conversation, nudgeTurn(context.watch))
+    : undefined;
   const introTurn: Turn = {
     id: "hello",
     who: "buddy",

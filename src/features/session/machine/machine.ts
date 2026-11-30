@@ -10,13 +10,14 @@ import {
   modeNudges,
 } from "./config";
 import {
+  ALL_QUIET_NUDGE_LINES,
   CLOUD_LIMIT_LINE,
   COULD_NOT_CONFIRM_LINE,
   FALLBACK_REPLIES,
   NUDGE_LINES,
   nudgeLine,
+  nudgeTurn,
   QUESTION_LINES,
-  QUIET_NUDGE_LINES,
 } from "./messages";
 import { toSessionRecord, toSessionStartRecord } from "./record";
 import { judgeResultSchema } from "./schemas";
@@ -47,7 +48,6 @@ import {
 type EventOf<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
 
 const ALL_NUDGE_LINES = Object.values(NUDGE_LINES);
-const ALL_QUIET_NUDGE_LINES = Object.values(QUIET_NUDGE_LINES);
 
 /** XState's done event is not part of the machine's event union. */
 function outputOf<T>(event: SessionEvent): T {
@@ -196,13 +196,17 @@ function initialContext(input: SessionInput): SessionContext {
  * user's settings arrive as the actor's input.
  */
 export function createSessionMachine(deps: SessionDeps) {
-  const playNudgeEffects = (context: SessionContext, effects: NudgeEffect[]) => {
+  const playNudgeEffects = (
+    context: SessionContext,
+    effects: NudgeEffect[],
+    watch: SessionContext["watch"],
+  ) => {
     for (const effect of effects) {
       if (effect.line === null) continue;
       // The watching rules decide when; the words depend on whether Buddy
       // converses on this device (PRD 9.6).
       const conversation = context.settings.conversation;
-      const line = nudgeLine(effect.nudge, conversation);
+      const line = nudgeLine(effect.nudge, conversation, nudgeTurn(watch));
       if (context.settings.speaksAloud) deps.voice.speak(line);
       if (!context.attention.pipOpen) {
         deps.notifications.send(
@@ -433,7 +437,7 @@ export function createSessionMachine(deps: SessionDeps) {
         if (context.settings.speaksAloud) deps.voice.speak(outputOf<string>(event));
       },
       prepareNudgeAudio: ({ context }) => {
-        const lines = context.settings.conversation ? ALL_NUDGE_LINES : ALL_QUIET_NUDGE_LINES;
+        const lines = context.settings.conversation ? ALL_NUDGE_LINES : [...ALL_QUIET_NUDGE_LINES];
         void Promise.resolve(deps.voice.prepareNudgeLines(lines)).catch(() => undefined);
       },
       createSessionIdentity: enqueueActions(({ context, enqueue }) => {
@@ -632,7 +636,7 @@ export function createSessionMachine(deps: SessionDeps) {
           mode: context.mode,
           config: context.config,
         });
-        playNudgeEffects(context, update.effects);
+        playNudgeEffects(context, update.effects, update.watch);
         enqueue.assign({ watch: update.watch, log: update.log });
       }),
       beginIdle: enqueueActions(({ context, enqueue }) => {
@@ -642,7 +646,7 @@ export function createSessionMachine(deps: SessionDeps) {
           now: deps.now(),
           mode: context.mode,
         });
-        playNudgeEffects(context, update.effects);
+        playNudgeEffects(context, update.effects, update.watch);
         enqueue.assign({ watch: update.watch, log: update.log });
       }),
       repeatIdle: enqueueActions(({ context, enqueue }) => {
@@ -652,7 +656,7 @@ export function createSessionMachine(deps: SessionDeps) {
           now: deps.now(),
           mode: context.mode,
         });
-        playNudgeEffects(context, update.effects);
+        playNudgeEffects(context, update.effects, update.watch);
         enqueue.assign({ watch: update.watch, log: update.log });
       }),
       leaveIdleAndHandleFrame: enqueueActions(({ context, event: rawEvent, enqueue }) => {
@@ -672,7 +676,7 @@ export function createSessionMachine(deps: SessionDeps) {
           mode: context.mode,
           config: context.config,
         });
-        playNudgeEffects(context, update.effects);
+        playNudgeEffects(context, update.effects, update.watch);
         enqueue.assign({ watch: update.watch, log: update.log });
       }),
       notifyTimeUpIfUnattended: ({ context }) => {

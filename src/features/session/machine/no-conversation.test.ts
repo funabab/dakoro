@@ -8,7 +8,14 @@ import {
   settle,
 } from "#test/session-harness";
 
-import { CLOUD_LIMIT_LINE, NUDGE_LINES, nudgeLine, QUIET_NUDGE_LINES } from "./messages";
+import {
+  ALL_QUIET_NUDGE_LINES,
+  CLOUD_LIMIT_LINE,
+  NUDGE_LINES,
+  nudgeLine,
+  nudgeTurn,
+  QUIET_NUDGE_LINES,
+} from "./messages";
 
 const MINUTE = 60_000;
 const QUIET = { conversation: false, autoOpenPip: false };
@@ -100,9 +107,7 @@ describe("nudges without a conversation", () => {
   it("say what Buddy noticed and offer the way out, with no question", async () => {
     const session = createTestSession({ settings: { ...QUIET, speaksAloud: true } });
     await beginSession(session, { mode: "locked-in" });
-    expect(session.spies.prepareNudgeLines).toHaveBeenLastCalledWith(
-      Object.values(QUIET_NUDGE_LINES),
-    );
+    expect(session.spies.prepareNudgeLines).toHaveBeenLastCalledWith([...ALL_QUIET_NUDGE_LINES]);
 
     for (let frame = 0; frame < 6; frame += 1) {
       session.clock.increment(15_000);
@@ -111,7 +116,7 @@ describe("nudges without a conversation", () => {
     }
 
     expect(session.actor.getSnapshot().context.watch.nudge).toBe("off-task");
-    const line = QUIET_NUDGE_LINES["off-task"];
+    const line = QUIET_NUDGE_LINES["off-task"][0] ?? "";
     expect(line).not.toContain("?");
     expect(session.spies.speak).toHaveBeenCalledWith(line);
     expect(session.spies.speak).not.toHaveBeenCalledWith(NUDGE_LINES["off-task"]);
@@ -125,8 +130,28 @@ describe("nudges without a conversation", () => {
   it("are the usual questions on a device with Gemini Nano", () => {
     expect(nudgeLine("off-task", true)).toBe(NUDGE_LINES["off-task"]);
     expect(nudgeLine("idle", true)).toBe(NUDGE_LINES.idle);
-    expect(nudgeLine("idle", false)).toBe(QUIET_NUDGE_LINES.idle);
-    for (const line of Object.values(QUIET_NUDGE_LINES)) expect(line).toMatch(/^I noticed/);
+    expect(nudgeLine("idle", false)).toBe(QUIET_NUDGE_LINES.idle[0]);
+    expect(ALL_QUIET_NUDGE_LINES).toHaveLength(6);
+    for (const line of ALL_QUIET_NUDGE_LINES) {
+      expect(line).toMatch(/^I noticed/);
+      expect(line).toMatch(/or end here\.$/);
+      expect(line).not.toContain("?");
+    }
+  });
+
+  it("vary from one stretch to the next, and hold still while one is up", () => {
+    const first = { offTaskNudges: 1, offTaskStreakNudges: 1, idleNudges: 0, idleStreakNudges: 0 };
+    const repeated = { ...first, offTaskNudges: 3, offTaskStreakNudges: 3 };
+    const second = { offTaskNudges: 4, offTaskStreakNudges: 1, idleNudges: 0, idleStreakNudges: 0 };
+    expect(nudgeTurn(first)).toBe(0);
+    // Repeats inside one stretch are for the judge only: the words don't flip.
+    expect(nudgeTurn(repeated)).toBe(0);
+    expect(nudgeTurn(second)).toBe(3);
+    const said = [0, 1, 2, 3].map((turn) => nudgeLine("off-task", false, turn));
+    expect(new Set(said.slice(0, 3)).size).toBe(3);
+    expect(said[3]).toBe(said[0]);
+    // A device with Nano keeps its one question whatever the turn.
+    expect(nudgeLine("off-task", true, 2)).toBe(NUDGE_LINES["off-task"]);
   });
 });
 
