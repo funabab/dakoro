@@ -24,6 +24,80 @@ const RECORDS = [
   "users/alice/routineState/main",
 ];
 
+const schedule = {
+  rule: "FREQ=WEEKLY;BYDAY=MO,TH",
+  start: "2026-11-30",
+  time: "07:00",
+  timeZone: "Europe/Berlin",
+};
+
+type RulesDb = ReturnType<ReturnType<RulesTestEnvironment["authenticatedContext"]>["firestore"]>;
+
+/**
+ * The four writes that create a new record, with the payloads the app writes.
+ * The session start claims the one-session slot in the same batch. Returned as
+ * thunks so a test can run them with `assertSucceeds` and `assertFails`.
+ */
+function newRecordWrites(
+  db: RulesDb,
+  userId: string,
+  ids: { session: string; routine: string; activity: string },
+): Array<() => Promise<void>> {
+  const start = writeBatch(db);
+  start.set(doc(db, `users/${userId}/sessions/${ids.session}`), {
+    id: ids.session,
+    goal: "finish lesson 4",
+    keyNames: ["lesson 4"],
+    place: "on-screen",
+    mode: "focused",
+    durationMinutes: 25,
+    routineOccurrenceId: null,
+    planGiven: true,
+    status: "active",
+    startedAt: serverTimestamp(),
+    heartbeatAt: serverTimestamp(),
+  });
+  start.set(doc(db, `users/${userId}/sessionState/current`), {
+    sessionId: ids.session,
+    heartbeatAt: serverTimestamp(),
+  });
+
+  return [
+    () => start.commit(),
+    () =>
+      setDoc(doc(db, `users/${userId}/routines/${ids.routine}`), {
+        id: ids.routine,
+        name: "Morning reading",
+        goal: "Read one chapter",
+        where: "on-screen",
+        mode: "focused",
+        minutes: 25,
+        keyNames: ["book"],
+        schedule,
+        createdAt: serverTimestamp(),
+        updatedAt: null,
+        deletedAt: null,
+        pinned: null,
+      }),
+    () =>
+      setDoc(doc(db, `users/${userId}/activity/${ids.activity}`), {
+        kind: "award",
+        at: serverTimestamp(),
+        awardId: "meet-buddy",
+        tier: null,
+        change: "earned",
+      }),
+    () =>
+      setDoc(doc(db, `users/${userId}/awards/meet-buddy`), {
+        id: "meet-buddy",
+        tier: null,
+        progress: 0,
+        earnedAt: null,
+        seenAt: null,
+      }),
+  ];
+}
+
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: process.env.GCLOUD_PROJECT || "demo-dakoro",
@@ -103,6 +177,50 @@ describe("account deletion", () => {
   it("still allows an ordinary update before the mark", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await assertSucceeds(updateDoc(doc(db, "users/alice"), { timeZone: "Europe/Berlin" }));
+  });
+
+  it("refuses every new record once the account is marked for deletion", async () => {
+    // A live listener's late write must not leave one orphaned document under
+    // the deleted user. The same writes pass for a clean account, so only the
+    // mark can be refusing them here.
+    const clean = testEnv.authenticatedContext("dave").firestore();
+    await assertSucceeds(
+      setDoc(doc(clean, "users/dave"), {
+        timeZone: "Europe/Berlin",
+        createdAt: serverTimestamp(),
+      }),
+    );
+    for (const write of newRecordWrites(clean, "dave", {
+      session: "s1",
+      routine: "r1",
+      activity: "award",
+    })) {
+      await assertSucceeds(write());
+    }
+
+    const db = testEnv.authenticatedContext("alice").firestore();
+    await assertSucceeds(updateDoc(doc(db, "users/alice"), { deletingAt: serverTimestamp() }));
+    for (const write of newRecordWrites(db, "alice", {
+      session: "s9",
+      routine: "r9",
+      activity: "late",
+    })) {
+      await assertFails(write());
+    }
+  });
+
+  it("refuses a late last-visit stamp, even after the document is deleted", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const lastVisit = doc(db, "users/alice/routineState/main");
+
+    await assertSucceeds(setDoc(lastVisit, { lastVisitAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db, "users/alice"), { deletingAt: serverTimestamp() }));
+
+    await assertFails(setDoc(lastVisit, { lastVisitAt: serverTimestamp() }));
+    // Deleting the document is part of the account deletion; creating it
+    // again afterwards is still a late write and is refused.
+    await assertSucceeds(deleteDoc(lastVisit));
+    await assertFails(setDoc(lastVisit, { lastVisitAt: serverTimestamp() }));
   });
 
   it("lets a marked account delete a full batch of log entries", async () => {

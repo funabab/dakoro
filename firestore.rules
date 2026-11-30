@@ -36,7 +36,9 @@ service cloud.firestore {
     // The marker is written with the server's time, and only then may the
     // otherwise create-only records be deleted; a normal client can never
     // clear the log. The user record itself is deleted last, because the
-    // subcollection rules need the marker to still exist.
+    // subcollection rules need the marker to still exist. Every create is also
+    // refused while the marker is set: a late write from a live listener would
+    // otherwise leave one orphaned document under the deleted user.
     function isDeleting(userId) {
       return exists(/databases/$(database)/documents/users/$(userId))
         && get(/databases/$(database)/documents/users/$(userId))
@@ -677,6 +679,7 @@ service cloud.firestore {
     match /users/{userId}/sessionState/current {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
         && isSessionId(request.resource.data.sessionId)
         && request.resource.data.heartbeatAt == request.time
@@ -717,6 +720,7 @@ service cloud.firestore {
     match /users/{userId}/sessions/{sessionId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && isStartRecord(request.resource.data)
         && request.resource.data.id == sessionId
         && claimsSlot(userId, sessionId);
@@ -734,6 +738,7 @@ service cloud.firestore {
     match /users/{userId}/routines/{routineId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && isRoutineDocument(request.resource.data)
         && request.resource.data.id == routineId
         && request.resource.data.createdAt == request.time
@@ -777,6 +782,7 @@ service cloud.firestore {
     match /users/{userId}/activity/{entryId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && isActivityEntry(userId, request.resource.data);
       allow update: if false;
       allow delete: if isOwner(userId) && isDeleting(userId);
@@ -790,6 +796,7 @@ service cloud.firestore {
     match /users/{userId}/awards/{awardId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && isValidNewAward(awardId, request.resource.data);
       allow update: if isOwner(userId)
         && isValidAwardUpdate(awardId, request.resource.data, resource.data);
@@ -798,9 +805,12 @@ service cloud.firestore {
 
     // When the app last looked for missed occurrences (PRD 9.11). Only the
     // server's time is kept, so being away cannot be faked into a shorter gap.
+    // A write after the account is marked for deletion is refused: this stamp
+    // is the likeliest late write, and it must not leave a document behind.
     match /users/{userId}/routineState/main {
       allow read: if isOwner(userId);
       allow create, update: if isOwner(userId)
+        && !isDeleting(userId)
         && request.resource.data.keys().hasOnly(['lastVisitAt'])
         && request.resource.data.lastVisitAt == request.time;
       allow delete: if isOwner(userId) && isDeleting(userId);
