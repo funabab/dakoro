@@ -20,9 +20,9 @@ import { getNavScroll, INITIAL_NAV_SCROLL, NAV_SCROLL_LOCK_EVENT } from "./nav-s
 const MENU_ID = "dakoro-site-menu";
 const HACKATHON_URL = "#";
 const NAV_LINKS = [
-  { href: "#how", label: "How it works", caption: "A work session", art: "step-2-work" },
-  { href: "#privacy", label: "Privacy", caption: "Nobody else does", art: "privacy" },
-  { href: "#faq", label: "FAQ", caption: "Questions, answered", art: "eri-think" },
+  { href: "#how", label: "How it works", art: "step-2-work" },
+  { href: "#privacy", label: "Privacy", art: "privacy" },
+  { href: "#faq", label: "FAQ", art: "eri-think" },
 ] as const;
 
 type SectionHref = (typeof NAV_LINKS)[number]["href"];
@@ -154,13 +154,6 @@ function PreviewArt({ active }: { active: SectionHref }) {
           );
         })}
       </div>
-      <figcaption className="nav-art-caption">
-        {NAV_LINKS.map(({ caption, href }) => (
-          <span data-active={href === active} key={href}>
-            {caption}
-          </span>
-        ))}
-      </figcaption>
     </figure>
   );
 }
@@ -228,17 +221,7 @@ function NavMenu({
                         if (event.pointerType === "mouse") setPreview(href);
                       }}
                     >
-                      <span className="nav-menu-type">
-                        {label}
-                        <svg
-                          aria-hidden="true"
-                          className="nav-menu-pencil"
-                          viewBox="0 0 240 12"
-                          preserveAspectRatio="none"
-                        >
-                          <path d="M2 9C40 3 73 4 104 6s67 1 134-3M39 10c37-3 62-2 94-1" />
-                        </svg>
-                      </span>
+                      {label}
                       <span aria-hidden="true" className="nav-menu-arrow">
                         <ArrowIcon />
                       </span>
