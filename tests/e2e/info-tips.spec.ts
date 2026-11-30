@@ -67,7 +67,7 @@ for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
 ] as const) {
-  test(`info tips sit centred on their labels at ${viewport.width}`, async ({ page }) => {
+  test(`@landing info tips sit centred on their labels at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
 
     // Buddy setup: the name field's label and the picker's label.
@@ -159,7 +159,7 @@ for (const scheme of ["light", "dark"] as const) {
     { width: 1440, height: 900 },
     { width: 390, height: 844 },
   ] as const) {
-    test(`info tips paint above their overlay at ${viewport.width}, ${scheme}`, async ({
+    test(`@landing info tips paint above their overlay at ${viewport.width}, ${scheme}`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport);
@@ -219,7 +219,9 @@ for (const scheme of ["light", "dark"] as const) {
 test.describe("composer tip on touch", () => {
   test.use({ hasTouch: true });
 
-  test("the single chip tip opens on tap and covers all three settings", async ({ page }) => {
+  test("@landing the single chip tip opens on tap and covers all three settings", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoApp(page, "all-ok");
     await page.getByRole("button", { name: "Continue" }).click();

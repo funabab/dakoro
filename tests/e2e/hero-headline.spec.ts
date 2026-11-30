@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
  * breakpoint.
  */
 for (const width of [390, 767, 768, 1024, 1440]) {
-  test(`exactly one hero headline variant is visible at ${width}px`, async ({ page }) => {
+  test(`@landing exactly one hero headline variant is visible at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await expect(page.locator(".hero")).toHaveAttribute("data-measured", "true");

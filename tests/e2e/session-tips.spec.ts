@@ -127,14 +127,16 @@ for (const viewport of [
   { width: 390, height: 844 },
 ] as const) {
   for (const scheme of ["light", "dark"] as const) {
-    test.describe(`session info tips at ${viewport.width}, ${scheme}`, () => {
+    test.describe(`@session session info tips at ${viewport.width}, ${scheme}`, () => {
       test.use({
         viewport,
         colorScheme: scheme,
         hasTouch: viewport.width === 390,
       });
 
-      test("centred on their labels and painted on top through the flow", async ({ page }) => {
+      test("@session centred on their labels and painted on top through the flow", async ({
+        page,
+      }) => {
         const touch = viewport.width === 390;
         await signIn(page, "default");
         await startSession(page, {
@@ -238,10 +240,10 @@ for (const viewport of [
     });
   }
 
-  test.describe(`session tips on a wrong share at ${viewport.width}`, () => {
+  test.describe(`@session session tips on a wrong share at ${viewport.width}`, () => {
     test.use({ viewport, hasTouch: viewport.width === 390 });
 
-    test("the share tip stays centred and on top beside Share again", async ({ page }) => {
+    test("@session the share tip stays centred and on top beside Share again", async ({ page }) => {
       await signIn(page, "wrong-surface");
       await startSession(page, { scenario: "wrong-surface", goal: "Pay the bill" });
       await page.getByRole("button", { name: "Skip" }).click();
