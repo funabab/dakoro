@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AWARDS, type AwardHistory, type AwardView } from "~/lib/progress";
 import { AchievementsPage } from "./AchievementsPage";
@@ -195,6 +195,25 @@ describe("the achievements page (PRD 9.14)", () => {
     const text = screen.getByRole("dialog").textContent ?? "";
     expect(text).toContain("Earned");
     expect(text).not.toContain("Not earned yet");
+  });
+
+  it("clears a linked detail when it closes and returns focus to the title", async () => {
+    const onAwardClosed = vi.fn();
+    render(
+      <AchievementsPage
+        awards={earned}
+        history={HISTORY}
+        initial="anchored"
+        onAwardClosed={onAwardClosed}
+        onRetry={() => {}}
+        status="ready"
+      />,
+    );
+    fireEvent.click(screen.getByText("Close"));
+    expect(onAwardClosed).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+    });
   });
 
   it("marks awards that just arrived", () => {

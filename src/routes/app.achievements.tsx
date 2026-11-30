@@ -22,5 +22,18 @@ export const Route = createFileRoute("/app/achievements")({
 
 function AchievementsRoute() {
   const search = Route.useSearch();
-  return <AchievementsScreen award={search.award} fresh={search.fresh} />;
+  const navigate = Route.useNavigate();
+  return (
+    <AchievementsScreen
+      award={search.award}
+      fresh={search.fresh}
+      onAwardClosed={() => {
+        if (search.award === undefined) return;
+        void navigate({
+          replace: true,
+          search: (previous) => ({ ...previous, award: undefined }),
+        });
+      }}
+    />
+  );
 }

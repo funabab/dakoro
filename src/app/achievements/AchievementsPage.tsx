@@ -1,5 +1,5 @@
 import { Button, Chip, Spinner } from "@heroui/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AWARD_SETS,
   AWARDS,
@@ -70,6 +70,7 @@ export function AchievementsPage({
   status,
   fresh = [],
   initial,
+  onAwardClosed,
   onRetry,
 }: {
   awards: readonly AwardView[];
@@ -79,9 +80,12 @@ export function AchievementsPage({
   fresh?: readonly string[];
   /** Open on this award's detail (links from the activity log). */
   initial?: string;
+  /** The linked detail closed: clear its link from the URL. */
+  onAwardClosed?: () => void;
   onRetry: () => void;
 }) {
   const [openId, setOpenId] = useState<string | undefined>(initial);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (initial) setOpenId(initial);
   }, [initial]);
@@ -94,7 +98,7 @@ export function AchievementsPage({
   return (
     <section aria-labelledby="ach-title" className="page ach">
       <header className="page__head">
-        <h1 className="page__title" id="ach-title" tabIndex={-1}>
+        <h1 className="page__title" id="ach-title" ref={titleRef} tabIndex={-1}>
           Achievements
           <InfoTip content={ACHIEVEMENT_TIPS.achievements} label="Achievements" />
         </h1>
@@ -167,7 +171,13 @@ export function AchievementsPage({
         award={openDef}
         history={history}
         onOpenChange={(isOpen) => {
-          if (!isOpen) setOpenId(undefined);
+          if (isOpen) return;
+          setOpenId(undefined);
+          if (!initial) return;
+          onAwardClosed?.();
+          // A deep-linked detail has no trigger to return to. Wait out the
+          // dialog's 100ms exit, whose focus trap would pull focus back.
+          window.setTimeout(() => titleRef.current?.focus(), 150);
         }}
         view={openView}
       />
