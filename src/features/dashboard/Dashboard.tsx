@@ -40,6 +40,7 @@ export function Dashboard({
   maxMinutes = 180,
   busy = false,
   running,
+  onEndRunning,
   example,
   composerRef,
   asking = false,
@@ -71,6 +72,8 @@ export function Dashboard({
   busy?: boolean;
   /** The goal of a session already running elsewhere (PRD 9.4). */
   running?: string;
+  /** Ends that session from the dashboard (PRD 9.7). */
+  onEndRunning?: () => Promise<void>;
   /** Fix the placeholder's goal example (previews, tests). */
   example?: string;
   /** Lets other parts of the page focus the composer. */
@@ -194,8 +197,11 @@ export function Dashboard({
     >
       <div className="dash__top">
         <span className="dash__mark">
-          <img alt="Dakoro" className="app-mark-light" height={32} src={lockupLight} width={125} />
-          <img alt="Dakoro" className="app-mark-dark" height={32} src={lockupDark} width={125} />
+          {/* The row is full width; only the mark itself is the link home. */}
+          <a aria-label="Dakoro home" href="/">
+            <img alt="" className="app-mark-light" height={32} src={lockupLight} width={125} />
+            <img alt="" className="app-mark-dark" height={32} src={lockupDark} width={125} />
+          </a>
         </span>
         <nav aria-label="Jump to" className="dash__jumps">
           <Button onPress={jumpToCheckIns} size="sm" variant="ghost">
@@ -276,6 +282,7 @@ export function Dashboard({
             if (next.goal !== "" && draft.goal === "") onSetupOpen?.();
             setDraft(next);
           }}
+          onEndRunning={onEndRunning}
           onStart={(session) => onStart?.(session)}
           running={running}
         />

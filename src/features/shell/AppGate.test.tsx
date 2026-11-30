@@ -703,6 +703,22 @@ describe("the account's settings in the gate (PRD 9.15)", () => {
     expect(screen.getByTestId("voice-input")).toHaveTextContent("off");
   });
 
+  it("leaves the voice step out for an account that skipped Buddy's voice", async () => {
+    signInAs("alice");
+    renderSettings({
+      checks: checks({ missingSteps: async () => ["voice-download"] }),
+      readAccount: async () => account({ settings: { speaksAloud: false } }),
+    });
+    // The model is missing in this browser, but a Skip turned speech off.
+    await expectStep('{"kind":"dashboard"}');
+  });
+
+  it("still shows the voice step to an account whose Buddy speaks aloud", async () => {
+    signInAs("alice");
+    renderSettings({ checks: checks({ missingSteps: async () => ["voice-download"] }) });
+    await expectStep('{"kind":"onboarding","step":"voice-download"}');
+  });
+
   it("still shows the speech step to an account that wants voice input", async () => {
     signInAs("alice");
     renderSettings({ checks: checks({ missingSteps: async () => ["speech"] }) });

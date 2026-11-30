@@ -23,7 +23,18 @@ export const REDACTED_KINDS_TIP =
  * say what stays, what goes, what redaction can't remove and what Buddy
  * therefore doesn't do, in the order a person would ask.
  */
-export function CloudNoticeStep({ onAcknowledge }: { onAcknowledge?: () => void }) {
+export function CloudNoticeStep({
+  onAcknowledge,
+  chosen = false,
+}: {
+  onAcknowledge?: () => void;
+  /**
+   * Gemini Nano could run here, but its download was skipped in this browser
+   * (by this person or another account): the first line must not say the
+   * browser can't run it.
+   */
+  chosen?: boolean;
+}) {
   return (
     <OnboardingFrame>
       <StepColumn
@@ -34,33 +45,47 @@ export function CloudNoticeStep({ onAcknowledge }: { onAcknowledge?: () => void 
           </Button>
         }
         eri="think"
-        line="This browser can't run Chrome's built-in AI, so Buddy checks your screen a different way."
+        line={
+          chosen
+            ? "Gemini Nano isn't set up in this browser, so Buddy checks your screen a different way."
+            : "This browser can't run Chrome's built-in AI, so Buddy checks your screen a different way."
+        }
         title="How Buddy reads your screen here"
         titleId="cloud-notice-title"
       >
-        <ul className="icon-rows">
-          <Row icon={ComputerIcon} title="Your screen stays on this computer">
-            The words on it are read here. No picture of your screen is ever sent.
-          </Row>
-          <Row
-            icon={CloudUploadIcon}
-            tip={REDACTED_KINDS_TIP}
-            tipLabel="What is taken out"
-            title="The words go to Google's Gemini, as text"
-          >
-            Private details Dakoro can spot are taken out first. The rest is sent to check
-            you&apos;re on task.
-          </Row>
-          <Row icon={ViewOffSlashIcon} title="Some things can't be taken out">
-            What you&apos;re reading or writing, amounts, and names Dakoro doesn&apos;t recognise
-            are sent as they appear.
-          </Row>
-          <Row icon={UserIcon} title="Buddy doesn't chat here">
-            Nothing you say or type to Buddy is sent, so Buddy won&apos;t ask about your plan.
-          </Row>
-        </ul>
+        <CloudNoticeRows />
       </StepColumn>
     </OnboardingFrame>
+  );
+}
+
+/**
+ * The four facts of the notice. The Skip on the Gemini Nano download shows
+ * the same ones in its dialog, so the two can never say different things.
+ */
+export function CloudNoticeRows() {
+  return (
+    <ul className="icon-rows">
+      <Row icon={ComputerIcon} title="Your screen stays on this computer">
+        The words on it are read here. No picture of your screen is ever sent.
+      </Row>
+      <Row
+        icon={CloudUploadIcon}
+        tip={REDACTED_KINDS_TIP}
+        tipLabel="What is taken out"
+        title="The words go to Google's Gemini, as text"
+      >
+        Private details Dakoro can spot are taken out first. The rest is sent to check you&apos;re
+        on task.
+      </Row>
+      <Row icon={ViewOffSlashIcon} title="Some things can't be taken out">
+        What you&apos;re reading or writing, amounts, and names Dakoro doesn&apos;t recognise are
+        sent as they appear.
+      </Row>
+      <Row icon={UserIcon} title="Buddy doesn't chat here">
+        Nothing you say or type to Buddy is sent, so Buddy won&apos;t ask about your plan.
+      </Row>
+    </ul>
   );
 }
 

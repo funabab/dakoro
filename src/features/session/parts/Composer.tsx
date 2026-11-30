@@ -129,7 +129,9 @@ export function Composer({
             </Button>
           ) : null}
           {onEnd ? (
-            <Button onPress={onEnd} size="sm" variant="ghost">
+            // Outlined, so the way out reads as a button and not as part of
+            // the question's small print (owner, 2026-11-30).
+            <Button onPress={onEnd} size="sm" variant="secondary">
               End
             </Button>
           ) : null}

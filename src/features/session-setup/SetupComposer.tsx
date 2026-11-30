@@ -1,6 +1,8 @@
+import { Button } from "@heroui/react";
 import { HourglassIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { Ref } from "react";
+import { type Ref, useState } from "react";
+import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { InfoTip } from "../../shared/InfoTip";
 import { Composer } from "../dashboard/Composer";
 import type { SessionSetup } from "../dashboard/types";
@@ -30,6 +32,7 @@ export function SetupComposer({
   offline = false,
   busy = false,
   running,
+  onEndRunning,
   example,
   inputRef,
   onStart,
@@ -43,6 +46,11 @@ export function SetupComposer({
   busy?: boolean;
   /** The goal of a session running in another tab or on another device. */
   running?: string;
+  /**
+   * Ends that session from here. Given, the composer offers "End session"
+   * and asks before doing it; a rejection is said in the same dialog.
+   */
+  onEndRunning?: () => Promise<void>;
   /** Fix the placeholder's goal example (previews, tests); random otherwise. */
   example?: string;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -52,23 +60,74 @@ export function SetupComposer({
   const { names, preparing, limited, setNames } = useKeyNames(draft.goal);
   const onDevice = draft.where === "device";
   const set = (change: Partial<SetupDraft>) => onDraftChange({ ...draft, ...change });
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [endError, setEndError] = useState<string>();
 
   if (running) {
     return (
-      <Composer
-        disabled
-        label="What are you trying to get done?"
-        onChange={() => {}}
-        onSubmit={() => {}}
-        placeholder="A session is in progress"
-        tools={
-          <p className="setup-running">
-            <HugeiconsIcon aria-hidden="true" icon={HourglassIcon} size={16} strokeWidth={1.9} />
-            <span>{running}</span>
-          </p>
-        }
-        value=""
-      />
+      <>
+        <Composer
+          disabled
+          label="What are you trying to get done?"
+          onChange={() => {}}
+          onSubmit={() => {}}
+          placeholder="A session is in progress"
+          tools={
+            <>
+              <p className="setup-running">
+                <HugeiconsIcon
+                  aria-hidden="true"
+                  icon={HourglassIcon}
+                  size={16}
+                  strokeWidth={1.9}
+                />
+                <span>{running}</span>
+              </p>
+              {onEndRunning ? (
+                <Button
+                  isDisabled={offline}
+                  onPress={() => {
+                    setEndError(undefined);
+                    setConfirmingEnd(true);
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  End session
+                </Button>
+              ) : null}
+            </>
+          }
+          value=""
+        />
+        <ConfirmDialog
+          busy={ending}
+          confirm="End session"
+          error={endError}
+          isOpen={confirmingEnd}
+          onConfirm={() => {
+            if (!onEndRunning) return;
+            setEnding(true);
+            onEndRunning().then(
+              () => {
+                setEnding(false);
+                setConfirmingEnd(false);
+              },
+              (error: unknown) => {
+                console.error("Dakoro couldn't end the session.", error);
+                setEnding(false);
+                setEndError("Couldn't end it. Check your connection and try again.");
+              },
+            );
+          }}
+          onOpenChange={setConfirmingEnd}
+          title="End the session in progress?"
+        >
+          It ends now, wherever it is open, and is saved as Interrupted: it counts neither for nor
+          against you.
+        </ConfirmDialog>
+      </>
     );
   }
 

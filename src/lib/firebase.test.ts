@@ -39,7 +39,11 @@ vi.mock("firebase/ai", () => ({
   getAI: vi.fn(() => ({ name: "ai" })),
   GoogleAIBackend: class {},
   getGenerativeModel: mocks.getGenerativeModel,
-  InferenceMode: { ONLY_IN_CLOUD: "only_in_cloud", ONLY_ON_DEVICE: "only_on_device" },
+  InferenceMode: {
+    ONLY_IN_CLOUD: "only_in_cloud",
+    ONLY_ON_DEVICE: "only_on_device",
+    PREFER_IN_CLOUD: "prefer_in_cloud",
+  },
 }));
 vi.mock("~/config/runtime", () => ({
   env: {
@@ -226,20 +230,26 @@ describe("clearFirestoreAccountCache", () => {
 });
 
 describe("the cloud judge's model (PRD 9.7)", () => {
-  it("asks only the cloud, for the configured model, with settings that never vary", async () => {
+  it("prefers the cloud, for the configured model, with Nano as the stand-in", async () => {
     const { getJudgeModel } = await import("./firebase");
+    const { JUDGE_CONSTRAINT, nanoSessionOptions } = await import("./session/nano");
 
     await getJudgeModel();
 
     expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(1);
     const params = mocks.getGenerativeModel.mock.calls[0]?.[1];
     expect(params).toEqual({
-      mode: "only_in_cloud",
+      mode: "prefer_in_cloud",
       // With a hybrid mode the SDK reads the model and the generation
       // settings from here only; at the top level they would be ignored.
       inCloudParams: {
         model: "gemini-3.5-flash-lite",
         generationConfig: { temperature: 0, topP: 0.1, topK: 1, candidateCount: 1 },
+      },
+      // The same session options and answer shape as the app's Nano client.
+      onDeviceParams: {
+        createOptions: nanoSessionOptions(),
+        promptOptions: { responseConstraint: JUDGE_CONSTRAINT },
       },
     });
   });

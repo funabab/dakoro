@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakePromptApi, createFakeSpeech, createFakeVoiceModel } from "#test/device-fakes";
@@ -240,6 +240,54 @@ describe("ModelDownloadStep: Gemini Nano", () => {
   });
 });
 
+describe("ModelDownloadStep: Skip (PRD 9.1, every step can be skipped)", () => {
+  it("offers Skip beside Download and again after a failure, never while downloading", async () => {
+    const user = userEvent.setup();
+    const onSkip = vi.fn();
+    let fail: (reason: Error) => void = () => undefined;
+    const download: DeviceDownload = () =>
+      new Promise<void>((_resolve, reject) => {
+        fail = reject;
+      });
+
+    render(
+      <ModelDownloadStep download={download} model="voice" onComplete={vi.fn()} onSkip={onSkip} />,
+    );
+    expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
+
+    fail(new Error("offline"));
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(onSkip).toHaveBeenCalledOnce();
+  });
+
+  it("has no Skip where the step can't be left out", () => {
+    render(<ModelDownloadStep download={vi.fn()} model="reader" onComplete={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the step tracker", () => {
+  it("ticks only steps the user has reached, never one further on", () => {
+    // Speech is already settled (this browser can't recognise speech, say),
+    // and the Gemini Nano download before this one is done.
+    render(
+      <ModelDownloadStep
+        done={["nano-download", "speech"]}
+        download={vi.fn()}
+        model="voice"
+        onComplete={vi.fn()}
+      />,
+    );
+    const steps = within(screen.getByRole("navigation", { name: "Setup progress" }));
+    expect(steps.getByText("Gemini Nano").closest("li")).toHaveAttribute("data-state", "done");
+    expect(steps.getByText("Voice").closest("li")).toHaveAttribute("data-state", "current");
+    expect(steps.getByText("Speech").closest("li")).toHaveAttribute("data-state", "todo");
+  });
+});
+
 describe("ModelDownloadStep: Buddy's voice", () => {
   it("downloads on the click and continues when done", async () => {
     const user = userEvent.setup();
@@ -319,6 +367,21 @@ describe("SpeechStep", () => {
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(onComplete).toHaveBeenCalledOnce();
+  });
+
+  it("skips without trying and turns voice input off on the account", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn();
+    const onChoice = vi.fn();
+    const install = vi.fn(async () => true);
+
+    render(<SpeechStep install={install} onChoice={onChoice} onComplete={onComplete} />);
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+
+    expect(install).not.toHaveBeenCalled();
+    expect(onComplete).toHaveBeenCalledOnce();
+    expect(isVoiceInputOff()).toBe(true);
+    expect(onChoice).toHaveBeenCalledExactlyOnceWith("off");
   });
 
   it("skips after a failed install and turns voice input off on the account", async () => {

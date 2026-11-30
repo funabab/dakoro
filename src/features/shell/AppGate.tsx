@@ -10,6 +10,12 @@ import {
   useState,
 } from "react";
 import { acknowledgeCloudNotice, isCloudNoticeAcknowledged } from "~/lib/device/cloud-notice";
+import {
+  chooseCloudReaderHere,
+  forgetReaderChoiceHere,
+  isCloudReaderChosen,
+  setAccountReaderChoice,
+} from "~/lib/device/reader-choice";
 import { setReaderRoute } from "~/lib/models/route";
 import type { ZoneChange } from "~/lib/progress/dates";
 import { zoneAt } from "~/lib/progress/dates";
@@ -17,6 +23,7 @@ import { appClock } from "../../lib/clock";
 import { useOnline } from "../../shared/hooks/useOnline";
 import { type AuthContextValue, useAuth } from "../auth/AuthProvider";
 import type { BuddyProfile } from "../auth/buddy-profile";
+import { reloadApp } from "../auth/reload";
 import {
   changeTimeZone as changeStoredTimeZone,
   detectTimeZone,
@@ -55,6 +62,7 @@ import { useAppOpen } from "./app-open";
 import { useModelLoading } from "./model-status";
 import { APP_NAV, type ShellUser } from "./nav";
 import { Splash } from "./Splash";
+import { setSetupReturn, setupReturn } from "./setup-return";
 
 /** The signed-in destinations the shell may show; all share one gate step. */
 const APP_PAGE_PATHS: ReadonlySet<string> = new Set([
@@ -130,6 +138,12 @@ export interface AppGateValue {
   device: OnboardingDeviceActions;
   /** Marks a step done for this session; the device checks own the real state. */
   completeStep(step: OnboardingStepId): void;
+  /**
+   * Takes back a step that was skipped in this page, so the gate shows it
+   * again once the setting that kept it away is turned on (Settings sends
+   * the person back to a skipped step, PRD 9.15).
+   */
+  reopenStep(step: OnboardingStepId): void;
   /** Writes Buddy's profile to `users/{uid}` and completes the step. */
   saveBuddy(profile: BuddyProfile): Promise<void>;
   /**
@@ -137,6 +151,26 @@ export interface AppGateValue {
    * browser, and completes the step (PRD 9.1, a device without Gemini Nano).
    */
   acknowledgeCloudNotice(): void;
+  /**
+   * A Skip on the Gemini Nano download (PRD 9.1): the account uses the
+   * cloud reader from now on, in every browser. The caller has shown the
+   * cloud reader's notice and the person accepted it, so the notice step is
+   * not shown again in this browser.
+   */
+  skipNano(): void;
+  /**
+   * Whether the cloud reader is this account's choice, not the only route
+   * a browser has. Settings then offers to set Gemini Nano up, where the
+   * browser can run it.
+   */
+  cloudReaderChosen: boolean;
+  /**
+   * Undoes the Skip on the account, then reloads so nothing keeps using the
+   * reader it started with: the gate shows the Gemini Nano download, or
+   * just uses Gemini Nano if it is already here. Rejects, without
+   * reloading, when the change can't be saved.
+   */
+  setUpNano(): Promise<void>;
   /** Reads the device checks again without the splash (a model was downloaded). */
   recheck(): void;
   /** Whether this app open has reminded a guest to sign in (PRD 9.2). */
@@ -216,6 +250,13 @@ export function AppGateProvider({
   const [checking, setChecking] = useState(false);
   const uid = auth.user?.uid ?? null;
 
+  // A Skip on Gemini Nano made in this page belongs to the account that made it.
+  const choiceUid = useRef(uid);
+  if (choiceUid.current !== uid) {
+    choiceUid.current = uid;
+    forgetReaderChoiceHere();
+  }
+
   // `attempt` holds no value in the body: it exists to re-run this effect on retry.
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry trigger
   useEffect(() => {
@@ -223,11 +264,13 @@ export function AppGateProvider({
     // A retry keeps the resolved screen up (with its Check again button pending)
     // instead of flashing the splash, so the user never loses their place.
     setState((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
-    Promise.all([
-      checks.promptApi(),
-      checks.missingSteps(),
-      uid ? loadAccount(uid) : Promise.resolve(null),
-    ])
+    // The account comes first: whether it skipped Gemini Nano decides which
+    // reader the device checks answer for (PRD 9.1).
+    (uid ? loadAccount(uid) : Promise.resolve(null))
+      .then((account) => {
+        setAccountReaderChoice(account?.settings?.screenReader === "cloud");
+        return Promise.all([checks.promptApi(), checks.missingSteps(), account] as const);
+      })
       .then(([promptApi, deviceMissing, account]) => {
         if (cancelled) return;
         // Which reader this browser uses is decided here, before any screen
@@ -267,6 +310,18 @@ export function AppGateProvider({
       setCompleted((previous) => {
         const steps = previous.uid === uid ? previous.steps : NO_STEPS;
         return { uid, steps: new Set(steps).add(step) };
+      });
+    },
+    [uid],
+  );
+
+  const reopenStep = useCallback(
+    (step: OnboardingStepId) => {
+      setCompleted((previous) => {
+        if (previous.uid !== uid || !previous.steps.has(step)) return previous;
+        const steps = new Set(previous.steps);
+        steps.delete(step);
+        return { uid, steps };
       });
     },
     [uid],
@@ -351,6 +406,24 @@ export function AppGateProvider({
     [uid, storeSettings],
   );
 
+  const skipNano = useCallback(() => {
+    chooseCloudReaderHere();
+    if (uid) acknowledgeCloudNotice(uid);
+    void saveSettings({ screenReader: "cloud" })
+      .catch((error: unknown) => {
+        // The Skip still holds for this page; the next open offers the
+        // download again.
+        console.error("Dakoro couldn't save the choice to skip Gemini Nano.", error);
+      })
+      // The checks now answer for the cloud reader: its steps replace Nano's.
+      .then(() => setAttempt((count) => count + 1));
+  }, [uid, saveSettings]);
+
+  const setUpNano = useCallback(async () => {
+    await saveSettings({ screenReader: "auto" });
+    reloadApp();
+  }, [saveSettings]);
+
   const changeTimeZone = useCallback(
     async (zone: string) => {
       if (!uid) throw new Error("The time zone needs a signed-in account.");
@@ -406,11 +479,14 @@ export function AppGateProvider({
   const settings = ready ? ready.settings : DEFAULT_SETTINGS;
   // A Skip on the speech step is the account's choice (PRD 9.1 step 4): the
   // step stays away on every device until voice input is turned on again.
+  // A Skip on Buddy's voice is the same: it turns "Buddy speaks aloud" off,
+  // and the step stays away until that is turned on again in Settings.
   const missing = ready
     ? ready.missing.filter(
         (step) =>
           !sessionSteps.has(step) &&
           !(step === "speech" && settings.voiceInput === "off") &&
+          !(step === "voice-download" && !settings.speaksAloud) &&
           // The notice is acknowledged once per account in this browser.
           !(step === "cloud-notice" && isCloudNoticeAcknowledged(uid)),
       )
@@ -446,8 +522,12 @@ export function AppGateProvider({
         checking,
         device: checks,
         completeStep,
+        reopenStep,
         saveBuddy,
         acknowledgeCloudNotice: acknowledgeNotice,
+        skipNano,
+        cloudReaderChosen: isCloudReaderChosen(),
+        setUpNano,
         retryChecks,
       }}
     >
@@ -510,6 +590,13 @@ export function AppGate() {
     enabled: inApp && pathname !== "/app/session",
   });
 
+  // Back in the app with no step showing: a return to Settings that was
+  // never used (the step was left, not finished) must not fire later.
+  const onOnboarding = pathname.startsWith("/app/onboarding/");
+  useEffect(() => {
+    if (inApp && onStepPath && !onOnboarding) setSetupReturn(null);
+  }, [inApp, onStepPath, onOnboarding]);
+
   useEffect(() => {
     if (!expected || onStepPath) return;
     // A link from inside the app to a public page (the credits, the landing
@@ -518,12 +605,20 @@ export function AppGate() {
     if (!pathname.startsWith("/app")) return;
     const target = appPathTarget(expected);
     redirected.current = true;
+    // A step that Settings sent the person to leads back to Settings, to
+    // the section they left, once it is finished or skipped (PRD 9.15).
+    const back = target.to === "/app/dashboard" && onOnboarding ? setupReturn() : null;
+    if (back) {
+      setSetupReturn(null);
+      void navigate({ to: "/app/settings", search: { section: back }, replace: true });
+      return;
+    }
     if (target.to === "/app/onboarding/$step") {
       void navigate({ ...target, replace: true });
     } else {
       void navigate({ to: target.to, replace: true });
     }
-  }, [expected, onStepPath, pathname, navigate]);
+  }, [expected, onStepPath, onOnboarding, pathname, navigate]);
 
   // A gate redirect lands on an already-mounted screen, so focus would fall to
   // <body> and nothing would announce it. Once the URL settles and the target

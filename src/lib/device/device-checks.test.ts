@@ -14,27 +14,26 @@ function checks(options: Parameters<typeof createFakeDeviceChecks>[0] = {}) {
 }
 
 describe("createDeviceChecks", () => {
-  it("passes the Prompt API status through", async () => {
+  it("answers cloud, not the reason, when Nano cannot run", async () => {
     const promptApi = createFakePromptApi({
       status: { kind: "cannot-run", reasons: ["no disk"] },
     });
     const device = createDeviceChecks({ promptApi });
-    await expect(device.promptApi()).resolves.toEqual({
-      kind: "cannot-run",
-      reasons: ["no disk"],
-    });
+    await expect(device.promptApi()).resolves.toEqual({ kind: "cloud" });
   });
 
-  it("returns only the blocking Prompt API step when it is unsupported", async () => {
-    await expect(
-      checks({ promptApi: { status: { kind: "unsupported" } } }).missingSteps(),
-    ).resolves.toEqual(["prompt-api"]);
+  it("never returns the blocking step for a browser without the Prompt API", async () => {
+    const steps = await checks({ promptApi: { status: { kind: "unsupported" } } }).missingSteps();
+    expect(steps).not.toContain("prompt-api");
+    expect(steps[0]).toBe("cloud-notice");
   });
 
-  it("returns only the blocking Prompt API step when Nano cannot run", async () => {
-    await expect(
-      checks({ promptApi: { status: { kind: "cannot-run", reasons: [] } } }).missingSteps(),
-    ).resolves.toEqual(["prompt-api"]);
+  it("never returns the blocking step when Nano cannot run", async () => {
+    const steps = await checks({
+      promptApi: { status: { kind: "cannot-run", reasons: [] } },
+    }).missingSteps();
+    expect(steps).not.toContain("prompt-api");
+    expect(steps[0]).toBe("cloud-notice");
   });
 
   it("lists every missing device step in onboarding order", async () => {
@@ -139,8 +138,11 @@ describe("createDeviceChecks", () => {
   });
 
   it("works with the real adapters in a browser without the APIs", async () => {
-    // jsdom has neither LanguageModel, Cache API nor SpeechRecognition.
-    await expect(createDeviceChecks().missingSteps()).resolves.toEqual(["prompt-api"]);
+    // jsdom has neither LanguageModel, Cache API nor SpeechRecognition, and
+    // is no Chromium browser: it still gets the cloud reader's steps.
+    const steps = await createDeviceChecks().missingSteps();
+    expect(steps).not.toContain("prompt-api");
+    expect(steps.slice(0, 2)).toEqual(["cloud-notice", "reader-download"]);
   });
 });
 
@@ -203,14 +205,13 @@ describe("a browser without Gemini Nano", () => {
     download: vi.fn(async () => undefined),
   });
 
-  it("uses the cloud reader on desktop Chrome instead of being blocked", async () => {
+  it("uses the cloud reader instead of being blocked", async () => {
     for (const promptApi of [noNano, cannotRun]) {
       const device = createDeviceChecks({
         promptApi,
         voiceModel: createFakeVoiceModel({ ready: true }),
         speech: createFakeSpeech({ status: "ready" }),
         textReader: reader(false),
-        cloudReader: () => true,
       });
       await expect(device.promptApi()).resolves.toEqual({ kind: "cloud" });
       await expect(device.missingSteps()).resolves.toEqual(["cloud-notice", "reader-download"]);
@@ -223,7 +224,6 @@ describe("a browser without Gemini Nano", () => {
       voiceModel: createFakeVoiceModel({ ready: false }),
       speech: createFakeSpeech({ status: "missing" }),
       textReader: reader(true),
-      cloudReader: () => true,
     });
     await expect(device.missingSteps()).resolves.toEqual([
       "cloud-notice",
@@ -234,20 +234,23 @@ describe("a browser without Gemini Nano", () => {
 
   it("downloads the text reader through its adapter", async () => {
     const textReader = reader(false);
-    const device = createDeviceChecks({ promptApi: noNano, textReader, cloudReader: () => true });
+    const device = createDeviceChecks({ promptApi: noNano, textReader });
     const onProgress = vi.fn();
     await device.downloadTextReader(onProgress);
     expect(textReader.download).toHaveBeenCalledWith(onProgress, undefined);
   });
 
-  it("stays blocked anywhere that is not desktop Chrome", async () => {
+  it("uses the cloud reader on a device with Nano whose download was skipped", async () => {
     const device = createDeviceChecks({
-      promptApi: noNano,
+      promptApi: createFakePromptApi({ needsDownload: true }),
+      voiceModel: createFakeVoiceModel({ ready: true }),
+      speech: createFakeSpeech({ status: "ready" }),
       textReader: reader(false),
-      cloudReader: () => false,
+      cloudReaderChosen: () => true,
     });
-    await expect(device.promptApi()).resolves.toEqual({ kind: "unsupported" });
-    await expect(device.missingSteps()).resolves.toEqual(["prompt-api"]);
+    await expect(device.promptApi()).resolves.toEqual({ kind: "cloud" });
+    // The cloud reader's steps, and never Nano's download.
+    await expect(device.missingSteps()).resolves.toEqual(["cloud-notice", "reader-download"]);
   });
 
   it("leaves a device with Nano exactly as it was", async () => {
@@ -257,7 +260,6 @@ describe("a browser without Gemini Nano", () => {
       voiceModel: createFakeVoiceModel({ ready: true }),
       speech: createFakeSpeech({ status: "ready" }),
       textReader,
-      cloudReader: () => true,
     });
     await expect(device.promptApi()).resolves.toEqual({ kind: "ok", downloading: false });
     await expect(device.missingSteps()).resolves.toEqual(["nano-download"]);

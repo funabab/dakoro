@@ -294,6 +294,8 @@ export type SessionEvent =
   | { type: "DID_FINISH"; finished: boolean }
   | { type: "FINISHED_ANYWAY"; finishedAnyway: boolean }
   | { type: "WHAT_GOT_IN_THE_WAY"; answer: string }
+  /** Leaves "What got in the way?" unanswered and goes on to the next step. */
+  | { type: "SKIP_WHAT_GOT_IN_THE_WAY" }
   | { type: "EXTEND"; minutes: number }
   | { type: "CONTINUE" }
   // Timers and infrastructure

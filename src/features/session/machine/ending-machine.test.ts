@@ -64,6 +64,41 @@ describe("9.7 end of session", () => {
     expect(session.actor.getSnapshot().matches("finished")).toBe(true);
   });
 
+  it("lets the user skip what got in the way: a fixed line, the next step, no model call", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    await beginSession(session, { place: "offline" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    session.actor.send({ type: "DID_FINISH", finished: false });
+    await settle();
+    expect(session.actor.getSnapshot().context.question).toBe("what-got-in-the-way");
+    const replies = session.spies.buddyReply.mock.calls.length;
+
+    session.actor.send({ type: "SKIP_WHAT_GOT_IN_THE_WAY" });
+    await settle();
+
+    expect(inAwaiting(session.actor, "active")).toBe(true);
+    const context = session.actor.getSnapshot().context;
+    expect(context.whatGotInTheWay).toBeNull();
+    expect(context.encouragement).not.toBeNull();
+    expect(["extend-or-end", "continue-or-end"]).toContain(context.question);
+    expect(session.spies.buddyReply.mock.calls.length).toBe(replies);
+  });
+
+  it("ignores a Skip when that question isn't the one being asked", async () => {
+    const session = createTestSession({ settings: { autoOpenPip: false } });
+    await beginSession(session, { place: "offline" });
+    session.clock.increment(25 * MINUTE);
+    await settle();
+    const question = session.actor.getSnapshot().context.question;
+
+    session.actor.send({ type: "SKIP_WHAT_GOT_IN_THE_WAY" });
+    await settle();
+
+    expect(session.actor.getSnapshot().context.question).toBe(question);
+    expect(session.actor.getSnapshot().context.encouragement).toBeNull();
+  });
+
   it("falls back to encouragement and starts the next step timers when the reply hangs", async () => {
     const session = createTestSession({ settings: { autoOpenPip: false } });
     session.spies.buddyReply.mockImplementation(() => new Promise(() => undefined));

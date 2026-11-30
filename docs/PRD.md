@@ -190,7 +190,7 @@ Every model call, on the device or in the cloud, goes through Firebase AI Logic'
 | App files | Cloud | Firebase Hosting |
 | Voice model download | Cloud, once | Hugging Face |
 
-**A device without Gemini Nano (the cloud reader).** Decided by the owner on 30 November 2026. It is automatic, not a choice: a device with Gemini Nano always uses the table above and nothing about it changes; desktop Chrome without Nano (no Prompt API, or Chrome says the model can't run) uses this instead, after an explicit notice (9.1).
+**A device without Gemini Nano (the cloud reader).** Decided by the owner on 30 November 2026. It is automatic, not a choice: a device with Gemini Nano always uses the table above and nothing about it changes; desktop Chrome without Nano (no Prompt API, or Chrome says the model can't run) uses this instead, after an explicit notice (9.1). The same holds for every other browser (owner, 30 November 2026, later the same day: once the cloud reader existed, lacking Gemini Nano was no longer a reason to turn a browser away, so the app has no browser check at all). Chrome stays the browser Dakoro is built and tested on; other browsers have not been through the test pass, and what one of them can't do (share the whole screen, open Buddy's window, hear speech) shows up where it is used, not at the door. Where this document says "desktop Chrome without Gemini Nano", it means any browser without Gemini Nano.
 
 | Job | Runs on | How it is reached |
 |---|---|---|
@@ -258,8 +258,8 @@ Each area says what must be true. The "Acceptance" lines are what a tester check
 The Prompt API check (step 1) runs first, silently, and shows a screen only if the browser can't run Dakoro at all, so nobody signs in to one that can't. Then the user signs in or continues as a guest (see 9.2), and only then sees the remaining steps. Onboarding is a set of full-screen steps, in this order:
 
 1. **Prompt API check.** Detect whether the browser supports Chrome's Prompt API and whether Gemini Nano can run.
-   - **Desktop Chrome without Gemini Nano** (no Prompt API, or Chrome reports that the model can't run on this device) is not blocked (owner, 30 November 2026). It uses the cloud reader (8.2) and gets steps 1a and 1b in place of step 2.
-   - **Any other browser without Gemini Nano** (not desktop Chrome) still can't run Dakoro: it sees the instructions for the Prompt API, with a link to Google's official guide, or the "This device can't run Gemini Nano" message naming what Chrome needs. The user can't go further.
+   - **Desktop Chrome without Gemini Nano** (no Prompt API, or Chrome reports that the model can't run on this device) is not blocked (owner, 30 November 2026). It uses the cloud reader (8.2) and gets steps 1a and 1b in place of step 2. Every other browser counts as desktop Chrome without Gemini Nano here (8.2).
+   - **No browser is blocked for lacking Gemini Nano.** The Prompt API instructions and the "This device can't run Gemini Nano" message are shown only if the check itself fails.
    - **1a. The cloud reader's notice.** A plain, full-screen notice with one button, "I understand". It is a notice, not a choice. It says: the screen stays on this computer and its words are read here, with no picture ever sent; the words go to Google's Gemini as text, with the private details Dakoro can spot taken out first (the list is one tap away); some things can't be taken out (what the user is reading or writing, amounts, names it doesn't recognise); and Buddy doesn't chat here, so nothing said or typed to Buddy is sent. It is acknowledged once per account in each browser; nobody reaches a session on this route without it.
    - **1b. Text reader download.** The on-device text reader (about 15 MB compressed, from Dakoro's own origin) downloads with the same progress screen as the other models. The step only finishes once the reader has started on this device.
 2. **On-device model download** (devices with Gemini Nano only). If Gemini Nano isn't downloaded yet, show its size before starting (it is several gigabytes), then download it with a progress bar.
@@ -270,14 +270,23 @@ The Prompt API check (step 1) runs first, silently, and shows a screen only if t
    - Everything has a default, so the step has a Skip button. The default name is "Friend" ("Hello, Friend").
    - Skipped when the account has already been through it, for example a returning user signing in on a new device.
 
+**Every step after the notice can be skipped** (owner, 30 November 2026, replacing the rule that only Buddy setup could be). A Skip button sits beside Download or Install before the step starts, and again if it fails; never while a download is running.
+
+- **Skip on Gemini Nano** (step 2) means the cloud reader. Before anything changes, a dialog shows the cloud reader's notice (the same four facts as step 1a) with "I understand, skip" and "Back". Accepting counts as the notice, so step 1a isn't shown again; the user goes on to the text reader download (1b). The choice is kept on the account (the `screenReader` setting), so it holds in every browser the user signs in to: on one that could run Gemini Nano, the cloud reader is still used and the download isn't offered, until they set Gemini Nano up from Settings (9.15). Clearing it brings back the automatic rule: Gemini Nano where the browser has it, the cloud reader where it doesn't. In a browser where this account hasn't seen the notice, the notice step (1a) is still shown once. The text reader download itself has no Skip: with neither Gemini Nano nor the text reader, nothing could read the screen.
+- **Skip on Buddy's voice** (step 3) is the same as turning "Buddy speaks aloud" off in Settings: Buddy's words show as text, and the setting follows the account.
+- **Skip on speech recognition** (step 4) turns voice input off on the account, as it always did after a failed install.
+- **A skipped step is never asked for again**, on a reload or after signing out and in, until the user asks for what it provides. Settings is where they do (9.15): turning the feature back on says a download is needed and takes them to that step.
+
 Each time the app opens, Dakoro checks steps 1 to 4 again. If one has gone missing (for example, the browser cleared a model), only that step is shown again.
 
 Acceptance:
 - On desktop Chrome without the Prompt API, or where Chrome reports that Gemini Nano can't run, the user signs in, sees the cloud reader's notice, can't reach the dashboard without pressing "I understand", downloads the text reader, and then reaches the dashboard. The Gemini Nano download is never shown.
 - After that, reopening the app in the same browser with the same account goes straight to the dashboard.
-- On a browser that is not desktop Chrome and has no Prompt API, the user sees setup instructions with a link to Google's guide and can't reach the dashboard.
+- In any other browser (Edge, Brave, Firefox, Safari, a phone), the landing page offers "Meet Buddy", never "Get the link", and onboarding follows the cloud reader's path above, the same as desktop Chrome without Gemini Nano.
 - Removing the Phonon model from storage and reopening the app shows only the voice model step.
-- On a browser that is not desktop Chrome where Gemini Nano can't run, the user sees the "This device can't run Gemini Nano" message, not the Prompt API instructions, and can't reach the dashboard.
+- Pressing Skip on the Gemini Nano download shows the cloud reader's notice in a dialog; "Back" changes nothing, and "I understand, skip" leads to the text reader download and then a session that uses the cloud reader. After a reload, or signing out and in, in this or another browser, the Gemini Nano download isn't shown.
+- Pressing Skip on Buddy's voice reaches the next step with "Buddy speaks aloud" off; after a reload the voice step isn't shown.
+- Pressing Skip on the speech step, without trying the install, reaches the next step with voice input off.
 - On a browser without on-device speech recognition, the speech step is skipped and no mic appears anywhere in the app.
 
 ### 9.2 Accounts and sign-in (P0 for sign-in and guest; P1 for reminders and upgrade)
@@ -336,7 +345,7 @@ On-screen sessions add:
 - **"Watching for" line.** While the user types the goal, Dakoro quietly prepares the key names it will look for and shows them in a subtle, editable line (for example "Watching for: lesson 4 · course page"). There is no extra step. If the user clears every key name, Dakoro prepares them again from the goal.
 
 **One session at a time.**
-- A user has at most one active session. Opening Dakoro in another tab, or on another device with the same account, shows "A session is in progress" and doesn't allow starting one. The running session can't be taken over from there.
+- A user has at most one active session. Opening Dakoro in another tab, or on another device with the same account, shows "A session is in progress" and doesn't allow starting one. The running session can't be taken over from there. It can be ended from there (owner, 30 November 2026): the dashboard's composer has an "End session" button beside the running goal, which asks first. Ending saves the session as Interrupted (there was no end flow and no judge, so it counts neither for nor against the user) and frees the slot at once; the tab running the session, if it is still open, sees that straight away and ends too. Without this, a session whose tab was closed stayed "in progress" for the three minutes its heartbeat takes to go stale.
 - The settings in force when a session starts stay fixed for that session. Changes made during it apply from the next session. The calming music control in the session view is the exception: it works live and affects only this session.
 
 **Joining a routine occurrence** skips the three questions and the mode choice. The session uses the routine's saved goal, place, mode, duration and key names, unchanged (see 9.11), and goes straight to Buddy's intro.
@@ -365,7 +374,7 @@ Acceptance:
 - Buddy doesn't watch anything, and says so in its intro.
 - Buddy appears in a picture-in-picture window by default, showing the avatar, the timer and a control to end the session. There is no status emoji. The user can close the window and reopen it at any time.
 - Chrome may not let the window open by itself. The session view always has an **"Open Buddy window"** button, so if the window doesn't open automatically, nothing breaks and the user opens it with one click.
-- The user can end the session early from the picture-in-picture window or the tab.
+- The user can end the session early from the picture-in-picture window or the tab. Pressing End in the window also closes the window and brings the tab forward, because the end of the session is answered in the tab (owner, 30 November 2026); End in the tab leaves the window open until the session is finished.
 - When the time is up and the user isn't on the Dakoro tab with the picture-in-picture window closed, a "Time's up, how did it go?" notification is sent. Clicking it opens the session tab.
 - At the end, Buddy asks "Did you finish?"
   - **Yes:** it congratulates the user, referring to the plan they described, marks the session Completed (confirmed by the user) and the session ends.
@@ -470,6 +479,7 @@ Acceptance:
 - **Unclear:** Buddy says it couldn't confirm and asks "Did you finish?". Yes: Completed (confirmed by the user), and the session ends. No: Buddy asks what got in the way, replies with encouragement, then offers the next step.
 - **Not done:** Buddy explains what it saw (drift, idle stretches) and asks "Did you actually finish, and I got it wrong?". Yes: Completed (confirmed by the user), and the session ends. No: Buddy asks what got in the way, replies with encouragement, then offers the next step. Off-topic replies get a short answer.
 - The answer to "What got in the way?" is never stored.
+- "What got in the way?" can be left unanswered (owner, 30 November 2026): the question has a Skip, like the plan, and an End button. Skip gives the fixed line of encouragement, with no model call because nothing was said, and goes on to the next step; End ends the session as not completed.
 - **Without Gemini Nano (the cloud reader, 8.2),** Buddy doesn't ask what got in the way. After a No, it says in a fixed line that it noticed the task isn't finished and that the time still counted, then offers the next step directly (Extend or End, or Continue or End). The judge gets the same text log as on any device, with no plan, because none was asked for.
 
 **The next step, when the session isn't completed** (both modes).
@@ -629,6 +639,8 @@ All settings are saved to the user's account and follow them across devices, inc
 - Model loading: **When the app opens** (default), loading in the background; or **When a session starts**, loading once the user starts setting up a session or joins a routine occurrence.
 - Model unloading: **Never** (default); or **When unused for** a set number of minutes (minimum 1, default 15). Only Buddy's voice can be unloaded: Chrome gives a web page no way to unload Gemini Nano. The models reload when session setup opens and are never unloaded during a session.
 - Status of each on-device model in this browser (Gemini Nano, the Phonon voice, Chrome's speech pack), with a download button when one is missing. There is no remove: a web page can't remove Gemini Nano or Chrome's speech pack, so the browser manages that storage for all three. On a device without Gemini Nano, the first row is the text reader instead of Gemini Nano, with the same download button.
+- **Going back to a skipped setup step** (owner, 30 November 2026). A model whose step was skipped in onboarding (9.1) isn't downloaded from this list. Turning "Buddy speaks aloud" on while the voice model is missing, or pressing Download on the voice or the speech pack after its Skip, opens a dialog that says the feature needs a download; its button turns the setting on and takes the user to that onboarding step. Only that step is shown, without the step tracker, and finishing it returns them to the Settings section they left. Pressing Skip there again leaves the feature off and returns the same way.
+- **Set up Gemini Nano.** When the cloud reader is the account's own choice (they skipped Gemini Nano's download) and this browser can run Gemini Nano, the list has one more row, "Gemini Nano", with a "Set up" button. Its dialog says what Gemini Nano changes (the screen is read on the computer, its words are no longer sent to the cloud, Buddy can talk about the plan) and that it is a download of several gigabytes. Continuing clears the choice on the account, reloads Dakoro and shows the Gemini Nano download step on its own (or simply uses Gemini Nano if it is already downloaded), then returns to Settings. There is no toggle between the two readers: skipping that step again is how to stay on the cloud reader.
 
 **Account and data**
 - Guests see "Sign in with Google" and "Delete my data". There is no sign-out for guests.
@@ -674,7 +686,7 @@ Acceptance:
   - **Time during a session** is measured with a clock that doesn't follow the computer's clock, so changing the clock mid-session can't stretch or shrink a session.
   - **When server code becomes possible,** move time fully server-side and remove this workaround.
 - **Session log in memory:** the activity log for an on-screen session is kept in memory only, sent to the judge at the end and then discarded. It has to stay small enough for sessions lasting hours (S6).
-- **Browser:** desktop Chrome. With the Prompt API and Gemini Nano, everything that reads the screen or talks runs on the device; without them, the cloud reader (8.2) stands in. **The minimum supported version is Chrome 148, the first desktop release with the Prompt API for web pages.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
+- **Browser:** desktop Chrome is the browser Dakoro is built and tested on. Any other browser is let in and uses the cloud reader (8.2); it is not tested, and a session there depends on what that browser can do. With the Prompt API and Gemini Nano, everything that reads the screen or talks runs on the device; without them, the cloud reader (8.2) stands in. **The minimum supported version is Chrome 148, the first desktop release with the Prompt API for web pages.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
 - **Voice model:** single-thread build of `phonon-tts`, so no cross-origin isolation headers are needed; about 66 MB, downloaded once from Hugging Face.
 - **Developer settings** live in the build configuration (environment variables), not the UI: nudge timings, idle time, frame interval, change-check interval and change threshold, maximum duration, session cap, end-prompt reminder and timeout, heartbeat and its timeout, routine join window, speaking limit, the award minimum and the cloud judge model. Defaults are in Appendix A.
 - **Missed occurrences without a server:** they are worked out when the app opens, from each routine's schedule and the last visit (see 9.11).

@@ -25,6 +25,40 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("an answer that arrives late (Safari)", () => {
+  it("reads the browser's permission when the request answers default", async () => {
+    // The call answers "default" although the permission is already granted.
+    const stub = { permission: "granted", requestPermission: vi.fn(async () => "default") };
+    vi.stubGlobal("Notification", stub);
+    await expect(askForNotifications()).resolves.toBe("granted");
+  });
+
+  it("tells the screen when the permission changes while the page is open", async () => {
+    vi.useFakeTimers();
+    try {
+      const { watchNotificationChoice } = await import("./notifications");
+      const stub = { permission: "default" as NotificationPermission };
+      vi.stubGlobal("Notification", stub);
+      const onChange = vi.fn();
+      const stop = watchNotificationChoice(onChange);
+
+      vi.advanceTimersByTime(1000);
+      expect(onChange).not.toHaveBeenCalled();
+
+      stub.permission = "granted";
+      vi.advanceTimersByTime(1000);
+      expect(onChange).toHaveBeenCalledExactlyOnceWith("granted");
+
+      stop();
+      stub.permission = "denied";
+      vi.advanceTimersByTime(1000);
+      expect(onChange).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("the dashboard's notification state", () => {
   it.each([
     ["granted", "granted"],

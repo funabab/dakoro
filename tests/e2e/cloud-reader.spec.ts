@@ -86,17 +86,6 @@ test.describe("@onboarding a device without Gemini Nano", () => {
   });
 });
 
-test.describe("@onboarding a browser that is not desktop Chrome and has no Gemini Nano", () => {
-  test.use({ device: { nano: "unavailable", desktopChrome: false } });
-
-  test("still gets the block screen, not the cloud reader", async ({ page }) => {
-    await page.goto("/app");
-    await expect(page.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeFocused();
-    await page.goto("/app/onboarding/cloud-notice");
-    await expect(page.getByRole("heading", { name: "Gemini Nano can't run here" })).toBeVisible();
-  });
-});
-
 test.describe("@session an on-screen session without Gemini Nano", () => {
   test.use({ device: { nano: "none" } });
 

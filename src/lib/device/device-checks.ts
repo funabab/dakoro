@@ -4,8 +4,8 @@ import type {
   PromptApiStatus,
 } from "~/features/onboarding/steps";
 import { createTextReaderAdapter, type TextReaderAdapter } from "~/lib/ocr/download";
-import { isDesktopChrome } from "./desktop-chrome";
 import { createPromptApiAdapter, type PromptApiAdapter, type PromptApiCheck } from "./prompt-api";
+import { isCloudReaderChosen } from "./reader-choice";
 import { createSpeechAdapter, type SpeechAdapter } from "./speech";
 import { createVoiceModelAdapter, type VoiceModelAdapter } from "./voice";
 import { setVoiceInputOff } from "./voice-input";
@@ -16,28 +16,10 @@ export interface DeviceCheckAdapters {
   speech?: SpeechAdapter;
   textReader?: TextReaderAdapter;
   /**
-   * Whether this browser can use the cloud reader when it has no Gemini
-   * Nano. Defaults to "is this desktop Chrome": the rest of the app (whole-
-   * screen sharing, Buddy's window) needs it either way.
+   * Whether the person skipped the Gemini Nano download in this browser and
+   * so uses the cloud reader although the device could run Nano (PRD 9.1).
    */
-  cloudReader?: () => boolean;
-}
-
-interface NavigatorWithUserAgentData extends Navigator {
-  readonly userAgentData?: {
-    readonly brands?: readonly { readonly brand: string }[];
-    readonly mobile?: boolean;
-  };
-}
-
-function isThisDesktopChrome(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const { userAgentData, userAgent } = navigator as NavigatorWithUserAgentData;
-  return isDesktopChrome({
-    brands: userAgentData?.brands,
-    mobile: userAgentData?.mobile,
-    userAgent,
-  });
+  cloudReaderChosen?: () => boolean;
 }
 
 /**
@@ -50,23 +32,27 @@ function isThisDesktopChrome(): boolean {
  * device state has gone missing, in onboarding order.
  *
  * A browser without Gemini Nano (no Prompt API, or Chrome says the model
- * can't run) is not blocked when it is desktop Chrome: it reads the screen's
- * text on the device and sends the redacted text to the cloud (PRD 8.2). Its
- * steps are the notice and the text reader's download instead of Nano's.
- * Any other browser without Nano keeps the one blocking step, and the rest
- * are not worth checking.
+ * can't run) is never blocked, whichever browser it is (owner, 2026-11-30):
+ * it reads the screen's text on the device and sends the redacted text to
+ * the cloud (PRD 8.2). Its steps are the notice and the text reader's
+ * download instead of Nano's. There is no browser check: what a browser
+ * can't do (share the whole screen, open Buddy's window, hear speech) is
+ * found out where it is used. The blocking step is left only for a check
+ * that fails outright.
  */
 export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): OnboardingChecks {
   const promptApi = adapters.promptApi ?? createPromptApiAdapter();
   const voiceModel = adapters.voiceModel ?? createVoiceModelAdapter();
   const speech = adapters.speech ?? createSpeechAdapter();
   const textReader = adapters.textReader ?? createTextReaderAdapter();
-  const cloudReader = adapters.cloudReader ?? isThisDesktopChrome;
+  const cloudReaderChosen = adapters.cloudReaderChosen ?? isCloudReaderChosen;
 
-  /** Nano's own answer, or `cloud` where the fallback can stand in for it. */
+  /**
+   * Nano's own answer, or `cloud`: the fallback stands in for it anywhere,
+   * and for a device with Nano whose owner skipped the download.
+   */
   function withFallback(status: PromptApiStatus): PromptApiStatus {
-    if (status.kind === "ok" || !cloudReader()) return status;
-    return { kind: "cloud" };
+    return status.kind === "ok" && !cloudReaderChosen() ? status : { kind: "cloud" };
   }
 
   return {

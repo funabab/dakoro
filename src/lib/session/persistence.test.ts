@@ -208,6 +208,49 @@ describe("the session persistence wrapper", () => {
     expect(seen.at(-1)).toBe(false);
   });
 
+  it("tells a running session at once when its slot is taken away", async () => {
+    const store = new FakeStore();
+    const persistence = createSessionPersistence({
+      store,
+      now: () => 1_000_000,
+      heartbeatTimeoutMs: TIMEOUT,
+    });
+    const lost = vi.fn();
+    persistence.watchOwnSlot?.(lost);
+
+    // Nothing is running yet: an empty slot is nobody's loss.
+    store.emitSlot(null);
+    await persistence.start(START);
+    store.emitSlot({ sessionId: "session-1", heartbeatAt: { toMillis: () => 1_000_000 } });
+    expect(lost).not.toHaveBeenCalled();
+
+    // The dashboard in another tab ended the session.
+    store.emitSlot(null);
+    expect(lost).toHaveBeenCalledOnce();
+  });
+
+  it("does not take this tab's own finish for a lost slot", async () => {
+    const store = new FakeStore();
+    const persistence = createSessionPersistence({
+      store,
+      now: () => 1_000_000,
+      heartbeatTimeoutMs: TIMEOUT,
+    });
+    const lost = vi.fn();
+    persistence.watchOwnSlot?.(lost);
+    await persistence.start(START);
+    // The slot's deletion can be seen before the finish call returns.
+    store.finish = async (record) => {
+      store.finishes.push(record);
+      store.emitSlot(null);
+    };
+
+    await persistence.finish(RECORD);
+    store.emitSlot(null);
+
+    expect(lost).not.toHaveBeenCalled();
+  });
+
   it("does not count a stale slot as another active session", async () => {
     const store = new FakeStore();
     const persistence = createSessionPersistence({

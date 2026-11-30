@@ -142,6 +142,10 @@
       align-items: center;
     }
 
+    .dash__mark a {
+      display: inline-flex;
+    }
+
     .dash__mark img {
       width: auto;
       height: 32px;

@@ -227,7 +227,14 @@ export function getFirebaseAI(): Promise<AI> {
 }
 
 /**
- * The cloud judge (PRD 9.7): ONLY_IN_CLOUD, text only. With a hybrid mode set,
+ * The end judge (PRD 9.7): PREFER_IN_CLOUD, text only (owner, 2026-11-30).
+ * The SDK asks the cloud model and, when that call fails and Gemini Nano is
+ * exactly "available", puts the same prompt to Nano on the device; it never
+ * starts a download to do so. The mode says in the code what the judge does:
+ * the cloud first, the device as the stand-in. The prompt is a text log, so
+ * neither route can carry a screenshot. `onDeviceParams` are the session
+ * options and the answer's shape that the app's own Nano client uses, so
+ * Chrome answers for the same model. With a hybrid mode set,
  * the SDK ignores top-level model settings, so the model goes in inCloudParams.
  * It is asked through the cloud provider seam (`src/lib/cloud-ai`, TECH-STACK
  * 7.5), which is the only caller. The generation settings make the verdict the same for
@@ -235,12 +242,17 @@ export function getFirebaseAI(): Promise<AI> {
  * inCloudParams to be sent at all.
  */
 export async function getJudgeModel() {
-  const { getGenerativeModel, InferenceMode } = await import("firebase/ai");
+  const [{ getGenerativeModel, InferenceMode }, { JUDGE_CONSTRAINT, nanoSessionOptions }] =
+    await Promise.all([import("firebase/ai"), import("./session/nano")]);
   return getGenerativeModel(await getFirebaseAI(), {
-    mode: InferenceMode.ONLY_IN_CLOUD,
+    mode: InferenceMode.PREFER_IN_CLOUD,
     inCloudParams: {
       model: env.VITE_JUDGE_MODEL,
       generationConfig: { ...JUDGE_GENERATION_CONFIG },
+    },
+    onDeviceParams: {
+      createOptions: nanoSessionOptions(),
+      promptOptions: { responseConstraint: JUDGE_CONSTRAINT },
     },
   });
 }

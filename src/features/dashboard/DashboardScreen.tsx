@@ -11,16 +11,18 @@ import {
   type NotificationChoice,
   notificationChoice,
   notificationsSupported,
+  watchNotificationChoice,
 } from "../../shared/notifications";
 import { useAuth } from "../auth/AuthProvider";
 import { ERI_AVATAR } from "../auth/buddy-profile";
 import { type AwardEngine, createDefaultAwardEngine } from "../awards/engine";
 import { createAppRoutineApi } from "../routines/data";
 import { occurrenceSetup } from "../routines/rows";
-import { useActiveSession } from "../session/useActiveSession";
+import { endRunningSession, useActiveSession } from "../session/useActiveSession";
 import { rememberRoutineSession } from "../session-setup/handoff";
 import { useStartSession } from "../session-setup/useStartSession";
 import { useAppGate } from "../shell/AppGate";
+import { ensureAppOpen } from "../shell/app-open";
 import { useModelStatus } from "../shell/model-status";
 import { Dashboard } from "./Dashboard";
 import { occurrenceRow, UPCOMING_WEEKS } from "./data";
@@ -78,6 +80,10 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
       live = false;
     };
   }, [asked, saveSettings]);
+
+  // The browser's own answer, whenever it lands: the notice goes as soon as
+  // notifications are allowed, with no reload.
+  useEffect(() => watchNotificationChoice(setNotifications), []);
 
   // "Now" and the minutes left are worked out from the trusted clock while
   // the page stays open, and a join window that closes reads the list again.
@@ -185,6 +191,16 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
       onSetupOpen={prepare}
       onSkip={(occurrence) => void skip(occurrence)}
       onStart={start}
+      onEndRunning={
+        uid
+          ? async () => {
+              await endRunningSession();
+              // Record the ended session in the activity and read the
+              // dashboard again, as an app open does for a stale one.
+              void ensureAppOpen(uid, timeZone, { again: true }).then(reload);
+            }
+          : undefined
+      }
       routineError={routineError}
       running={running}
       skipping={skipping}

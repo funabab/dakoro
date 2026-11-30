@@ -38,6 +38,17 @@ const firestoreSource: ActiveSessionSource = {
 };
 
 /**
+ * Ends the session running in another tab or on another device, from here
+ * (PRD 9.7; owner, 2026-11-30): it is saved as Interrupted and the slot is
+ * freed, and the tab running it sees that at once and ends too. For when
+ * that tab was closed, or can't be found, so a session can never be stuck
+ * "in progress" for the three minutes its heartbeat takes to go stale.
+ */
+export async function endRunningSession(): Promise<void> {
+  await createFirestoreSessionStore().endRunning({ now: appClock.now() });
+}
+
+/**
  * The goal of a session already running in another tab or on another device,
  * or undefined when there is none (PRD 9.4: one session at a time). The
  * dashboard's composer and the Start session window show it instead of the

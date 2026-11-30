@@ -53,6 +53,9 @@ describe("SignInGlimpse", () => {
     await user.hover(screen.getByRole("button", { name: "Continue as guest" }));
     expect(pose()).toBe(before);
 
+    // The mark is a link home and the first tab stop; the button is next.
+    await user.tab();
+    expect(screen.getByRole("link", { name: "Dakoro home" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: "Continue with Google" })).toHaveFocus();
     expect(pose()).toBe(before);

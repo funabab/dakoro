@@ -4,7 +4,8 @@ import { JUDGE_GENERATION_CONFIG } from "~/lib/session/judge-config";
 import { type CloudAi, type CloudSchemaName, toCloudAiError } from "./types";
 
 /**
- * Firebase AI Logic, always `ONLY_IN_CLOUD` (TECH-STACK 7.5): the provider
+ * Firebase AI Logic (TECH-STACK 7.5), `ONLY_IN_CLOUD` for the frame reading
+ * and the key names and `PREFER_IN_CLOUD` for the judge: the provider
  * every build that ships uses. App Check and the user's sign-in token come
  * from the one Firebase app. With a hybrid mode set the SDK ignores top-level
  * model settings, so the model and the reply schema go in `inCloudParams`.

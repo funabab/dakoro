@@ -17,6 +17,7 @@ import {
   DEFAULT_BUDDY_NAME,
 } from "../../shared/buddy/avatar";
 import { BuddyAvatar } from "../../shared/buddy/BuddyAvatar";
+import { NoticeDialog } from "../../shared/NoticeDialog";
 import { BUDDY_USER_NAME_MAX, type BuddyProfile } from "../auth/buddy-profile";
 import { ChoiceRow, DurationPicker } from "../session-setup/SetupControls";
 import { MODES } from "../session-setup/setup";
@@ -150,6 +151,8 @@ export function BuddySection({
   playing,
   onVoicesWanted,
   onPreview,
+  voiceMissing = false,
+  onSetUpVoice,
 }: SectionProps & {
   /** The name Buddy uses and Buddy's avatar (`users/{uid}.buddy`). */
   profile: BuddyProfile;
@@ -161,8 +164,15 @@ export function BuddySection({
   /** The voice picker opened: the list needs the model. */
   onVoicesWanted?: () => void;
   onPreview?: (voice: string) => void;
+  /**
+   * Buddy's voice model isn't on this computer (its download was skipped):
+   * turning speech on explains that and goes to the download step.
+   */
+  voiceMissing?: boolean;
+  onSetUpVoice?: () => void;
 }) {
   const [open, setOpen] = useState<"avatar" | "voice" | undefined>();
+  const [needsVoice, setNeedsVoice] = useState(false);
   const stored = profile.userName === DEFAULT_BUDDY_NAME ? "" : profile.userName;
   const [name, setName] = useState(stored);
   const silent = !settings.speaksAloud;
@@ -207,9 +217,24 @@ export function BuddySection({
       <SettingRow label="Buddy speaks aloud">
         <Toggle
           label="Buddy speaks aloud"
-          onChange={(speaksAloud) => onChange({ speaksAloud })}
+          onChange={(speaksAloud) => {
+            if (speaksAloud && voiceMissing && onSetUpVoice) setNeedsVoice(true);
+            else onChange({ speaksAloud });
+          }}
           value={settings.speaksAloud}
         />
+        <NoticeDialog
+          confirm="Download"
+          isOpen={needsVoice}
+          onConfirm={() => onSetUpVoice?.()}
+          onOpenChange={setNeedsVoice}
+          title="Buddy's voice needs a download"
+        >
+          <p>
+            For Buddy to talk, its voice model (66 MB) has to be on this computer. Download takes
+            you to that step; you come back to the app when it is done.
+          </p>
+        </NoticeDialog>
       </SettingRow>
       <SettingRow label="Buddy's voice" off={silent}>
         <span className="set-value">
@@ -280,7 +305,12 @@ export function SessionDefaultsSection({
   settings,
   onChange,
   maxMinutes,
-}: SectionProps & { maxMinutes: number }) {
+  pipSupported = true,
+}: SectionProps & {
+  maxMinutes: number;
+  /** Whether this browser can open Buddy's window (Document Picture-in-Picture). */
+  pipSupported?: boolean;
+}) {
   return (
     <SettingGroup icon={Timer02Icon} id="sessions" title="Session defaults">
       <SettingRow label="Mode" tip={SETTINGS_TIPS.mode} wide>
@@ -306,11 +336,17 @@ export function SessionDefaultsSection({
           onChange={(extensionMinutes) => onChange({ extensionMinutes })}
         />
       </SettingRow>
-      <SettingRow label="Open picture-in-picture automatically" tip={SETTINGS_TIPS.autoPip}>
+      <SettingRow
+        hint={pipSupported ? undefined : "Not available in this browser"}
+        label="Open picture-in-picture automatically"
+        off={!pipSupported}
+        tip={SETTINGS_TIPS.autoPip}
+      >
         <Toggle
+          isDisabled={!pipSupported}
           label="Open picture-in-picture automatically"
           onChange={(autoPip) => onChange({ autoPip })}
-          value={settings.autoPip}
+          value={pipSupported && settings.autoPip}
         />
       </SettingRow>
       <SettingRow label="Calming music">

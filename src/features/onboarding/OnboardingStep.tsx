@@ -1,9 +1,12 @@
+import { useState } from "react";
+import { NoticeDialog } from "../../shared/NoticeDialog";
 import { useAppGate } from "../shell/AppGate";
+import { setupReturn } from "../shell/setup-return";
 import { BuddySetupStep } from "./BuddySetupStep";
 import { CannotRunNanoStep } from "./CannotRunNanoStep";
-import { CloudNoticeStep } from "./CloudNoticeStep";
+import { CloudNoticeRows, CloudNoticeStep } from "./CloudNoticeStep";
 import { ModelDownloadStep } from "./ModelDownloadStep";
-import { frameDoneSteps } from "./OnboardingFrame";
+import { frameDoneSteps, OnboardingSolo } from "./OnboardingFrame";
 import { PromptApiMissingStep } from "./PromptApiMissingStep";
 import { SpeechStep } from "./SpeechStep";
 import { isOnboardingStepId } from "./steps";
@@ -13,14 +16,27 @@ import { isOnboardingStepId } from "./steps";
  * next; anything else draws nothing while the gate redirects.
  */
 export function OnboardingStep({ step }: { step: string }) {
+  // Sent here from Settings to set one thing up: the step stands alone.
+  const solo = setupReturn() !== null;
+  return (
+    <OnboardingSolo.Provider value={solo}>
+      <CurrentStep step={step} />
+    </OnboardingSolo.Provider>
+  );
+}
+
+function CurrentStep({ step }: { step: string }) {
   const gate = useAppGate();
+  // Skipping Gemini Nano means the cloud reader, so its notice comes first.
+  const [skippingNano, setSkippingNano] = useState(false);
 
   if (!isOnboardingStepId(step) || gate.step?.kind !== "onboarding" || gate.step.step !== step) {
     return null;
   }
 
   // The tracker ticks every step the gate no longer reports as missing, so a
-  // skipped step (voice already cached, speech unsupported) reads as done.
+  // step already passed reads as done. The tracker never ticks a step that
+  // comes after the one being shown.
   const done = frameDoneSteps(gate.missing);
 
   switch (step) {
@@ -37,7 +53,12 @@ export function OnboardingStep({ step }: { step: string }) {
         />
       );
     case "cloud-notice":
-      return <CloudNoticeStep onAcknowledge={gate.acknowledgeCloudNotice} />;
+      return (
+        <CloudNoticeStep
+          chosen={gate.cloudReaderChosen}
+          onAcknowledge={gate.acknowledgeCloudNotice}
+        />
+      );
     case "reader-download":
       return (
         <ModelDownloadStep
@@ -49,13 +70,31 @@ export function OnboardingStep({ step }: { step: string }) {
       );
     case "nano-download":
       return (
-        <ModelDownloadStep
-          done={done}
-          download={gate.device.downloadNano}
-          downloading={gate.promptApi?.kind === "ok" && gate.promptApi.downloading}
-          model="nano"
-          onComplete={() => gate.completeStep("nano-download")}
-        />
+        <>
+          <ModelDownloadStep
+            done={done}
+            download={gate.device.downloadNano}
+            downloading={gate.promptApi?.kind === "ok" && gate.promptApi.downloading}
+            model="nano"
+            onComplete={() => gate.completeStep("nano-download")}
+            onSkip={() => setSkippingNano(true)}
+          />
+          <NoticeDialog
+            cancel="Back"
+            confirm="I understand, skip"
+            isOpen={skippingNano}
+            onConfirm={gate.skipNano}
+            onOpenChange={setSkippingNano}
+            title="Skip Gemini Nano?"
+            wide
+          >
+            <p>
+              Without Gemini Nano, Buddy checks your screen a different way. You can set Gemini Nano
+              up later in Settings, under Models and storage.
+            </p>
+            <CloudNoticeRows />
+          </NoticeDialog>
+        </>
       );
     case "voice-download":
       return (
@@ -64,6 +103,15 @@ export function OnboardingStep({ step }: { step: string }) {
           download={gate.device.downloadVoiceModel}
           model="voice"
           onComplete={() => gate.completeStep("voice-download")}
+          // A Skip is the same as turning "Buddy speaks aloud" off in
+          // Settings: Buddy's words still show, and the step stays away
+          // until that setting is turned on again.
+          onSkip={() => {
+            void gate.saveSettings({ speaksAloud: false }).catch((error: unknown) => {
+              console.error("Dakoro couldn't save the choice to skip Buddy's voice.", error);
+            });
+            gate.completeStep("voice-download");
+          }}
         />
       );
     case "speech":

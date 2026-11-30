@@ -57,8 +57,41 @@ export async function askForNotifications(): Promise<NotificationChoice> {
     const answer = await Notification.requestPermission();
     if (answer === "granted") return "granted";
     if (answer === "denied") return "denied";
-    return "off";
   } catch {
-    return "off";
+    // The permission below is still the truth.
   }
+  // No clear answer: what the browser now holds. Safari can answer "default"
+  // at once (a request made without a click is still open) and grant a
+  // moment later, which left the notice up until a reload; whoever shows the
+  // notice also watches the permission (`watchNotificationChoice`).
+  return notificationChoice();
+}
+
+/**
+ * Calls back when the browser's permission changes while the page is open:
+ * the prompt was answered late, or the user changed it in the browser's own
+ * settings. The Permissions API reports it where it can; reading the
+ * permission again on a timer and on return to the tab covers the browsers
+ * where it can't (Safari), and costs one property read.
+ */
+export function watchNotificationChoice(
+  onChange: (choice: NotificationChoice) => void,
+  intervalMs = 1000,
+): () => void {
+  if (!notificationsSupported()) return () => undefined;
+  let last = notificationChoice();
+  const check = () => {
+    const next = notificationChoice();
+    if (next === last) return;
+    last = next;
+    onChange(next);
+  };
+  const timer = setInterval(check, intervalMs);
+  window.addEventListener("focus", check);
+  document.addEventListener("visibilitychange", check);
+  return () => {
+    clearInterval(timer);
+    window.removeEventListener("focus", check);
+    document.removeEventListener("visibilitychange", check);
+  };
 }

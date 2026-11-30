@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { env } from "~/config/runtime";
+import { createPromptApiAdapter } from "~/lib/device/prompt-api";
 import { readerRoute } from "~/lib/models/route";
 import { appClock } from "../../lib/clock";
 import { useOnline } from "../../shared/hooks/useOnline";
@@ -9,6 +10,7 @@ import {
   type NotificationChoice,
   notificationChoice,
   notificationsSupported,
+  watchNotificationChoice,
 } from "../../shared/notifications";
 import { useAuth } from "../auth/AuthProvider";
 import { DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
@@ -18,9 +20,15 @@ import { reloadApp } from "../auth/reload";
 import { TimeZoneChangeNearMidnightError, TimeZoneChangeTooSoonError } from "../auth/user-record";
 import { useAppGate } from "../shell/AppGate";
 import { recheckAwards } from "../shell/app-open";
+import { setSetupReturn } from "../shell/setup-return";
 import { forgetAppearance } from "./appearance";
 import { SettingsPage } from "./SettingsPage";
-import { AccountSection, ModelsSection, NotificationsSection } from "./sections-system";
+import {
+  AccountSection,
+  ModelsSection,
+  NotificationsSection,
+  type SetUpModel,
+} from "./sections-system";
 import {
   AppearanceSection,
   BuddySection,
@@ -167,6 +175,8 @@ export function SettingsScreen({
   const [asking, setAsking] = useState(false);
   const notify: NotificationStatus = notificationsSupported() ? NOTIFY[permission] : "unsupported";
 
+  useEffect(() => watchNotificationChoice(setPermission), []);
+
   async function turnOnNotifications() {
     setAsking(true);
     setPermission(await askForNotifications());
@@ -180,6 +190,43 @@ export function SettingsScreen({
     onVoiceInput: (voiceInput) => changeIn("models")({ voiceInput }),
     onChanged: gate.recheck,
   });
+
+  // Gemini Nano can only be set up where the browser can run it; in any
+  // other browser the cloud reader is the only route, whatever was skipped.
+  const [nanoCanRun, setNanoCanRun] = useState(false);
+  const cloudChosen = gate.cloudReaderChosen;
+  useEffect(() => {
+    if (!cloudChosen) return;
+    let live = true;
+    createPromptApiAdapter()
+      .check()
+      .then(
+        (check) => live && setNanoCanRun(check.status.kind === "ok"),
+        () => undefined,
+      );
+    return () => {
+      live = false;
+    };
+  }, [cloudChosen]);
+
+  // A skipped setup step is done on its own screen (PRD 9.15): turning the
+  // setting back on makes the gate show the step, and Gemini Nano's needs
+  // the reader route decided again, which is a reload.
+  const voiceMissing = models.some((model) => model.id === "voice" && model.status === "missing");
+  function setUp(model: SetUpModel, section: SettingsSection) {
+    // The step leads back to this section when it is done.
+    setSetupReturn(section);
+    if (model === "nano") {
+      // Reloads once the account has the change; a failure says so here.
+      track(section, () => gate.setUpNano());
+    } else if (model === "voice") {
+      gate.reopenStep("voice-download");
+      void changeIn(section)({ speaksAloud: true });
+    } else {
+      gate.reopenStep("speech");
+      void changeIn(section)({ voiceInput: "on" });
+    }
+  }
 
   // ---------- account ----------
   const [deleting, setDeleting] = useState(false);
@@ -234,14 +281,20 @@ export function SettingsScreen({
         {...propsFor("buddy")}
         onPreview={voice.preview}
         onProfileChange={changeProfile}
+        onSetUpVoice={() => setUp("voice", "buddy")}
         onVoicesWanted={voice.want}
         playing={voice.playing}
         profile={profile}
+        voiceMissing={voiceMissing}
         voices={voice.list}
       />
     ),
     sessions: (
-      <SessionDefaultsSection {...propsFor("sessions")} maxMinutes={env.VITE_MAX_SESSION_MINUTES} />
+      <SessionDefaultsSection
+        {...propsFor("sessions")}
+        maxMinutes={env.VITE_MAX_SESSION_MINUTES}
+        pipSupported={typeof window !== "undefined" && "documentPictureInPicture" in window}
+      />
     ),
     notifications: (
       <NotificationsSection
@@ -255,9 +308,11 @@ export function SettingsScreen({
     models: (
       <ModelsSection
         {...propsFor("models")}
+        canSetUpNano={cloudChosen && nanoCanRun}
         models={models}
         offline={!online}
         onDownload={download}
+        onSetUp={(model) => setUp(model, "models")}
       />
     ),
     account: (

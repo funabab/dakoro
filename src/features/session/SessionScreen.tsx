@@ -829,7 +829,11 @@ function SessionRunner({
   const send = (event: SessionEvent) => {
     // End and Skip stop the reply and the voice at the click, not when the
     // screen finally unmounts (PRD 9.9).
-    if (event.type === "END" || event.type === "SKIP_PLAN") {
+    if (
+      event.type === "END" ||
+      event.type === "SKIP_PLAN" ||
+      event.type === "SKIP_WHAT_GOT_IN_THE_WAY"
+    ) {
       run.environment.buddy.cancel();
       run.environment.voice.stop();
     }
@@ -998,6 +1002,7 @@ function SessionRunner({
   } else if (phase === "watching" || phase === "issue" || phase === "offline-watching") {
     actions = (
       <WatchActions
+        canOpenWindow={run.environment.pip.supported !== false}
         onEnd={() => send({ type: "END" })}
         onOpenWindow={() => send({ type: "OPEN_BUDDY_WINDOW" })}
       />
@@ -1024,7 +1029,18 @@ function SessionRunner({
         look={buddy}
         nudge={nudge ? nudgeKey(nudge) : undefined}
         nudgeText={nudgeWords}
-        onEnd={() => send({ type: "END" })}
+        onEnd={() => {
+          send({ type: "END" });
+          // End pressed in the window: the end of the session is answered
+          // in the tab, so the window closes and the tab comes forward
+          // (owner, 2026-11-30). End in the tab leaves the window alone.
+          run.environment.pip.close();
+          try {
+            window.focus();
+          } catch {
+            // The browser may refuse; the window is closed either way.
+          }
+        }}
         status={status}
       />
     ));
@@ -1120,6 +1136,7 @@ function SessionRunner({
           onFinishedAnyway={(finishedAnyway) => send({ type: "FINISHED_ANYWAY", finishedAnyway })}
           onGuestLater={back}
           onRetrySave={() => send({ type: "RETRY_SAVE" })}
+          onSkipWhatGotInTheWay={() => send({ type: "SKIP_WHAT_GOT_IN_THE_WAY" })}
           onWhatGotInTheWay={(answer) => send({ type: "WHAT_GOT_IN_THE_WAY", answer })}
           online={online}
           phase={endPhase}

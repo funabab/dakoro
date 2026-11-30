@@ -32,16 +32,11 @@ export function SignInGlimpse({
     <div className="sig">
       <div className="sig__side">
         <header className="sig__bar">
-          <span className="sig__mark">
-            <img
-              alt="Dakoro"
-              className="app-mark-light"
-              height={40}
-              src={lockupLight}
-              width={156}
-            />
-            <img alt="Dakoro" className="app-mark-dark" height={40} src={lockupDark} width={156} />
-          </span>
+          {/* A plain link: the landing page is a prerendered document. */}
+          <a aria-label="Dakoro home" className="sig__mark" href="/">
+            <img alt="" className="app-mark-light" height={40} src={lockupLight} width={156} />
+            <img alt="" className="app-mark-dark" height={40} src={lockupDark} width={156} />
+          </a>
         </header>
         <main aria-labelledby="sign-in-title" className="sig__main" data-enter id="main">
           <span className="sig__eri" key={status.kind}>

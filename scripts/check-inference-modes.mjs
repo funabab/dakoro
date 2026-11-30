@@ -1,10 +1,12 @@
-// Fails if any source file uses a PREFER_* inference mode (TECH-STACK 7.1).
-// PREFER_ON_DEVICE can silently send a screenshot to the cloud model.
+// Fails if any source file uses the PREFER_ON_DEVICE inference mode
+// (TECH-STACK 7.1): it can silently send a screenshot to the cloud model.
+// PREFER_IN_CLOUD is allowed (owner, 2026-11-30): the end judge uses it, and
+// its prompt is a text log, so there is no screenshot to send.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const roots = ["src", "tests"];
-const banned = /PREFER_ON_DEVICE|PREFER_IN_CLOUD|prefer_on_device|prefer_in_cloud/;
+const banned = /PREFER_ON_DEVICE|prefer_on_device/;
 const found = [];
 
 function walk(dir) {
@@ -25,8 +27,8 @@ for (const root of roots) walk(root);
 
 if (found.length) {
   console.error(
-    `Banned inference mode found. Use ONLY_ON_DEVICE or ONLY_IN_CLOUD:\n${found.join("\n")}`,
+    `Banned inference mode found. An on-device call uses ONLY_ON_DEVICE:\n${found.join("\n")}`,
   );
   process.exit(1);
 }
-console.log("Inference modes OK: no PREFER_* modes.");
+console.log("Inference modes OK: no PREFER_ON_DEVICE.");

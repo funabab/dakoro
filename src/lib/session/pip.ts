@@ -85,6 +85,12 @@ export interface PipManager {
    */
   close(): void;
   isOpen(): boolean;
+  /**
+   * False when this browser has no Document Picture-in-Picture (Safari,
+   * Firefox): the window can never open, so the screen offers no button
+   * for it. Left out by test doubles, which reads as supported.
+   */
+  readonly supported?: boolean;
   /** Fires after the user or Chrome closed the window. */
   onClose(listener: () => void): () => void;
   dispose(): void;
@@ -265,6 +271,7 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
   }
 
   return {
+    supported: pip !== undefined,
     open,
     update(nextContent) {
       content = nextContent;

@@ -216,6 +216,10 @@ export async function saveBuddyProfile(uid: string, profile: BuddyProfile): Prom
  * time: it is small, and one write keeps two devices from leaving a mix of
  * each other's keys. The schema checks every value before it reaches the
  * rules, which repeat the same keys and ranges.
+ *
+ * `screenReader` is left out while it is the default: the key was added on
+ * 2026-11-30, and an account that never skips Gemini Nano then writes the
+ * same map as before, whichever version of the rules is deployed.
  */
 export async function saveSettings(uid: string, settings: Settings): Promise<void> {
   const parsed = settingsSchema.parse(settings);
@@ -223,7 +227,9 @@ export async function saveSettings(uid: string, settings: Settings): Promise<voi
     import("firebase/firestore"),
     getFirestoreDb(),
   ]);
-  await updateDoc(doc(db, "users", uid), { settings: parsed });
+  const { screenReader, ...rest } = parsed;
+  const stored = screenReader === "auto" ? rest : parsed;
+  await updateDoc(doc(db, "users", uid), { settings: stored });
 }
 
 /** The rules refused the change: the interval since the last one hasn't passed. */

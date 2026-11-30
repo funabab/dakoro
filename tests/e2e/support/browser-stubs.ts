@@ -48,13 +48,6 @@ export interface BrowserStubOptions {
   /** The key names Nano prepares from a goal. */
   keyNames: string[];
   /**
-   * Whether the browser reports itself as desktop Chrome. A browser without
-   * Gemini Nano only gets the cloud reader when it is; anything else keeps
-   * the block screen (PRD 9.1). The test browser is desktop Chrome, so
-   * `false` reports another Chromium browser's brand instead.
-   */
-  desktopChrome: boolean;
-  /**
    * What Nano answers when it stands in for the cloud judge (PRD 9.7), or
    * null to answer with Buddy's words, which is not a verdict.
    */
@@ -75,7 +68,6 @@ export const DEFAULT_BROWSER: BrowserStubOptions = {
   reading: "on-task",
   buddyReply: "Sounds like a plan. I'm right here.",
   keyNames: ["electricity bill", "billing page"],
-  desktopChrome: true,
   nanoJudge: null,
 };
 
@@ -177,21 +169,6 @@ export function installBrowserStubs(options: BrowserStubOptions): void {
       onspeechend: ((event: Event) => void) | null;
     },
   };
-
-  // ------------------------------------------------------------ Browser brand
-  if (!options.desktopChrome) {
-    Object.defineProperty(navigator, "userAgentData", {
-      configurable: true,
-      value: {
-        brands: [
-          { brand: "Chromium", version: "158" },
-          { brand: "Microsoft Edge", version: "158" },
-        ],
-        mobile: false,
-        platform: "Windows",
-      },
-    });
-  }
 
   // ---------------------------------------------------------------- Workers
   if (!options.workers) {

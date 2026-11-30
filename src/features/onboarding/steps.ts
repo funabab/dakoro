@@ -32,11 +32,12 @@ export const BUDDY_SETUP_STEP = "buddy-setup" as const satisfies OnboardingStepI
  * its monitor, so the screen asks for a click and calls the download again
  * instead of starting it on its own (TECH-STACK 7.2).
  *
- * `cloud` is desktop Chrome without Gemini Nano (no Prompt API, or Chrome
+ * `cloud` is any browser without Gemini Nano (no Prompt API, or Chrome
  * says the model can't run here). The app still works there: the screen's
  * text is read and redacted on the device and sent to the cloud (PRD 8.2).
- * `unsupported` and `cannot-run` are left for browsers that can't run the
- * app at all, which still get the block screen.
+ * `unsupported` and `cannot-run` are what the Prompt API adapter answers;
+ * the device checks turn both into `cloud`, so no browser is blocked by
+ * them (owner, 2026-11-30).
  */
 export type PromptApiStatus =
   | { kind: "unsupported" }

@@ -44,13 +44,13 @@ const ITEMS = [
   {
     question: "What do I need?",
     answer:
-      "Chrome on a laptop or desktop. The first time, Dakoro downloads Chrome's on-device AI (a few gigabytes) and Buddy's voice (about 66 MB). If your computer can't run Chrome's AI, it downloads a small text reader instead (about 15 MB).",
-    eri: "Chrome on a computer. That's it.",
+      "A browser on a laptop or desktop. Chrome works best: the first time, Dakoro downloads Chrome's on-device AI (a few gigabytes) and Buddy's voice (about 66 MB). In another browser, or if your computer can't run Chrome's AI, it downloads a small text reader instead (about 15 MB).",
+    eri: "A browser on a computer. That's it.",
   },
   {
     question: "Can I use it on my phone?",
     answer:
-      "You can read this page on any device. Sessions run in Chrome on a computer, because that's where Buddy can read a shared screen.",
+      "You can read this page on any device. Sessions are made for a computer, because that's where Buddy can read a shared screen.",
     eri: "Read here, focus there.",
   },
   {

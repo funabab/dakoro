@@ -43,6 +43,14 @@ export interface SessionPersistence {
    */
   watchSlot(listener: (anotherSessionActive: boolean) => void): () => void;
   /**
+   * Fires once when the slot this tab holds is taken away while its session
+   * runs: the session was ended from the dashboard in another tab, or
+   * another session took a stale slot over. The session ends here at once
+   * instead of at its next heartbeat (owner, 2026-11-30). Optional so a test
+   * double needs no change.
+   */
+  watchOwnSlot?(listener: () => void): () => void;
+  /**
    * Drops a start the machine gave up on (its claim timed out). If the store's
    * transaction lands later, the record is saved as Interrupted and the slot is
    * released, so the discarded claim cannot block the next start.
@@ -98,7 +106,7 @@ export class SessionSlotLostError extends Error {
   }
 }
 
-function timestampMillis(value: unknown): number | null {
+export function timestampMillis(value: unknown): number | null {
   if (typeof value !== "object" || value === null) return null;
   const toMillis = (value as { toMillis?: unknown }).toMillis;
   return typeof toMillis === "function" ? (toMillis as () => number).call(value) : null;
@@ -145,6 +153,9 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
   let currentId: string | null = null;
   let currentStart: SessionStartRecord | null = null;
   const slotListeners = new Set<(anotherSessionActive: boolean) => void>();
+  const ownSlotListeners = new Set<() => void>();
+  // This tab's own finish deletes the slot; that is not a loss.
+  let finishing = false;
   let latestSlot: SlotSnapshot | null = null;
   let hasSlotSnapshot = false;
   let staleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -193,6 +204,11 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
     if (disposed) return;
     latestSlot = slot;
     hasSlotSnapshot = true;
+    // The slot this tab's session holds is gone, or names another session,
+    // and this tab did not let go of it: the session was ended elsewhere.
+    if (currentId !== null && !finishing && slot?.sessionId !== currentId) {
+      for (const listener of ownSlotListeners) listener();
+    }
     notifySlot();
   });
 
@@ -240,7 +256,12 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
       return options.store.heartbeat(id);
     },
     async finish(record) {
-      await options.store.finish(record);
+      finishing = true;
+      try {
+        await options.store.finish(record);
+      } finally {
+        finishing = false;
+      }
       currentId = null;
       currentStart = null;
       notifySlot();
@@ -263,6 +284,13 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
       notifySlot();
       void release(record);
     },
+    watchOwnSlot(listener) {
+      if (disposed) return () => undefined;
+      ownSlotListeners.add(listener);
+      return () => {
+        ownSlotListeners.delete(listener);
+      };
+    },
     watchSlot(listener) {
       if (disposed) return () => undefined;
       slotListeners.add(listener);
@@ -279,6 +307,7 @@ export function createSessionPersistence(options: SessionPersistenceOptions): Se
       disposed = true;
       stopStaleTimer();
       slotListeners.clear();
+      ownSlotListeners.clear();
       latestSlot = null;
       hasSlotSnapshot = false;
       unsubscribe();
