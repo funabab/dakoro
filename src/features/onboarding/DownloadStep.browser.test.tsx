@@ -28,7 +28,7 @@ const PHASES = [
 
 describe("the download step never moves a box between phases", () => {
   for (const viewport of [DESKTOP, PHONE]) {
-    for (const model of ["nano", "voice"] as const) {
+    for (const model of ["nano", "voice", "reader"] as const) {
       it(`${model} at ${viewport.width}`, async () => {
         const screen = await mount(
           <DownloadStep fraction={0} model={model} phase="before" />,

@@ -7,6 +7,7 @@ import { isVoiceInputOff, setVoiceInputOff } from "~/lib/device/voice-input";
 import { type BuddyProfile, DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import { BuddySetupStep } from "./BuddySetupStep";
 import { CannotRunNanoStep, isClearlyUnsupportedPlatform } from "./CannotRunNanoStep";
+import { CloudNoticeStep } from "./CloudNoticeStep";
 import { ModelDownloadStep } from "./ModelDownloadStep";
 import { PromptApiMissingStep } from "./PromptApiMissingStep";
 import { SpeechStep } from "./SpeechStep";
@@ -457,5 +458,56 @@ describe("BuddySetupStep", () => {
     await user.click(screen.getByRole("button", { name: "Skip" }));
 
     expect(onSave).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("CloudNoticeStep", () => {
+  it("says what stays, what is sent, what can't be removed and that Buddy doesn't chat", async () => {
+    const onAcknowledge = vi.fn();
+    render(<CloudNoticeStep onAcknowledge={onAcknowledge} />);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "How Buddy reads your screen here" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getByText(/No picture of your screen is ever sent\./)).toBeInTheDocument();
+    expect(screen.getByText("The words go to Google's Gemini, as text")).toBeInTheDocument();
+    expect(
+      screen.getByText(/names Dakoro doesn't recognise are\s+sent as they appear/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Nothing you say or type to Buddy is sent/)).toBeInTheDocument();
+    // What is taken out is one tap away, beside the row that says so.
+    expect(screen.getByRole("button", { name: /What is taken out/ })).toBeInTheDocument();
+
+    // One button to go on, and no second one offering another way.
+    expect(screen.queryByRole("button", { name: /skip|no thanks|decline/i })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "I understand" }));
+    expect(onAcknowledge).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ModelDownloadStep: the text reader", () => {
+  it("is the first of four steps on a device without Gemini Nano, and downloads on the click", async () => {
+    let finish: () => void = () => undefined;
+    const download: DeviceDownload = vi.fn(
+      (onProgress) =>
+        new Promise<void>((resolve) => {
+          onProgress(0.5);
+          finish = resolve;
+        }),
+    );
+    const onComplete = vi.fn();
+    render(<ModelDownloadStep download={download} model="reader" onComplete={onComplete} />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Text reader" })).toBeInTheDocument();
+    expect(screen.getByText(/Step 1 of 4/)).toBeInTheDocument();
+    expect(screen.queryByText("Gemini Nano")).not.toBeInTheDocument();
+    expect(screen.getByText("About 15 MB")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(download).toHaveBeenCalledOnce();
+    finish();
+    await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(onComplete).toHaveBeenCalledOnce();
   });
 });
