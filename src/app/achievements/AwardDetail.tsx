@@ -9,7 +9,7 @@ import {
 } from "~/lib/progress";
 import { InfoTip } from "../InfoTip";
 import { AwardFigure, AwardMeter } from "./parts";
-import { earnedDay, formatDay, nextStep, tierNeeds } from "./progress";
+import { earnedDay, formatDay, nextStep, tierDay, tierNeeds } from "./progress";
 import { ACHIEVEMENT_TIPS } from "./tips";
 
 /**
@@ -82,17 +82,18 @@ function Body({
           </p>
           <ol className="ach-ladder">
             {TIERS.map((name, index) => {
-              const on = earnedDay(history, award.id, name);
+              const on = index < view.rank;
+              const day = on ? tierDay(history, award.id, index) : undefined;
               const next = step?.tier === name;
               return (
-                <li data-next={next || undefined} data-on={Boolean(on) || undefined} key={name}>
+                <li data-next={next || undefined} data-on={on || undefined} key={name}>
                   <AwardFigure def={award} locked={!on} size={40} tier={name} />
                   <span className="ach-ladder__main">
                     <strong>{TIER_LABEL[name]}</strong>
                     <small>{tierNeeds(award, index)}</small>
                   </span>
                   <span className="ach-ladder__when">
-                    {on ? formatDay(on) : next && step ? step.left.replace(/ for .*/, "") : ""}
+                    {day ? formatDay(day) : next && step ? step.left.replace(/ for .*/, "") : ""}
                   </span>
                 </li>
               );
@@ -100,8 +101,12 @@ function Body({
           </ol>
         </>
       ) : (
-        <p className="ach-detail__earned" data-on={Boolean(oneOffDay) || undefined}>
-          {oneOffDay ? `Earned ${formatDay(oneOffDay)}` : "Not earned yet"}
+        <p className="ach-detail__earned" data-on={Boolean(view.earned) || undefined}>
+          {view.earned
+            ? oneOffDay
+              ? `Earned ${formatDay(oneOffDay)}`
+              : "Earned"
+            : "Not earned yet"}
         </p>
       )}
       {step ? <AwardMeter step={step} title={award.title} /> : null}

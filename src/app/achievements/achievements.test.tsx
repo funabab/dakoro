@@ -148,6 +148,27 @@ describe("the achievements page (PRD 9.14)", () => {
     expect(screen.getByLabelText("Gold")).toBeTruthy();
   });
 
+  it("marks skipped tiers reached on the day the award passed them", () => {
+    render(
+      <AchievementsPage
+        awards={views({
+          anchored: { tier: "gold", rank: 3, earned: true, progress: 134, target: 500 },
+        })}
+        history={[{ awardId: "anchored", tier: "gold", day: "2026-11-11" }]}
+        initial="anchored"
+        onRetry={() => {}}
+        status="ready"
+      />,
+    );
+    const rows = Array.from(document.querySelectorAll(".ach-ladder li"));
+    expect(rows).toHaveLength(4);
+    expect(rows.slice(0, 3).map((row) => row.hasAttribute("data-on"))).toEqual([true, true, true]);
+    expect(rows[3]?.hasAttribute("data-on")).toBe(false);
+    expect(rows[0]?.textContent).toContain("11 Nov 2026");
+    expect(rows[1]?.textContent).toContain("11 Nov 2026");
+    expect(document.querySelectorAll(".ach-ladder .award-art[data-locked]")).toHaveLength(1);
+  });
+
   it("names the day a one-off award was earned", () => {
     render(
       <AchievementsPage
@@ -159,6 +180,21 @@ describe("the achievements page (PRD 9.14)", () => {
       />,
     );
     expect(screen.getByRole("dialog").textContent).toContain("Earned 4 Aug 2026");
+  });
+
+  it("takes a one-off award's state from the award when the log has no entry", () => {
+    render(
+      <AchievementsPage
+        awards={earned}
+        history={[]}
+        initial="first-anchor"
+        onRetry={() => {}}
+        status="ready"
+      />,
+    );
+    const text = screen.getByRole("dialog").textContent ?? "";
+    expect(text).toContain("Earned");
+    expect(text).not.toContain("Not earned yet");
   });
 
   it("marks awards that just arrived", () => {

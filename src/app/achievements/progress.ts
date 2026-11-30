@@ -5,6 +5,7 @@ import {
   TIER_LABEL,
   TIERS,
   type Tier,
+  tierRank,
 } from "~/lib/progress";
 
 /**
@@ -82,13 +83,31 @@ export function earnedDay(history: AwardHistory["items"], awardId: string, tier:
   return history.find((item) => item.awardId === awardId && item.tier === tier)?.day;
 }
 
+/**
+ * The day the ladder marks a tier, by index. The engine logs only the tier an
+ * evaluation reached, so when it skipped tiers the earliest entry above them
+ * is the day they were passed: bronze shows gold's day when an award went
+ * straight to gold.
+ */
+export function tierDay(history: AwardHistory["items"], awardId: string, index: number) {
+  const entries = history.filter((item) => item.awardId === awardId && item.tier !== null);
+  const exact = entries.find((item) => item.tier === TIERS[index]);
+  if (exact) return exact.day;
+  return entries
+    .filter((item) => item.tier !== null && tierRank(item.tier) > index)
+    .reduce<string | undefined>(
+      (earliest, item) => (earliest === undefined || item.day < earliest ? item.day : earliest),
+      undefined,
+    );
+}
+
 /** The one quiet line under a title: where the award stands. */
 export function standing(view: AwardView, def: AwardDefinition, day?: string) {
   if (def.tiers) {
     if (!view.earned || !view.tier) return "Not earned yet";
     return view.target === null ? "Diamond, the top tier" : TIER_LABEL[view.tier];
   }
-  return day ? `Earned ${formatDay(day)}` : "Not earned yet";
+  return view.earned ? (day ? `Earned ${formatDay(day)}` : "Earned") : "Not earned yet";
 }
 
 /** What a screen reader hears for one award. */
