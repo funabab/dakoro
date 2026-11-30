@@ -11,6 +11,7 @@
   },
   "scripts": {
     "dev": "vite dev --port 3000",
+    "dev:cloud-ai": "node scripts/dev-cloud-ai.mjs",
     "build": "vite build",
     "build:e2e": "node scripts/e2e-build.mjs",
     "preview": "vite preview --outDir dist/client",

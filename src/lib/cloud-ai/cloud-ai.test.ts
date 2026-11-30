@@ -49,9 +49,12 @@ describe("the local development provider", () => {
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:4096/api/experimental/generate/text");
+    expect(new Headers(init.headers).get("authorization")).toBe(
+      `Basic ${btoa("opencode:dakoro-local")}`,
+    );
     expect(JSON.parse(String(init.body))).toEqual({
       prompt: "the prompt",
-      model: "opencode/gemini-3.5-flash-lite",
+      model: { providerID: "opencode", id: "gemini-3.5-flash-lite" },
     });
   });
 

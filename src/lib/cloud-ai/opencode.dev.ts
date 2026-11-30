@@ -16,20 +16,27 @@ import { type CloudAi, CloudAiError, retryAfterMsOf } from "./types";
  * `pnpm check:dist` fails if the name appears in `dist/client`.
  */
 const DEFAULT_URL = "http://127.0.0.1:4096";
-const MODEL = "opencode/gemini-3.5-flash-lite";
+/** `scripts/dev-cloud-ai.mjs` starts the server with this; it is not a secret. */
+const DEFAULT_PASSWORD = "dakoro-local";
+/** `opencode/gemini-3.5-flash-lite`, as the endpoint wants it. */
+const MODEL = { providerID: "opencode", id: "gemini-3.5-flash-lite" } as const;
 const TIMEOUT_MS = 60_000;
 
 type DevEnv = Readonly<Record<string, string | undefined>>;
 
-export function createOpenCodeCloudAi(baseUrl: string = DEFAULT_URL): CloudAi {
+export function createOpenCodeCloudAi(
+  baseUrl: string = DEFAULT_URL,
+  password: string = DEFAULT_PASSWORD,
+): CloudAi {
   const endpoint = `${baseUrl.replace(/\/+$/, "")}/api/experimental/generate/text`;
+  const authorization = `Basic ${btoa(`opencode:${password}`)}`;
   return {
     async generate(request) {
       let response: Response;
       try {
         response = await fetch(endpoint, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { authorization, "content-type": "application/json" },
           body: JSON.stringify({ prompt: request.prompt, model: MODEL }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
@@ -59,5 +66,8 @@ export function createOpenCodeCloudAi(baseUrl: string = DEFAULT_URL): CloudAi {
 /** The dev provider this dev server was started with, or null for Firebase. */
 export function devCloudAi(devEnv: DevEnv): CloudAi | null {
   if (devEnv.VITE_CLOUD_AI !== "opencode") return null;
-  return createOpenCodeCloudAi(devEnv.VITE_OPENCODE_URL || DEFAULT_URL);
+  return createOpenCodeCloudAi(
+    devEnv.VITE_OPENCODE_URL || DEFAULT_URL,
+    devEnv.VITE_OPENCODE_PASSWORD || DEFAULT_PASSWORD,
+  );
 }
