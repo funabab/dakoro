@@ -4,6 +4,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 import { parseEnv } from "./src/config/env.ts";
+import { prerenderedPages, spaMaskPath, spaShellPath } from "./src/config/prerender.ts";
 
 export default defineConfig(({ mode }) => {
   // Fail the dev server and the build on any missing or invalid setting (TECH-STACK 9).
@@ -48,17 +49,16 @@ export default defineConfig(({ mode }) => {
       // mask must NOT be a content path: the shell entry wins the prerender
       // path map and would swallow that page's content (research 6, trap 1).
       tanstackStart({
-        spa: { enabled: true, maskPath: "/app" },
-        pages: [{ path: "/" }, { path: "/privacy" }, { path: "/terms" }],
-        // The prerender fetches its own temporary server; on a busy runner
-        // that first request can lose the race with the listener and fail
-        // the whole build. Three attempts per page make it reliable without
-        // a workflow-level rebuild.
+        spa: { enabled: true, maskPath: spaMaskPath, prerender: { outputPath: spaShellPath } },
+        pages: prerenderedPages.map((path) => ({ path })),
+        // No retryCount: the plugin's retry path re-queues a path it has
+        // already seen, so it never retries and still exits 0 without the
+        // page. Let a failed prerender fail the build; if it flakes in CI,
+        // retry the whole build step there. scripts/check-dist-prerender.mjs
+        // also refuses to let a partial build through.
         prerender: {
           autoStaticPathsDiscovery: false,
           crawlLinks: false,
-          retryCount: 2,
-          retryDelay: 500,
         },
       }),
       viteReact(),

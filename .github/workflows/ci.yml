@@ -111,6 +111,10 @@ jobs:
         # A production build must tree-shake every fake path (TECH-STACK 11).
         run: node scripts/check-dist-fakes.mjs
 
+      - name: Check every prerendered page is in the build
+        # The prerender can skip a page and still exit 0 (TECH-STACK 3).
+        run: node scripts/check-dist-prerender.mjs
+
   unit:
     runs-on: ubuntu-latest
     steps:
@@ -397,6 +401,11 @@ jobs:
         # The deploy must never ship a fake, even if VITE_E2E_FAKES is added
         # to the environment (vite.config.ts also fails such a build).
         run: node scripts/check-dist-fakes.mjs
+
+      - name: Check every prerendered page is in the build
+        # The prerender can skip a page and still exit 0 (TECH-STACK 3), and
+        # Hosting would rewrite that path to the shell.
+        run: node scripts/check-dist-prerender.mjs
 
       - name: Deploy Hosting and Firestore rules
         env:
