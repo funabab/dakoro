@@ -35,8 +35,10 @@ export interface Judge {
   /** What the next judge call answers. */
   verdict: JudgeVerdict;
   summary: string;
-  /** The call fails, as with no network or a rate limit. */
+  /** The call fails, as with no network. */
   fails: boolean;
+  /** The call is refused with this HTTP status (429 is the rate limit or quota). */
+  failsWith: number | null;
   /** The JSON body of every judge request, oldest first. */
   readonly requests: string[];
 }
@@ -49,6 +51,8 @@ export interface CloudReader {
   keyNames: string[];
   /** Every frame call fails with this HTTP status (429 is the quota). */
   failsWith: number | null;
+  /** Every key-names call fails with this HTTP status. */
+  keyNamesFailWith: number | null;
   /** The words the on-device text reader finds on the screen. */
   screen: string[];
   /** The JSON body of every frame-reading request, oldest first. */
@@ -140,6 +144,7 @@ export const test = base.extend<AppFixtures>({
       verdict: "done",
       summary: "Worked on the goal the whole time.",
       fails: false,
+      failsWith: null,
       requests: [],
     });
   },
@@ -149,6 +154,7 @@ export const test = base.extend<AppFixtures>({
       reading: "on-task",
       keyNames: ["electricity bill", "billing page"],
       failsWith: null,
+      keyNamesFailWith: null,
       screen: [
         "Northfield Bank - Pay a bill",
         "Payee: City Power & Light - Electricity",
@@ -206,20 +212,27 @@ export const test = base.extend<AppFixtures>({
                   ],
                 }),
               });
+            // What Firebase AI Logic answers when the free limit is reached.
+            const refuse = (status: number) =>
+              route.fulfill({
+                status,
+                contentType: "application/json",
+                body: JSON.stringify({
+                  error: {
+                    code: status,
+                    status: status === 429 ? "RESOURCE_EXHAUSTED" : "UNAVAILABLE",
+                    message:
+                      status === 429
+                        ? "Quota exceeded for metric: generate_content_free_tier_requests, limit: 20. Please retry in 40s."
+                        : "The service is currently unavailable.",
+                  },
+                }),
+              });
             // The three cloud prompts each open with their own first line.
             if (body.includes("You check whether a person is working")) {
               cloud.frames.push(body);
               if (cloud.failsWith !== null) {
-                await route.fulfill({
-                  status: cloud.failsWith,
-                  contentType: "application/json",
-                  body: JSON.stringify({
-                    error: {
-                      code: cloud.failsWith,
-                      message: "Quota exceeded. Please retry in 40s.",
-                    },
-                  }),
-                });
+                await refuse(cloud.failsWith);
                 return;
               }
               await text({ verdict: cloud.reading, note: "What the screen showed." });
@@ -227,10 +240,18 @@ export const test = base.extend<AppFixtures>({
             }
             if (body.includes("You prepare the short labels")) {
               cloud.keyNameRequests.push(body);
+              if (cloud.keyNamesFailWith !== null) {
+                await refuse(cloud.keyNamesFailWith);
+                return;
+              }
               await text({ keyNames: cloud.keyNames });
               return;
             }
             judge.requests.push(body);
+            if (judge.failsWith !== null) {
+              await refuse(judge.failsWith);
+              return;
+            }
             if (judge.fails) {
               await route.abort("failed");
               return;

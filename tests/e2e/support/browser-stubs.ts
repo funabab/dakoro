@@ -97,6 +97,8 @@ export interface DakoroTestBrowser {
   /** Chrome's "Stop sharing" bar. */
   stopSharing(): void;
   shares(): number;
+  /** Whether any shared screen is still being captured. */
+  sharing(): boolean;
   /** Notifications the page has shown, oldest first. */
   notifications(): { title: string; body: string; tag: string; silent: boolean }[];
   /** Clicks the newest notification. */
@@ -495,6 +497,7 @@ export function installBrowserStubs(options: BrowserStubOptions): void {
       state.tracks.length = 0;
     },
     shares: () => state.shares,
+    sharing: () => state.tracks.some((track) => track.readyState === "live"),
     notifications: () =>
       state.notifications.map(({ title, body, tag, silent }) => ({ title, body, tag, silent })),
     clickNotification() {

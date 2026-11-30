@@ -185,20 +185,120 @@ test.describe("@session an on-screen session without Gemini Nano", () => {
     ).toBeFalsy();
   });
 
-  test("goes quiet, without nudging, when the cloud's quota runs out", async ({ page, cloud }) => {
+  test("the free AI limit mid-session: sharing stops, a kind explanation, Interrupted", async ({
+    page,
+    cloud,
+    judge,
+  }) => {
     cloud.failsWith = 429;
+    await enter(page);
+    await startSession(page, { goal: "Pay the electricity bill", mode: "Focused" });
+    await page.getByRole("button", { name: "Share screen" }).click();
+
+    // The first reading is refused. Buddy stops at once and says why.
+    const dialog = page.getByRole("alertdialog", { name: "Buddy has to stop for now" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("reached the free limit of the AI that checks your screen");
+    await expect(dialog).toContainText("Nothing is wrong with your work.");
+    await expect(dialog).toContainText("won't count for or against you");
+    // This browser has no Gemini Nano, so it is told a device with it has no limit.
+    await expect(dialog).toContainText("without this limit");
+
+    // Screen sharing really stopped, and nothing more was asked of the cloud.
+    expect(await page.evaluate(() => window.__dakoroTest?.sharing())).toBe(false);
+    expect(cloud.frames).toHaveLength(1);
+    expect(judge.requests).toHaveLength(0);
+    // No nudge: the person did nothing wrong.
+    await expect(page.getByText(DRIFT_LINE)).toHaveCount(0);
+
+    // Recorded as Interrupted, the neutral outcome.
+    expect(await finishedSession(await signedInUid(page))).toMatchObject({
+      outcome: "interrupted",
+    });
+
+    // Stay here shows the closed session behind it, with a line that fits.
+    await dialog.getByRole("button", { name: "Stay here" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(/a technical issue on my side, not your work/)).toBeVisible();
+    await page.getByRole("button", { name: "Back to dashboard" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard$/);
+  });
+
+  test("the free AI limit mid-session: Back to dashboard leaves from the explanation", async ({
+    page,
+    cloud,
+  }) => {
+    cloud.failsWith = 429;
+    await enter(page);
+    await startSession(page, { goal: "Pay the electricity bill" });
+    await page.getByRole("button", { name: "Share screen" }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Buddy has to stop for now" });
+    await dialog.getByRole("button", { name: "Back to dashboard" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard$/);
+    await expect(page.getByRole("heading", { name: "What are we getting done?" })).toBeVisible();
+  });
+
+  test("an ordinary failure is not the limit: Buddy keeps watching, quietly", async ({
+    page,
+    cloud,
+  }) => {
+    cloud.failsWith = 503;
     await enter(page);
     await startSession(page, { goal: "Pay the electricity bill", mode: "Focused" });
     await page.getByRole("button", { name: "Share screen" }).click();
     await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
 
-    await expect.poll(() => cloud.frames.length).toBe(1);
-    cloud.screen = ["StreamTube - Trending videos", "Top 10 funniest cat fails"];
-    // Well past the gap between two reads: no second call, and no nudge.
-    await page.waitForTimeout(9_000);
-    expect(cloud.frames).toHaveLength(1);
+    await expect.poll(() => cloud.frames.length).toBeGreaterThan(0);
+    // Several refused reads later: the session goes on, with no end, no
+    // dialog and no nudge. (How long Buddy waits between tries is covered by
+    // the reader's unit tests; this build's developer settings shorten it.)
+    await page.waitForTimeout(8_000);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(page.getByText(DRIFT_LINE)).toHaveCount(0);
+    expect(await page.evaluate(() => window.__dakoroTest?.sharing())).toBe(true);
     await expect(page.getByRole("button", { name: "End" })).toBeVisible();
+  });
+
+  test("the free AI limit at the judge: an explanation, then Did you finish, and Yes completes", async ({
+    page,
+    judge,
+  }) => {
+    judge.failsWith = 429;
+    await enter(page);
+    await startSession(page, { goal: "Pay the electricity bill" });
+    await page.getByRole("button", { name: "Share screen" }).click();
+    await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
+    await page.getByRole("button", { name: "End" }).click();
+
+    // No Gemini Nano here to stand in, so Buddy says why it is asking.
+    const dialog = page.getByRole("alertdialog", { name: "Buddy couldn't check this one" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("Nothing is wrong with your work.");
+    await expect(dialog).toContainText("Buddy will ask you how it went");
+    await dialog.getByRole("button", { name: "Okay" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // The session is not punished: the person's own answer is the outcome.
+    await expect(page.getByText(/Did you finish\?/)).toBeVisible();
+    await page.getByRole("button", { name: "Yes" }).click();
+    await expect(page.getByRole("img", { name: "Completed" })).toBeVisible();
+    expect(await finishedSession(await signedInUid(page))).toMatchObject({ outcome: "completed" });
+  });
+
+  test("the free AI limit for key names: a quiet line, a guess, and the session still starts", async ({
+    page,
+    cloud,
+  }) => {
+    cloud.keyNamesFailWith = 429;
+    await enter(page);
+    await page
+      .getByRole("textbox", { name: "What are you trying to get done?" })
+      .fill("Pay the electricity bill");
+    await expect(page.getByText(/Buddy's AI is at its free limit for now/)).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.locator(".watch__names").first()).not.toBeEmpty();
+    await page.locator(".composer").getByRole("button", { name: "Start session" }).click();
+    await expect(page.getByRole("button", { name: "Share screen" })).toBeVisible();
   });
 });
 
