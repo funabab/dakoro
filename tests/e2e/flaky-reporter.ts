@@ -6,46 +6,47 @@ import { appendFileSync } from "node:fs";
 import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 
 interface Recorded {
-  title: string;
-  status: TestResult["status"];
-  retries: number;
-  error?: string;
+  test: TestCase;
+  result: TestResult;
 }
 
 class FlakyReporter implements Reporter {
   private readonly tests = new Map<string, Recorded>();
 
   onTestEnd(test: TestCase, result: TestResult): void {
-    this.tests.set(test.id, {
-      title: test
-        .titlePath()
-        .filter((part) => part.length > 0)
-        .join(" › "),
-      status: result.status,
-      retries: result.retry,
-      ...(result.error?.message
-        ? { error: result.error.message.split("\n").find((line) => line.trim()) }
-        : {}),
-    });
+    // The last attempt replaces an earlier one, so a flaky test keeps its
+    // passing retry and a failed test keeps its final error.
+    this.tests.set(test.id, { test, result });
   }
 
   onEnd(): void {
     const all = [...this.tests.values()];
-    const flaky = all.filter((test) => test.status === "passed" && test.retries > 0);
-    const failed = all.filter((test) => test.status !== "passed" && test.status !== "skipped");
+    // outcome() is the classification Playwright itself uses: a pass on a
+    // retry is "flaky", a test whose expected failure happened is "expected"
+    // (not a failure), and a test that still fails is "unexpected". Status
+    // plus retry cannot tell these apart, especially with test.fail().
+    const flaky = all.filter(({ test }) => test.outcome() === "flaky");
+    const failed = all.filter(({ test }) => test.outcome() === "unexpected");
     if (flaky.length === 0 && failed.length === 0) return;
+
+    const titleOf = (test: TestCase) =>
+      test
+        .titlePath()
+        .filter((part) => part.length > 0)
+        .join(" › ");
 
     const lines = ["## Playwright e2e"];
     if (flaky.length > 0) {
       lines.push("", `### Flaky (${flaky.length}, passed on retry)`, "");
-      for (const test of flaky) {
-        lines.push(`- \`${test.title}\` (${test.retries} retry/retries)`);
+      for (const { test, result } of flaky) {
+        lines.push(`- \`${titleOf(test)}\` (${result.retry} retry/retries)`);
       }
     }
     if (failed.length > 0) {
       lines.push("", `### Failed (${failed.length})`, "");
-      for (const test of failed) {
-        lines.push(`- \`${test.title}\` — ${test.error ?? test.status}`);
+      for (const { test, result } of failed) {
+        const error = result.error?.message?.split("\n").find((line) => line.trim());
+        lines.push(`- \`${titleOf(test)}\` — ${error ?? result.status}`);
       }
     }
     const summary = `${lines.join("\n")}\n`;
