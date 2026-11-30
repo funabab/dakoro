@@ -284,6 +284,8 @@ export type SessionEvent =
   // Watching (PRD 9.6)
   | { type: "FRAME_READ"; verdict: FrameVerdict; changed: boolean; note?: string }
   | { type: "MODEL_LOST"; reason: string }
+  /** A frame reading was refused for the cloud model's limit (PRD 9.6). */
+  | { type: "CLOUD_LIMIT" }
   // Both modes during the session
   | { type: "END" }
   | { type: "ATTENTION_CHANGED"; tabVisible?: boolean; pipOpen?: boolean }
@@ -305,7 +307,7 @@ export type SessionEvent =
 /** Events the injected screen watcher sends to the machine. */
 export type SessionScreenEvent = Extract<
   SessionEvent,
-  { type: "FRAME_READ" } | { type: "MODEL_LOST" }
+  { type: "FRAME_READ" } | { type: "MODEL_LOST" } | { type: "CLOUD_LIMIT" }
 >;
 
 /** A notification the open tab sends (PRD 9.5-9.7). */

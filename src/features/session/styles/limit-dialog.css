@@ -1,0 +1,56 @@
+/**
+ * The "free AI limit" explanation (PRD 9.6, 9.7). It is the app's own
+ * dialog (the design system gives it the border, radius and print shadow)
+ * laid out as a small moment: Eri, a title, three short lines, the way on.
+ */
+@layer components {
+  .limit-dialog {
+    text-align: center;
+  }
+
+  .limit-dialog .limit-dialog__head {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+  }
+
+  .limit-dialog .limit-dialog__title {
+    text-wrap: balance;
+  }
+
+  .limit-dialog .limit-dialog__body {
+    display: grid;
+    gap: 8px;
+    color: var(--muted);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  /* The one line that says the work is fine reads first and strongest. */
+  .limit-dialog .limit-dialog__lead {
+    color: var(--foreground);
+  }
+
+  .limit-dialog .limit-dialog__aside {
+    font-size: var(--text-small);
+  }
+
+  .limit-dialog .limit-dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  @media (max-width: 420px) {
+    /* Two buttons side by side crowd a phone: stack them, the way on first. */
+    .limit-dialog .limit-dialog__actions {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+
+    .limit-dialog .limit-dialog__actions .button {
+      width: 100%;
+    }
+  }
+}

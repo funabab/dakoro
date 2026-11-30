@@ -159,6 +159,15 @@
     font-size: var(--text-small);
   }
 
+  /* A line of its own under the names: small, and never an alarm. */
+  .watch__issue {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+
   .watch__label {
     display: inline-flex;
     align-items: center;

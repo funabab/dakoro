@@ -69,6 +69,21 @@ export function retryAfterMsOf(error: unknown): number | undefined {
   return Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : undefined;
 }
 
+/**
+ * Whether a failed cloud call hit the provider's rate limit or quota (PRD
+ * 9.6, 9.7): HTTP 429, Google's `RESOURCE_EXHAUSTED`, or an error that says
+ * quota or rate limit in words. Firebase AI Logic and the local development
+ * provider both end up here, because both throw `CloudAiError`.
+ *
+ * An ordinary network failure is not one: being offline, a timeout or a 5xx
+ * keep the handling they had. Only a limit gets the "free limit" explanation.
+ */
+export function isQuotaError(error: unknown): boolean {
+  if (error instanceof CloudAiError && error.status !== undefined) return error.status === 429;
+  if (statusOf(error) === 429) return true;
+  return /resource[ _]exhausted|quota|rate[ -]?limit|too many requests/i.test(messageOf(error));
+}
+
 /** Any thrown value as a `CloudAiError`, keeping what it says about the quota. */
 export function toCloudAiError(error: unknown): CloudAiError {
   if (error instanceof CloudAiError) return error;

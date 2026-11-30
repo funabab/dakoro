@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { CloudAiError } from "~/lib/cloud-ai";
 import { createCloudKeyNames } from "./cloud-text";
 import { createFixedBuddyReplies, FIXED_BUDDY_LINES } from "./fixed-buddy";
 import { createKeyNamesAdapter } from "./key-names";
@@ -39,6 +40,31 @@ describe("key names from the cloud", () => {
     );
     await expect(model.generate({ schema: "frame", prompt: "p" })).rejects.toThrow();
     expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("remembers that the last call hit the cloud's limit, and forgets on the next answer", async () => {
+    let refuse = true;
+    const model = createCloudKeyNames(async () => ({
+      generate: async () => {
+        if (refuse) throw new CloudAiError("Quota exceeded", { status: 429 });
+        return '{"keyNames":["bill"]}';
+      },
+    }));
+    const adapter = createKeyNamesAdapter({ nano: model });
+    expect(model.limited()).toBe(false);
+    await expect(adapter.prepareNow("Pay the bill")).resolves.toEqual([]);
+    expect(model.limited()).toBe(true);
+    refuse = false;
+    await expect(adapter.prepareNow("Pay the bill")).resolves.toEqual(["bill"]);
+    expect(model.limited()).toBe(false);
+  });
+
+  it("does not call an ordinary failure a limit", async () => {
+    const model = createCloudKeyNames(async () => ({
+      generate: async () => Promise.reject(new TypeError("Failed to fetch")),
+    }));
+    await createKeyNamesAdapter({ nano: model }).prepareNow("goal");
+    expect(model.limited()).toBe(false);
   });
 
   it("leaves the names as they were when the cloud fails", async () => {

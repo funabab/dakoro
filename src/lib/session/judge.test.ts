@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { JudgeInput } from "~/features/session/machine/types";
+import { CloudAiError } from "~/lib/cloud-ai";
 import {
   buildJudgePrompt,
   createJudge,
@@ -161,5 +162,55 @@ describe("the judge's on-device fallback", () => {
     await expect(createJudge({ model: failing }).judge(INPUT)).resolves.toEqual(
       JUDGE_FAILED_RESULT,
     );
+  });
+});
+
+describe("the judge at the cloud's limit", () => {
+  const refused = async () => ({
+    generateContent: async () =>
+      Promise.reject(new CloudAiError("Quota exceeded", { status: 429 })),
+  });
+
+  it("uses Nano when the device has it, and says nothing about a limit", async () => {
+    const onLimit = vi.fn();
+    const nano = { generate: vi.fn(async () => '{"verdict":"done","summary":"Sent it."}') };
+    const judge = createJudge({
+      model: refused,
+      fallback: async () => createNanoJudgeModel(nano),
+      onLimit,
+    });
+    await expect(judge.judge(INPUT)).resolves.toMatchObject({ verdict: "done" });
+    expect(onLimit).not.toHaveBeenCalled();
+  });
+
+  it("with nothing to stand in, is unclear so Buddy asks, and reports the limit", async () => {
+    const onLimit = vi.fn();
+    await expect(
+      createJudge({ model: refused, fallback: null, onLimit }).judge(INPUT),
+    ).resolves.toEqual(JUDGE_FAILED_RESULT);
+    expect(onLimit).toHaveBeenCalledOnce();
+
+    // Nano there but failing too is the same: nothing stood in.
+    const lost = { generate: vi.fn(async () => Promise.reject(new Error("unavailable"))) };
+    await createJudge({
+      model: refused,
+      fallback: async () => createNanoJudgeModel(lost),
+      onLimit,
+    }).judge(INPUT);
+    expect(onLimit).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not call an ordinary failure a limit", async () => {
+    const onLimit = vi.fn();
+    const offline = async () => ({
+      generateContent: async () => Promise.reject(new TypeError("Failed to fetch")),
+    });
+    await createJudge({ model: offline, fallback: null, onLimit }).judge(INPUT);
+    await createJudge({
+      model: async () => ({ generateContent: async () => "no json" }),
+      fallback: null,
+      onLimit,
+    }).judge(INPUT);
+    expect(onLimit).not.toHaveBeenCalled();
   });
 });

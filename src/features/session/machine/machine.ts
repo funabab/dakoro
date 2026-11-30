@@ -10,6 +10,7 @@ import {
   modeNudges,
 } from "./config";
 import {
+  CLOUD_LIMIT_LINE,
   COULD_NOT_CONFIRM_LINE,
   FALLBACK_REPLIES,
   NUDGE_LINES,
@@ -790,6 +791,12 @@ export function createSessionMachine(deps: SessionDeps) {
           activeSince: null,
         };
       }),
+      // The cloud model's limit: Buddy says so at once, over anything queued.
+      sayCloudLimit: ({ context }) => {
+        if (!context.settings.speaksAloud) return;
+        deps.voice.stop();
+        deps.voice.speak(CLOUD_LIMIT_LINE);
+      },
       technicalIssue: assign(({ context }) => {
         const at = deps.now();
         const elapsed = context.activeSince === null ? 0 : at - context.activeSince;
@@ -1140,6 +1147,14 @@ export function createSessionMachine(deps: SessionDeps) {
                     actions: ["shareStopped", "stopShare"],
                   },
                   MODEL_LOST: { target: ".issue", actions: "modelLost" },
+                  // PRD 9.6: the cloud model refused a reading for its limit.
+                  // Nothing here can be retried into working, so the share
+                  // stops at once and the session is Interrupted: the neutral
+                  // outcome, which never counts for or against the person.
+                  CLOUD_LIMIT: {
+                    target: "#session.saving",
+                    actions: ["sayCloudLimit", "stopShare", "interruptSession", "stopWatching"],
+                  },
                 },
                 states: {
                   active: {

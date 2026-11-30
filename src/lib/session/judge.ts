@@ -1,5 +1,6 @@
 import { judgeResultSchema } from "~/features/session/machine/schemas";
 import type { JudgeInput, JudgeResult, SessionLogEntry } from "~/features/session/machine/types";
+import { isQuotaError } from "~/lib/cloud-ai/types";
 import type { NanoClient } from "./nano";
 import { escapeData, parseModelJson } from "./prompts";
 
@@ -125,7 +126,16 @@ Reply with JSON only, in this shape:
  * leave it out on a device without Gemini Nano.
  */
 export function createJudge(
-  options: { model?: JudgeModelFactory; fallback?: JudgeModelFactory | null } = {},
+  options: {
+    model?: JudgeModelFactory;
+    fallback?: JudgeModelFactory | null;
+    /**
+     * The cloud refused the call for its rate limit or quota and nothing
+     * could stand in. The verdict is still `unclear`, so Buddy asks; this
+     * lets the screen say why (PRD 9.7).
+     */
+    onLimit?: () => void;
+  } = {},
 ): JudgeAdapter {
   let modelPromise: Promise<JudgeModel> | null = null;
 
@@ -139,13 +149,18 @@ export function createJudge(
   }
 
   /** One model's answer, or null when the call failed or did not fit. */
-  async function ask(factory: JudgeModelFactory, prompt: string): Promise<JudgeResult | null> {
+  async function ask(
+    factory: JudgeModelFactory,
+    prompt: string,
+    onError?: (error: unknown) => void,
+  ): Promise<JudgeResult | null> {
     try {
       const text = await (await factory()).generateContent(prompt);
       const parsed = judgeResultSchema.safeParse(parseModelJson(text));
       if (!parsed.success) return null;
       return { verdict: parsed.data.verdict, summary: parsed.data.summary.trim() };
-    } catch {
+    } catch (error) {
+      onError?.(error);
       return null;
     }
   }
@@ -158,10 +173,15 @@ export function createJudge(
       } catch {
         return JUDGE_FAILED_RESULT;
       }
-      const fromCloud = await ask(model, prompt);
+      let limited = false;
+      const fromCloud = await ask(model, prompt, (error) => {
+        limited = isQuotaError(error);
+      });
       if (fromCloud) return fromCloud;
       const onDevice = options.fallback ? await ask(options.fallback, prompt) : null;
-      return onDevice ?? JUDGE_FAILED_RESULT;
+      if (onDevice) return onDevice;
+      if (limited) options.onLimit?.();
+      return JUDGE_FAILED_RESULT;
     },
   };
 }

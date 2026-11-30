@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CloudAiError } from "~/lib/cloud-ai";
+import { CloudAiError, isQuotaError } from "~/lib/cloud-ai";
 import { OcrUnavailableError } from "~/lib/ocr/engine";
 import { createCloudFrameReader } from "./cloud-frame-reader";
 import { modelLostReason } from "./nano";
@@ -166,31 +166,20 @@ describe("the cloud frame reader", () => {
     expect(test.generate).toHaveBeenCalledTimes(2);
   });
 
-  it("is unsure on a 429 and stays quiet for the server's delay, never looping", async () => {
-    const screens = [...PAGES];
+  it("throws a refused call (429, quota) instead of hiding it, so the session can stop", async () => {
     const test = setup({
-      screens,
+      screens: [...PAGES],
       reply: async () => {
         throw new CloudAiError("Quota exceeded", { status: 429, retryAfterMs: 45_000 });
       },
     });
-    await expect(test.read()).resolves.toEqual({ verdict: "unsure" });
-    for (let index = 0; index < 5; index += 1) {
-      test.advance(8_000);
-      const frame = bitmap();
-      await expect(test.read(frame)).resolves.toEqual({ verdict: "unsure" });
-      // Quiet frames are not even read: the bitmap is freed at once.
-      expect(frame.close).toHaveBeenCalled();
-    }
+    const failure = await test.read().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(CloudAiError);
+    expect(isQuotaError(failure)).toBe(true);
     expect(test.generate).toHaveBeenCalledOnce();
-    expect(test.ocr.read).toHaveBeenCalledOnce();
-
-    test.advance(10_000);
-    await test.read();
-    expect(test.generate).toHaveBeenCalledTimes(2);
   });
 
-  it("backs off for the still-screen interval after any error, then twice as long", async () => {
+  it("backs off for the still-screen interval after an ordinary failure, then twice as long", async () => {
     const screens = [...PAGES];
     const test = setup({ screens, reply: async () => Promise.reject(new Error("network")) });
     await test.read();

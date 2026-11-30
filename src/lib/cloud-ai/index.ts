@@ -5,6 +5,7 @@ export {
   CloudAiError,
   type CloudSchemaName,
   type CloudTextRequest,
+  isQuotaError,
 } from "./types";
 
 /**

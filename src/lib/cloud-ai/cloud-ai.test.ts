@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOpenCodeCloudAi, devCloudAi } from "./opencode.dev";
-import { CloudAiError, retryAfterMsOf, statusOf, toCloudAiError } from "./types";
+import { CloudAiError, isQuotaError, retryAfterMsOf, statusOf, toCloudAiError } from "./types";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -82,5 +82,54 @@ describe("the local development provider", () => {
     await expect(
       createOpenCodeCloudAi().generate({ schema: "judge", prompt: "p" }),
     ).rejects.toThrow(/no text/);
+  });
+});
+
+describe("isQuotaError", () => {
+  it("recognises Firebase AI Logic's rate limit and quota errors", () => {
+    // The SDK's fetch error: a status in customErrorData and Google's message.
+    const sdk = Object.assign(
+      new Error(
+        "AI: Error fetching from https://firebasevertexai.googleapis.com/…: [429 ] Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20",
+      ),
+      { code: "AI/fetch-error", customErrorData: { status: 429, statusText: "" } },
+    );
+    expect(isQuotaError(sdk)).toBe(true);
+    expect(isQuotaError(toCloudAiError(sdk))).toBe(true);
+    expect(isQuotaError(new Error("RESOURCE_EXHAUSTED: You exceeded your current quota"))).toBe(
+      true,
+    );
+    expect(isQuotaError(new Error("Resource exhausted, please try again later"))).toBe(true);
+    expect(isQuotaError(new Error("Rate limit reached for this model"))).toBe(true);
+    expect(isQuotaError({ status: 429 })).toBe(true);
+  });
+
+  it("recognises the local development provider's refusals", () => {
+    expect(
+      isQuotaError(new CloudAiError("OpenCode answered 429: Too many requests", { status: 429 })),
+    ).toBe(true);
+  });
+
+  it("is false for ordinary failures: offline is not a quota problem", () => {
+    expect(isQuotaError(new TypeError("Failed to fetch"))).toBe(false);
+    expect(isQuotaError(new DOMException("The operation timed out.", "TimeoutError"))).toBe(false);
+    expect(
+      isQuotaError(
+        new CloudAiError("OpenCode answered 402: Insufficient balance", { status: 402 }),
+      ),
+    ).toBe(false);
+    expect(isQuotaError(new CloudAiError("Service unavailable", { status: 503 }))).toBe(false);
+    expect(isQuotaError(new Error("App Check token is invalid"))).toBe(false);
+    expect(
+      isQuotaError(new CloudAiError("OpenCode is not answering at http://127.0.0.1:4096.")),
+    ).toBe(false);
+    expect(isQuotaError(undefined)).toBe(false);
+  });
+
+  it("trusts a status the provider reported over words in the message", () => {
+    // A 500 whose text mentions a quota is still not the limit.
+    expect(
+      isQuotaError(new CloudAiError("Internal error while checking quota", { status: 500 })),
+    ).toBe(false);
   });
 });

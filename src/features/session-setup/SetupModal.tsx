@@ -67,7 +67,7 @@ function SetupForm({
 }: Omit<SetupModalProps, "isOpen" | "onOpenChange">) {
   const [draft, setDraft] = useState<SetupDraft>({ goal: "", ...defaults, ...initial });
   const placeholder = useGoalExample(example);
-  const { names, preparing, setNames } = useKeyNames(draft.goal);
+  const { names, preparing, limited, setNames } = useKeyNames(draft.goal);
   const set = (change: Partial<SetupDraft>) => setDraft({ ...draft, ...change });
   const onDevice = draft.where === "device";
   const goal = draft.goal.trim();
@@ -146,7 +146,12 @@ function SetupForm({
         {onDevice ? (
           <div className="setup-row" data-watching>
             {goal.length > 2 ? (
-              <WatchingLine names={names} onChange={setNames} preparing={preparing} />
+              <WatchingLine
+                limited={limited}
+                names={names}
+                onChange={setNames}
+                preparing={preparing}
+              />
             ) : null}
           </div>
         ) : null}

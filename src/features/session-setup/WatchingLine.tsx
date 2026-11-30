@@ -4,6 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useId, useState } from "react";
 import { InfoTip } from "../../shared/InfoTip";
 import { SETUP_TIPS } from "./setup";
+import { KEY_NAMES_LIMIT_LINE } from "./useKeyNames";
 
 /**
  * The "Watching for" line (PRD 9.4): the key names Dakoro prepared from
@@ -13,8 +14,11 @@ import { SETUP_TIPS } from "./setup";
 export function WatchingLine({
   names,
   preparing,
+  limited = false,
   onChange,
 }: {
+  /** The cloud's limit kept the names from coming: say so, quietly. */
+  limited?: boolean;
   names: readonly string[];
   /** The goal changed and new names are on their way. */
   preparing: boolean;
@@ -87,6 +91,11 @@ export function WatchingLine({
           <HugeiconsIcon icon={Add01Icon} size={14} strokeWidth={2.2} />
         </Button>
       )}
+      {limited ? (
+        <p className="watch__issue" role="status">
+          {KEY_NAMES_LIMIT_LINE}
+        </p>
+      ) : null}
     </div>
   );
 }

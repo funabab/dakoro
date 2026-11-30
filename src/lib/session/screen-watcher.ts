@@ -4,6 +4,7 @@ import type {
   SessionDeps,
   SessionScreenEvent,
 } from "~/features/session/machine/types";
+import { isQuotaError } from "~/lib/cloud-ai/types";
 import type { FrameReader } from "./frame-reader";
 import { modelLostReason } from "./nano";
 import type { CapturedFrame, ScreenCapture } from "./screen";
@@ -11,6 +12,8 @@ import type { CapturedFrame, ScreenCapture } from "./screen";
 export interface ScreenWatcherOptions {
   capture: ScreenCapture;
   readFrame: FrameReader["read"];
+  /** Called when a reading is refused for the cloud's limit, before the event. */
+  onCloudLimit?: () => void;
 }
 
 export type ScreenWatcher = Pick<
@@ -62,7 +65,17 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
         deliverFrame(reading.verdict, frame.changed, reading.note);
       } catch (error) {
         const reason = modelLostReason(error);
-        if (reason !== null) {
+        if (isQuotaError(error)) {
+          // The cloud model's limit (a device without Gemini Nano): there is
+          // nothing to reload. Stop reading and tell the machine, which ends
+          // the session as Interrupted (PRD 9.6).
+          if (!modelLost) {
+            modelLost = true;
+            capture.pause();
+            options.onCloudLimit?.();
+            send?.({ type: "CLOUD_LIMIT" });
+          }
+        } else if (reason !== null) {
           if (!modelLost) {
             modelLost = true;
             capture.pause();

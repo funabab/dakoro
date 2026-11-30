@@ -10,7 +10,14 @@ import {
 import { prepareKeyNames } from "./setup";
 
 /** What the key-names adapter needs from Nano. */
-export type KeyNamesNano = Pick<NanoClient, "availability" | "generate">;
+export type KeyNamesNano = Pick<NanoClient, "availability" | "generate"> & {
+  /** The cloud model on a device without Nano: its last call hit the limit. */
+  limited?: () => boolean;
+};
+
+/** Said beside the line when the cloud's limit kept the names from coming (PRD 9.4). */
+export const KEY_NAMES_LIMIT_LINE =
+  "Buddy's AI is at its free limit for now, so these are a quick guess. You can still start.";
 
 /**
  * The key names for the "Watching for" line (PRD 9.4): Gemini Nano prepares
@@ -35,7 +42,11 @@ function defaultModel(): KeyNamesNano {
 export function useKeyNames(goal: string, nano: KeyNamesNano = defaultModel()) {
   const wants = goal.trim().length > 2;
   const [nanoState, setNanoState] = useState<"idle" | "checking" | "ready" | "unavailable">("idle");
-  const [answer, setAnswer] = useState<{ goal: string; names: string[] } | null>(null);
+  const [answer, setAnswer] = useState<{
+    goal: string;
+    names: string[];
+    limited: boolean;
+  } | null>(null);
   const [edited, setEdited] = useState<string[] | null>(null);
   const adapter = useMemo(() => createKeyNamesAdapter({ nano }), [nano]);
 
@@ -57,7 +68,9 @@ export function useKeyNames(goal: string, nano: KeyNamesNano = defaultModel()) {
     const timer = setTimeout(
       () => {
         void adapter.prepareNow(goal).then((names) => {
-          if (live) setAnswer({ goal, names });
+          // No names and a refused call: the cloud's limit, not a dull goal.
+          const limited = names.length === 0 && (nano.limited?.() ?? false);
+          if (live) setAnswer({ goal, names, limited });
         });
       },
       readerRoute() === "cloud" ? CLOUD_KEY_NAMES_DEBOUNCE_MS : KEY_NAMES_DEBOUNCE_MS,
@@ -66,7 +79,7 @@ export function useKeyNames(goal: string, nano: KeyNamesNano = defaultModel()) {
       live = false;
       clearTimeout(timer);
     };
-  }, [goal, wants, nanoState, adapter]);
+  }, [goal, wants, nanoState, adapter, nano]);
 
   const waiting = nanoState === "idle" || nanoState === "checking";
   return {
@@ -76,8 +89,13 @@ export function useKeyNames(goal: string, nano: KeyNamesNano = defaultModel()) {
         : nanoState === "unavailable"
           ? prepareKeyNames(goal)
           : answer?.goal === goal
-            ? answer.names
+            ? // At the limit, the word-split stand-in is better than nothing.
+              answer.limited
+              ? prepareKeyNames(goal)
+              : answer.names
             : [],
+    /** The cloud model's limit kept the real names from coming. */
+    limited: answer?.goal === goal && answer.limited,
     preparing: waiting || (nanoState === "ready" && answer?.goal !== goal),
     setNames: setEdited,
   };

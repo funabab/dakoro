@@ -6,6 +6,7 @@ import type { OcrEngine } from "~/lib/ocr/engine";
 import { createBuddyReplies } from "./buddy";
 import { createCaptionStore, type ReplyCaptions } from "./captions";
 import { type CloudFrameReaderOptions, createCloudFrameReader } from "./cloud-frame-reader";
+import { type CloudLimitStore, createCloudLimitStore } from "./cloud-limit";
 import { createCloudKeyNames } from "./cloud-text";
 import { createFixedBuddyReplies } from "./fixed-buddy";
 import { createFrameReader } from "./frame-reader";
@@ -49,6 +50,8 @@ export interface SessionEnvironment extends SessionDeps {
   speech: SpeechSession;
   /** Buddy's reply captions, revealed with the voice (PRD 9.9). */
   captions: ReplyCaptions;
+  /** Says when the cloud model's limit stopped the watching or the judge (PRD 9.6, 9.7). */
+  cloudLimit: CloudLimitStore;
   /** Hosting's time, for display and for deciding when a heartbeat is stale. */
   clock: TrustedClock;
   share: {
@@ -173,10 +176,12 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
   const nano = onCloud ? null : (options.nano ?? createNanoClient());
   // Cloud first on every device; Nano stands in when the cloud can't answer
   // and this device has it (PRD 9.7).
+  const cloudLimit = createCloudLimitStore();
   const judge =
     options.judge ??
     createJudge({
       fallback: nano ? () => Promise.resolve(createNanoJudgeModel(nano)) : null,
+      onLimit: () => cloudLimit.report("judge"),
     });
   const clock = options.clock ?? createTrustedClock();
   const capture =
@@ -239,6 +244,7 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
 
   const watcher = createScreenWatcher({
     capture,
+    onCloudLimit: () => cloudLimit.report("watching"),
     readFrame: nano
       ? createFrameReader(nano).read
       : createCloudFrameReader({
@@ -273,6 +279,7 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
     captions,
     notifications,
     speech,
+    cloudLimit,
     clock,
     screen: watcher,
     models: nano

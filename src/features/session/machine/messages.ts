@@ -24,6 +24,13 @@ export function nudgeLine(nudge: NudgeKind, conversation: boolean): string {
   return (conversation ? NUDGE_LINES : QUIET_NUDGE_LINES)[nudge];
 }
 
+/**
+ * What Buddy says when the cloud model's limit stops a session (PRD 9.6).
+ * Short, and clear that the fault is not the person's.
+ */
+export const CLOUD_LIMIT_LINE =
+  "I've hit a technical issue and have to stop here. Nothing is wrong with your work.";
+
 export const QUESTION_LINES: Record<SessionQuestion, string> = {
   "did-finish": "Did you finish?",
   "did-i-get-it-wrong": "Did you actually finish, and I got it wrong?",

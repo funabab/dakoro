@@ -8,7 +8,7 @@ import {
   settle,
 } from "#test/session-harness";
 
-import { NUDGE_LINES, nudgeLine, QUIET_NUDGE_LINES } from "./messages";
+import { CLOUD_LIMIT_LINE, NUDGE_LINES, nudgeLine, QUIET_NUDGE_LINES } from "./messages";
 
 const MINUTE = 60_000;
 const QUIET = { conversation: false, autoOpenPip: false };
@@ -127,5 +127,40 @@ describe("nudges without a conversation", () => {
     expect(nudgeLine("idle", true)).toBe(NUDGE_LINES.idle);
     expect(nudgeLine("idle", false)).toBe(QUIET_NUDGE_LINES.idle);
     for (const line of Object.values(QUIET_NUDGE_LINES)) expect(line).toMatch(/^I noticed/);
+  });
+});
+
+describe("the cloud model's limit during a session (PRD 9.6)", () => {
+  it("stops sharing at once, says so, and ends the session as Interrupted", async () => {
+    const session = createTestSession({ settings: { ...QUIET, speaksAloud: true } });
+    await beginSession(session, { mode: "focused" });
+    session.clock.increment(3 * MINUTE);
+    session.spies.stopShare.mockClear();
+
+    session.emitScreen({ type: "CLOUD_LIMIT" });
+    await settle();
+
+    const snapshot = session.actor.getSnapshot();
+    expect(snapshot.matches("finished")).toBe(true);
+    expect(snapshot.context.outcome).toBe("interrupted");
+    expect(snapshot.context.technicalIssue).toBeNull();
+    expect(session.spies.stopShare).toHaveBeenCalled();
+    expect(session.spies.screenUnwatch).toHaveBeenCalled();
+    expect(session.spies.stopVoice).toHaveBeenCalled();
+    expect(session.spies.speak).toHaveBeenLastCalledWith(CLOUD_LIMIT_LINE);
+    // Recorded as the neutral outcome, never as not completed.
+    expect(session.spies.persistenceFinish.mock.calls[0]?.[0]).toMatchObject({
+      outcome: "interrupted",
+    });
+    // No judge is asked about a session that was cut short by the limit.
+    expect(session.spies.judge).not.toHaveBeenCalled();
+  });
+
+  it("is ignored outside the watching state", async () => {
+    const session = createTestSession({ settings: QUIET });
+    await beginSession(session, { place: "offline" });
+    session.actor.send({ type: "CLOUD_LIMIT" });
+    await settle();
+    expect(session.actor.getSnapshot().matches("finished")).toBe(false);
   });
 });

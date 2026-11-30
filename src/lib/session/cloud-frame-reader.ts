@@ -1,5 +1,5 @@
 import type { CloudAi } from "~/lib/cloud-ai";
-import { CloudAiError } from "~/lib/cloud-ai";
+import { CloudAiError, isQuotaError } from "~/lib/cloud-ai";
 import type { OcrEngine } from "~/lib/ocr/engine";
 import type { FrameReader, FrameReading } from "./frame-reader";
 import {
@@ -33,9 +33,12 @@ import {
  *   scrolling a little is not a new screen);
  * - a screen with no readable text is `unsure` without a call;
  * - at most `maxCallsPerSession` calls; after that every frame is `unsure`;
- * - a failed call (429 or anything else) is `unsure`, and nothing is sent
- *   again until the server's own delay or `backoffMs` has passed, doubling
- *   on each further failure. It never retries in a loop.
+ * - a call refused for the rate limit or quota (429) is thrown, not hidden:
+ *   the watcher ends the session as Interrupted and the person is told why
+ *   (PRD 9.6). Watching on with no verdicts would look like Buddy working;
+ * - any other failed call (offline, a timeout, a 5xx) is `unsure`, and
+ *   nothing is sent again until `backoffMs` has passed, doubling on each
+ *   further failure. It never retries in a loop.
  *
  * `unsure` is the safe answer everywhere: it never nudges and never resets
  * an off-task streak (PRD 9.6).
@@ -161,6 +164,8 @@ export function createCloudFrameReader(options: CloudFrameReaderOptions): CloudF
         judged = { text, goal: input.goal, keyNames, reading, at: now() };
         return reading;
       } catch (error) {
+        // The limit is not something to wait out quietly: the session stops.
+        if (isQuotaError(error)) throw error;
         failures += 1;
         const asked = error instanceof CloudAiError ? (error.retryAfterMs ?? 0) : 0;
         const doubled = settings.backoffMs * 2 ** (failures - 1);

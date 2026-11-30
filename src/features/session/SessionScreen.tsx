@@ -31,6 +31,7 @@ import type { SessionHandoff } from "../session-setup/handoff";
 import { DEFAULT_SETTINGS, type Settings, VOICE_SPEED_RATE } from "../settings/settings";
 import { appModelLoader, useModelStatus } from "../shell/model-status";
 import { BuddyWindow, ISSUE_TEXT, type NUDGE_TEXT } from "./BuddyWindow";
+import { CloudLimitDialog } from "./CloudLimitDialog";
 import {
   buddyIntro,
   CANCELLED_LINE,
@@ -814,6 +815,17 @@ function SessionRunner({
     if (!leaveConfirmed) focusAfterPhase(phase);
   }, [blocker.status, leaveConfirmed, phase]);
 
+  // Why Buddy stopped, when the cloud model's limit was the reason. The
+  // explanation waits for the session to be closed (or for the judge's
+  // question to be up), so it is never shown over a screen still changing.
+  const limits = run.environment.cloudLimit;
+  const cloudLimit = useSyncExternalStore(limits.subscribe, limits.get, () => null);
+  const [limitRead, setLimitRead] = useState(false);
+  const limitShown =
+    cloudLimit !== null &&
+    !limitRead &&
+    (cloudLimit === "judge" ? phase === "ending" : phase === "finished" || phase === "saving");
+
   const send = (event: SessionEvent) => {
     // End and Skip stop the reply and the voice at the click, not when the
     // screen finally unmounts (PRD 9.9).
@@ -824,14 +836,28 @@ function SessionRunner({
     actor.send(event);
   };
   const leaveDialog = (
-    <LeaveSessionDialog
-      open={blocker.status === "blocked" && !leaveConfirmed && !endingByItself}
-      onEnd={() => {
-        setLeaveConfirmed(true);
-        send({ type: "END" });
-      }}
-      onKeepGoing={() => blocker.status === "blocked" && blocker.reset()}
-    />
+    <>
+      <LeaveSessionDialog
+        open={blocker.status === "blocked" && !leaveConfirmed && !endingByItself}
+        onEnd={() => {
+          setLeaveConfirmed(true);
+          send({ type: "END" });
+        }}
+        onKeepGoing={() => blocker.status === "blocked" && blocker.reset()}
+      />
+      {/* PRD 9.6, 9.7: the cloud model's limit stopped the watching, or the
+          judge. The session's own screen stays behind it: closed as
+          Interrupted, or asking "Did you finish?". */}
+      <CloudLimitDialog
+        kind={limitShown ? cloudLimit : null}
+        onClose={() => setLimitRead(true)}
+        onPrimary={() => {
+          setLimitRead(true);
+          if (cloudLimit === "watching") void navigate({ to: "/app/dashboard" });
+        }}
+        withoutNano={run.reader === "cloud"}
+      />
+    </>
   );
   const goal = context.goal || setup.goal;
   const keyNames = context.keyNames.length > 0 ? context.keyNames : setup.keyNames;
@@ -1079,6 +1105,7 @@ function SessionRunner({
           caption={liveReply ?? undefined}
           captionWaiting={replyWaiting}
           clock={clock}
+          cloudLimited={cloudLimit === "watching"}
           context={context}
           look={buddy}
           onAwardsContinue={afterAwards}

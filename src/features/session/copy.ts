@@ -53,6 +53,9 @@ export const OFFLINE_EARLY_ASK_LINE = "Did you finish?";
 export const NO_NETWORK_LINE = "I can't check this one while you're offline. Did you finish?";
 export const INTERRUPTED_LINE =
   "I didn't hear back, so I closed this session as interrupted. It doesn't count for or against you.";
+/** An Interrupted session that the cloud model's limit stopped (PRD 9.6). */
+export const CLOUD_LIMIT_END_LINE =
+  "I had to stop: a technical issue on my side, not your work. This session doesn't count for or against you.";
 export const TECHNICAL_LINE = "A technical issue stopped this session. It won't count against you.";
 export const SAVED_OFFLINE_LINE = "I'll save this as soon as you're back online.";
 export const SAVE_FAILED_LINE = "This session couldn't be saved yet.";

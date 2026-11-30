@@ -49,7 +49,7 @@ export function SetupComposer({
   onStart: (setup: SessionSetup) => void;
 }) {
   const placeholder = useGoalExample(example);
-  const { names, preparing, setNames } = useKeyNames(draft.goal);
+  const { names, preparing, limited, setNames } = useKeyNames(draft.goal);
   const onDevice = draft.where === "device";
   const set = (change: Partial<SetupDraft>) => onDraftChange({ ...draft, ...change });
 
@@ -126,7 +126,7 @@ export function SetupComposer({
       value={draft.goal}
     >
       {onDevice && draft.goal.trim().length > 2 && !offline ? (
-        <WatchingLine names={names} onChange={setNames} preparing={preparing} />
+        <WatchingLine limited={limited} names={names} onChange={setNames} preparing={preparing} />
       ) : null}
     </Composer>
   );
