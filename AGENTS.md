@@ -10,6 +10,7 @@
 
 - `pnpm install`: install dependencies (Node 26, pnpm 12).
 - `pnpm dev`: start the app at http://localhost:3000. Needs `.env.local` (copy `.env.example`).
+- `pnpm dev:cloud-ai`: local development only. Starts `opencode serve` on this machine as a stand-in for the cloud model, so trying the cloud reader (devices without Gemini Nano) doesn't spend the Firebase quota. Then run the dev server with `VITE_CLOUD_AI=opencode` (for example `VITE_CLOUD_AI=opencode pnpm dev`). A build never uses it. See `docs/TECH-STACK.md` 7.5.
 - `pnpm build`: build the static app into `dist/client`.
 - `pnpm check`, `pnpm check:modes`, `pnpm check:test-code`, `pnpm typecheck`: Biome, the banned inference-mode check, the check that no app code imports test-only code, and TypeScript.
 - `pnpm credits:md`: rewrite `CREDITS.md` from the credits list (`src/features/legal/credits.ts`) after changing it. `pnpm check:credits` fails when the two differ.
@@ -25,7 +26,7 @@
 - `src/routes/`: thin route files only. A route names its path and renders one component from a feature.
 - `src/features/<feature>/`: a screen's components, hooks, styles and tests together (`dashboard`, `session`, `settings`, …; `shell` holds the app gate and frame).
 - `src/shared/`: what several features use (`InfoTip`, `SegmentedControl`, `Emoji`, Buddy's avatar, hooks).
-- `src/lib/`: the engines with no UI (Firebase, device, models, session, routines, progress, trusted time).
+- `src/lib/`: the engines with no UI (Firebase, device, models, session, routines, progress, trusted time, the on-device text reader in `ocr/`, the cloud model seam in `cloud-ai/`).
 - `src/design-system/`: tokens and theme only. `src/styles/`: the three entry stylesheets.
 - `tests/e2e/`, `tests/rules/`, `tests/support/`: end-to-end journeys, rules tests, shared test helpers.
 
@@ -34,6 +35,7 @@
 - A unit test (`*.test.ts(x)`) sits beside the code it tests.
 - The app has no fakes, test switches or test-only branches. Code that exists only for tests lives under `tests/` and app code must never import it.
 - End-to-end specs are user journeys on the real app against the emulators. They stub only what a test browser lacks (Gemini Nano, screen capture, speech, notifications) and the few requests that leave the machine, in `tests/e2e/support/`.
+- Every cloud model call goes through `src/lib/cloud-ai` (text only; no image can be put in a request). A `*.dev.ts` module is dev-only: nothing may import it except the one dynamic import in `src/lib/cloud-ai/index.ts`.
 - A layout rule (alignment, wrapping, nothing jumping, no sideways scroll) is a `*.browser.test.tsx` component test, never an end-to-end spec.
 
 ## Branches
