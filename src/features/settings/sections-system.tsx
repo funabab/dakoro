@@ -17,6 +17,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
+import { NoticeDialog } from "../../shared/NoticeDialog";
 import { GoogleG } from "../auth/GoogleG";
 import { Segmented, SettingGroup, SettingRow, Toggle } from "./parts";
 import type { SectionProps } from "./sections-you";
@@ -124,6 +125,27 @@ const MODEL_STATUS: Record<ModelState["status"], string> = {
   off: "Turned off",
 };
 
+/** A model whose setup step Settings can send the person back to. */
+export type SetUpModel = "nano" | "voice" | "speech";
+
+const SET_UP: Record<SetUpModel, { title: string; body: string; confirm: string }> = {
+  nano: {
+    title: "Set up Gemini Nano?",
+    body: "Gemini Nano is Chrome's built-in AI. With it, Buddy reads your screen on this computer, the words on it are no longer sent to the cloud, and Buddy can talk with you about your plan. It is a download of several gigabytes. Continue reloads Dakoro and takes you to that step.",
+    confirm: "Continue",
+  },
+  voice: {
+    title: "Buddy's voice needs a download",
+    body: "For Buddy to talk, its voice model (66 MB) has to be on this computer. Download takes you to that step; you come back to the app when it is done.",
+    confirm: "Download",
+  },
+  speech: {
+    title: "Voice input needs Chrome's speech pack",
+    body: "To talk to Buddy instead of typing, Chrome's speech pack has to be installed on this computer. Install takes you to that step; you come back to the app when it is done.",
+    confirm: "Install",
+  },
+};
+
 /** What a model's button does, when it has one. */
 function modelAction(model: ModelState): { label: string; name: string } | null {
   if (model.status === "missing") return { label: "Download", name: `Download ${model.name}` };
@@ -147,13 +169,35 @@ export function ModelsSection({
   models,
   offline = false,
   onDownload,
+  onSetUp,
+  canSetUpNano = false,
 }: SectionProps & {
   models: readonly ModelState[];
   /** A download needs the network. */
   offline?: boolean;
   onDownload?: (model: ModelState) => void;
+  /**
+   * Go back to a setup step that was skipped (PRD 9.15). Buddy's voice and
+   * the speech pack are asked for when their setting was turned off by the
+   * Skip; Gemini Nano when the cloud reader is the person's own choice.
+   */
+  onSetUp?: (model: SetUpModel) => void;
+  /** The cloud reader was chosen by skipping Gemini Nano's download. */
+  canSetUpNano?: boolean;
 }) {
   const unloads = settings.modelUnloading === "after-unused";
+  const [asking, setAsking] = useState<SetUpModel | null>(null);
+  // A skipped model is set up on its own step, after saying so; any other
+  // missing model downloads here, as before.
+  const press = (model: ModelState) => {
+    const skipped =
+      model.status === "missing" &&
+      ((model.id === "voice" && !settings.speaksAloud) ||
+        (model.id === "speech" && settings.voiceInput === "off"));
+    if (skipped && onSetUp && model.id !== "nano") setAsking(model.id);
+    else onDownload?.(model);
+  };
+  const notice = asking ? SET_UP[asking] : null;
   return (
     <SettingGroup icon={CpuIcon} id="models" title="Models and storage">
       <SettingRow label="Load the models" tip={SETTINGS_TIPS.loadModels} wide>
@@ -224,9 +268,45 @@ export function ModelsSection({
             </span>
           }
         >
-          <ModelSlot model={model} offline={offline} onDownload={onDownload} />
+          <ModelSlot model={model} offline={offline} onDownload={press} />
         </SettingRow>
       ))}
+      {canSetUpNano && onSetUp ? (
+        <SettingRow
+          hint="Buddy reads your screen on this computer, and nothing on it is sent to the cloud"
+          label={
+            <span className="set-model">
+              <HugeiconsIcon aria-hidden="true" icon={AiBrain01Icon} size={20} strokeWidth={1.8} />
+              Gemini Nano
+            </span>
+          }
+        >
+          <span className="set-model__slot">
+            <Button
+              aria-label="Set up Gemini Nano"
+              className="set-fixed"
+              isDisabled={offline}
+              onPress={() => setAsking("nano")}
+              variant="secondary"
+            >
+              Set up
+            </Button>
+          </span>
+        </SettingRow>
+      ) : null}
+      <NoticeDialog
+        confirm={notice?.confirm ?? "Continue"}
+        isOpen={asking !== null}
+        onConfirm={() => {
+          if (asking) onSetUp?.(asking);
+        }}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
+        title={notice?.title ?? ""}
+      >
+        <p>{notice?.body}</p>
+      </NoticeDialog>
     </SettingGroup>
   );
 }

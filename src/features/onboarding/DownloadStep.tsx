@@ -120,6 +120,7 @@ export function DownloadStep({
   done = [],
   onDownload,
   onContinue,
+  onSkip,
 }: {
   model?: DownloadModel;
   phase: "before" | DownloadPhase;
@@ -133,6 +134,11 @@ export function DownloadStep({
   done?: readonly FrameStepId[];
   onDownload?: () => void;
   onContinue?: () => void;
+  /**
+   * Leave this model out (PRD 9.1: every step can be skipped). Offered
+   * before the download starts and after it fails, never while it runs.
+   */
+  onSkip?: () => void;
 }) {
   const size = useWideStage() ? "m" : "s";
   const copy = MODELS[model];
@@ -140,22 +146,38 @@ export function DownloadStep({
   const failed = phase === "error";
   const isBefore = phase === "before" || phase === "idle";
 
-  const action = failed ? (
+  const skip = onSkip ? (
+    <Button onPress={onSkip} size="lg" variant="ghost">
+      Skip
+    </Button>
+  ) : null;
+  const start = failed ? (
     <Button onPress={onDownload} size="lg" variant="primary">
       <HugeiconsIcon icon={RefreshIcon} size={20} strokeWidth={2} />
       Try again
     </Button>
-  ) : isBefore ? (
+  ) : (
     <Button onPress={onDownload} size="lg" variant="primary">
       <HugeiconsIcon icon={resume ? ArrowRight02Icon : Download04Icon} size={20} strokeWidth={2} />
       {resume ? "Continue download" : "Download"}
     </Button>
-  ) : isDone ? (
-    <Button onPress={onContinue} size="lg" variant="primary">
-      Continue
-      <HugeiconsIcon icon={ArrowRight02Icon} size={20} strokeWidth={2} />
-    </Button>
-  ) : null;
+  );
+  const action =
+    failed || isBefore ? (
+      skip ? (
+        <span className="dlc__actions">
+          {start}
+          {skip}
+        </span>
+      ) : (
+        start
+      )
+    ) : isDone ? (
+      <Button onPress={onContinue} size="lg" variant="primary">
+        Continue
+        <HugeiconsIcon icon={ArrowRight02Icon} size={20} strokeWidth={2} />
+      </Button>
+    ) : null;
 
   // The title never changes; the state is carried by Eri, the slot and the line.
   const hint = isBefore ? copy.why : isDone || failed ? "" : "Keep this tab open.";

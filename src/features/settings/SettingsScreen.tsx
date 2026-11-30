@@ -20,7 +20,12 @@ import { useAppGate } from "../shell/AppGate";
 import { recheckAwards } from "../shell/app-open";
 import { forgetAppearance } from "./appearance";
 import { SettingsPage } from "./SettingsPage";
-import { AccountSection, ModelsSection, NotificationsSection } from "./sections-system";
+import {
+  AccountSection,
+  ModelsSection,
+  NotificationsSection,
+  type SetUpModel,
+} from "./sections-system";
 import {
   AppearanceSection,
   BuddySection,
@@ -181,6 +186,22 @@ export function SettingsScreen({
     onChanged: gate.recheck,
   });
 
+  // A skipped setup step is done on its own screen (PRD 9.15): turning the
+  // setting back on makes the gate show the step, and Gemini Nano's needs
+  // the reader route decided again, which is a reload.
+  const voiceMissing = models.some((model) => model.id === "voice" && model.status === "missing");
+  function setUp(model: SetUpModel, section: SettingsSection) {
+    if (model === "nano") {
+      gate.setUpNano();
+    } else if (model === "voice") {
+      gate.reopenStep("voice-download");
+      void changeIn(section)({ speaksAloud: true });
+    } else {
+      gate.reopenStep("speech");
+      void changeIn(section)({ voiceInput: "on" });
+    }
+  }
+
   // ---------- account ----------
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
@@ -234,9 +255,11 @@ export function SettingsScreen({
         {...propsFor("buddy")}
         onPreview={voice.preview}
         onProfileChange={changeProfile}
+        onSetUpVoice={() => setUp("voice", "buddy")}
         onVoicesWanted={voice.want}
         playing={voice.playing}
         profile={profile}
+        voiceMissing={voiceMissing}
         voices={voice.list}
       />
     ),
@@ -255,9 +278,11 @@ export function SettingsScreen({
     models: (
       <ModelsSection
         {...propsFor("models")}
+        canSetUpNano={gate.cloudReaderChosen}
         models={models}
         offline={!online}
         onDownload={download}
+        onSetUp={(model) => setUp(model, "models")}
       />
     ),
     account: (

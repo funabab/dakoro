@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { acknowledgeCloudNotice, isCloudNoticeAcknowledged } from "~/lib/device/cloud-notice";
+import { chooseCloudReader, isCloudReaderChosen } from "~/lib/device/reader-choice";
 import { setReaderRoute } from "~/lib/models/route";
 import type { ZoneChange } from "~/lib/progress/dates";
 import { zoneAt } from "~/lib/progress/dates";
@@ -17,6 +18,7 @@ import { appClock } from "../../lib/clock";
 import { useOnline } from "../../shared/hooks/useOnline";
 import { type AuthContextValue, useAuth } from "../auth/AuthProvider";
 import type { BuddyProfile } from "../auth/buddy-profile";
+import { reloadApp } from "../auth/reload";
 import {
   changeTimeZone as changeStoredTimeZone,
   detectTimeZone,
@@ -130,6 +132,12 @@ export interface AppGateValue {
   device: OnboardingDeviceActions;
   /** Marks a step done for this session; the device checks own the real state. */
   completeStep(step: OnboardingStepId): void;
+  /**
+   * Takes back a step that was skipped in this page, so the gate shows it
+   * again once the setting that kept it away is turned on (Settings sends
+   * the person back to a skipped step, PRD 9.15).
+   */
+  reopenStep(step: OnboardingStepId): void;
   /** Writes Buddy's profile to `users/{uid}` and completes the step. */
   saveBuddy(profile: BuddyProfile): Promise<void>;
   /**
@@ -137,6 +145,22 @@ export interface AppGateValue {
    * browser, and completes the step (PRD 9.1, a device without Gemini Nano).
    */
   acknowledgeCloudNotice(): void;
+  /**
+   * A Skip on the Gemini Nano download (PRD 9.1): this browser uses the
+   * cloud reader from now on. The caller has shown the cloud reader's notice
+   * and the person accepted it, so the notice step is not shown again.
+   */
+  skipNano(): void;
+  /**
+   * Whether the cloud reader is this person's choice here, not the only
+   * route: Settings then offers to set Gemini Nano up.
+   */
+  cloudReaderChosen: boolean;
+  /**
+   * Undoes the Skip: the app reloads and the gate shows the Gemini Nano
+   * download. A reload, so nothing keeps using the reader it started with.
+   */
+  setUpNano(): void;
   /** Reads the device checks again without the splash (a model was downloaded). */
   recheck(): void;
   /** Whether this app open has reminded a guest to sign in (PRD 9.2). */
@@ -272,10 +296,34 @@ export function AppGateProvider({
     [uid],
   );
 
+  const reopenStep = useCallback(
+    (step: OnboardingStepId) => {
+      setCompleted((previous) => {
+        if (previous.uid !== uid || !previous.steps.has(step)) return previous;
+        const steps = new Set(previous.steps);
+        steps.delete(step);
+        return { uid, steps };
+      });
+    },
+    [uid],
+  );
+
   const acknowledgeNotice = useCallback(() => {
     if (uid) acknowledgeCloudNotice(uid);
     completeStep("cloud-notice");
   }, [uid, completeStep]);
+
+  const skipNano = useCallback(() => {
+    chooseCloudReader(true);
+    if (uid) acknowledgeCloudNotice(uid);
+    // The checks now answer for the cloud reader: its steps replace Nano's.
+    setAttempt((count) => count + 1);
+  }, [uid]);
+
+  const setUpNano = useCallback(() => {
+    chooseCloudReader(false);
+    reloadApp();
+  }, []);
 
   const retryChecks = useCallback(() => {
     setChecking(true);
@@ -406,11 +454,14 @@ export function AppGateProvider({
   const settings = ready ? ready.settings : DEFAULT_SETTINGS;
   // A Skip on the speech step is the account's choice (PRD 9.1 step 4): the
   // step stays away on every device until voice input is turned on again.
+  // A Skip on Buddy's voice is the same: it turns "Buddy speaks aloud" off,
+  // and the step stays away until that is turned on again in Settings.
   const missing = ready
     ? ready.missing.filter(
         (step) =>
           !sessionSteps.has(step) &&
           !(step === "speech" && settings.voiceInput === "off") &&
+          !(step === "voice-download" && !settings.speaksAloud) &&
           // The notice is acknowledged once per account in this browser.
           !(step === "cloud-notice" && isCloudNoticeAcknowledged(uid)),
       )
@@ -446,8 +497,12 @@ export function AppGateProvider({
         checking,
         device: checks,
         completeStep,
+        reopenStep,
         saveBuddy,
         acknowledgeCloudNotice: acknowledgeNotice,
+        skipNano,
+        cloudReaderChosen: isCloudReaderChosen(),
+        setUpNano,
         retryChecks,
       }}
     >

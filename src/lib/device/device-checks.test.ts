@@ -240,6 +240,19 @@ describe("a browser without Gemini Nano", () => {
     expect(textReader.download).toHaveBeenCalledWith(onProgress, undefined);
   });
 
+  it("uses the cloud reader on a device with Nano whose download was skipped", async () => {
+    const device = createDeviceChecks({
+      promptApi: createFakePromptApi({ needsDownload: true }),
+      voiceModel: createFakeVoiceModel({ ready: true }),
+      speech: createFakeSpeech({ status: "ready" }),
+      textReader: reader(false),
+      cloudReaderChosen: () => true,
+    });
+    await expect(device.promptApi()).resolves.toEqual({ kind: "cloud" });
+    // The cloud reader's steps, and never Nano's download.
+    await expect(device.missingSteps()).resolves.toEqual(["cloud-notice", "reader-download"]);
+  });
+
   it("leaves a device with Nano exactly as it was", async () => {
     const textReader = reader(false);
     const device = createDeviceChecks({

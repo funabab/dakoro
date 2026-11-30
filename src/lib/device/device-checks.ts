@@ -5,6 +5,7 @@ import type {
 } from "~/features/onboarding/steps";
 import { createTextReaderAdapter, type TextReaderAdapter } from "~/lib/ocr/download";
 import { createPromptApiAdapter, type PromptApiAdapter, type PromptApiCheck } from "./prompt-api";
+import { isCloudReaderChosen } from "./reader-choice";
 import { createSpeechAdapter, type SpeechAdapter } from "./speech";
 import { createVoiceModelAdapter, type VoiceModelAdapter } from "./voice";
 import { setVoiceInputOff } from "./voice-input";
@@ -14,6 +15,11 @@ export interface DeviceCheckAdapters {
   voiceModel?: VoiceModelAdapter;
   speech?: SpeechAdapter;
   textReader?: TextReaderAdapter;
+  /**
+   * Whether the person skipped the Gemini Nano download in this browser and
+   * so uses the cloud reader although the device could run Nano (PRD 9.1).
+   */
+  cloudReaderChosen?: () => boolean;
 }
 
 /**
@@ -39,10 +45,14 @@ export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): Onboardi
   const voiceModel = adapters.voiceModel ?? createVoiceModelAdapter();
   const speech = adapters.speech ?? createSpeechAdapter();
   const textReader = adapters.textReader ?? createTextReaderAdapter();
+  const cloudReaderChosen = adapters.cloudReaderChosen ?? isCloudReaderChosen;
 
-  /** Nano's own answer, or `cloud`: the fallback stands in for it anywhere. */
+  /**
+   * Nano's own answer, or `cloud`: the fallback stands in for it anywhere,
+   * and for a device with Nano whose owner skipped the download.
+   */
   function withFallback(status: PromptApiStatus): PromptApiStatus {
-    return status.kind === "ok" ? status : { kind: "cloud" };
+    return status.kind === "ok" && !cloudReaderChosen() ? status : { kind: "cloud" };
   }
 
   return {

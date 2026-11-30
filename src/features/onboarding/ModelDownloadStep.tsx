@@ -16,6 +16,8 @@ export interface ModelDownloadStepProps {
   downloading?: boolean;
   /** Steps finished before this one, for the tracker. */
   done?: readonly FrameStepId[];
+  /** Leave this model out; the step shows Skip when given. */
+  onSkip?: () => void;
 }
 
 /**
@@ -29,6 +31,7 @@ export function ModelDownloadStep({
   download,
   downloading = false,
   done,
+  onSkip,
 }: ModelDownloadStepProps) {
   const state = useModelDownload(download);
   // The trail never moves backwards within an attempt; a retry is a new one,
@@ -43,6 +46,7 @@ export function ModelDownloadStep({
       fraction={state.progress}
       model={model}
       onContinue={onComplete}
+      onSkip={onSkip}
       onDownload={() => {
         setAttempt((count) => count + 1);
         state.start();

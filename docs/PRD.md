@@ -270,6 +270,13 @@ The Prompt API check (step 1) runs first, silently, and shows a screen only if t
    - Everything has a default, so the step has a Skip button. The default name is "Friend" ("Hello, Friend").
    - Skipped when the account has already been through it, for example a returning user signing in on a new device.
 
+**Every step after the notice can be skipped** (owner, 30 November 2026, replacing the rule that only Buddy setup could be). A Skip button sits beside Download or Install before the step starts, and again if it fails; never while a download is running.
+
+- **Skip on Gemini Nano** (step 2) means the cloud reader. Before anything changes, a dialog shows the cloud reader's notice (the same four facts as step 1a) with "I understand, skip" and "Back". Accepting counts as the notice, so step 1a isn't shown again; the user goes on to the text reader download (1b). The choice is kept in this browser, not on the account, because the model lives on the computer. The text reader download itself has no Skip: with neither Gemini Nano nor the text reader, nothing could read the screen.
+- **Skip on Buddy's voice** (step 3) is the same as turning "Buddy speaks aloud" off in Settings: Buddy's words show as text, and the setting follows the account.
+- **Skip on speech recognition** (step 4) turns voice input off on the account, as it always did after a failed install.
+- **A skipped step is never asked for again**, on a reload or after signing out and in, until the user asks for what it provides. Settings is where they do (9.15): turning the feature back on says a download is needed and takes them to that step.
+
 Each time the app opens, Dakoro checks steps 1 to 4 again. If one has gone missing (for example, the browser cleared a model), only that step is shown again.
 
 Acceptance:
@@ -277,6 +284,9 @@ Acceptance:
 - After that, reopening the app in the same browser with the same account goes straight to the dashboard.
 - In any other browser (Edge, Brave, Firefox, Safari, a phone), the landing page offers "Meet Buddy", never "Get the link", and onboarding follows the cloud reader's path above, the same as desktop Chrome without Gemini Nano.
 - Removing the Phonon model from storage and reopening the app shows only the voice model step.
+- Pressing Skip on the Gemini Nano download shows the cloud reader's notice in a dialog; "Back" changes nothing, and "I understand, skip" leads to the text reader download and then a session that uses the cloud reader. After a reload, or signing out and in, the Gemini Nano download isn't shown.
+- Pressing Skip on Buddy's voice reaches the next step with "Buddy speaks aloud" off; after a reload the voice step isn't shown.
+- Pressing Skip on the speech step, without trying the install, reaches the next step with voice input off.
 - On a browser without on-device speech recognition, the speech step is skipped and no mic appears anywhere in the app.
 
 ### 9.2 Accounts and sign-in (P0 for sign-in and guest; P1 for reminders and upgrade)
@@ -628,6 +638,8 @@ All settings are saved to the user's account and follow them across devices, inc
 - Model loading: **When the app opens** (default), loading in the background; or **When a session starts**, loading once the user starts setting up a session or joins a routine occurrence.
 - Model unloading: **Never** (default); or **When unused for** a set number of minutes (minimum 1, default 15). Only Buddy's voice can be unloaded: Chrome gives a web page no way to unload Gemini Nano. The models reload when session setup opens and are never unloaded during a session.
 - Status of each on-device model in this browser (Gemini Nano, the Phonon voice, Chrome's speech pack), with a download button when one is missing. There is no remove: a web page can't remove Gemini Nano or Chrome's speech pack, so the browser manages that storage for all three. On a device without Gemini Nano, the first row is the text reader instead of Gemini Nano, with the same download button.
+- **Going back to a skipped setup step** (owner, 30 November 2026). A model whose step was skipped in onboarding (9.1) isn't downloaded from this list. Turning "Buddy speaks aloud" on while the voice model is missing, or pressing Download on the voice or the speech pack after its Skip, opens a dialog that says the feature needs a download; its button turns the setting on and takes the user to that onboarding step, and they return to the app when it is done. Pressing Skip there again leaves the feature off.
+- **Set up Gemini Nano.** When the cloud reader is the user's own choice (they skipped Gemini Nano's download), the list has one more row, "Gemini Nano", with a "Set up" button. Its dialog says what Gemini Nano changes (the screen is read on the computer, its words are no longer sent to the cloud, Buddy can talk about the plan) and that it is a download of several gigabytes. Continuing reloads Dakoro and shows the Gemini Nano download step. There is no toggle between the two readers: skipping that step again is how to stay on the cloud reader.
 
 **Account and data**
 - Guests see "Sign in with Google" and "Delete my data". There is no sign-out for guests.

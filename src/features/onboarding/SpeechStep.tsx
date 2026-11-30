@@ -139,16 +139,23 @@ export function SpeechStep({ onComplete, install, onChoice, done }: SpeechStepPr
                   Skip
                 </Button>
               </span>
-            ) : (
-              <Button
-                isPending={phase === "installing"}
-                onPress={startInstall}
-                size="lg"
-                variant="primary"
-              >
+            ) : phase === "installing" ? (
+              <Button isPending onPress={startInstall} size="lg" variant="primary">
                 <HugeiconsIcon icon={Download04Icon} size={20} strokeWidth={2} />
                 Install
               </Button>
+            ) : (
+              // Every step can be skipped (PRD 9.1), before trying as well as
+              // after a failure.
+              <span className="dlc__actions">
+                <Button onPress={startInstall} size="lg" variant="primary">
+                  <HugeiconsIcon icon={Download04Icon} size={20} strokeWidth={2} />
+                  Install
+                </Button>
+                <Button onPress={skip} size="lg" variant="ghost">
+                  Skip
+                </Button>
+              </span>
             )
           }
           failed={failed}
