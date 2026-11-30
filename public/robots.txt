@@ -1,0 +1,3 @@
+# https://trydakoro.web.app
+User-agent: *
+Allow: /

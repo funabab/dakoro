@@ -10,33 +10,207 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/app'
+import { Route as CreditsRouteImport } from './routes/credits'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AppIndexRouteImport } from './routes/app.index'
+import { Route as AppSplatRouteImport } from './routes/app.$'
+import { Route as AppAchievementsRouteImport } from './routes/app.achievements'
+import { Route as AppActivityRouteImport } from './routes/app.activity'
+import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
+import { Route as AppRoutinesRouteImport } from './routes/app.routines'
+import { Route as AppSessionRouteImport } from './routes/app.session'
+import { Route as AppSettingsRouteImport } from './routes/app.settings'
+import { Route as AppSignInRouteImport } from './routes/app.sign-in'
+import { Route as AppOnboardingStepRouteImport } from './routes/app.onboarding.$step'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppRoute = AppRouteImport.update({
+  id: '/app',
+  path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreditsRoute = CreditsRouteImport.update({
+  id: '/credits',
+  path: '/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSplatRoute = AppSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAchievementsRoute = AppAchievementsRouteImport.update({
+  id: '/achievements',
+  path: '/achievements',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppActivityRoute = AppActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDashboardRoute = AppDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRoutinesRoute = AppRoutinesRouteImport.update({
+  id: '/routines',
+  path: '/routines',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSessionRoute = AppSessionRouteImport.update({
+  id: '/session',
+  path: '/session',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSignInRoute = AppSignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOnboardingStepRoute = AppOnboardingStepRouteImport.update({
+  id: '/onboarding/$step',
+  path: '/onboarding/$step',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/app': typeof AppRouteWithChildren
+  '/credits': typeof CreditsRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
+  '/app/$': typeof AppSplatRoute
+  '/app/achievements': typeof AppAchievementsRoute
+  '/app/activity': typeof AppActivityRoute
+  '/app/dashboard': typeof AppDashboardRoute
+  '/app/routines': typeof AppRoutinesRoute
+  '/app/session': typeof AppSessionRoute
+  '/app/settings': typeof AppSettingsRoute
+  '/app/sign-in': typeof AppSignInRoute
+  '/app/': typeof AppIndexRoute
+  '/app/onboarding/$step': typeof AppOnboardingStepRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/credits': typeof CreditsRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
+  '/app/$': typeof AppSplatRoute
+  '/app/achievements': typeof AppAchievementsRoute
+  '/app/activity': typeof AppActivityRoute
+  '/app/dashboard': typeof AppDashboardRoute
+  '/app/routines': typeof AppRoutinesRoute
+  '/app/session': typeof AppSessionRoute
+  '/app/settings': typeof AppSettingsRoute
+  '/app/sign-in': typeof AppSignInRoute
+  '/app': typeof AppIndexRoute
+  '/app/onboarding/$step': typeof AppOnboardingStepRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/app': typeof AppRouteWithChildren
+  '/credits': typeof CreditsRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
+  '/app/$': typeof AppSplatRoute
+  '/app/achievements': typeof AppAchievementsRoute
+  '/app/activity': typeof AppActivityRoute
+  '/app/dashboard': typeof AppDashboardRoute
+  '/app/routines': typeof AppRoutinesRoute
+  '/app/session': typeof AppSessionRoute
+  '/app/settings': typeof AppSettingsRoute
+  '/app/sign-in': typeof AppSignInRoute
+  '/app/': typeof AppIndexRoute
+  '/app/onboarding/$step': typeof AppOnboardingStepRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/app'
+    | '/credits'
+    | '/privacy'
+    | '/terms'
+    | '/app/$'
+    | '/app/achievements'
+    | '/app/activity'
+    | '/app/dashboard'
+    | '/app/routines'
+    | '/app/session'
+    | '/app/settings'
+    | '/app/sign-in'
+    | '/app/'
+    | '/app/onboarding/$step'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/credits'
+    | '/privacy'
+    | '/terms'
+    | '/app/$'
+    | '/app/achievements'
+    | '/app/activity'
+    | '/app/dashboard'
+    | '/app/routines'
+    | '/app/session'
+    | '/app/settings'
+    | '/app/sign-in'
+    | '/app'
+    | '/app/onboarding/$step'
+  id:
+    | '__root__'
+    | '/'
+    | '/app'
+    | '/credits'
+    | '/privacy'
+    | '/terms'
+    | '/app/$'
+    | '/app/achievements'
+    | '/app/activity'
+    | '/app/dashboard'
+    | '/app/routines'
+    | '/app/session'
+    | '/app/settings'
+    | '/app/sign-in'
+    | '/app/'
+    | '/app/onboarding/$step'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
+  CreditsRoute: typeof CreditsRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +222,141 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app': {
+      id: '/app'
+      path: '/app'
+      fullPath: '/app'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/credits': {
+      id: '/credits'
+      path: '/credits'
+      fullPath: '/credits'
+      preLoaderRoute: typeof CreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/': {
+      id: '/app/'
+      path: '/'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/$': {
+      id: '/app/$'
+      path: '/$'
+      fullPath: '/app/$'
+      preLoaderRoute: typeof AppSplatRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/achievements': {
+      id: '/app/achievements'
+      path: '/achievements'
+      fullPath: '/app/achievements'
+      preLoaderRoute: typeof AppAchievementsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/activity': {
+      id: '/app/activity'
+      path: '/activity'
+      fullPath: '/app/activity'
+      preLoaderRoute: typeof AppActivityRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/dashboard': {
+      id: '/app/dashboard'
+      path: '/dashboard'
+      fullPath: '/app/dashboard'
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/routines': {
+      id: '/app/routines'
+      path: '/routines'
+      fullPath: '/app/routines'
+      preLoaderRoute: typeof AppRoutinesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/session': {
+      id: '/app/session'
+      path: '/session'
+      fullPath: '/app/session'
+      preLoaderRoute: typeof AppSessionRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/settings': {
+      id: '/app/settings'
+      path: '/settings'
+      fullPath: '/app/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/sign-in': {
+      id: '/app/sign-in'
+      path: '/sign-in'
+      fullPath: '/app/sign-in'
+      preLoaderRoute: typeof AppSignInRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/onboarding/$step': {
+      id: '/app/onboarding/$step'
+      path: '/onboarding/$step'
+      fullPath: '/app/onboarding/$step'
+      preLoaderRoute: typeof AppOnboardingStepRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
+interface AppRouteChildren {
+  AppSplatRoute: typeof AppSplatRoute
+  AppAchievementsRoute: typeof AppAchievementsRoute
+  AppActivityRoute: typeof AppActivityRoute
+  AppDashboardRoute: typeof AppDashboardRoute
+  AppRoutinesRoute: typeof AppRoutinesRoute
+  AppSessionRoute: typeof AppSessionRoute
+  AppSettingsRoute: typeof AppSettingsRoute
+  AppSignInRoute: typeof AppSignInRoute
+  AppIndexRoute: typeof AppIndexRoute
+  AppOnboardingStepRoute: typeof AppOnboardingStepRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppSplatRoute: AppSplatRoute,
+  AppAchievementsRoute: AppAchievementsRoute,
+  AppActivityRoute: AppActivityRoute,
+  AppDashboardRoute: AppDashboardRoute,
+  AppRoutinesRoute: AppRoutinesRoute,
+  AppSessionRoute: AppSessionRoute,
+  AppSettingsRoute: AppSettingsRoute,
+  AppSignInRoute: AppSignInRoute,
+  AppIndexRoute: AppIndexRoute,
+  AppOnboardingStepRoute: AppOnboardingStepRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
+  CreditsRoute: CreditsRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

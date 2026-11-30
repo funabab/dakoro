@@ -1,0 +1,146 @@
+/**
+ * A page inside the shell (Routines, Settings): the dashboard's width and
+ * padding, a heading with the page's one action beside it, and Eri for
+ * the page with nothing on it yet.
+ */
+@layer components {
+  .page {
+    display: grid;
+    align-content: start;
+    gap: 20px;
+    width: 100%;
+    max-width: 1200px;
+    margin-inline: auto;
+    padding: 24px clamp(16px, 2.4vw, 32px) 32px;
+  }
+
+  .page__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+  }
+
+  .page__title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font: 800 clamp(1.75rem, 1.5rem + 0.8vw, 2.25rem) / 1.05 var(--font-display);
+    letter-spacing: -0.03em;
+  }
+
+  .page-empty {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 6px;
+    min-height: min(64svh, 520px);
+    text-align: center;
+  }
+
+  .page-empty__title {
+    margin-top: 8px;
+    font: 800 var(--text-h3) / 1.1 var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .page-empty__text {
+    margin-bottom: 16px;
+    color: var(--muted);
+  }
+
+  /* ---------- Single choices: one segmented control, or chips with a gap ---------- */
+
+  /*
+   * Owner, 2026-11-29: buttons of a single-choice group never touch while
+   * each keeps its own corners. A group is either the segmented control
+   * below or separate chips with a gap (`.setup-row__choices` and the
+   * like); `tests/e2e/single-choice-groups.spec.ts` measures every group.
+   */
+  .seg {
+    --seg-pad: 3px;
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+    padding: var(--seg-pad);
+    border-radius: var(--radius-control-lg);
+    background: color-mix(in srgb, var(--foreground) 9%, transparent);
+  }
+
+  /* The chosen segment: an inset pill that slides between options. */
+  .seg__pill {
+    position: absolute;
+    top: var(--seg-pad);
+    bottom: var(--seg-pad);
+    left: 0;
+    width: var(--seg-w, 0);
+    border-radius: calc(var(--radius-control-lg) - var(--seg-pad));
+    background: var(--background);
+    box-shadow: inset 0 0 0 2px var(--print-ink);
+    opacity: 0;
+    pointer-events: none;
+    translate: var(--seg-x, 0) 0;
+  }
+
+  .seg__pill[data-on] {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .seg[data-settled] .seg__pill {
+      transition:
+        translate 220ms var(--app-ease-out),
+        width 220ms var(--app-ease-out);
+    }
+  }
+
+  .seg .toggle-button-group {
+    position: relative;
+    gap: 0;
+  }
+
+  .seg .toggle-button-group .toggle-button:is(*, :first-child, :last-child) {
+    height: 32px;
+    min-width: 0;
+    padding-inline: 14px;
+    border: 0;
+    border-radius: calc(var(--radius-control-lg) - var(--seg-pad));
+    background: transparent;
+    box-shadow: none;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .seg .toggle-button-group .toggle-button:is(:hover, [data-hovered="true"]),
+  .seg .toggle-button-group .toggle-button[data-selected="true"] {
+    color: var(--foreground);
+  }
+
+  /* ---------- The app's one confirmation ---------- */
+
+  .confirm p {
+    color: var(--muted);
+  }
+
+  /* Always a line tall, so a failure doesn't move the buttons. */
+  .confirm .confirm__error {
+    min-height: 1.5em;
+    margin-top: 6px;
+    color: var(--danger);
+    font-size: var(--text-small);
+    line-height: 1.5;
+  }
+
+  @media (max-width: 860px) {
+    .page {
+      padding: 14px 14px 20px;
+    }
+
+    /* The menu button floats top right. */
+    .page__head {
+      min-height: 44px;
+      padding-right: 52px;
+    }
+  }
+}

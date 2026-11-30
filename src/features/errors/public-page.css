@@ -1,0 +1,12 @@
+/**
+ * The public error and not-found pages stand outside the app, so they bring
+ * the one HeroUI component they use: the printed button. The reference
+ * prelude gives the component CSS the theme and variants it compiles
+ * against without emitting a second copy of preflight or the utilities.
+ */
+@import "tailwindcss" reference;
+@import "@heroui/styles/themes/default" reference;
+@import "@heroui/styles/utilities" reference;
+@import "@heroui/styles/variants" reference;
+@import "@heroui/styles/components/button.css" layer(components);
+@import "./errors.css";

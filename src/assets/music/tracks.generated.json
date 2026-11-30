@@ -1,0 +1,23 @@
+{
+  "overlap": 6,
+  "tracks": {
+    "lounge": {
+      "seconds": 224.28,
+      "bytes": 2027443,
+      "lufs": -20,
+      "peak": -3.9
+    },
+    "trio": {
+      "seconds": 234.67,
+      "bytes": 2025333,
+      "lufs": -20,
+      "peak": -2.3
+    },
+    "guitar": {
+      "seconds": 214.8,
+      "bytes": 2181689,
+      "lufs": -20,
+      "peak": -5.6
+    }
+  }
+}

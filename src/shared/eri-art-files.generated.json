@@ -1,0 +1,410 @@
+[
+  {
+    "file": "eri-cheer-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6659
+  },
+  {
+    "file": "eri-cheer-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11930
+  },
+  {
+    "file": "eri-cheer-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 24599
+  },
+  {
+    "file": "eri-cheer-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 40710
+  },
+  {
+    "file": "eri-head-calm-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 8549
+  },
+  {
+    "file": "eri-head-calm-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 14440
+  },
+  {
+    "file": "eri-head-calm-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 31775
+  },
+  {
+    "file": "eri-head-calm-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 50368
+  },
+  {
+    "file": "eri-head-cheer-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 7984
+  },
+  {
+    "file": "eri-head-cheer-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 12378
+  },
+  {
+    "file": "eri-head-cheer-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 28739
+  },
+  {
+    "file": "eri-head-cheer-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 40766
+  },
+  {
+    "file": "eri-head-curious-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 8635
+  },
+  {
+    "file": "eri-head-curious-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 12182
+  },
+  {
+    "file": "eri-head-curious-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 31187
+  },
+  {
+    "file": "eri-head-curious-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 41116
+  },
+  {
+    "file": "eri-head-oops-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 8049
+  },
+  {
+    "file": "eri-head-oops-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 12968
+  },
+  {
+    "file": "eri-head-oops-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 28638
+  },
+  {
+    "file": "eri-head-oops-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 42752
+  },
+  {
+    "file": "eri-head-talking-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 7958
+  },
+  {
+    "file": "eri-head-talking-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11524
+  },
+  {
+    "file": "eri-head-talking-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 28582
+  },
+  {
+    "file": "eri-head-talking-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 39644
+  },
+  {
+    "file": "eri-head-thinking-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 7957
+  },
+  {
+    "file": "eri-head-thinking-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11476
+  },
+  {
+    "file": "eri-head-thinking-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 29066
+  },
+  {
+    "file": "eri-head-thinking-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 38946
+  },
+  {
+    "file": "eri-lost-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6646
+  },
+  {
+    "file": "eri-lost-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10360
+  },
+  {
+    "file": "eri-lost-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 23564
+  },
+  {
+    "file": "eri-lost-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 32846
+  },
+  {
+    "file": "eri-oops-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6380
+  },
+  {
+    "file": "eri-oops-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11524
+  },
+  {
+    "file": "eri-oops-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 23516
+  },
+  {
+    "file": "eri-oops-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 38632
+  },
+  {
+    "file": "eri-perch-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6915
+  },
+  {
+    "file": "eri-perch-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11570
+  },
+  {
+    "file": "eri-perch-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 25557
+  },
+  {
+    "file": "eri-perch-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 39614
+  },
+  {
+    "file": "eri-point-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 7021
+  },
+  {
+    "file": "eri-point-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10872
+  },
+  {
+    "file": "eri-point-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 22667
+  },
+  {
+    "file": "eri-point-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 33852
+  },
+  {
+    "file": "eri-sad-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6485
+  },
+  {
+    "file": "eri-sad-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10552
+  },
+  {
+    "file": "eri-sad-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 22457
+  },
+  {
+    "file": "eri-sad-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 33392
+  },
+  {
+    "file": "eri-sleep-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6168
+  },
+  {
+    "file": "eri-sleep-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 10388
+  },
+  {
+    "file": "eri-sleep-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 22394
+  },
+  {
+    "file": "eri-sleep-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 34994
+  },
+  {
+    "file": "eri-think-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6265
+  },
+  {
+    "file": "eri-think-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11020
+  },
+  {
+    "file": "eri-think-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 23718
+  },
+  {
+    "file": "eri-think-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 37448
+  },
+  {
+    "file": "eri-walk-a-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6608
+  },
+  {
+    "file": "eri-walk-a-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11950
+  },
+  {
+    "file": "eri-walk-a-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 24203
+  },
+  {
+    "file": "eri-walk-a-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 40214
+  },
+  {
+    "file": "eri-walk-b-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6288
+  },
+  {
+    "file": "eri-walk-b-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 9380
+  },
+  {
+    "file": "eri-walk-b-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 20551
+  },
+  {
+    "file": "eri-walk-b-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 29868
+  },
+  {
+    "file": "eri-wave-256w.avif",
+    "width": 256,
+    "height": 256,
+    "bytes": 6583
+  },
+  {
+    "file": "eri-wave-256w.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 11634
+  },
+  {
+    "file": "eri-wave-512w.avif",
+    "width": 512,
+    "height": 512,
+    "bytes": 23699
+  },
+  {
+    "file": "eri-wave-512w.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 37602
+  }
+]

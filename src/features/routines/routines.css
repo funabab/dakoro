@@ -1,0 +1,380 @@
+/**
+ * Routines: the list (the dashboard's Upcoming rows), the two-column
+ * editor and the dialog shown after creating one.
+ */
+@layer components {
+  /* ---------- The rows ---------- */
+
+  .rt-row {
+    gap: 8px;
+  }
+
+  .rt-row .up-row__main {
+    margin-right: 8px;
+  }
+
+  .rt-last {
+    margin-left: 8px;
+    vertical-align: 1px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rt-last.chip--default {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  }
+
+  /* The page's own quiet lines: loading, offline and a failed action. */
+  .routine-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .routine-note--error {
+    color: var(--danger);
+  }
+
+  /* The offline line's room is always taken, so the list never moves when
+     the connection changes (the owner's no-jump rule). */
+  .routine-note[data-reserved] {
+    visibility: hidden;
+  }
+
+  /* ---------- The editor ---------- */
+
+  .modal__dialog.routine-editor {
+    width: min(70rem, 100%);
+    max-width: none;
+    padding: 24px;
+  }
+
+  .routine-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .routine-form__cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    gap: 16px 32px;
+    align-items: start;
+  }
+
+  .routine-form__col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .routine-form__field {
+    display: grid;
+    gap: 6px;
+  }
+
+  .routine-form__label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  /* A label with its (i): one centred row, the owner's alignment rule. */
+  .routine-form__label.info-line {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+
+  .routine-created__add {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+
+  .routine-form__missing {
+    color: var(--danger);
+    font-size: var(--text-small);
+  }
+
+  .routine-form__field .textarea {
+    width: 100%;
+    height: 6rem;
+    line-height: 1.5;
+    resize: none;
+  }
+
+  .routine-form .setup-tray {
+    margin-top: 0;
+    padding: 2px 0 0;
+    border-top: 0;
+    animation: none;
+  }
+
+  .routine-form .setup-row {
+    padding-inline: 0;
+  }
+
+  /* Room for a label and its (i). */
+  @media (min-width: 521px) {
+    .routine-form .setup-row:not([data-watching]) {
+      grid-template-columns: 6.25rem minmax(0, 1fr);
+    }
+  }
+
+  .routine-form .watch {
+    animation: none;
+  }
+
+  .setup-row[data-off] .setup-row__label {
+    opacity: 0.5;
+  }
+
+  /* When it repeats: the same rows as the setup beside it. */
+  .repeat {
+    display: grid;
+    gap: 14px;
+  }
+
+  .repeat__pair {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .repeat .repeat__date {
+    width: 10.5rem;
+  }
+
+  .repeat .repeat__time {
+    width: 5.5rem;
+  }
+
+  .repeat .repeat__count {
+    flex: none;
+    width: 7.5rem;
+  }
+
+  .repeat__count .number-field__input {
+    min-width: 0;
+    padding-inline: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .repeat__unit,
+  .repeat__fixed {
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .repeat__fixed {
+    color: var(--foreground);
+    font-weight: 700;
+  }
+
+  /* The On row is as tall as the weekday circles, whatever it holds. */
+  .repeat .setup-row:nth-child(4) > :nth-child(2) {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+  }
+
+  .repeat__days {
+    display: flex;
+    gap: 6px;
+  }
+
+  .repeat .repeat__days .toggle-button {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    border-radius: var(--radius-control-pill);
+    font-weight: 700;
+  }
+
+  .repeat .repeat__days .toggle-button[data-selected="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  .repeat__summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: var(--radius-control-lg);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 1.4;
+  }
+
+  .repeat__summary[data-invalid] {
+    background: var(--danger-soft);
+    color: var(--danger-soft-foreground);
+  }
+
+  .repeat__summary svg {
+    flex: none;
+  }
+
+  .routine-form__actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+  }
+
+  .routine-form__delete {
+    margin-left: -10px;
+    color: var(--danger);
+  }
+
+  .routine-form__note {
+    flex: 1;
+    color: var(--muted);
+    font-size: var(--text-small);
+    text-align: right;
+  }
+
+  .routine-form__note[data-error] {
+    color: var(--danger);
+  }
+
+  /* ---------- After creating ---------- */
+
+  .modal__dialog.routine-created {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    max-width: 24rem;
+    padding: 24px;
+    text-align: center;
+  }
+
+  .routine-created .setup-modal__title {
+    padding-right: 0;
+    text-wrap: balance;
+  }
+
+  .routine-created__when {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .routine-created__calendar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .routine-created__done {
+    margin-top: 4px;
+  }
+
+  @media (max-width: 860px) {
+    .rt-row .up-row__main {
+      margin-right: 0;
+    }
+
+    /* The chip takes its own line under the quiet one. */
+    .rt-row .rt-last {
+      display: flex;
+      width: fit-content;
+      margin: 4px 0 2px;
+    }
+
+    .routine-form__cols {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+
+    /* Two lines of the schedule stay two lines tall, so a longer repeat
+       never pushes the form down (the owner's no-jump rule). */
+    .repeat__summary {
+      min-height: 64px;
+      align-items: flex-start;
+    }
+
+    /* The whole form scrolls in the dialog; Save stays in reach. */
+    .modal__dialog.routine-editor {
+      max-height: calc(100svh - 24px);
+      padding: 20px 16px 0;
+      overflow-y: auto;
+    }
+
+    .routine-form__actions {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      margin-inline: -16px;
+      padding: 10px 16px 14px;
+      background: var(--overlay);
+    }
+  }
+
+  @media (max-width: 520px) {
+    .repeat__pair {
+      flex-wrap: wrap;
+    }
+
+    .repeat .repeat__days {
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .repeat .setup-row__choices {
+      justify-content: flex-start;
+    }
+
+    /* Two lines for the watched words, there or not. */
+    .routine-form .setup-row[data-watching] {
+      align-items: start;
+      min-height: 68px;
+    }
+
+    /* Room for the date or the count under the choices, there or not. */
+    .repeat__ends {
+      align-content: flex-start;
+      min-height: 84px;
+    }
+
+    /* A long repeat gets three lines here; the room is always taken. */
+    .repeat__summary {
+      min-height: 84px;
+    }
+
+    /* Five choices take two lines here, whichever is lit. */
+    .repeat .setup-row:nth-child(2) .setup-row__choices {
+      min-height: 80px;
+    }
+
+    .routine-form__actions {
+      flex-wrap: wrap;
+    }
+
+    .routine-form__note {
+      order: -1;
+      flex-basis: 100%;
+      min-height: 1.5em;
+      text-align: left;
+    }
+
+    .routine-form__actions > .button[type="submit"] {
+      flex: 1;
+    }
+  }
+}

@@ -1,0 +1,128 @@
+/**
+ * The label plus its info tip (owner request, 2026-11-29). The icon sits on
+ * the label's baseline, so adding a tip never changes the row's height.
+ *
+ * Words never break mid-word (owner bug: "ne/ver" in a tooltip). HeroUI's
+ * tooltip inherits a break-anywhere rule, so the tip text pins normal word
+ * breaking and manual hyphenation here. Only a token that cannot fit on a
+ * line at all (a long URL) may break, and that is scoped to it.
+ */
+@layer components {
+  /*
+   * Alignment rule (owner, 2026-11-29): the label and the icon share one
+   * inline-flex row, centred on each other. The icon's box is exactly one
+   * line of the label (1lh), with no margins, padding or offsets, so its
+   * centre is the label's centre at every size and width.
+   */
+  .info-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  /* HeroUI's icon-only button lays its svg out in its own box; one grid
+     row of the full height keeps the svg on the button's centre, wherever
+     the tip is used, not only in an info-line row. */
+  .info-tip {
+    display: grid;
+    grid-template-rows: 100%;
+    place-items: center;
+  }
+
+  /* A label with its own line-height would break the 1lh match: the whole
+     row uses one line box, the label's. */
+  .info-line > :not(.info-tip) {
+    line-height: inherit;
+  }
+
+  /* Specific enough for HeroUI's `.button--icon-only.button--sm` size rules. */
+  .info-line .info-tip {
+    display: grid;
+    flex: none;
+    /* HeroUI's icon-only button keeps its own fixed rows, which push the svg
+       ~2.7px below the row's centre; one row of the full height centres it. */
+    grid-template-rows: 100%;
+    place-items: center;
+    /* The icon takes the row's type, so 1lh is exactly the label's line. */
+    font: inherit;
+    width: 22px;
+    min-width: 22px;
+    height: 1lh;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: var(--radius-control-pill);
+    color: var(--muted);
+    line-height: inherit;
+  }
+
+  .info-tip svg {
+    display: block;
+  }
+
+  /* The screen-sized layer a tip opens in. Inside an overlay it sits in the
+     overlay's own backdrop, above the dialog; a tip with no overlay uses the
+     page's layer. The layer never blocks the page; the tip does. */
+  .info-tip-layer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-tooltip);
+    pointer-events: none;
+  }
+
+  .info-tip-layer > * {
+    pointer-events: auto;
+  }
+
+  .info-line .info-tip:is(:hover, [data-hovered="true"], :focus-visible) {
+    color: var(--foreground);
+  }
+
+  .info-tip__body,
+  .info-tip__text,
+  .info-tip__lead,
+  .info-tip__list {
+    width: 100%;
+    max-width: 280px;
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+    text-align: left;
+    text-wrap: pretty;
+    word-break: normal;
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+
+  .info-tip__body {
+    display: grid;
+    gap: 6px;
+  }
+
+  .info-tip__list {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+  }
+
+  /* Definition lines: the label in bold, its words right after, one per line. */
+  .info-tip__list > div {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .info-tip__list dt {
+    flex: none;
+    font-weight: 700;
+  }
+
+  .info-tip__list dd {
+    margin: 0;
+  }
+
+  /* The one allowed break: a single unbreakable token such as a URL. */
+  .info-tip__body :is(a, code) {
+    overflow-wrap: anywhere;
+  }
+}

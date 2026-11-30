@@ -1,0 +1,133 @@
+/**
+ * Full-page error and not-found states. Eri carries the feeling; the copy
+ * says what happened and the actions are the way out. The public pages and
+ * the signed-in app share the same centred composition, so an error looks
+ * the same wherever it lands.
+ */
+@layer components {
+  .error-page {
+    background: var(--background);
+  }
+
+  /* ---------- The public page: the mark, then the state ---------- */
+
+  .error-page--public {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-height: 100svh;
+  }
+
+  .error-page__bar {
+    display: flex;
+    align-items: center;
+    min-height: 72px;
+    padding: 12px clamp(16px, 3.4vw, 40px);
+  }
+
+  .error-page__mark {
+    display: inline-flex;
+    border-radius: var(--radius-control-sm);
+  }
+
+  .error-page__mark img {
+    width: auto;
+    height: 36px;
+  }
+
+  .error-page__mark-dark,
+  .dark .error-page__mark-light,
+  [data-theme="dark"] .error-page__mark-light {
+    display: none;
+  }
+
+  .dark .error-page__mark-dark,
+  [data-theme="dark"] .error-page__mark-dark {
+    display: block;
+  }
+
+  .error-page__main {
+    display: grid;
+    place-items: center;
+    padding: clamp(24px, 6vw, 64px) clamp(16px, 4vw, 40px) clamp(56px, 10vw, 120px);
+  }
+
+  /* ---------- The same state inside the app ---------- */
+
+  .error-page--fullscreen,
+  .error-page--in-app {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    padding: clamp(24px, 6vw, 64px) clamp(16px, 4vw, 40px);
+  }
+
+  .error-page--fullscreen {
+    min-height: min(70svh, 560px);
+  }
+
+  /* The app's content sheet is one shell gap in from the viewport. */
+  .error-page--in-app {
+    min-height: calc(100svh - 2 * var(--shell-gap, 12px));
+  }
+
+  /* ---------- Eri, the title, the line and the way out ---------- */
+
+  .error-state {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    width: 100%;
+    max-width: 34rem;
+    text-align: center;
+  }
+
+  .error-state__eri {
+    --eri-resize: clamp(112px, 10vw, 152px);
+    margin-bottom: 8px;
+  }
+
+  .error-state__title {
+    margin: 0;
+    font: 800 var(--text-h2) / var(--text-h2--line-height) var(--font-display);
+    letter-spacing: var(--text-h2--letter-spacing);
+    text-wrap: balance;
+  }
+
+  .error-state__text {
+    max-width: 34ch;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-body-l);
+    line-height: var(--text-body-l--line-height);
+    text-wrap: pretty;
+  }
+
+  .error-state__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  /* A router Link wears the app's printed button, not the browser's underline. */
+  .error-state__actions .button {
+    text-decoration: none;
+  }
+
+  @media (max-width: 480px) {
+    .error-state__title {
+      font-size: var(--text-h3);
+      letter-spacing: var(--text-h3--letter-spacing);
+    }
+
+    .error-state__actions {
+      flex-direction: column;
+      width: min(100%, 22rem);
+    }
+
+    .error-state__actions .button {
+      width: 100%;
+    }
+  }
+}

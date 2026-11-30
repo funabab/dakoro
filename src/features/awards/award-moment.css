@@ -1,0 +1,300 @@
+/* The award moment: one card on the dashboard, and the carousel it opens. */
+@layer components {
+  .award-moment {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    width: min(32rem, calc(100vw - 24px));
+    padding: 12px 44px 12px 14px;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-lg);
+    background: var(--surface);
+    box-shadow: var(--print-overlay-shadow);
+    translate: -50% 0;
+  }
+
+  /* Several badges overlap like a hand of cards; the ribbons need room below. */
+  .award-moment__badges {
+    display: flex;
+    align-items: center;
+    padding-bottom: 8px;
+  }
+
+  .award-moment__badges .award-badge + .award-badge {
+    margin-left: -22px;
+  }
+
+  .award-moment__badges[data-count="2"] .award-badge:nth-child(1),
+  .award-moment__badges[data-count="3"] .award-badge:nth-child(1) {
+    rotate: -8deg;
+  }
+
+  .award-moment__badges[data-count="2"] .award-badge:nth-child(2),
+  .award-moment__badges[data-count="3"] .award-badge:nth-child(3) {
+    rotate: 8deg;
+  }
+
+  .award-moment__badges[data-count="3"] .award-badge:nth-child(2) {
+    z-index: 1;
+    translate: 0 -6px;
+  }
+
+  .award-moment__extra {
+    z-index: 2;
+    align-self: flex-end;
+    margin-left: -14px;
+    padding: 1px 7px;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-pill);
+    background: var(--background);
+    font-size: var(--text-caption);
+    font-weight: 800;
+    line-height: 1.4;
+  }
+
+  .award-moment__copy {
+    display: grid;
+    justify-items: start;
+    min-width: 0;
+  }
+
+  .award-moment__title {
+    font: 800 1.125rem / 1.2 var(--font-display);
+    text-wrap: balance;
+  }
+
+  /* One line, however many awards arrive at once. */
+  .award-moment__detail {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .award-moment .award-moment__close {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+  }
+
+  @media (max-width: 600px) {
+    .award-moment {
+      bottom: 12px;
+      gap: 10px;
+      padding-left: 10px;
+    }
+
+    .award-moment__badges .award-badge {
+      scale: 0.86;
+    }
+
+    .award-moment__title {
+      overflow: hidden;
+      max-width: 100%;
+      font-size: 1rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .award-moment__badges .award-badge + .award-badge {
+      margin-left: -28px;
+    }
+
+    /* Two badges on a phone, so "9 new awards" has room to be read whole. */
+    .award-moment__badges .award-badge:nth-child(n + 3) {
+      display: none;
+    }
+  }
+
+  /* One badge on the narrowest phones, for the same reason. */
+  @media (max-width: 380px) {
+    .award-moment__badges .award-badge:nth-child(n + 2) {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .award-moment {
+      animation: award-moment-in 420ms var(--app-spring) both;
+    }
+
+    .award-moment .award-badge {
+      animation: award-moment-pop 520ms var(--app-spring) both;
+      animation-delay: calc(220ms + var(--n, 0) * 130ms);
+    }
+
+    .award-moment .award-badge:nth-child(2) {
+      --n: 1;
+    }
+
+    .award-moment .award-badge:nth-child(3) {
+      --n: 2;
+    }
+
+    .award-moment__extra {
+      animation: stage-fade-in 240ms ease-out 700ms both;
+    }
+  }
+
+  @keyframes award-moment-in {
+    from {
+      opacity: 0;
+      translate: -50% 28px;
+    }
+  }
+
+  @keyframes award-moment-pop {
+    from {
+      opacity: 0;
+      scale: 0.4;
+    }
+  }
+
+  @keyframes stage-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* ---------- The celebration: one dialog, one award at a time ---------- */
+
+  .modal__dialog.ach-carousel {
+    max-width: 24rem;
+    padding: 24px;
+  }
+
+  .ach-carousel__body {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    text-align: center;
+    touch-action: pan-y;
+  }
+
+  /* Every award shares one cell: the dialog is as tall as the tallest. */
+  .ach-carousel__slides {
+    display: grid;
+    width: 100%;
+  }
+
+  .ach-carousel__slide {
+    display: grid;
+    grid-area: 1 / 1;
+    align-content: start;
+    justify-items: center;
+    gap: 4px;
+    padding-top: 8px;
+  }
+
+  .ach-carousel__slide:not([data-on]) {
+    visibility: hidden;
+  }
+
+  .modal__dialog.ach-carousel .ach-carousel__slide .award-badge {
+    margin-bottom: 22px;
+  }
+
+  .ach-carousel__title {
+    font: 800 var(--text-h3) / 1.1 var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  /* One line each, there or not, so a one-off award is no shorter. */
+  .ach-carousel__tier {
+    min-height: 1.5em;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+
+  .ach-carousel__fact {
+    min-height: 1.5em;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .ach-carousel__count {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ach-carousel__dots {
+    display: flex;
+    gap: 6px;
+  }
+
+  .ach-carousel__dots span {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-control-pill);
+    background: color-mix(in srgb, var(--foreground) 22%, transparent);
+  }
+
+  .ach-carousel__dots span[data-on] {
+    background: var(--accent);
+  }
+
+  .ach-carousel__nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    margin-top: 12px;
+  }
+
+  .ach-carousel__nav .button {
+    width: 100%;
+  }
+
+  .ach-carousel__done {
+    margin-top: 16px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ach-carousel__slide[data-on] {
+      animation: ach-slide 260ms var(--app-ease-out) both;
+    }
+
+    .ach-carousel__slides[data-back] .ach-carousel__slide[data-on] {
+      animation-name: ach-slide-back;
+    }
+
+    .modal__dialog.ach-carousel .ach-carousel__slide[data-on] .award-badge {
+      animation: ach-pop 520ms var(--app-spring) 80ms both;
+    }
+  }
+
+  @keyframes ach-slide {
+    from {
+      opacity: 0;
+      translate: 28px 0;
+    }
+  }
+
+  @keyframes ach-slide-back {
+    from {
+      opacity: 0;
+      translate: -28px 0;
+    }
+  }
+
+  @keyframes ach-pop {
+    from {
+      opacity: 0;
+      scale: 0.5;
+    }
+  }
+}

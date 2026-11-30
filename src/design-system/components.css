@@ -1,0 +1,675 @@
+@layer components {
+  /*
+   * Overlays take their place from one scale (tokens.css). HeroUI puts every
+   * modal-level overlay on --z-index-overlay and leaves popovers and tooltips
+   * without a z-index, which let a tip open behind the modal it belonged to
+   * (owner bug, 2026-11-29).
+   */
+  :root {
+    --z-index-overlay: var(--z-modal);
+    --z-index-toast: var(--z-toast);
+  }
+
+  .drawer__backdrop {
+    z-index: var(--z-drawer);
+  }
+
+  .modal__backdrop,
+  .alert-dialog__backdrop {
+    z-index: var(--z-modal);
+  }
+
+  /* React Aria writes z-index: 100000 inline on the content element, so the
+     scale has to win with !important or two equal values fall back to DOM
+     order and a tip can land under its popover. */
+  :is(
+    .popover,
+    .dropdown__popover,
+    .autocomplete__popover,
+    .combo-box__popover,
+    .date-picker__popover,
+    .date-range-picker__popover,
+    .color-picker__popover
+  ) {
+    z-index: var(--z-popover) !important;
+  }
+
+  .tooltip {
+    z-index: var(--z-tooltip) !important;
+  }
+
+  .button {
+    border: 2px solid transparent;
+    border-radius: var(--radius-control-md);
+    font-weight: 700;
+  }
+
+  /* Option B: peel wipe. WINNER: folded into .button--primary. */
+  .button--primary,
+  .btn-wipe {
+    background-image: linear-gradient(to right, var(--peel-fill) 50%, transparent 50%);
+    background-size: 200% 100%;
+    background-position: 100% 0;
+    background-repeat: no-repeat;
+  }
+
+  /*
+   * Button physics. Every button is a printed object on paper:
+   * - primary lifts off its printed shadow on hover (the shadow grows), springs
+   *   with a small overshoot, and squashes into the shadow when pressed;
+   * - flat variants (secondary, tertiary, outline, ghost, danger) have no
+   *   shadow (Usage rules), so they rise a pixel and dip on press instead;
+   * - a trailing icon nudges forward on hover.
+   * Movement uses the individual `translate`/`scale` properties so it never
+   * fights HeroUI's own `transform` rules. Reduced motion keeps colour
+   * feedback only.
+   */
+  .button {
+    --button-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --button-press-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --button-lift: 0px;
+    --button-squash-x: 1;
+    --button-squash-y: 1;
+    translate: 0 var(--button-lift);
+    scale: var(--button-squash-x) var(--button-squash-y);
+
+    & > svg:last-child:not(:first-child),
+    & [data-slot="button-icon-end"] {
+      transition: translate 220ms var(--button-spring);
+    }
+
+    &:is(:active, [data-pressed="true"], .is-pressed):not(:disabled, [aria-disabled="true"]) {
+      /* Our squash replaces HeroUI's uniform scale-down. */
+      transform: none;
+      --button-lift: 1px;
+      --button-squash-x: 0.98;
+      --button-squash-y: 0.96;
+    }
+
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      &:is(:hover, [data-hovered="true"], .is-hovered):not(
+          :disabled,
+          [aria-disabled="true"],
+          :active,
+          [data-pressed="true"]
+        ) {
+        --button-lift: -1px;
+
+        & > svg:last-child:not(:first-child),
+        & [data-slot="button-icon-end"] {
+          translate: 3px 0;
+        }
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        translate 220ms var(--button-spring),
+        scale 220ms var(--button-spring),
+        background-color 120ms ease-out,
+        border-color 120ms ease-out,
+        box-shadow 220ms var(--button-spring),
+        color 120ms ease-out;
+
+      &:is(:active, [data-pressed="true"], .is-pressed) {
+        transition-duration: 90ms;
+        transition-timing-function: var(--button-press-ease);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition:
+        background-color 120ms ease-out,
+        border-color 120ms ease-out,
+        color 120ms ease-out;
+
+      &,
+      &:is(:hover, [data-hovered="true"], :active, [data-pressed="true"]) {
+        translate: none;
+        scale: none;
+        transform: none;
+      }
+
+      & > svg:last-child:not(:first-child),
+      & [data-slot="button-icon-end"] {
+        transition: none;
+        translate: none;
+      }
+    }
+  }
+
+  /* biome-ignore lint/style/noDescendingSpecificity: specificity (not order) decides this override — the group radius intentionally beats the base button radius. */
+  .button-group .button,
+  .button-group .button:is(:first-child, :last-child),
+  .toggle-button-group .toggle-button,
+  .toggle-button-group .toggle-button:is(:first-child, :last-child) {
+    border-radius: var(--radius-control-md);
+  }
+
+  .button--primary {
+    --button-shadow-offset: 3px;
+    border-color: var(--print-ink);
+    box-shadow: var(--button-shadow-offset) var(--button-shadow-offset) 0 var(--print-ink);
+
+    &:focus-visible:not([data-focused]),
+    &[data-focus-visible="true"] {
+      /* The outline clears the printed edge and lets the parent surface show through. */
+      box-shadow: var(--button-shadow-offset) var(--button-shadow-offset) 0 var(--print-ink);
+      outline: 2px solid var(--focus);
+      outline-offset: 5px;
+    }
+
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      &:is(:hover, [data-hovered="true"], .is-hovered):not(
+          :disabled,
+          [aria-disabled="true"],
+          :active,
+          [data-pressed="true"]
+        ) {
+        /* Lift up and left off the paper; the printed shadow grows to match. */
+        --button-shadow-offset: 5px;
+        translate: -2px -2px;
+      }
+    }
+
+    &:is(:active, [data-pressed="true"], .is-pressed):not(:disabled, [aria-disabled="true"]) {
+      /* Pressed into the shadow: the face moves onto its print. */
+      --button-shadow-offset: 1px;
+      translate: 2px 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      &:is(:active, [data-pressed="true"], .is-pressed):not(:disabled, [aria-disabled="true"]) {
+        --button-shadow-offset: 3px;
+      }
+    }
+  }
+
+  /*
+   * Playful primary treatments (landing round 2, owner item 1). Three
+   * options live here; the winner is folded into .button--primary below.
+   * To switch the winner, move the folded block (marked WINNER) to another
+   * option and give primary buttons that option's class instead: one spot.
+   *
+   * - Option A .btn-roll: the label slides up and a copy slides in.
+   *   Needs the label wrapped in .roll with two copies (second aria-hidden).
+   * - Option B .btn-wipe: a peel fill sweeps in from the left on hover.
+   *   Pure CSS, no markup, works with icons and long labels. WINNER.
+   * - Option C .btn-jelly: squash-and-stretch bounce on hover, deep squash
+   *   on press. Pure CSS; the liveliest, so use sparingly outside CTAs.
+   * All three keep the 2px border, printed shadow, focus rings and the
+   * corner/shadow Usage rules. Reduced motion: instant colour feedback only.
+   */
+
+  /* Option A: label roll. */
+  .btn-roll .roll {
+    display: inline-grid;
+    overflow: hidden;
+    vertical-align: -0.12em;
+  }
+
+  .btn-roll .roll > span {
+    grid-area: 1 / 1;
+  }
+
+  .btn-roll .roll > span:last-child {
+    translate: 0 110%;
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .btn-roll .roll > span {
+      transition: translate 240ms var(--button-spring);
+    }
+
+    .btn-roll:is(:hover, [data-hovered="true"], .is-hovered):not(:disabled, [aria-disabled="true"])
+      .roll
+      > span:first-child {
+      translate: 0 -110%;
+    }
+
+    .btn-roll:is(:hover, [data-hovered="true"], .is-hovered):not(:disabled, [aria-disabled="true"])
+      .roll
+      > span:last-child {
+      translate: 0 0;
+    }
+  }
+
+  .button--primary:is(:hover, [data-hovered="true"], .is-hovered):not(
+    :disabled,
+    [aria-disabled="true"]
+  ),
+  .btn-wipe:is(:hover, [data-hovered="true"], .is-hovered):not(:disabled, [aria-disabled="true"]) {
+    background-position: 0 0;
+    color: var(--foreground);
+  }
+
+  .dark
+    .button--primary:is(:hover, [data-hovered="true"], .is-hovered):not(
+      :disabled,
+      [aria-disabled="true"]
+    ),
+  .dark
+    .btn-wipe:is(:hover, [data-hovered="true"], .is-hovered):not(:disabled, [aria-disabled="true"]),
+  [data-theme="dark"]
+    .button--primary:is(:hover, [data-hovered="true"], .is-hovered):not(
+      :disabled,
+      [aria-disabled="true"]
+    ),
+  [data-theme="dark"]
+    .btn-wipe:is(:hover, [data-hovered="true"], .is-hovered):not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    color: var(--background);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .button--primary,
+    .btn-wipe {
+      transition:
+        translate 220ms var(--button-spring),
+        scale 220ms var(--button-spring),
+        background-color 120ms ease-out,
+        background-position 260ms ease-out,
+        border-color 120ms ease-out,
+        box-shadow 220ms var(--button-spring),
+        color 120ms ease-out;
+    }
+  }
+
+  /* Option C: jelly squash-and-stretch. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .btn-jelly:is(:hover, [data-hovered="true"], .is-hovered):not(
+        :disabled,
+        [aria-disabled="true"],
+        :active,
+        [data-pressed="true"]
+      ) {
+      animation: jelly-bounce 520ms var(--button-press-ease);
+    }
+
+    .btn-jelly:is(:active, [data-pressed="true"], .is-pressed):not(
+        :disabled,
+        [aria-disabled="true"]
+      ) {
+      --button-squash-x: 0.9;
+      --button-squash-y: 0.86;
+    }
+  }
+
+  @keyframes jelly-bounce {
+    0% {
+      scale: 1 1;
+    }
+    25% {
+      scale: 1.07 0.93;
+    }
+    45% {
+      scale: 0.95 1.05;
+    }
+    65% {
+      scale: 1.03 0.97;
+    }
+    100% {
+      scale: 1 1;
+    }
+  }
+
+  .button--outline,
+  .button--secondary {
+    border-color: var(--border);
+  }
+
+  .link {
+    font-weight: 650;
+    text-decoration: underline;
+    text-decoration-thickness: 0.09em;
+    text-underline-offset: 0.2em;
+  }
+
+  .card:not(.card--transparent),
+  .accordion--surface {
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-lg);
+  }
+
+  .card:not(.card--transparent) {
+    box-shadow: var(--print-card-shadow);
+  }
+
+  .alert-dialog__dialog,
+  .autocomplete__popover,
+  .color-picker__popover,
+  .combo-box__popover,
+  .date-picker__popover,
+  .date-range-picker__popover,
+  .drawer__dialog[data-placement],
+  .dropdown__popover,
+  .modal__dialog,
+  .popover,
+  .select__popover,
+  .sheet__dialog,
+  .sheet__content[data-detached] .sheet__dialog,
+  .toast,
+  .tooltip {
+    --avatar-badge-ring: var(--overlay);
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-lg);
+    box-shadow: var(--print-overlay-shadow);
+  }
+
+  .sheet__content {
+    border-radius: var(--radius-control-lg);
+    overflow-clip-margin: 4px;
+  }
+
+  /* Edge-mounted panels cast their shadow into the viewport. */
+  .drawer__dialog[data-placement="right"],
+  .sheet__dialog--right {
+    --print-overlay-shadow: -4px 4px 0 var(--print-ink);
+  }
+
+  .drawer__dialog[data-placement="bottom"],
+  .sheet__dialog--bottom {
+    --print-overlay-shadow: 4px -4px 0 var(--print-ink);
+  }
+
+  .alert-dialog__heading,
+  .card__title,
+  .drawer__heading,
+  .modal__heading,
+  .popover__heading,
+  .sheet__heading {
+    color: var(--foreground);
+    font: 700 var(--text-h3) / 1.05 var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .surface,
+  .alert {
+    border-radius: var(--radius-control-lg);
+  }
+
+  .alert {
+    border: 1px solid var(--border);
+    box-shadow: none;
+  }
+
+  .accordion--surface,
+  .card--default,
+  .surface--default,
+  .toast {
+    --avatar-badge-ring: var(--surface);
+  }
+
+  .card--secondary,
+  .surface--secondary {
+    --avatar-badge-ring: var(--surface-secondary);
+  }
+
+  .card--tertiary,
+  .surface--tertiary {
+    --avatar-badge-ring: var(--surface-tertiary);
+  }
+
+  .avatar {
+    --avatar-radius: var(--radius-control-pill);
+    border: 1px solid var(--border);
+  }
+
+  .badge,
+  .chip {
+    border-radius: var(--radius-control-sm);
+  }
+
+  .badge:empty {
+    background-color: var(--foreground);
+
+    &.badge--accent {
+      background-color: var(--accent);
+    }
+
+    &.badge--success {
+      background-color: var(--success);
+    }
+
+    &.badge--warning {
+      background-color: var(--warning);
+    }
+
+    &.badge--danger {
+      background-color: var(--danger);
+    }
+  }
+
+  .badge-anchor:has(> .avatar) {
+    --avatar-count-badge-size: 0.875rem;
+
+    &:has(> .avatar--sm) {
+      --avatar-count-badge-size: 0.625rem;
+    }
+
+    &:has(> .avatar--lg) {
+      --avatar-count-badge-size: 1rem;
+    }
+
+    > .badge {
+      --avatar-badge-size: var(--avatar-count-badge-size);
+      /* Start from the circle’s 45° point. The nearest cap overlaps the edge
+         by about a third, and wider pills grow away from the initials. */
+      --avatar-badge-near: calc(14.6447% - var(--avatar-badge-size) * 0.62);
+      --avatar-badge-far: calc(85.3553% - var(--avatar-badge-size) * 0.38);
+      inline-size: max-content;
+      min-inline-size: var(--avatar-badge-size);
+      block-size: var(--avatar-badge-size);
+      min-block-size: var(--avatar-badge-size);
+      padding-inline: calc(var(--avatar-badge-size) * 0.17);
+      border: 0;
+      border-radius: var(--radius-control-pill);
+      outline: 2px solid var(--avatar-badge-ring, var(--background));
+      transform: none;
+      font-size: max(0.625rem, calc(var(--avatar-count-badge-size) * 0.7));
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+
+      &:empty {
+        --avatar-badge-size: calc(var(--avatar-count-badge-size) * 0.55);
+      }
+
+      .badge__label {
+        padding-inline: 0;
+      }
+    }
+
+    > .badge--top-right {
+      inset: var(--avatar-badge-near) auto auto var(--avatar-badge-far);
+    }
+
+    > .badge--top-left {
+      inset: var(--avatar-badge-near) var(--avatar-badge-far) auto auto;
+    }
+
+    > .badge--bottom-right {
+      inset: auto auto var(--avatar-badge-near) var(--avatar-badge-far);
+    }
+
+    > .badge--bottom-left {
+      inset: auto var(--avatar-badge-far) var(--avatar-badge-near) auto;
+    }
+  }
+
+  .kbd {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control-xs);
+    color: var(--foreground);
+    font-weight: 700;
+  }
+
+  .input,
+  .textarea,
+  .select__trigger,
+  .label,
+  .checkbox__content,
+  .radio__content,
+  .switch__content {
+    font-size: var(--text-body);
+  }
+
+  /*
+   * The stepper is one box. HeroUI sizes the group for a 1px border and lets
+   * the input's padding set the row, so with the 2px printed border the row
+   * was taller than the box and the buttons were cut off at the bottom.
+   * The row now fills the box exactly, and the buttons are plain cells with
+   * one dividing line each instead of a second border and corners of their own.
+   */
+  .number-field__group {
+    grid-template-rows: 100%;
+    height: 40px;
+  }
+
+  .number-field__input {
+    height: 100%;
+    padding-block: 0;
+  }
+
+  .number-field__increment-button,
+  .number-field__decrement-button {
+    height: 100%;
+    border-width: 0;
+    border-radius: 0;
+    border-color: var(--field-border);
+  }
+
+  .number-field__decrement-button {
+    border-inline-end-width: 1px;
+  }
+
+  .number-field__increment-button {
+    border-inline-start-width: 1px;
+  }
+
+  /* Add print beneath HeroUI’s focus and invalid rings without changing their colours. */
+  :is(.input, .textarea):is(:focus, [data-focused="true"]),
+  .input-group:has(:is(input, textarea):focus),
+  .search-field__group:has(input:focus),
+  .number-field__group:has(input:focus),
+  .date-input-group:has(.date-input-group__segment:focus),
+  .color-input-group:has(input:focus) {
+    --tw-shadow: var(--print-focused-field-shadow);
+  }
+
+  .input-group:has([data-slot="input-group-prefix"], [data-slot="input-group-suffix"])
+    .input-group__input {
+    border-radius: var(--radius-control-md);
+  }
+
+  .description,
+  .field-error {
+    font-size: var(--text-small);
+  }
+
+  .checkbox__control,
+  .radio__control,
+  .switch__control {
+    border-color: var(--border);
+  }
+
+  .checkbox__control {
+    border-radius: var(--radius-control-xs);
+  }
+
+  .switch__control {
+    border: 1px solid var(--border);
+  }
+
+  .switch__thumb {
+    background-color: var(--foreground);
+    color: var(--background);
+  }
+
+  .switch:is([data-selected="true"], [aria-checked="true"], :has(input:checked)) .switch__thumb {
+    background-color: var(--background);
+    color: var(--accent);
+  }
+
+  .switch:is([data-invalid="true"], :has([aria-invalid="true"])) .switch__control {
+    border-color: var(--danger);
+  }
+
+  .slider__track {
+    /* The end borders reserve thumb space. Outline the whole rail, including those ends. */
+    outline: 1px solid var(--border);
+    outline-offset: -1px;
+  }
+
+  .progress-bar__track {
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+
+  .slider__thumb::after {
+    color: var(--foreground);
+  }
+
+  .tabs__list-container {
+    border-radius: var(--radius-control-lg);
+  }
+
+  .tabs:not(.tabs--secondary) .tabs__indicator {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control-md);
+  }
+
+  .spinner--current {
+    color: inherit;
+  }
+
+  .typography--h1,
+  .typography-prose h1 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: var(--text-h1);
+    line-height: var(--text-h1--line-height);
+    letter-spacing: var(--text-h1--letter-spacing);
+  }
+
+  .typography--h2,
+  .typography-prose h2 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: var(--text-h2);
+    line-height: var(--text-h2--line-height);
+    letter-spacing: var(--text-h2--letter-spacing);
+  }
+
+  .typography--h3,
+  .typography--h4,
+  .typography--h5,
+  .typography--h6,
+  .typography-prose :is(h3, h4, h5, h6) {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: var(--text-h3);
+    line-height: var(--text-h3--line-height);
+    letter-spacing: var(--text-h3--letter-spacing);
+  }
+
+  .typography--body,
+  .typography-prose :is(p, li) {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  .typography--body-sm,
+  .typography--body-xs,
+  .tooltip {
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+  }
+
+  :is(.popover, .dropdown__popover, .combo-box__popover, .autocomplete__popover)
+    [data-slot="popover-overlay-arrow"],
+  .tooltip [data-slot="overlay-arrow"] {
+    stroke: var(--print-ink);
+    stroke-width: 1.5px;
+  }
+}

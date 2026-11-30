@@ -1,0 +1,91 @@
+@layer components {
+  /* ---------- Marquee ---------- */
+
+  .marquee-band {
+    /* Tape strips: wider than the viewport so the tilt never shows an edge. */
+    width: 112vw;
+    margin-inline: -6vw;
+    rotate: var(--marquee-tilt, 0deg);
+  }
+
+  .marquee {
+    overflow: clip;
+    /* Room inside the clip for the chips' 6px dithered plates and the tilt. */
+    padding-block: 12px 18px;
+  }
+
+  .marquee-track {
+    display: flex;
+    width: max-content;
+  }
+
+  .marquee-list {
+    display: flex;
+    gap: 14px;
+    padding-inline-end: 14px;
+    list-style: none;
+  }
+
+  .marquee-chip {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 10px;
+    height: 60px;
+    padding-inline: 12px 22px;
+    background: var(--surface);
+    font-weight: 700;
+    font-size: 1.125rem;
+    white-space: nowrap;
+  }
+
+  .marquee-chip img {
+    width: 40px;
+    height: 40px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .marquee-track {
+      animation: marquee-scroll var(--marquee-duration, 70s) linear infinite;
+    }
+
+    .marquee-track[data-direction="reverse"] {
+      animation-direction: reverse;
+    }
+
+    .marquee:hover .marquee-track {
+      animation-play-state: paused;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .marquee-band {
+      width: auto;
+      margin-inline: 0;
+      rotate: none;
+    }
+
+    .marquee-track {
+      width: auto;
+    }
+
+    .marquee-list {
+      flex-wrap: wrap;
+      padding-inline: var(--l-margin);
+    }
+
+    .marquee-copy {
+      display: none;
+    }
+  }
+
+  @keyframes marquee-scroll {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      /* The track holds exactly two copies; -50% loops seamlessly. */
+      transform: translateX(-50%);
+    }
+  }
+}

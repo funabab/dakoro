@@ -1,0 +1,211 @@
+/**
+ * Dashboard: compact app density. 16px between cards, 20px inside them,
+ * card titles at 20px, body 16px, supporting text 14px.
+ */
+@layer components {
+  .dash {
+    display: grid;
+    gap: 16px;
+    width: 100%;
+    max-width: 1200px;
+    margin-inline: auto;
+    padding: 24px clamp(16px, 2.4vw, 32px) 32px;
+  }
+
+  /*
+   * The award card is fixed above the bottom edge, not in the flow, so the
+   * page reserves its height. The last rows, the check-in legend and a due
+   * routine's Join button can then always scroll clear of it (owner).
+   */
+  .dash[data-awards] {
+    padding-bottom: 160px;
+  }
+
+  .dash__mark {
+    display: none;
+  }
+
+  .dash__notice {
+    align-items: center;
+    /*
+     * The notification permission answer can replace the button with the
+     * blocked message, which is a line taller. Reserve the taller variant at
+     * each width so the hero and composer never move when the answer settles
+     * (owner rule: no layout jumps). The blocked message wraps to two lines
+     * until the dashboard is wide enough for one; the narrow value is in
+     * dashboard-lists.css.
+     */
+    min-block-size: 5.625rem;
+  }
+
+  @media (min-width: 1100px) {
+    .dash__notice {
+      min-block-size: 4.375rem;
+    }
+  }
+
+  .dash__notice .button {
+    flex: none;
+    align-self: center;
+  }
+
+  /* ---------- Top: quick jumps ---------- */
+
+  .dash__top {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    min-height: 36px;
+  }
+
+  .dash__jumps {
+    display: flex;
+    gap: 4px;
+  }
+
+  .dash__jumps .button {
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .dash__jumps .button:is(:hover, [data-hovered="true"], :focus-visible) {
+    color: var(--foreground);
+  }
+
+  /* ---------- Check-ins and activity, side by side ---------- */
+
+  .dash__pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  .dash .card {
+    padding: 20px;
+  }
+
+  .dash .card__title {
+    font-size: 1.25rem;
+  }
+
+  .dash-card__head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 32px;
+    margin-bottom: 8px;
+  }
+
+  .dash-card__more {
+    font-size: var(--text-small);
+  }
+
+  /* ---------- Streak and check-in graph ---------- */
+
+  .dash-streak {
+    scroll-margin-block: 24px;
+  }
+
+  .dash-streak__count {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+  }
+
+  .dash-streak__count strong {
+    font: 800 1.75rem / 1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .dash-streak__hint {
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  /*
+   * The graph fills the card's content width: 20 equal columns, square
+   * cells sized to fit, so the left and right gaps are always equal.
+   */
+  .graph {
+    --gap: clamp(2px, 0.6cqw + 1px, 5px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    width: 100%;
+    margin-top: 16px;
+    container-type: inline-size;
+  }
+
+  .graph__months {
+    display: grid;
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+    gap: var(--gap);
+    height: 16px;
+    color: var(--muted);
+    font-size: var(--text-caption);
+    font-weight: 700;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+
+  .graph__days {
+    display: grid;
+    grid-template-rows: repeat(7, auto);
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+    grid-auto-flow: column;
+    gap: var(--gap);
+  }
+
+  .graph__days span {
+    aspect-ratio: 1;
+  }
+
+  .graph__days span,
+  .graph__legend span {
+    border-radius: clamp(3px, 1.2cqw, 6px);
+    background: var(--default);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 32%, transparent);
+  }
+
+  .graph :is(span)[data-level="1"] {
+    background: color-mix(in srgb, var(--accent) 34%, var(--surface));
+  }
+
+  .graph :is(span)[data-level="2"] {
+    background: color-mix(in srgb, var(--accent) 66%, var(--surface));
+  }
+
+  .graph :is(span)[data-level="3"] {
+    background: var(--accent);
+    box-shadow: none;
+  }
+
+  .graph__days span[data-future] {
+    visibility: hidden;
+  }
+
+  .graph__days span[data-today] {
+    outline: 2px solid var(--print-ink);
+    outline-offset: -1px;
+  }
+
+  .graph__legend {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: var(--text-caption);
+  }
+
+  .graph__legend span {
+    width: 12px;
+    height: 12px;
+  }
+}

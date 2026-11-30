@@ -13,6 +13,12 @@ const flag = (fallback: boolean) =>
     .enum(["true", "false"])
     .default(fallback ? "true" : "false")
     .transform((value) => value === "true");
+const hostPort = (fallback: string) =>
+  z
+    .string()
+    .trim()
+    .regex(/^[\w.-]+:\d{2,5}$/, "must be host:port")
+    .default(fallback);
 
 export const envSchema = z.object({
   // Firebase web config: public identifiers, not secrets.
@@ -28,8 +34,12 @@ export const envSchema = z.object({
   VITE_APPCHECK_PROVIDER: z.enum(["enterprise", "v3"]).default("enterprise"),
   VITE_APPCHECK_DEBUG: flag(false),
 
-  // Local development against the Firebase Emulator Suite.
+  // Local development against the Firebase Emulator Suite. The hosts are set
+  // by `pnpm test:e2e` when a worktree shifts its emulator ports; the defaults
+  // are the project's usual ports.
   VITE_USE_EMULATORS: flag(false),
+  VITE_AUTH_EMULATOR_HOST: hostPort("127.0.0.1:9099"),
+  VITE_FIRESTORE_EMULATOR_HOST: hostPort("127.0.0.1:8080"),
 
   // Cloud judge model (the on-device model, Gemini Nano, is fixed).
   VITE_JUDGE_MODEL: required.default("gemini-3.5-flash-lite"),
@@ -43,6 +53,11 @@ export const envSchema = z.object({
   VITE_CHANGE_CHECK_INTERVAL_MS: positiveInt(1000),
   VITE_CHANGE_THRESHOLD_PERCENT: z.coerce.number().positive().max(100).default(2),
 
+  // The cloud reader, on a device without Gemini Nano (TECH-STACK 7.4). The
+  // project's quota is small, so cloud reads are spaced and capped.
+  VITE_CLOUD_READ_MIN_SECONDS: positiveInt(6),
+  VITE_CLOUD_READS_PER_SESSION: positiveInt(120),
+
   // Session length and end-of-session timing.
   VITE_MAX_SESSION_MINUTES: positiveInt(180),
   VITE_SESSION_CAP_MINUTES: positiveInt(240),
@@ -50,6 +65,11 @@ export const envSchema = z.object({
   VITE_END_PROMPT_INTERRUPT_SECONDS: positiveInt(60),
   VITE_HEARTBEAT_SECONDS: positiveInt(60),
   VITE_HEARTBEAT_TIMEOUT_SECONDS: positiveInt(180),
+  VITE_JUDGE_TIMEOUT_SECONDS: positiveInt(30),
+  // A liveness bound for every other awaited injected call.
+  VITE_CALL_TIMEOUT_SECONDS: positiveInt(30),
+  // Failed saves before the heartbeat stops and the stale rule frees the slot.
+  VITE_SAVE_MAX_ATTEMPTS: positiveInt(5),
 
   // Routines, voice and awards.
   VITE_JOIN_WINDOW_MINUTES: positiveInt(10),

@@ -1,0 +1,106 @@
+@utility paper-grain {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    border-radius: inherit;
+    background: url("./paper-grain.png") repeat;
+    opacity: var(--grain-opacity);
+    mix-blend-mode: var(--grain-blend);
+    pointer-events: none;
+    content: "";
+  }
+}
+
+@layer components {
+  .deco-bubble {
+    --deco-radius: var(--radius-deco-bubble);
+  }
+
+  .deco-sticker {
+    --deco-radius: var(--radius-deco-sticker);
+  }
+
+  .deco-frame {
+    --deco-radius: var(--radius-deco-frame);
+  }
+
+  .deco-example-card {
+    --deco-radius: var(--radius-deco-example-card);
+  }
+
+  .deco-marketing-panel {
+    --deco-radius: var(--radius-deco-marketing-panel);
+  }
+
+  .deco-marquee-chip {
+    --deco-radius: var(--radius-deco-marquee-chip);
+  }
+
+  /* Apply these treatments only to passive decorations, including labelled illustrations. */
+  :where(
+    .deco-bubble,
+    .deco-sticker,
+    .deco-frame,
+    .deco-example-card,
+    .deco-marketing-panel,
+    .deco-marquee-chip
+  ):where(
+    :not(
+      :any-link,
+      button,
+      input,
+      select,
+      textarea,
+      summary,
+      label,
+      [tabindex],
+      [contenteditable],
+      [role]:not([role="img"], [role="note"], [role="status"], [role="presentation"], [role="none"])
+    )
+  ) {
+    border: var(--border-width) solid var(--print-ink);
+    border-radius: var(--deco-radius);
+
+    &.deco-dither-shadow:where(
+        .deco-bubble,
+        .deco-sticker,
+        .deco-example-card,
+        .deco-marquee-chip
+      ) {
+      position: relative;
+      isolation: isolate;
+
+      &::after {
+        --dither-offset: 6px;
+        position: absolute;
+        z-index: -1;
+        inset: calc(-1 * var(--border-width));
+        translate: var(--dither-offset) var(--dither-offset);
+        border-radius: inherit;
+        background:
+          conic-gradient(
+            var(--print-ink) 25%,
+            transparent 0 50%,
+            var(--print-ink) 0 75%,
+            transparent 0
+          )
+          0 0 / 4px 4px;
+        /* Only the exposed right and bottom edges of the plate are visible. */
+        clip-path: polygon(
+          calc(100% - var(--dither-offset)) 0,
+          100% 0,
+          100% 100%,
+          0 100%,
+          0 calc(100% - var(--dither-offset)),
+          calc(100% - var(--dither-offset)) calc(100% - var(--dither-offset))
+        );
+        pointer-events: none;
+        content: "";
+      }
+    }
+  }
+}

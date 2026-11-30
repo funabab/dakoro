@@ -1,0 +1,154 @@
+/**
+ * Landing-page layout, type and motion.
+ *
+ * Grid: 12 columns, fluid margins and gutters (see .l-container/.l-grid).
+ * Type: Baloo 2 800 display at poster sizes; Atkinson body; Caveat accents.
+ * Motion animates transform/opacity (and the hero's clip-path) only, and
+ * every loop is gated on `prefers-reduced-motion: no-preference`.
+ */
+
+@layer components {
+  :root {
+    --l-margin: clamp(16px, 4vw, 56px);
+    --l-gutter: clamp(12px, 1.6vw, 24px);
+    --l-max: 1440px;
+    --l-section: clamp(96px, 14vw, 200px);
+    --l-nav-h: 64px;
+    --l-control: 44px;
+    --l-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --l-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --l-gridline: color-mix(in srgb, var(--foreground) 6%, transparent);
+    /* Text set over paintings: the light paper colour in both themes. */
+    --l-on-art: #faf0e6;
+  }
+
+  .dark,
+  [data-theme="dark"] {
+    --l-gridline: color-mix(in srgb, var(--foreground) 8%, transparent);
+  }
+
+  /* Horizontal overflow from tilted rows and bleeding art never scrolls the page. */
+  .landing-root {
+    overflow-x: clip;
+  }
+
+  /* ---------- Grid ---------- */
+
+  .l-container {
+    width: 100%;
+    max-width: calc(var(--l-max) + 2 * var(--l-margin));
+    margin-inline: auto;
+    padding-inline: var(--l-margin);
+  }
+
+  .l-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: var(--l-gutter);
+  }
+
+  /* Faint column lines on paper (sebg.ch). Purely decorative. */
+  .l-gridlines {
+    position: relative;
+  }
+
+  .l-gridlines::before {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    content: "";
+    --col: calc(
+      (min(100vw, var(--l-max) + 2 * var(--l-margin)) - 2 * var(--l-margin) + var(--l-gutter)) /
+      12
+    );
+    background-image: repeating-linear-gradient(
+      to right,
+      var(--l-gridline) 0 1px,
+      transparent 1px var(--col)
+    );
+    background-position: max(var(--l-margin), calc((100vw - var(--l-max)) / 2)) 0;
+    background-size: calc(100% - 2 * max(var(--l-margin), calc((100vw - var(--l-max)) / 2)) + 1px)
+      100%;
+    background-repeat: no-repeat;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+  }
+
+  .l-section {
+    padding-block: var(--l-section);
+  }
+
+  /* ---------- Type ---------- */
+
+  .t-hero,
+  .t-statement,
+  .t-title,
+  .t-step,
+  .t-wordmark {
+    font-family: var(--font-display);
+    font-weight: 800;
+    text-wrap: balance;
+    font-kerning: normal;
+  }
+
+  .t-hero {
+    font-size: clamp(3.75rem, 15vw, 14.25rem);
+    line-height: 0.84;
+    letter-spacing: -0.045em;
+  }
+
+  .t-statement {
+    font-size: clamp(3.25rem, 11.2vw, 10.5rem);
+    line-height: 0.86;
+    letter-spacing: -0.04em;
+  }
+
+  .t-title {
+    font-size: clamp(3rem, 9vw, 8.5rem);
+    line-height: 0.88;
+    letter-spacing: -0.04em;
+  }
+
+  .t-step {
+    font-size: clamp(2.5rem, 6.2vw, 6rem);
+    line-height: 0.92;
+    letter-spacing: -0.035em;
+  }
+
+  .t-wordmark {
+    font-size: clamp(5.5rem, 30.6vw, 28rem);
+    line-height: 0.8;
+    letter-spacing: -0.05em;
+    text-wrap: nowrap;
+  }
+
+  .t-lede {
+    font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+    line-height: 1.5;
+  }
+
+  .t-scribble {
+    font-family: var(--font-hand);
+    font-weight: 700;
+    font-size: clamp(1.75rem, 1.2rem + 1.6vw, 2.75rem);
+    line-height: 1;
+    color: var(--peel-ink);
+  }
+
+  .t-eyebrow {
+    font-family: var(--font-hand);
+    font-weight: 700;
+    font-size: clamp(1.5rem, 1.1rem + 1vw, 2.25rem);
+    line-height: 1;
+    color: var(--peel-ink);
+  }
+
+  .t-accent {
+    color: var(--accent);
+  }
+
+  .t-peel {
+    color: var(--peel-ink);
+  }
+}

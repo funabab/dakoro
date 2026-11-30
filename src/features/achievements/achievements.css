@@ -1,0 +1,321 @@
+/**
+ * Achievements: the sets of badges (a shelf of tiles), the locked look,
+ * tier dots, the count towards the next tier, and an award's detail.
+ */
+@layer components {
+  .ach {
+    gap: 28px;
+  }
+
+  .ach__count {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .ach__count strong {
+    color: var(--foreground);
+    font: 800 1.75rem / 1 var(--font-display);
+  }
+
+  .ach__status {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 12px;
+    min-height: min(50svh, 360px);
+    color: var(--muted);
+  }
+
+  .ach-set {
+    display: grid;
+    gap: 12px;
+  }
+
+  .ach-set__title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font: 800 1.25rem / 1.2 var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  .ach-set__title small {
+    color: var(--muted);
+    font: 400 var(--text-small) / 1 var(--font-sans);
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ach-set__items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+    gap: 12px;
+  }
+
+  .ach-set__items > li {
+    display: grid;
+  }
+
+  /* ---------- The badge image and the locked look ---------- */
+
+  .award-art {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--award-size);
+    height: var(--award-size);
+  }
+
+  .award-art picture,
+  .award-art img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Locked: the same badge in flat grey at low contrast (PRD B.10). */
+  .award-art[data-locked] {
+    filter: grayscale(1);
+    opacity: 0.42;
+  }
+
+  /* ---------- Layout A: a tile ---------- */
+
+  .ach .ach-tile {
+    position: relative;
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 100%;
+    padding: 22px 14px 16px;
+    border-radius: 20px;
+    background: var(--surface);
+    color: inherit;
+    font-weight: 400;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .ach-tile .award-art {
+    margin-bottom: 4px;
+  }
+
+  .ach-tile__title {
+    font: 700 1.0625rem / 1.2 var(--font-display);
+    text-wrap: balance;
+  }
+
+  .ach-tile__line {
+    max-width: 13rem;
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+
+  .ach .ach-new {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+  }
+
+  /* ---------- Tier dots and the count ---------- */
+
+  .ach-pips {
+    display: inline-flex;
+    gap: 5px;
+  }
+
+  .ach-pips span {
+    width: 9px;
+    height: 9px;
+    border-radius: var(--radius-control-pill);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--foreground) 34%, transparent);
+  }
+
+  .ach-pips span[data-on] {
+    box-shadow: inset 0 0 0 1.5px var(--print-ink);
+  }
+
+  .ach-pips span[data-on][data-tier="bronze"] {
+    background: #c9824a;
+  }
+
+  .ach-pips span[data-on][data-tier="silver"] {
+    background: #b4bcc8;
+  }
+
+  .ach-pips span[data-on][data-tier="gold"] {
+    background: #ecbd3f;
+  }
+
+  .ach-pips span[data-on][data-tier="diamond"] {
+    background: #bfe6f5;
+  }
+
+  .progress-bar.ach-meter {
+    grid-template-areas:
+      "track"
+      "output";
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    width: 100%;
+    max-width: 11rem;
+  }
+
+  .ach-meter .progress-bar__track {
+    height: 6px;
+  }
+
+  .ach-meter .ach-meter__count {
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 400;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  /* ---------- An award's detail ---------- */
+
+  .modal__dialog.ach-detail {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    max-width: 24rem;
+    padding: 28px 24px 24px;
+    text-align: center;
+  }
+
+  .ach-detail > .award-art {
+    margin-bottom: 18px;
+  }
+
+  .ach-detail .setup-modal__title {
+    padding-right: 0;
+    text-wrap: balance;
+  }
+
+  .ach-detail__set,
+  .ach-detail__how,
+  .ach-detail__label {
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .ach-detail__set,
+  .ach-detail__label {
+    font-weight: 700;
+  }
+
+  .ach-detail__label {
+    justify-self: start;
+    margin-top: 12px;
+  }
+
+  .ach-detail__earned {
+    margin-top: 10px;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .ach-detail__earned[data-on] {
+    color: var(--foreground);
+  }
+
+  .ach-ladder {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    text-align: left;
+  }
+
+  .ach-ladder li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    min-height: 56px;
+    padding: 6px 12px 6px 8px;
+    border-radius: var(--radius-control-lg);
+  }
+
+  .ach-ladder li[data-next] {
+    background: var(--surface);
+  }
+
+  .ach-ladder__main {
+    display: grid;
+    line-height: 1.3;
+  }
+
+  .ach-ladder__main small,
+  .ach-ladder__when {
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ach-ladder li:not([data-on]) strong {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .ach-detail .ach-meter {
+    margin-top: 8px;
+    max-width: none;
+  }
+
+  .ach-detail__done {
+    margin-top: 14px;
+  }
+
+  /* A just-arrived award lands with a short pop, never under reduced motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    .ach [data-fresh] .award-art {
+      animation: ach-pop 520ms var(--app-spring) 200ms both;
+    }
+  }
+
+  @keyframes ach-pop {
+    from {
+      opacity: 0;
+      scale: 0.4;
+    }
+  }
+
+  @media (max-width: 860px) {
+    .ach {
+      gap: 22px;
+    }
+
+    /* The count drops under the title, clear of the menu button. */
+    .ach .page__head {
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+
+    .ach__count {
+      width: 100%;
+    }
+
+    .ach__count strong {
+      font-size: 1.25rem;
+    }
+
+    .ach-set__items {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .ach .ach-tile {
+      padding: 18px 8px 14px;
+    }
+
+    .modal__dialog.ach-detail {
+      padding: 24px 16px 16px;
+    }
+  }
+}

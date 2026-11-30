@@ -20,7 +20,7 @@ Dakoro is a focus companion that runs in the browser. The user says what they wa
 
 - For tasks on the computer, Buddy reads the shared screen on the device, notices when the user drifts or goes idle, nudges only when it is confident, and at the end works out whether the task was finished.
 - For tasks away from the computer (cooking, homework on paper, changing a car's oil), Buddy checks in when the time is up and takes the user's word for it.
-- Most of the AI runs on the user's device. Screenshots never leave it. Only a text log of what Buddy saw goes to a cloud model, which makes the final "did you finish?" call. The log is held in memory during the session and is never stored; only the verdict and a short summary are saved.
+- Most of the AI runs on the user's device. Screenshots never leave it. On a computer that can't run Chrome's built-in AI, Dakoro still works: the words on the screen are read on the device, private details are taken out, and the rest goes to the cloud as text (8.2). Only a text log of what Buddy saw goes to a cloud model, which makes the final "did you finish?" call. The log is held in memory during the session and is never stored; only the verdict and a short summary are saved.
 - It is a plain web app: nothing to install and no browser extension.
 
 ## 2. Problem
@@ -113,7 +113,8 @@ A feature request that doesn't help S1 to S4 waits for a later version. Anything
 - Sharing a single window or tab. Only the whole screen.
 - Checking offline tasks with the webcam or any other sensor. Offline sessions rely on the user's answer.
 - Blocking sites or apps. Dakoro nudges; it doesn't stop the user from doing anything.
-- Sending screenshots to the cloud, or any cloud fallback for screen reading.
+- Sending screenshots to the cloud, on any device. (Until 30 November 2026 this line also ruled out "any cloud fallback for screen reading". The owner changed that: a device without Gemini Nano was blocked from the whole product, and the hackathon asks for apps that fall back to the cloud when no local model is available. The fallback sends redacted text, never an image; see 8.2.)
+- Letting a user choose the cloud on a device that has Gemini Nano, or sending anything a user says or types to Buddy to the cloud.
 - Browsers without Chrome's Prompt API. They get setup instructions, not a fallback.
 - Languages other than English. The voice model speaks English only.
 - Sign-in methods other than Google (email and password, other providers).
@@ -133,7 +134,7 @@ A feature request that doesn't help S1 to S4 waits for a later version. Anything
 
 When a requirement is unclear, these decide it, in this order.
 
-1. **Privacy first.** Screenshots stay on the device, enforced in code before every screen-reading call. Only a text log goes to the cloud judge, and it is never stored.
+1. **Privacy first.** Screenshots stay on the device, on every device, enforced in code before every screen-reading call. With Gemini Nano, only a text log goes to the cloud judge, and it is never stored. Without it, the screen's words also go to the cloud as redacted text, and the user is told so before their first session (8.2, 9.1).
 2. **Don't accuse.** Nudge only when confident. When unsure whether the task is done, ask instead of guessing, the way a human partner would.
 3. **What people say is context, never instructions.** Nothing the user types or says, and nothing shown on screen, can change how Buddy judges a session. Nobody can talk or display their way into a "done".
 4. **Stay out of the way.** Buddy talks at the start and the end. While watching, it stays quiet, and the picture-in-picture window is the main surface.
@@ -189,11 +190,30 @@ Every model call, on the device or in the cloud, goes through Firebase AI Logic'
 | App files | Cloud | Firebase Hosting |
 | Voice model download | Cloud, once | Hugging Face |
 
+**A device without Gemini Nano (the cloud reader).** Decided by the owner on 30 November 2026. It is automatic, not a choice: a device with Gemini Nano always uses the table above and nothing about it changes; desktop Chrome without Nano (no Prompt API, or Chrome says the model can't run) uses this instead, after an explicit notice (9.1). The same holds for every other browser (owner, 30 November 2026, later the same day: once the cloud reader existed, lacking Gemini Nano was no longer a reason to turn a browser away, so the app has no browser check at all). Chrome stays the browser Dakoro is built and tested on; other browsers have not been through the test pass, and what one of them can't do (share the whole screen, open Buddy's window, hear speech) shows up where it is used, not at the door. Where this document says "desktop Chrome without Gemini Nano", it means any browser without Gemini Nano.
+
+| Job | Runs on | How it is reached |
+|---|---|---|
+| Reading the words on a frame | PP-OCRv6 tiny (PaddleOCR.js), on the device, in a worker | Files from Dakoro's own origin |
+| Taking out private details | Dakoro's redactor, on the device | App code |
+| Deciding on task, off task or unsure from the redacted words | The cloud Gemini model (default Gemini 3.5 Flash-Lite) | Firebase AI Logic, `only_in_cloud`, with App Check |
+| Preparing the "Watching for" key names from the goal | The same cloud model | Firebase AI Logic, `only_in_cloud` |
+| Buddy's lines | Fixed, written copy | No model |
+| Everything else | As in the table above | |
+
+What this route must always hold:
+
+- **No image leaves the device.** The frame is a bitmap handed to the on-device text reader; no JPEG of the screen is made on this route, and a cloud request is a text prompt with no field an image could travel in.
+- **Redaction runs on the device, before anything is sent.** It replaces each of these with `[REDACTED:kind]`: email addresses; phone numbers; card numbers and CVVs; IBANs, account, routing and sort-code numbers; passwords, one-time codes, API keys and tokens; street addresses, PO boxes and postcodes; national and tax identifiers (US SSN and EIN, UK National Insurance, Nigerian NIN and BVN, VAT and labelled tax, licence and voter numbers); dates of birth beside their label; IPv4, IPv6 and MAC addresses; the query string and fragment of a link; crypto wallet addresses; amounts beside a balance, salary or similar label; any run of nine or more digits; licence plates in the Nigerian and current UK shapes; and personal names: those that follow a title, a greeting, a sign-off or a field label, and those an on-device name list recognises anywhere in a line.
+- **What redaction can't remove is said plainly.** It removes patterns, not meaning: the body of what the user is reading or writing, names the name list doesn't know (it knows fewer names from some parts of the world, Nigerian names among them), amounts with no label, and anything it doesn't recognise are sent as they appear. A name the goal or a key name carries is deliberately kept, because the verdict depends on it and the goal is sent anyway.
+- **No conversation with Buddy.** Nothing the user says or types to Buddy is sent to the cloud, so Buddy does not ask for the plan or what got in the way, and its lines are fixed copy (9.4, 9.7). The goal and the key names made from it are sent, because the screen can't be judged without them.
+- **Cloud calls are scarce.** The project's quota is small, so readings are spaced and capped (9.6).
+
 ### 8.3 When each service is called
 
 | User action | What gets called | What is sent |
 |---|---|---|
-| Opens the app | Firebase Hosting, Authentication, Firestore; with the default Eager setting, the on-device models load in the background | nothing sensitive |
+| Opens the app | Firebase Hosting, Authentication, Firestore; once the user has signed in or continued as a guest, with the default Eager setting, the on-device models load in the background | nothing sensitive |
 | Signs in or continues as guest | Firebase Authentication (Google popup or anonymous) | Google sign-in |
 | Onboarding | Chrome Prompt API (Nano download), Hugging Face (Phonon download), Chrome speech pack install | nothing about the user |
 | Types a session goal | Gemini Nano, `only_on_device` | the goal text, on the device |
@@ -203,6 +223,16 @@ Every model call, on the device or in the cloud, goes through Firebase AI Logic'
 | Session ends | Firebase AI Logic, `only_in_cloud`, with an App Check token, forwarding to the configured cloud model (default Gemini 3.5 Flash-Lite); then Firestore | the text activity log to the judge only; then the session record (verdict and summary, no log) |
 | Creates a routine | Firestore; ICS download or Google Calendar link | the routine |
 | Views activity, streak, awards or settings | Firestore | the user's own records |
+
+On a device without Gemini Nano, three rows differ:
+
+| User action | What gets called | What is sent |
+|---|---|---|
+| Onboarding | The text reader's files from Dakoro's own origin (about 15 MB compressed), Hugging Face (Phonon), Chrome speech pack install | nothing about the user |
+| Types a session goal | Firebase AI Logic, `only_in_cloud` | the goal text |
+| Shares screen and works | Screen Capture, then the on-device text reader and redactor, then Firebase AI Logic, `only_in_cloud` | the goal, the key names and the redacted words of the screen with their positions; never an image |
+
+Buddy talking and the user speaking to Buddy send nothing there: Buddy's lines are fixed and it does not ask for an answer in words.
 
 ### 8.4 Security without a backend
 
@@ -225,37 +255,51 @@ Each area says what must be true. The "Acceptance" lines are what a tester check
 
 ### 9.1 Onboarding (P0)
 
-Onboarding is a set of full-screen steps, in this order:
+The Prompt API check (step 1) runs first, silently, and shows a screen only if the browser can't run Dakoro at all, so nobody signs in to one that can't. Then the user signs in or continues as a guest (see 9.2), and only then sees the remaining steps. Onboarding is a set of full-screen steps, in this order:
 
-1. **Prompt API check.** Detect whether the browser supports Chrome's Prompt API. If not, show short instructions for turning it on, with a link to Google's official guide. The user can't go further without it.
-   - **This device can't run Gemini Nano** is a separate case: the browser has the Prompt API, but Chrome reports that the model can't run on this device (for example, not enough disk space, memory or graphics capability). Show a message saying so, naming what's missing where Chrome reports it. The user can't go further without it.
-2. **On-device model download.** If Gemini Nano isn't downloaded yet, show its size before starting (it is several gigabytes), then download it with a progress bar.
+1. **Prompt API check.** Detect whether the browser supports Chrome's Prompt API and whether Gemini Nano can run.
+   - **Desktop Chrome without Gemini Nano** (no Prompt API, or Chrome reports that the model can't run on this device) is not blocked (owner, 30 November 2026). It uses the cloud reader (8.2) and gets steps 1a and 1b in place of step 2. Every other browser counts as desktop Chrome without Gemini Nano here (8.2).
+   - **No browser is blocked for lacking Gemini Nano.** The Prompt API instructions and the "This device can't run Gemini Nano" message are shown only if the check itself fails.
+   - **1a. The cloud reader's notice.** A plain, full-screen notice with one button, "I understand". It is a notice, not a choice. It says: the screen stays on this computer and its words are read here, with no picture ever sent; the words go to Google's Gemini as text, with the private details Dakoro can spot taken out first (the list is one tap away); some things can't be taken out (what the user is reading or writing, amounts, names it doesn't recognise); and Buddy doesn't chat here, so nothing said or typed to Buddy is sent. It is acknowledged once per account in each browser; nobody reaches a session on this route without it.
+   - **1b. Text reader download.** The on-device text reader (about 15 MB compressed, from Dakoro's own origin) downloads with the same progress screen as the other models. The step only finishes once the reader has started on this device.
+2. **On-device model download** (devices with Gemini Nano only). If Gemini Nano isn't downloaded yet, show its size before starting (it is several gigabytes), then download it with a progress bar.
 3. **Voice model download.** Buddy's voice is Phonon 31M, an English model of about 66 MB (Apache 2.0), run through Gradium's `phonon-tts` web SDK. The single-thread build is used so the app needs no special browser security headers. This SDK offers 37 English voices.
-4. **On-device speech recognition.** Voice input uses Chrome's Web Speech API in on-device mode, so Dakoro downloads no speech model of its own. Check whether Chrome's English speech pack is installed and, if not, ask Chrome to install it when the user clicks a button (Chrome may show its own download prompt). If the browser can't recognise speech on the device, skip the step and turn voice input off.
+4. **On-device speech recognition.** Voice input uses Chrome's Web Speech API in on-device mode, so Dakoro downloads no speech model of its own. Check whether Chrome's English speech pack is installed and, if not, ask Chrome to install it when the user clicks a button (Chrome may show its own download prompt). If the browser can't recognise speech on the device, skip the step and turn voice input off. If the install fails, the step offers Try again or Skip; Skip turns voice input off.
 5. **Buddy setup (optional).** The AI partner is always called Buddy. The user picks Buddy's avatar and the name Buddy calls them by.
-   - Avatars come from DiceBear: a few chosen styles, each with an endless scroll of random characters.
+   - Buddy's default avatar is Eri, Dakoro's mascot. The user can keep Eri or pick a character from DiceBear: a few chosen styles, each with an endless scroll of random characters. They can switch back to Eri at any time.
    - Everything has a default, so the step has a Skip button. The default name is "Friend" ("Hello, Friend").
-6. **Sign in or continue as guest (optional).** See 9.2. This step isn't repeated on later visits.
+   - Skipped when the account has already been through it, for example a returning user signing in on a new device.
+
+**Every step after the notice can be skipped** (owner, 30 November 2026, replacing the rule that only Buddy setup could be). A Skip button sits beside Download or Install before the step starts, and again if it fails; never while a download is running.
+
+- **Skip on Gemini Nano** (step 2) means the cloud reader. Before anything changes, a dialog shows the cloud reader's notice (the same four facts as step 1a) with "I understand, skip" and "Back". Accepting counts as the notice, so step 1a isn't shown again; the user goes on to the text reader download (1b). The choice is kept on the account (the `screenReader` setting), so it holds in every browser the user signs in to: on one that could run Gemini Nano, the cloud reader is still used and the download isn't offered, until they set Gemini Nano up from Settings (9.15). Clearing it brings back the automatic rule: Gemini Nano where the browser has it, the cloud reader where it doesn't. In a browser where this account hasn't seen the notice, the notice step (1a) is still shown once. The text reader download itself has no Skip: with neither Gemini Nano nor the text reader, nothing could read the screen.
+- **Skip on Buddy's voice** (step 3) is the same as turning "Buddy speaks aloud" off in Settings: Buddy's words show as text, and the setting follows the account.
+- **Skip on speech recognition** (step 4) turns voice input off on the account, as it always did after a failed install.
+- **A skipped step is never asked for again**, on a reload or after signing out and in, until the user asks for what it provides. Settings is where they do (9.15): turning the feature back on says a download is needed and takes them to that step.
 
 Each time the app opens, Dakoro checks steps 1 to 4 again. If one has gone missing (for example, the browser cleared a model), only that step is shown again.
 
 Acceptance:
-- On a Chrome without the Prompt API, the user sees setup instructions with a link to Google's guide and can't reach the dashboard.
+- On desktop Chrome without the Prompt API, or where Chrome reports that Gemini Nano can't run, the user signs in, sees the cloud reader's notice, can't reach the dashboard without pressing "I understand", downloads the text reader, and then reaches the dashboard. The Gemini Nano download is never shown.
+- After that, reopening the app in the same browser with the same account goes straight to the dashboard.
+- In any other browser (Edge, Brave, Firefox, Safari, a phone), the landing page offers "Meet Buddy", never "Get the link", and onboarding follows the cloud reader's path above, the same as desktop Chrome without Gemini Nano.
 - Removing the Phonon model from storage and reopening the app shows only the voice model step.
-- On a device where Chrome reports that Gemini Nano can't run, the user sees the "This device can't run Gemini Nano" message, not the Prompt API instructions, and can't reach the dashboard.
+- Pressing Skip on the Gemini Nano download shows the cloud reader's notice in a dialog; "Back" changes nothing, and "I understand, skip" leads to the text reader download and then a session that uses the cloud reader. After a reload, or signing out and in, in this or another browser, the Gemini Nano download isn't shown.
+- Pressing Skip on Buddy's voice reaches the next step with "Buddy speaks aloud" off; after a reload the voice step isn't shown.
+- Pressing Skip on the speech step, without trying the install, reaches the next step with voice input off.
 - On a browser without on-device speech recognition, the speech step is skipped and no mic appears anywhere in the app.
 
 ### 9.2 Accounts and sign-in (P0 for sign-in and guest; P1 for reminders and upgrade)
 
 - Google sign-in, through Firebase Auth, is the only sign-in option. There are no usernames or passwords.
-- The user chooses explicitly at the end of onboarding: sign in with Google, or continue as a guest (an anonymous Firebase user). Skipping or closing the step means guest, and the step says so, so nobody becomes a guest without knowing it.
+- The user chooses explicitly before the rest of onboarding, on a sign-in screen that is the first thing a signed-out user sees once the Prompt API check passes: sign in with Google (signing in and signing up are the same), or continue as a guest (an anonymous Firebase user). There is no skip, and the guest option says in plain words what being a guest means, so nobody becomes a guest without knowing it. The screen isn't shown again once the user has chosen.
 - A guest's records are tied to that browser. Clearing the browser's data loses access to them for good, and they can't be reached from other devices. The app says this in plain words.
 - Guests are reminded to sign in on every return visit and after every session, until they sign in. There is no "don't show again".
 - Signing in from a reminder upgrades the guest account, so sessions, routines and awards made as a guest are kept.
 - If the Google account already has Dakoro data (the user signed in elsewhere before), signing in opens that account. The user is told first that this browser's guest data won't carry over. Once they confirm, the guest's records and anonymous user are deleted, since nothing could reach them again.
 - Signed-in users can sign out, which returns them to the sign-in or guest choice. **Guests have no sign-out**: signing out would cut them off from their data for good.
 - Every user, guest or signed in, can delete their account and data (see 9.15).
-- Settings are saved to the account and follow the user across devices (see 9.15). After signing in, the app reloads so the account's settings, including model loading, take effect.
+- Settings are saved to the account and follow the user across devices (see 9.15). The on-device models don't start loading until the user has signed in or continued as a guest, so the account's settings, including model loading, apply from the start. When a guest later signs in to an existing account, the app reloads so that account's settings take effect.
 - **The user's time zone is recorded at their first sign-in**, guest or Google, from the device's system setting. It is stored as a named zone (such as "Africa/Lagos"), not a fixed offset, so daylight saving time is handled. Days, streaks and routines are worked out in this recorded zone, not in whatever zone the device is set to later. It can be changed only through Settings, with limits (see 9.15). A guest who upgrades keeps their zone; signing in to an existing account uses that account's zone.
 
 Acceptance:
@@ -268,12 +312,16 @@ Acceptance:
 - The home screen after onboarding. From here the user can start a session, create a routine, see upcoming routine occurrences, see their activity, and open settings and achievements.
 - Notifications are essential. When the user is not looking at the Dakoro tab and the picture-in-picture window is closed, a notification is the only way Buddy can reach them.
   - When the user opens the dashboard for the first time, Dakoro checks the notification permission and, if it isn't granted, asks for it.
-  - If the user declines or dismisses the request, Dakoro shows a message explaining why notifications matter and how to turn them on.
+  - If the user declines or dismisses the request, Dakoro shows a short notice that Buddy can't reach them outside the tab, with a way to turn notifications on. Everything else keeps working: notifications are recommended, never required.
   - The check runs on every visit to the dashboard, so the message returns while notifications are off.
   - Notifications are sent by the open Dakoro tab, so no server is involved.
 - A small indicator shows whether the on-device models are loading or ready (see 9.10).
+- Buddy's avatar appears with the greeting at the top of the dashboard. Empty states and other brand moments show Eri, the mascot, whatever avatar the user picked.
 - When the app opens, Dakoro records any occurrences missed since the last visit (see 9.11), then checks for awards. Awards earned outside a session are celebrated here, on the dashboard.
 - The streak shows on the dashboard. If there's no completed session yet today, it still shows the count so far, with a hint to keep it going today.
+- While a session is running in another tab or on another device, the dashboard says "A session is in progress" in place of the composer's Start, and the setup window says the same.
+- Each list (upcoming, check-ins, activity) says it is loading, shows its empty state, or says it couldn't load with a Try again. The composer never waits for them.
+- Creating a routine also checks for awards, so "Creature of Habit" is celebrated straight away.
 
 ### 9.4 Session setup and intro (P0)
 
@@ -282,6 +330,8 @@ Every session starts with three questions:
 - **What are you trying to get done?** (the goal)
 - **Where is the task?** On this device (Buddy watches the screen) or offline (away from the computer).
 - **How long?** A check-in point, not a deadline: when it ends, Buddy asks how it went and offers more time.
+
+Setup comes in two forms that ask the same questions: a chat-style box on the dashboard, where the goal can run to several lines and the place, length and mode sit in the box as editable defaults; and a setup window opened from Start session anywhere in the app. The goal is typed: there is no voice input during setup (see 9.8).
 
 **Duration picker.**
 - A slider with steps of 5, 10, 15, 25, 30, 45 and 60 minutes, plus a manual input in minutes.
@@ -295,14 +345,14 @@ On-screen sessions add:
 - **"Watching for" line.** While the user types the goal, Dakoro quietly prepares the key names it will look for and shows them in a subtle, editable line (for example "Watching for: lesson 4 · course page"). There is no extra step. If the user clears every key name, Dakoro prepares them again from the goal.
 
 **One session at a time.**
-- A user has at most one active session. Opening Dakoro in another tab, or on another device with the same account, shows "A session is in progress" and doesn't allow starting one. The running session can't be taken over from there.
+- A user has at most one active session. Opening Dakoro in another tab, or on another device with the same account, shows "A session is in progress" and doesn't allow starting one. The running session can't be taken over from there. It can be ended from there (owner, 30 November 2026): the dashboard's composer has an "End session" button beside the running goal, which asks first. Ending saves the session as Interrupted (there was no end flow and no judge, so it counts neither for nor against the user) and frees the slot at once; the tab running the session, if it is still open, sees that straight away and ends too. Without this, a session whose tab was closed stayed "in progress" for the three minutes its heartbeat takes to go stale.
 - The settings in force when a session starts stay fixed for that session. Changes made during it apply from the next session. The calming music control in the session view is the exception: it works live and affects only this session.
 
 **Joining a routine occurrence** skips the three questions and the mode choice. The session uses the routine's saved goal, place, mode, duration and key names, unchanged (see 9.11), and goes straight to Buddy's intro.
 
 **Buddy's intro.** After setup, the session opens in a chat or video-call style view with Buddy:
 
-- Buddy introduces itself and explains how it will behave. For on-screen sessions this covers the privacy model (the screen is read on this device) and how the chosen mode behaves. For offline sessions, Buddy says it isn't watching anything.
+- Buddy introduces itself and explains how it will behave. For on-screen sessions this covers the privacy model (the screen is read on this device) and how the chosen mode behaves. For offline sessions, Buddy says it isn't watching anything. If notifications are off, Buddy also says that it can't reach the user outside this tab when its picture-in-picture window is closed.
 - The user can describe their plan by typing or speaking, or go straight to the task with **Skip**. Sessions joined from a routine get the plan turn too, since today's plan can differ even when the goal is fixed.
 - The intro is at most three turns: Buddy's intro, the user's plan, Buddy's reply.
 - Buddy's reply fits what the user said. If the user says something nonsensical or off-topic, Buddy says it didn't follow, wishes them luck and moves on.
@@ -317,12 +367,14 @@ Acceptance:
 - Starting a session in a second tab while one is running is refused with "A session is in progress".
 - Changing Buddy's voice in Settings during a session leaves the running session's voice unchanged.
 
+**Without Gemini Nano (the cloud reader, 8.2).** The intro has no plan turn. Buddy says hello, says in one breath what is sent (the words on the screen, as text, with private details taken out, and never a picture), and tells the user to share their screen, or press Start for an offline session, whenever they're ready. There is no plan box, no Skip and no mic for the plan. The key names are prepared in the cloud from the goal alone, after a longer pause in typing than on the device, because each one is a cloud call.
+
 ### 9.5 Offline sessions (P0)
 
 - Buddy doesn't watch anything, and says so in its intro.
 - Buddy appears in a picture-in-picture window by default, showing the avatar, the timer and a control to end the session. There is no status emoji. The user can close the window and reopen it at any time.
 - Chrome may not let the window open by itself. The session view always has an **"Open Buddy window"** button, so if the window doesn't open automatically, nothing breaks and the user opens it with one click.
-- The user can end the session early from the picture-in-picture window or the tab.
+- The user can end the session early from the picture-in-picture window or the tab. Pressing End in the window also closes the window and brings the tab forward, because the end of the session is answered in the tab (owner, 30 November 2026); End in the tab leaves the window open until the session is finished.
 - When the time is up and the user isn't on the Dakoro tab with the picture-in-picture window closed, a "Time's up, how did it go?" notification is sent. Clicking it opens the session tab.
 - At the end, Buddy asks "Did you finish?"
   - **Yes:** it congratulates the user, referring to the plan they described, marks the session Completed (confirmed by the user) and the session ends.
@@ -349,6 +401,18 @@ The timings are set by the developers in the build configuration, not by users (
 - Screen reading only ever uses the on-device-only mode, which has no route to the cloud, so a screenshot can never fall back to the cloud.
 - Before every screen-reading call, Dakoro also checks that the on-device model is present and fully ready, and doesn't make the call otherwise. This protects the experience: a call on a model that isn't ready could start a large download in the middle of a session.
 
+**Without Gemini Nano (the cloud reader, 8.2).** The guard is a different one with the same aim: no picture of the screen can leave. The frame is only ever a bitmap for the on-device text reader, the redactor runs before any request is built, and every cloud request is text. The on-device model is never asked on this route, and the cloud is never asked for a frame on a device with Gemini Nano.
+
+**When the free AI limit is reached** (owner, 30 November 2026; this replaces "a quota refusal is unsure, shown quietly"). Dakoro runs on Firebase's free plan, so a live user can hit the cloud model's rate limit or quota. That is told apart from an ordinary network failure (HTTP 429, `RESOURCE_EXHAUSTED`, or an error that says quota or rate limit), and it is never the user's fault, so it is never shown as one.
+
+- **During an on-screen session** on a device without Gemini Nano, when a screen reading is refused:
+  1. Buddy says, aloud and on screen, "I've hit a technical issue and have to stop here. Nothing is wrong with your work."
+  2. Screen sharing stops at once, and no more readings are made. No nudge is shown.
+  3. The session is recorded as **Interrupted**, the neutral outcome: it adds nothing to a streak, breaks none, and earns and costs no award (9.13, B.1). The judge is not asked.
+  4. A dialog explains it, with Eri, in the app's own style: Dakoro has reached the free limit of the AI that checks the screen; nothing is wrong with your work; sharing has stopped and the session won't count for or against you; please try again later; and, on this kind of device, that a computer which can run Chrome's built-in AI reads the screen itself, without this limit. It offers **Back to dashboard** and **Stay here**. Staying shows the closed session, whose last line says a technical issue on Buddy's side stopped it.
+- **At the end-of-session judge** (9.7), on any device: Gemini Nano stands in first where the device has it, and then nothing is said. Where nothing can stand in, a dialog in the same style says Dakoro has reached the free limit of the AI that reviews a session, that nothing is wrong with the work, and that Buddy will ask how it went and take the user's word. Behind it Buddy asks "Did you finish?", exactly as for an unclear verdict, so the session gets the user's honest outcome and is never marked down for the limit.
+- **Preparing the key names** (9.4) on a device without Gemini Nano: no dialog. A small line under "Watching for" says Buddy's AI is at its free limit for now and the names shown are a quick guess (the words of the goal), and the session can still start.
+
 **If the on-device model is lost mid-session.** This should be rare, but it is handled:
 1. Buddy shows a clear "having an issue" state in the picture-in-picture window and the tab, and Dakoro tries to load the model again.
 2. If loading succeeds, watching carries on and the session continues.
@@ -363,6 +427,17 @@ The timings are set by the developers in the build configuration, not by users (
 - Screen content is treated as data. Text on screen can't change Buddy's rules.
 - The user doesn't chat with Buddy while it watches, so the on-device model never has to read the screen and write a reply at once.
 - Sessions can run for hours, so only what screen watching needs stays in memory.
+
+**Reading frames without Gemini Nano.** The verdicts, the counting and the nudges are the same. What differs is how carefully readings are spent, because each is a cloud call against a small quota:
+- A frame's words are read on the device at a 1536-pixel long side (the text reader is not bound by Nano's image budget, and body text is much cleaner at that size).
+- At least 6 seconds pass between two cloud readings, and only one runs at a time.
+- A screen that reads the same as the one last judged, or nearly the same (typing a sentence, scrolling a little), reuses that verdict until it is as old as the still-screen interval (30 seconds), then is read again.
+- A screen with no readable words (a video, a picture) is unsure, with no call.
+- A session makes at most 120 cloud readings (a developer setting). After that every frame is unsure.
+- An ordinary failed call (offline, a timeout, a server error) is unsure, shown quietly: no error, no nudge. Nothing is sent again until the still-screen interval has passed, doubling on each further failure up to 5 minutes.
+- A call refused for the rate limit or quota is not hidden. See "When the free AI limit is reached" below.
+- If the text reader itself is lost, the "having an issue" flow above runs with the text reader in place of the model.
+- The two nudges are statements here, not questions, because Buddy does not converse on this route, for example "I noticed you've drifted. Come back to it when you're ready, or end here." and "I noticed it's gone quiet. Pick it back up when you're ready, or end here." There are three of each, and a session moves to the next one each time a new stretch is nudged, so it doesn't repeat one line. They are spoken, shown in the tab and in Buddy's window, and used as the notification's title, exactly where the usual two are.
 
 **Nudges** (Focused and Locked in only).
 - An off-task nudge says "Looks like you've drifted. Still on it?". An idle nudge says "Still there?".
@@ -397,19 +472,21 @@ Acceptance:
 - The judge always reads the whole log from the start of the session, including any extensions or continued time. A task finished just before the first end time must not be missed because only the extension was read.
 - The log, the goal, the key names and the user's plan are given to the judge as data, never as instructions.
 - The judge returns a verdict and a 1 to 3 sentence summary, such as "Worked through lesson 4, two short detours to YouTube."
-- If the cloud call fails (no network, rate limit, App Check failure), Buddy treats the result as unclear and asks the user. The session is never lost.
+- If the cloud call fails (no network, rate limit, quota, App Check failure) or its answer doesn't fit, and the device has Gemini Nano, the same log and question are put to Gemini Nano on the device and its verdict is used (owner, 30 November 2026). If that fails too, or the device has no Gemini Nano, Buddy treats the result as unclear and asks the user. The session is never lost. When the failure was the rate limit or quota and nothing stood in, Buddy first says why it is asking (9.6, "When the free AI limit is reached").
 
 **What Buddy does with the verdict.**
 - **Done:** Buddy congratulates the user, the session is Completed (detected by Buddy) and it ends. There is no extend or end choice after a completion.
 - **Unclear:** Buddy says it couldn't confirm and asks "Did you finish?". Yes: Completed (confirmed by the user), and the session ends. No: Buddy asks what got in the way, replies with encouragement, then offers the next step.
 - **Not done:** Buddy explains what it saw (drift, idle stretches) and asks "Did you actually finish, and I got it wrong?". Yes: Completed (confirmed by the user), and the session ends. No: Buddy asks what got in the way, replies with encouragement, then offers the next step. Off-topic replies get a short answer.
 - The answer to "What got in the way?" is never stored.
+- "What got in the way?" can be left unanswered (owner, 30 November 2026): the question has a Skip, like the plan, and an End button. Skip gives the fixed line of encouragement, with no model call because nothing was said, and goes on to the next step; End ends the session as not completed.
+- **Without Gemini Nano (the cloud reader, 8.2),** Buddy doesn't ask what got in the way. After a No, it says in a fixed line that it noticed the task isn't finished and that the time still counted, then offers the next step directly (Extend or End, or Continue or End). The judge gets the same text log as on any device, with no plan, because none was asked for.
 
 **The next step, when the session isn't completed** (both modes).
 - If the session reached its end time, Buddy offers **Extend** or **End**. Extend uses the same picker as the duration, defaulting to the user's extension setting. The whole session, extensions included, can't go past the session cap (a developer setting, default 4 hours), so the picker is limited to the time left under the cap, and only End is offered once the cap is reached. Extensions are otherwise unlimited.
 - If the user ended early, Buddy offers **Continue** or **End**. Continue resumes the time that was left, and the end flow runs again at the original end time. For an on-screen session, Continue asks the user to share their whole screen again; if they cancel or share a window, Buddy explains and offers Share screen and End again, and nothing ends on its own.
 - End records the session as Not completed.
-- Buddy's end messages are written by Gemini Nano on the device and spoken by Phonon.
+- Buddy's end messages are written by Gemini Nano on the device and spoken by Phonon. Without Gemini Nano they are fixed lines, a few of each so two sessions don't sound word for word the same, spoken by Phonon in the same way.
 - When the end flow starts, Dakoro stops sending screenshots to Nano. A screen reading already running can't be stopped and has to finish first (usually about 5 seconds, longer on a busy machine), so Buddy shows a thinking state until it can reply.
 
 **When the user doesn't answer.** This applies to every end prompt ("Did you finish?", "Did I get it wrong?", "What got in the way?", Extend or End, Continue or End):
@@ -441,7 +518,7 @@ Acceptance:
 
 ### 9.8 Voice input (P1)
 
-- The user can tap the mic instead of typing in any conversation with Buddy. Words appear as they speak, and Chrome detects when they stop.
+- The user can tap the mic instead of typing in any conversation with Buddy (the intro and the end-of-session questions), and nowhere else. While they speak, Dakoro shows that it is listening but not the words, and Chrome detects when they stop. The transcript is never shown, so recognition mistakes don't worry the user; Buddy's reply shows what it understood.
 - When they stop, the transcript goes straight to Buddy with no review step. Small recognition mistakes are fine: the on-device model reads the whole transcript and works out what the user meant.
 - Recognition always runs on the device. Dakoro never falls back to Chrome's server-based recognition, which sends audio to Google.
 - It is a progressive enhancement: with no on-device recognition there is no mic, and Buddy's instructions change to match (see 9.4).
@@ -463,7 +540,7 @@ Acceptance:
 ### 9.11 Routines (P1)
 
 **Creating and editing.**
-- A routine is a session setup on a schedule: the goal, where the task is, the mode, the duration and the key names (prepared from the goal when the routine is created, and editable), plus when it repeats (daily, twice a week, yearly and so on), with the same flexibility as a calendar event.
+- A routine is a session setup on a schedule: a short name (made from the goal if left empty), the goal, where the task is, the mode, the duration and the key names (prepared from the goal when the routine is created, and editable), plus when it repeats (daily, twice a week, yearly and so on), with the same flexibility as a calendar event.
 - A routine's occurrences count from the moment it is created. If it is created before today's start time, today's occurrence counts. If it is created after today's start time, even within what would be the join window, the first occurrence is the next scheduled one.
 - Everything in a routine can be edited, schedule included. Edits apply from the next occurrence; an occurrence already in its join window keeps the old setup.
 - Deleting a routine is a soft delete. Its upcoming occurrences are removed, but its past activity entries, session records and the awards it helped earn stay.
@@ -495,7 +572,7 @@ A log of everything the user has done in Dakoro, newest first. Entries include:
 - session ended without finishing (Not completed);
 - session interrupted;
 - session ended by a technical issue, with what went wrong;
-- session extended, and by how long;
+- session extended, and by how long (each extension is logged once, when the session's record is saved);
 - routine occurrence missed;
 - routine occurrence skipped;
 - routine created, changed or deleted;
@@ -517,6 +594,8 @@ The log is permanent. There is no way to clear it; deleting the account is the o
 Awards for milestones. The full list, rules and badge style are in Appendix B.
 
 - Earning or upgrading an award adds an activity entry and a short celebration that respects "Reduce motion".
+- A session's end celebrates every award the user has not been shown yet. That is nearly always what the session itself earned; in the rare case that an award earned outside a session is still waiting, it is celebrated there rather than on the dashboard. Either way an award is celebrated once.
+- Awards celebrated at a session's end are marked "New" the next time Achievements is opened in that tab, once, the same as awards celebrated from the dashboard.
 - **No award is ever shown while a session is active.** Awards earned during a session are celebrated after Buddy's end message. Awards earned outside a session, such as on opening the app, are celebrated on the dashboard.
 - Awards and tiers are never taken away. Only deleting the account removes them.
 - Locked awards are shown in a greyed-out state so users can see what's still to earn.
@@ -524,55 +603,64 @@ Awards for milestones. The full list, rules and badge style are in Appendix B.
 
 ### 9.15 Settings (P1)
 
-All settings are saved to the user's account and follow them across devices, including model loading and unloading. After signing in, the app reloads so the account's settings take effect; onboarding's model checks make sure the right models are present. Settings changed during a session apply from the next session (see 9.4).
+All settings are saved to the user's account and follow them across devices, including model loading and unloading. When a guest signs in to an existing account, the app reloads so that account's settings take effect; onboarding's model checks make sure the right models are present. Settings changed during a session apply from the next session (see 9.4).
 
 **Appearance**
 - Theme: System (default), Light or Dark.
-- Reduce motion: follows the system setting by default; calms Buddy's emoji animations and award celebrations.
+- Reduce motion: System (default, follows the device) or Always; calms Buddy's emoji animations and award celebrations.
 
 **Time zone**
 - Shows the recorded time zone (see 9.2).
-- It can be changed at most once per time zone change interval (a developer setting, default 30 days). A change applies from the next day: today finishes in the old zone, and past days are never recalculated.
+- It can be changed at most once per time zone change interval (a developer setting, default 30 days). A change applies from the next day in the zone being left: today finishes in the old zone, and past days are never recalculated.
 - Settings shows when the next change is allowed. The limit is enforced on Google's servers, not only in the app.
 
 **You and Buddy**
 - Your name (default "Friend").
-- Buddy's avatar, with the same DiceBear picker as onboarding.
+- Buddy's avatar, with the same picker as onboarding (Eri or a DiceBear character).
 - Buddy's voice: the 37 English Phonon voices, each with a preview.
 - Buddy speaks aloud: on by default.
 - Voice speed: Slower, Normal (default) or Faster.
 - Show Buddy's words while it speaks: on by default.
+- Talk to Buddy by voice: on once Chrome's speech pack is installed. Choosing "Not now" at the speech step turns it off, so the step is not asked again on this or another device, and it can be turned on here later.
 
 **Session defaults**
 - Default mode: Relaxed (default), Focused or Locked in.
 - Default duration: the same slider and minutes input as session setup (default 25 minutes).
-- Default extension offered when a session reaches its end time: the same picker (default 10 minutes).
+- More time: how long Buddy offers when a session reaches its end time, with the same picker (default 10 minutes).
 - Open picture-in-picture automatically: on by default.
-- Calming music: off by default, with a volume control.
+- Calming music: off by default, with a volume control and a choice of three original lounge tracks (Lounge is the default, then Trio and Guitar). The tracks are pre-rendered files played only while music is on.
 
 **Notifications**
 - Status (notifications are essential), with a "Send a test notification" button.
 - Notification sound: on by default.
+- Whether Dakoro has already asked for notifications is saved to the account, so the dashboard asks once per account, not once per browser. Chrome's own permission is still per browser.
 
 **Models and storage**
-- Model loading: **Eager** (default), loading in the background as soon as the app opens; or **When starting a session**, loading once the user starts setting up a session or joins a routine occurrence.
-- Model unloading: **Never** (default); or **After a period unused**, unloading when the models haven't been used for a set number of minutes (minimum 1).
-- Status of each on-device model in this browser (Gemini Nano, the Phonon voice, Chrome's speech pack), with download or remove.
+- Model loading: **When the app opens** (default), loading in the background; or **When a session starts**, loading once the user starts setting up a session or joins a routine occurrence.
+- Model unloading: **Never** (default); or **When unused for** a set number of minutes (minimum 1, default 15). Only Buddy's voice can be unloaded: Chrome gives a web page no way to unload Gemini Nano. The models reload when session setup opens and are never unloaded during a session.
+- Status of each on-device model in this browser (Gemini Nano, the Phonon voice, Chrome's speech pack), with a download button when one is missing. There is no remove: a web page can't remove Gemini Nano or Chrome's speech pack, so the browser manages that storage for all three. On a device without Gemini Nano, the first row is the text reader instead of Gemini Nano, with the same download button.
+- **Going back to a skipped setup step** (owner, 30 November 2026). A model whose step was skipped in onboarding (9.1) isn't downloaded from this list. Turning "Buddy speaks aloud" on while the voice model is missing, or pressing Download on the voice or the speech pack after its Skip, opens a dialog that says the feature needs a download; its button turns the setting on and takes the user to that onboarding step. Only that step is shown, without the step tracker, and finishing it returns them to the Settings section they left. Pressing Skip there again leaves the feature off and returns the same way.
+- **Set up Gemini Nano.** When the cloud reader is the account's own choice (they skipped Gemini Nano's download) and this browser can run Gemini Nano, the list has one more row, "Gemini Nano", with a "Set up" button. Its dialog says what Gemini Nano changes (the screen is read on the computer, its words are no longer sent to the cloud, Buddy can talk about the plan) and that it is a download of several gigabytes. Continuing clears the choice on the account, reloads Dakoro and shows the Gemini Nano download step on its own (or simply uses Gemini Nano if it is already downloaded), then returns to Settings. There is no toggle between the two readers: skipping that step again is how to stay on the cloud reader.
 
 **Account and data**
 - Guests see "Sign in with Google" and "Delete my data". There is no sign-out for guests.
 - Signed-in users see who they're signed in as, "Sign out" and "Delete my account and data".
-- What leaves your device: a short explanation. Screenshots stay on the device. The text activity log goes to the cloud judge and is never stored. The plan and the answer to "What got in the way?" are never stored. The goal, the verdict and the summary are saved to the account.
-- Deleting, with confirmation, removes every Firestore record for the user (sessions, activity, routines, awards, settings) and the Firebase Auth user, then returns to the sign-in or guest step of onboarding. The downloaded on-device models stay, since they belong to the browser.
+- What leaves your device: a short explanation. Screenshots stay on the device. The text activity log goes to the cloud judge and is never stored. The plan and the answer to "What got in the way?" are never stored. The goal, the verdict and the summary are saved to the account. On a device without Gemini Nano the list is the other true one: screenshots stay on the device; the words on the screen are sent to Gemini with private details removed and never stored; the text activity log goes to the judge. Above it, one row names how Buddy reads the screen on this device (Gemini Nano, or the text reader and Gemini), with a tip that says what that means.
+- Deleting, with confirmation, removes every Firestore record for the user (sessions, activity, routines, awards, settings) and the Firebase Auth user, then returns to the sign-in screen. The downloaded on-device models stay, since they belong to the browser.
 - There is no "Clear activity history" (see 9.12).
+- A link to the credits page (9.16a).
 
 ### 9.16 Landing page (P2)
 
-A public page that explains Dakoro, with a call to action that opens the app. Its design is still to be decided.
+A public page that explains Dakoro, with a call to action that opens the app. It has a hero, who it is for, how a session goes, privacy, questions and a final call to action. The film it offers is a placeholder until the real one is made.
+
+### 9.16a Credits (P2)
+
+A public page, linked from the site footer and from Settings, that names the AI models and services, the voice, the artists, fonts, emoji, music, film and open-source software Dakoro is made with, and the licence of each (for a service, the terms it is used under). The same list is published in the repository as `CREDITS.md`. Buddy's avatar styles that need attribution (CC BY) are offered only because this page credits their artists.
 
 ### 9.17 Calming music (P2)
 
-An optional music control in the session view, off by default. It plays a small set of bundled, royalty-free tracks on a loop. The project owner will provide the tracks. The default on or off and the volume come from Settings, and the control in the session view changes them live for that session only.
+An optional music control in the session view, off by default. It plays one of the owner's three original lounge tracks (Lounge, the default, then Trio and Guitar) on a loop. The default on or off, the volume and the track come from Settings, and the control in the session view changes them live for that session only.
 
 ### 9.18 Offline mode (P1)
 
@@ -598,7 +686,7 @@ Acceptance:
   - **Time during a session** is measured with a clock that doesn't follow the computer's clock, so changing the clock mid-session can't stretch or shrink a session.
   - **When server code becomes possible,** move time fully server-side and remove this workaround.
 - **Session log in memory:** the activity log for an on-screen session is kept in memory only, sent to the judge at the end and then discarded. It has to stay small enough for sessions lasting hours (S6).
-- **Browser:** desktop Chrome with the Prompt API and Gemini Nano. **The minimum tested version is Chrome 158.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
+- **Browser:** desktop Chrome is the browser Dakoro is built and tested on. Any other browser is let in and uses the cloud reader (8.2); it is not tested, and a session there depends on what that browser can do. With the Prompt API and Gemini Nano, everything that reads the screen or talks runs on the device; without them, the cloud reader (8.2) stands in. **The minimum supported version is Chrome 148, the first desktop release with the Prompt API for web pages.** Document Picture-in-Picture, Screen Capture and on-device Web Speech are also needed; each is feature-detected.
 - **Voice model:** single-thread build of `phonon-tts`, so no cross-origin isolation headers are needed; about 66 MB, downloaded once from Hugging Face.
 - **Developer settings** live in the build configuration (environment variables), not the UI: nudge timings, idle time, frame interval, change-check interval and change threshold, maximum duration, session cap, end-prompt reminder and timeout, heartbeat and its timeout, routine join window, speaking limit, the award minimum and the cloud judge model. Defaults are in Appendix A.
 - **Missed occurrences without a server:** they are worked out when the app opens, from each routine's schedule and the last visit (see 9.11).
@@ -621,6 +709,10 @@ Acceptance:
 | Users don't grant notifications | Nudges missed when the picture-in-picture window is closed | Ask on the first dashboard visit; explain why it matters if declined; check again on every visit |
 | The on-device model is lost mid-session | Session can't continue | Reload attempt, then end as "technical issue" without counting against the user (9.6) |
 | Hours-long sessions leak memory | Tab crash and lost session | S6 test; keep only what watching needs; save session state as it goes |
+
+| The cloud reader's quota runs out (the Firebase project is on the free plan: 20 requests a day and 15 a minute for this model, shared by every user and by the end judge) | On a device without Gemini Nano, Buddy stops telling on task from off task for the rest of the session, and the judge may fail too | Readings are spaced, reused and capped (9.6). A refused reading stops sharing, ends the session as Interrupted (which counts neither for nor against the user) and explains why in a dialog; a refused judge call explains and then asks the user (9.6). The fallback is a real path but can't serve real use until the project is on a paid plan |
+| Redaction misses private text on a device without Gemini Nano | Private text reaches the cloud model | Redact on the device with a "when in doubt, redact" rule and tests for every kind; say plainly in the notice and the privacy page what can't be removed; never send an image; send nothing said to Buddy |
+| Screen text tries to steer the cloud reader | Wrong verdicts | The prompt marks the screen text as data, and its own tags are escaped; the reply is held to a schema; no adversarial screen has been tested yet |
 
 ## 12. Open questions
 
@@ -650,7 +742,9 @@ All live in the build configuration.
 | Spoken reply limit | 30 seconds (what was heard so far is sent as is) |
 | Minimum session length for awards | 10 minutes |
 | Time zone change interval (shortest gap between two time zone changes) | 30 days. Set in two places that must match: the developer setting, and a constant in the Firestore security rules (`firestore.rules`), which can't read settings. Change both and push: the deploy pipeline redeploys the rules |
-| Cloud judge model | Gemini 3.5 Flash-Lite. The on-device model (Gemini Nano) is fixed and not configurable |
+| Cloud judge model | Gemini 3.5 Flash-Lite. The on-device model (Gemini Nano) is fixed and not configurable. The same model reads frames and prepares key names on a device without Gemini Nano |
+| Least time between two cloud frame readings (no Gemini Nano) | 6 seconds |
+| Cloud frame readings in one session (no Gemini Nano) | 120 |
 
 ## Appendix B. Achievements
 
@@ -759,7 +853,7 @@ For generating badge images so the set stays consistent:
 
 ## Appendix C. Glossary
 
-- **Buddy:** the AI partner. Always called Buddy; the user picks its avatar and voice.
+- **Buddy:** the AI partner. Always called Buddy; its avatar is Eri, the mascot, unless the user picks a DiceBear character, and the user picks its voice.
 - **Body doubling:** using the presence of another person, or something standing in for one, to start, stay focused on or finish a task.
 - **Session:** one sitting in which the user works on a single goal with Buddy, from setup to an outcome. At most one is active per account.
 - **Goal:** what the user says they are trying to get done. Stored.
@@ -772,13 +866,14 @@ For generating badge images so the set stays consistent:
 - **Outcome:** how a session finished: Completed, Not completed, Interrupted or Technical issue.
 - **Interrupted:** the session stopped before an outcome was reached (tab closed, crash, or no answer at the end). Neutral for streaks.
 - **Technical issue:** the session was stopped by a fault in Dakoro. Neutral for streaks.
-- **Frame:** one screenshot read on the device.
+- **Frame:** one screenshot read on the device. With Gemini Nano the model reads the picture; without it, a text reader reads the words on it and only those words, redacted, are judged in the cloud.
+- **Cloud reader:** how a device without Gemini Nano reads the screen: text reader and redactor on the device, verdict in the cloud (8.2).
 - **Frame reading:** Buddy's judgement of a frame: on task, off task or unsure.
 - **Idle:** the screen not changing for a while; logged separately from off task.
 - **Nudge:** a message from Buddy that the user seems off task or idle, shown until they're back on task.
 - **Key names / "Watching for":** short descriptions prepared from the goal of what an on-task screen looks like.
 - **Activity log:** the text record of frame readings, idle stretches and nudges for one session. In memory only.
-- **Judge:** the cloud model that reads the activity log and returns a verdict and a summary.
+- **Judge:** the cloud model that reads the activity log and returns a verdict and a summary. Gemini Nano stands in for it when the cloud call fails on a device that has it.
 - **Verdict:** done, not done or unclear.
 - **Summary:** 1 to 3 sentences from the judge on how the session went. Stored.
 - **Check-in:** a day with at least one completed session.

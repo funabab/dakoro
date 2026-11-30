@@ -1,4 +1,58 @@
 # CI and deployment (TECH-STACK 12).
+#
+# Job layout (why it looks like this):
+# - Four check jobs run in parallel so the wall-clock time is the slowest
+#   job, not the sum: `lint` (commit messages, Biome, banned inference
+#   modes, test-only imports, CREDITS.md, typecheck, build), `unit` (unit tests, then
+#   the layout tests in the runner's Chrome), `rules` (Firestore rules
+#   tests in the emulator) and `e2e` (the whole Playwright suite).
+#   Each extra job pays for its own checkout, toolchain setup and
+#   `pnpm install` (~30 s), so the checks are grouped by what they need:
+#   splitting further (for example one job per check) costs more in setup
+#   than it saves in parallelism.
+# - `e2e` is one job running the whole suite, owner's decision 2026-11-30.
+#   It used to run four shards; each shard repeated the build, and those
+#   extra builds multiplied the prerender connect-timeout flake and the
+#   setup cost. One build, one result and one trace artifact are worth the
+#   longer job. No report-merge job: the list reporter and the flaky
+#   summary are enough for a suite this size.
+# - `checks` is a gate, not a check: it succeeds only when every check job
+#   succeeded. No check job can be skipped at the job level, so only
+#   `success` is accepted. Branch protection may require a status check
+#   named `checks`, and the deploy job depends on it, so the name must stay
+#   exactly `checks`.
+# - The `rules` and `e2e` jobs always run, but on pull requests whose diff
+#   cannot affect them the steps after their relevance checks are skipped
+#   (`e2e` only skips when every changed file is documentation). The
+#   detection fails closed: any error runs the tests. Both always run in
+#   full on pushes to development and main.
+# - Speed-ups inside each job: full history only on pull requests in `lint`
+#   (for commitlint), `rules` and `e2e` (for the relevance diff) — pushes,
+#   which run neither check, check out shallow; Java setup only where the
+#   emulator runs; the Firebase emulator download cached on the
+#   firebase-tools version (with any older cache as fallback); and
+#   `pnpm install --prefer-offline` against the setup-node store cache.
+# - The e2e job and the layout tests use the Google Chrome that ships with
+#   ubuntu-latest (`channel: "chrome"`), so there is no `playwright install`
+#   download. The layout tests (`pnpm test:browser`, about 15 seconds) ride
+#   in the `unit` job, the shortest one, rather than paying for a fifth
+#   checkout and install.
+# - The e2e job serves the real production build, pointed at the emulators
+#   (`pnpm build:e2e`), instead of the Vite dev server, so it pays no
+#   on-demand route transforms. There are no fakes to switch on: the specs
+#   drive the app that ships (TECH-STACK 11).
+# - The prerender step used to fail now and then with a connect timeout.
+#   The cause was the build fetching its own preview server by the name
+#   "localhost"; vite.config.ts now binds it to 127.0.0.1, so no build
+#   step needs a retry.
+# - Token scope: `contents: read` at the top level — the least privilege
+#   this workflow needs. Cache saves (setup-node's store cache, the
+#   emulator download) authenticate with the runner's own token, not
+#   `GITHUB_TOKEN`, so they need no extra scope.
+#
+# - PAUSED (2026-11-30): nothing below runs automatically; see the `on:`
+#   block. The lines that follow describe the workflow as it runs when the
+#   `pull_request` and `push` triggers are back.
 # - Pull requests and pushes to development and main run the checks.
 # - A push to development deploys with the "development" environment.
 # - A push to main deploys with the "production" environment.
@@ -9,21 +63,49 @@
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [main, development]
+  # CI is paused (2026-11-30): the GitHub Actions budget ran out, so no
+  # pull request or push starts a run. The full checks are run locally
+  # before merging instead: pnpm check, check:modes, check:test-code,
+  # check:credits, typecheck, test, test:browser, test:rules, test:e2e,
+  # build and check:dist (TECH-STACK 12).
+  # A run can still be started by hand. It runs every check job in full
+  # and never deploys: the deploy job only runs on a push. Deploys are done
+  # by hand while this is paused (TECH-STACK 12, "Deploys").
+  # To resume, put back:
+  #   pull_request:
+  #   push:
+  #     branches: [main, development]
+  workflow_dispatch:
+
+# Least privilege: the workflow only reads the repo. Cache saves use the
+# runner's own token, so they need no extra scope.
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A new commit on a pull request cancels its older run. Push runs never
+  # cancel: a push may already be deploying, and a run cut in half would
+  # leave Hosting, rules and indexes at different commits. A newer push
+  # waits for the running one instead.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
+  lint:
     runs-on: ubuntu-latest
     steps:
+      # commitlint needs the base and head SHAs present, so pull requests
+      # check out the full history. Pushes run no history-based check, so
+      # they check out shallow.
       - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+
+      - uses: actions/checkout@v5
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 1
 
       - uses: pnpm/action-setup@v6
 
@@ -32,13 +114,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-
       - name: Install
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Commit messages
         if: github.event_name == 'pull_request'
@@ -50,23 +127,272 @@ jobs:
       - name: Banned inference modes
         run: pnpm check:modes
 
+      - name: No app code imports test-only code
+        run: pnpm check:test-code
+
+      - name: CREDITS.md matches the credits list
+        # The page and the document come from one list (TECH-STACK 4).
+        run: pnpm check:credits
+
       - name: Type check
         run: pnpm typecheck
-
-      - name: Unit tests
-        run: pnpm test
 
       - name: Build
         # The example values pass validation; the deploy job builds with real config.
         run: cp .env.example .env.local && pnpm build
 
+      - name: Check the build has no test code
+        # Nothing written for tests may reach a build (TECH-STACK 11).
+        run: node scripts/check-dist-test-code.mjs
+
+      - name: Check every prerendered page is in the build
+        # The prerender can skip a page and still exit 0 (TECH-STACK 3).
+        run: node scripts/check-dist-prerender.mjs
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Layout tests
+        # Component tests that need real layout, in the runner's own Chrome
+        # (vitest.browser.config.ts).
+        run: pnpm test:browser
+
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      # The relevance diff needs the PR's base, head and merge base, so
+      # pull requests check out the full history directly instead of
+      # fetching by SHA (which runners can refuse). Pushes skip the
+      # detection entirely (see below), so they check out shallow.
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@v5
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 1
+
+      - name: Detect rules changes
+        id: changes
+        # Fails closed: the diff output and its exit status are captured
+        # separately, so any diff error (unreachable base SHA, missing
+        # history, ...) runs the rules tests instead of skipping them.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" != 'pull_request' ]; then
+            # Pushes to development and main always run the rules tests:
+            # the deploy ships the rules.
+            echo 'rules=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Three-dot diff: the changes the PR introduces relative to the
+          # merge base with its base branch.
+          if ! changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- firestore.rules firestore.indexes.json firebase.json tests/rules vitest.rules.config.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/ci.yml); then
+            echo 'rules=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if printf '%s' "$changed" | grep -q .; then
+            echo 'rules=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'rules=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@v6
+        if: steps.changes.outputs.rules == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.changes.outputs.rules == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/setup-java@v5
+        if: steps.changes.outputs.rules == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install
+        if: steps.changes.outputs.rules == 'true'
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Resolve firebase-tools version
+        if: steps.changes.outputs.rules == 'true'
+        id: firebase-tools
+        # Ground truth for the emulator cache key: the installed tools
+        # version, so the entry only churns when the emulator changes.
+        run: echo "version=$(pnpm exec firebase --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Firebase emulators
+        if: steps.changes.outputs.rules == 'true'
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-firebase-tools-${{ steps.firebase-tools.outputs.version }}
+          restore-keys: |
+            firebase-emulators-${{ runner.os }}-
+
       - name: Firestore rules tests
+        if: steps.changes.outputs.rules == 'true'
         run: pnpm test:rules
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The relevance diff needs the PR's base, head and merge base, so pull
+      # requests check out the full history. Pushes skip the detection (see
+      # below), so they check out shallow.
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@v5
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 1
+
+      - name: Detect e2e changes
+        id: changes
+        # A docs-only pull request cannot change the app or its specs, so the
+        # job skips the expensive steps and still reports success for the
+        # gate. Fails closed: any diff error runs the suite.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" != 'pull_request' ]; then
+            echo 'e2e=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA"); then
+            echo 'e2e=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Every changed file is documentation (docs/, *.md, *.mdx): skip.
+          if printf '%s' "$changed" | grep -qvE '^(docs/|.*\.mdx?$)'; then
+            echo 'e2e=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'e2e=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@v6
+        if: steps.changes.outputs.e2e == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.changes.outputs.e2e == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/setup-java@v5
+        if: steps.changes.outputs.e2e == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install
+        if: steps.changes.outputs.e2e == 'true'
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Resolve firebase-tools version
+        if: steps.changes.outputs.e2e == 'true'
+        id: firebase-tools
+        # Same cache entry as the rules job: the emulator jars only change
+        # when the installed tools version changes.
+        run: echo "version=$(pnpm exec firebase --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Firebase emulators
+        if: steps.changes.outputs.e2e == 'true'
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-firebase-tools-${{ steps.firebase-tools.outputs.version }}
+          restore-keys: |
+            firebase-emulators-${{ runner.os }}-
+
+      - name: Build for e2e
+        if: steps.changes.outputs.e2e == 'true'
+        # The real production build, pointed at the emulators and with the
+        # e2e developer settings (scripts/e2e-build.mjs). The same dist
+        # checks as any other build run on it.
+        run: |
+          cp .env.example .env.local
+          pnpm build:e2e
+          pnpm check:dist
+
+      - name: Playwright
+        if: steps.changes.outputs.e2e == 'true'
+        # Serves the build with scripts/e2e-server.mjs (E2E_SERVE=build) and
+        # starts the Auth and Firestore emulators around the run. Playwright
+        # runs the whole suite in one job with its configured workers.
+        env:
+          E2E_SERVE: build
+          VITE_USE_EMULATORS: "true"
+          VITE_FIREBASE_PROJECT_ID: demo-dakoro
+        run: pnpm test:e2e
+
+      - name: Upload traces
+        # Failed and retried tests only; enough to debug, cheap to keep.
+        if: failure() && steps.changes.outputs.e2e == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-traces
+          path: test-results
+          retention-days: 7
+
+  checks:
+    # Gate job: branch protection may require a status check named exactly
+    # `checks`, and the deploy job depends on it. It succeeds only when
+    # every check job succeeded; for `e2e` that means the whole suite. No check
+    # job can be skipped at the job level (the relevance skips happen inside
+    # their steps, which still report success), so only `success` is
+    # accepted. `always()` — rather than `!cancelled()` — lets the gate run
+    # and fail loudly even when a check job failed, instead of going
+    # silently skipped.
+    needs: [lint, unit, rules, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every check job to pass
+        run: |
+          failed=0
+          for result in ${{ join(needs.*.result, ' ') }}; do
+            case "$result" in
+              success) ;;
+              *) echo "check job result: $result"; failed=1 ;;
+            esac
+          done
+          exit $failed
 
   deploy:
     needs: checks
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    # The deploy authenticates with the service-account secret, not the
+    # token.
     environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
     concurrency:
       # Never cancel a deploy halfway; queue the next one instead.
@@ -83,7 +409,7 @@ jobs:
           cache: pnpm
 
       - name: Install
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Build
         # Vite reads VITE_* values from the process environment; the schema in
@@ -99,6 +425,15 @@ jobs:
           VITE_APPCHECK_PROVIDER: ${{ secrets.VITE_APPCHECK_PROVIDER }}
           VITE_APPCHECK_DEBUG: ${{ secrets.VITE_APPCHECK_DEBUG }}
         run: pnpm build
+
+      - name: Check the build has no test code
+        # The deploy must never ship anything written for tests.
+        run: node scripts/check-dist-test-code.mjs
+
+      - name: Check every prerendered page is in the build
+        # The prerender can skip a page and still exit 0 (TECH-STACK 3), and
+        # Hosting would rewrite that path to the shell.
+        run: node scripts/check-dist-prerender.mjs
 
       - name: Deploy Hosting and Firestore rules
         env:

@@ -13,8 +13,1004 @@ service cloud.firestore {
       return 30;
     }
 
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // A session record whose last heartbeat is older than this is Interrupted
+    // (PRD 9.7). Rules can't read settings, so this repeats
+    // VITE_HEARTBEAT_TIMEOUT_SECONDS (seconds) as milliseconds. Change both and
+    // push; deploys redeploy the rules. A unit test fails if the defaults disagree.
+    function heartbeatTimeoutMs() {
+      return 180000;
+    }
+
+    // How long after its start an occurrence can still be joined (PRD 9.11).
+    // Rules can't read settings, so this repeats VITE_JOIN_WINDOW_MINUTES as
+    // milliseconds. Change both and push; a unit test fails if they disagree.
+    function routineJoinWindowMs() {
+      return 600000;
+    }
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // True once the owner has begun deleting the account (PRD 9.2 and 9.15).
+    // The marker is written with the server's time, and only then may the
+    // otherwise create-only records be deleted; a normal client can never
+    // clear the log. The user record itself is deleted last, because the
+    // subcollection rules need the marker to still exist. Every create is also
+    // refused while the marker is set: a late write from a live listener would
+    // otherwise leave one orphaned document under the deleted user.
+    function isDeleting(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId))
+          .data.get('deletingAt', null) != null;
+    }
+
+    // A stored timestamp that is old enough for its holder to be considered gone.
+    function isStale(heartbeatAt) {
+      return heartbeatAt is timestamp
+        && heartbeatAt.toMillis() + heartbeatTimeoutMs() <= request.time.toMillis();
+    }
+
+    function isText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function isOptionalText(value, maxLength) {
+      return value == null || isText(value, maxLength);
+    }
+
+    // A capped list whose elements are short, non-empty strings. The guards at
+    // each index keep a shorter list from reading past its end (which would
+    // fail the whole rule). Key names are shown as labels, never stored text.
+    function isShortTextList(list, maxLength, maxCount) {
+      return list is list
+        && list.size() <= maxCount
+        && (list.size() < 1 || isText(list[0], maxLength))
+        && (list.size() < 2 || isText(list[1], maxLength))
+        && (list.size() < 3 || isText(list[2], maxLength))
+        && (list.size() < 4 || isText(list[3], maxLength))
+        && (list.size() < 5 || isText(list[4], maxLength));
+    }
+
+    // Extensions are whole minutes the user chose, never arbitrary values.
+    // `hasOnly` checks the whole list in one expression: a per-index chain
+    // costs an evaluated expression per element, which denied any finish with
+    // 23 or more extensions (Firestore allows 1,000 per request). The list is
+    // capped at 47, the most the 240-minute session cap with the UI's
+    // 5-minute steps allows, so every finish the product can produce passes
+    // and 48 is refused (TECH-STACK 7.3).
+    function isMinuteList(list) {
+      return list is list
+        && list.size() <= 47
+        && list.hasOnly([
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+          21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+          31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+          41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+          51, 52, 53, 54, 55, 56, 57, 58, 59, 60
+        ]);
+    }
+
+    function isSessionId(value) {
+      return isText(value, 128);
+    }
+
+    function isStartRecord(data) {
+      return data.keys().hasOnly([
+          'id', 'goal', 'keyNames', 'place', 'mode', 'durationMinutes',
+          'routineOccurrenceId', 'planGiven', 'status', 'startedAt',
+          'heartbeatAt'
+        ])
+        && data.id is string
+        && isText(data.goal, 2000)
+        && isShortTextList(data.keyNames, 40, 5)
+        && (data.place == 'on-screen' || data.place == 'offline')
+        && (
+          (data.place == 'on-screen'
+            && (data.mode == 'relaxed' || data.mode == 'focused' || data.mode == 'locked-in'))
+          || (data.place == 'offline' && data.mode == null)
+        )
+        && data.durationMinutes is int
+        && data.durationMinutes >= 1
+        && data.durationMinutes <= 1440
+        && (data.routineOccurrenceId == null || isSessionId(data.routineOccurrenceId))
+        && data.planGiven is bool
+        && data.status == 'active'
+        && data.startedAt == request.time
+        && data.heartbeatAt == request.time;
+    }
+
+    function isOutcome(value) {
+      return value == 'completed' || value == 'not-completed'
+        || value == 'interrupted' || value == 'technical-issue';
+    }
+
+    function isVerdict(value) {
+      return value == null || value == 'done' || value == 'unclear' || value == 'not-done';
+    }
+
+    function isCompletionSource(value) {
+      return value == null || value == 'buddy' || value == 'user';
+    }
+
+    // The only end-flow fields a finished record may add. The activity log,
+    // the plan, the "What got in the way?" answer and screenshots are not here
+    // and so can never be stored (PRD 9.7). `workedMinutes` is the timed part
+    // the machine measured with its monotonic clock; it can never exceed the
+    // server elapsed time between startedAt and endedAt (plus the 5-second
+    // rounding tolerance), so the end flow's time cannot be claimed.
+    function isFinishUpdate() {
+      return resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'endedAt', 'outcome', 'verdict', 'summary',
+          'completionSource', 'extensionsMinutes', 'workedMinutes',
+          'offTaskNudges', 'idleNudges', 'technicalIssue'
+        ])
+        && request.resource.data.status == 'finished'
+        && request.resource.data.endedAt == request.time
+        && isOutcome(request.resource.data.outcome)
+        && isVerdict(request.resource.data.verdict)
+        && isOptionalText(request.resource.data.summary, 2000)
+        && isCompletionSource(request.resource.data.completionSource)
+        && isMinuteList(request.resource.data.extensionsMinutes)
+        && request.resource.data.workedMinutes is int
+        && request.resource.data.workedMinutes >= 0
+        && request.resource.data.workedMinutes <= 1440
+        && request.resource.data.workedMinutes * 60000
+          <= request.resource.data.endedAt.toMillis()
+            - resource.data.startedAt.toMillis() + 5000
+        && request.resource.data.offTaskNudges is int
+        && request.resource.data.offTaskNudges >= 0
+        && request.resource.data.idleNudges is int
+        && request.resource.data.idleNudges >= 0
+        && isOptionalText(request.resource.data.technicalIssue, 500);
+    }
+
+    // Only the session holding the one-session slot may refresh its record,
+    // so a tab that wakes after a takeover cannot keep a second session
+    // active (PRD 9.7).
+    function isHeartbeatUpdate(userId) {
+      return resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heartbeatAt'])
+        && request.resource.data.heartbeatAt == request.time
+        && get(
+          /databases/$(database)/documents/users/$(userId)/sessionState/current
+        ).data.sessionId == resource.data.id;
+    }
+
+    // The stale record rule (PRD 9.7) runs on the first device that notices.
+    // It may only settle a record whose own heartbeat is already stale, and
+    // `endedAt` is that last heartbeat: a device that notices days later must
+    // not inflate the session's duration.
+    function isStaleInterrupt() {
+      return resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'outcome', 'endedAt'
+        ])
+        && request.resource.data.status == 'finished'
+        && request.resource.data.outcome == 'interrupted'
+        && request.resource.data.endedAt == resource.data.heartbeatAt
+        && isStale(resource.data.heartbeatAt);
+    }
+
+    // The slot only ever points at a session record that is there and active.
+    // `existsAfter` sees the record this same transaction creates, so a start
+    // and a stale takeover both pass, while a slot for a session that never
+    // existed is refused (PRD 9.7).
+    function claimsActiveRecord(userId, sessionId) {
+      return existsAfter(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        ).data.status == 'active';
+    }
+
+    // The start transaction writes the record and the slot together; the
+    // claim only counts if the slot's post-write heartbeat is this request.
+    function claimsSlot(userId, sessionId) {
+      return getAfter(
+          /databases/$(database)/documents/users/$(userId)/sessionState/current
+        ).data.sessionId == sessionId
+        && getAfter(
+          /databases/$(database)/documents/users/$(userId)/sessionState/current
+        ).data.heartbeatAt == request.time;
+    }
+
+    // Profile text as the app's Zod schema reads it: trimmed, non-empty and
+    // capped. The caps apply to the stored string; the client trims before it
+    // writes, and a value of only whitespace never passes (TECH-STACK 6).
+    function isProfileText(value, maxLength) {
+      return value is string
+        && value.size() > 0
+        && value.size() <= maxLength
+        && value.trim().size() > 0;
+    }
+
+    // The name Buddy calls the user by, and Buddy's look, live on the account
+    // record (PRD 9.1 step 5), so a returning account skips Buddy setup on a
+    // new device. Buddy itself is always called Buddy. The avatar is either
+    // Eri, the mascot and the default, or a DiceBear character; both shapes
+    // are closed, matching the app's discriminated union (TECH-STACK 6).
+    function isValidAvatar(avatar) {
+      return avatar is map
+        && (
+          (avatar.keys().hasOnly(['kind']) && avatar.kind == 'eri')
+          || (
+            avatar.keys().hasOnly(['kind', 'style', 'seed'])
+            && avatar.kind == 'dicebear'
+            && isProfileText(avatar.style, 64)
+            && isProfileText(avatar.seed, 64)
+          )
+        );
+    }
+
+    function isValidBuddy(buddy) {
+      return buddy is map
+        && buddy.keys().hasOnly(['userName', 'avatar'])
+        && isProfileText(buddy.userName, 40)
+        && isValidAvatar(buddy.avatar);
+    }
+
+    // The account's settings (PRD 9.15, src/features/settings/settings.ts). The
+    // map is closed to the app's keys; a key may be absent (it then reads as
+    // its default), but one that is present must be a value the app can use.
+    // Keep in step with `settingsSchema`; a unit test pins the keys.
+    // Buddy's voice (PRD 9.15): the model's own `default`, or one of the 37
+    // names in `src/lib/models/voice-catalog.ts`. A name the app doesn't
+    // ship is refused, not just a long or empty one: the name picks a file
+    // the session fetches. A rules test keeps this list equal to the catalog.
+    function isBuddyVoice(value) {
+      return value is string
+        && value in [
+          'default', 'Zoey', 'Juniper', 'Everly', 'Harper', 'Hadley', 'Delia', 'Easton',
+          'Micah', 'Trevor', 'Russell', 'Preston', 'Miles', 'Maeve', 'Freya', 'Pippa',
+          'Elodie-Rose', 'Imogen', 'Lottie', 'Bryony', 'Alfie', 'Hugh', 'Edwin',
+          'Spencer', 'Toby', 'Teddy', 'Captain Silas Blackwater', 'Morwenna of the Deep',
+          'Old Mortlake', 'Azgorath', 'Fennick the Young Elf',
+          'The Thing Under the Stairs', 'Vyrmathrax the Ancient', 'Grub the Ogre',
+          'Master Aldric', 'The Snow Queen', 'Sir Bramwell', 'Fairy Godmother'
+        ];
+    }
+
+    function isValidSettings(s) {
+      return s is map
+        && s.keys().hasOnly([
+          'theme', 'reduceMotion', 'voice', 'speaksAloud', 'voiceSpeed',
+          'captions', 'voiceInput', 'defaultMode', 'defaultMinutes',
+          'extensionMinutes', 'autoPip', 'music', 'musicVolume', 'musicTrack',
+          'notificationSound', 'notificationsAsked', 'modelLoading',
+          'modelUnloading', 'unloadAfterMinutes', 'screenReader'
+        ])
+        && (!('theme' in s) || s.theme in ['system', 'light', 'dark'])
+        && (!('reduceMotion' in s) || s.reduceMotion in ['system', 'always'])
+        && (!('voice' in s) || isBuddyVoice(s.voice))
+        && (!('speaksAloud' in s) || s.speaksAloud is bool)
+        && (!('voiceSpeed' in s) || s.voiceSpeed in ['slower', 'normal', 'faster'])
+        && (!('captions' in s) || s.captions is bool)
+        && (!('voiceInput' in s) || s.voiceInput in ['on', 'off'])
+        && (!('defaultMode' in s) || s.defaultMode in ['relaxed', 'focused', 'locked-in'])
+        && (
+          !('defaultMinutes' in s)
+          || (s.defaultMinutes is int && s.defaultMinutes >= 5 && s.defaultMinutes <= 1440)
+        )
+        && (
+          !('extensionMinutes' in s)
+          || (s.extensionMinutes is int && s.extensionMinutes >= 1 && s.extensionMinutes <= 60)
+        )
+        && (!('autoPip' in s) || s.autoPip is bool)
+        && (!('music' in s) || s.music is bool)
+        && (
+          !('musicVolume' in s)
+          || (s.musicVolume is int && s.musicVolume >= 0 && s.musicVolume <= 100)
+        )
+        && (!('musicTrack' in s) || s.musicTrack in ['lounge', 'trio', 'guitar'])
+        && (!('notificationSound' in s) || s.notificationSound is bool)
+        && (!('notificationsAsked' in s) || s.notificationsAsked is bool)
+        && (!('modelLoading' in s) || s.modelLoading in ['eager', 'on-start'])
+        && (!('modelUnloading' in s) || s.modelUnloading in ['never', 'after-unused'])
+        && (!('screenReader' in s) || s.screenReader in ['auto', 'cloud'])
+        && (
+          !('unloadAfterMinutes' in s)
+          || (
+            s.unloadAfterMinutes is int
+            && s.unloadAfterMinutes >= 1
+            && s.unloadAfterMinutes <= 1440
+          )
+        );
+    }
+
+    // An IANA zone name as browsers report and list them: `UTC`, an `Etc/`
+    // zone, or one of the tz database's ten areas followed by one to three
+    // capitalised parts (`Europe/Paris`, `America/Argentina/Buenos_Aires`).
+    // `Mars/Olympus` is refused. A made-up place inside a real area would
+    // still fit: rules can't hold the tz database, and the app reads any zone
+    // `Intl` doesn't know as UTC (`resolveTimeZone`), so it can't break a page.
+    function isZoneName(value) {
+      return isText(value, 64)
+        && value.matches(
+          '^(UTC|Etc/[A-Za-z0-9+-]{1,14}|(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)(/[A-Z][A-Za-z0-9_+-]{0,31}){1,3})$'
+        );
+    }
+
+    // An ordinary update leaves the recorded zone, the time of its last
+    // change and its history exactly as they were (PRD 9.15).
+    function zoneKept() {
+      return request.resource.data.timeZone == resource.data.timeZone
+        && request.resource.data.get('timeZoneChangedAt', null)
+          == resource.data.get('timeZoneChangedAt', null)
+        && request.resource.data.get('zoneHistory', [])
+          == resource.data.get('zoneHistory', []);
+    }
+
+    // The history gains exactly one entry: the zone being replaced, and the
+    // instant it stops applying. A change applies from the next day (PRD
+    // 9.15), so that instant is the start of tomorrow in the old zone.
+    //
+    // Rules have no time zone arithmetic, so they can't work out a zone's
+    // midnight and check `until` against it. They bound it three ways:
+    // - on a quarter hour of UTC: every zone's offset is a multiple of 15
+    //   minutes, so every real start of day is, and most made-up instants
+    //   are not;
+    // - at least 15 minutes after now: a hand-made write can't make the
+    //   change apply almost at once. The app does not offer a change in the
+    //   last minutes before the old zone's midnight for this reason;
+    // - at most 26 hours ahead (a day is 25 hours when clocks go back).
+    // What is left is accepted (TECH-STACK 8.1): a hand-made write can still
+    // pick a quarter hour sooner than the real midnight, never under 15
+    // minutes away, and only once per change interval.
+    function isNextZoneHistory(next, previous, oldZone) {
+      return next is list
+        && next.size() == previous.size() + 1
+        && next.size() <= 400
+        // A range needs at least one element, so an empty history is its own case.
+        && (previous.size() == 0 || next[0:previous.size()] == previous)
+        && next[previous.size()] is map
+        && next[previous.size()].keys().hasOnly(['zone', 'until'])
+        && next[previous.size()].zone == oldZone
+        && next[previous.size()].until is int
+        && next[previous.size()].until % 900000 == 0
+        && next[previous.size()].until >= request.time.toMillis() + 900000
+        && next[previous.size()].until <= request.time.toMillis() + 93600000;
+    }
+
+    // A time zone change (PRD 9.15): a valid zone, stamped with the server's
+    // time, and only when the change interval has passed since the last one.
+    // The first change of an account is allowed at once; the zone recorded at
+    // sign-in is not a change. This is the enforcement PRD 9.15 means by "on
+    // Google's servers, not only in the app".
+    function zoneChanged() {
+      return request.resource.data.timeZone != resource.data.timeZone
+        && isZoneName(request.resource.data.timeZone)
+        && request.resource.data.get('timeZoneChangedAt', null) == request.time
+        && (
+          resource.data.get('timeZoneChangedAt', null) == null
+          || resource.data.timeZoneChangedAt.toMillis()
+            + timeZoneChangeDays() * 86400000 <= request.time.toMillis()
+        )
+        && isNextZoneHistory(
+          request.resource.data.get('zoneHistory', []),
+          resource.data.get('zoneHistory', []),
+          resource.data.timeZone
+        );
+    }
+
+    // A routine's session setup (PRD 9.11): an on-screen routine has a mode,
+    // an offline one never does, and every text is the same shape the app's
+    // Zod schema writes (TECH-STACK 6).
+    function isRoutineSetup(data) {
+      return (
+          data.where == 'on-screen'
+          && (data.mode == 'relaxed' || data.mode == 'focused' || data.mode == 'locked-in')
+        )
+        || (data.where == 'offline' && data.mode == null);
+    }
+
+    // The schedule as stored (PRD 9.11, TECH-STACK 8): an RFC 5545 rule, the
+    // first day and time, and the recorded IANA zone. The values are kept to
+    // the shapes `rrule` and `@date-fns/tz` can read, so one bad document
+    // can't fail every list.
+    function isStoredSchedule(schedule) {
+      return schedule is map
+        && schedule.keys().hasOnly(['rule', 'start', 'time', 'timeZone'])
+        && isText(schedule.rule, 512)
+        && schedule.rule.matches(
+          '^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;(INTERVAL|COUNT|UNTIL|BYDAY)=[+0-9A-Z,-]+)*$'
+        )
+        && schedule.start is string
+        && schedule.start.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && schedule.time is string
+        && schedule.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && isText(schedule.timeZone, 64)
+        && schedule.timeZone.matches('^[A-Za-z][A-Za-z0-9_+./-]*$');
+    }
+
+    // A skip or a miss only means something for a routine that still exists
+    // and is live. A deleted routine stops counting from its soft delete
+    // (PRD 9.11), so its misses are logged before the delete lands.
+    function isLiveRoutine(userId, routineId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/routines/$(routineId))
+        && get(/databases/$(database)/documents/users/$(userId)/routines/$(routineId))
+          .data.deletedAt == null;
+    }
+
+    // The occurrence already in its join window when the routine was edited
+    // keeps the old setup (PRD 9.11), so its session fields are copied here.
+    function isPinnedOccurrence(pinned) {
+      return pinned is map
+        && pinned.keys().hasOnly([
+          'occurrenceId', 'start', 'name', 'goal', 'where', 'mode',
+          'minutes', 'keyNames'
+        ])
+        && isText(pinned.occurrenceId, 128)
+        && pinned.start is int
+        && pinned.start >= 0
+        && isProfileText(pinned.name, 40)
+        && isProfileText(pinned.goal, 2000)
+        && isRoutineSetup(pinned)
+        && pinned.minutes is int
+        && pinned.minutes >= 1
+        && pinned.minutes <= 1440
+        && isShortTextList(pinned.keyNames, 40, 5);
+    }
+
+    // A routine document is closed: id, setup, schedule, the three server
+    // times and the pinned occurrence. A deleted routine is kept (soft
+    // delete) so its past activity and sessions stay readable.
+    function isRoutineDocument(data) {
+      return data.keys().hasOnly([
+          'id', 'name', 'goal', 'where', 'mode', 'minutes', 'keyNames',
+          'schedule', 'createdAt', 'updatedAt', 'deletedAt', 'pinned'
+        ])
+        && data.keys().hasAll(['createdAt', 'updatedAt', 'deletedAt', 'pinned'])
+        && isText(data.id, 128)
+        && isProfileText(data.name, 40)
+        && isProfileText(data.goal, 2000)
+        && isRoutineSetup(data)
+        && data.minutes is int
+        && data.minutes >= 1
+        && data.minutes <= 1440
+        && isShortTextList(data.keyNames, 40, 5)
+        && isStoredSchedule(data.schedule)
+        && data.createdAt is timestamp
+        && (data.updatedAt == null || data.updatedAt is timestamp)
+        && (data.deletedAt == null || data.deletedAt is timestamp)
+        && (data.pinned == null || isPinnedOccurrence(data.pinned));
+    }
+
+    // ------------------------------------------------------------------
+    // The activity log (PRD 9.12, TECH-STACK 8.2). One closed shape per kind;
+    // entries are append-only and `at` must be exactly the server's time.
+    // ------------------------------------------------------------------
+
+    function tierRank(tier) {
+      return tier == 'diamond' ? 4
+        : tier == 'gold' ? 3
+        : tier == 'silver' ? 2
+        : tier == 'bronze' ? 1
+        : 0;
+    }
+
+    function isTier(value) {
+      return value == 'bronze' || value == 'silver'
+        || value == 'gold' || value == 'diamond';
+    }
+
+    // The award catalog (PRD Appendix B, src/lib/progress/catalog.ts). The
+    // rules cannot re-run the engine, but they can refuse an id or a tier the
+    // product does not have. Keep in step with the catalog; the progress
+    // rules tests pin the ids and thresholds.
+    function isTieredAward(awardId) {
+      return awardId == 'anchored' || awardId == 'deep-water'
+        || awardId == 'buddy-noticed' || awardId == 'double-shift'
+        || awardId == 'on-a-roll' || awardId == 'show-up'
+        || awardId == 'weekend-warrior' || awardId == 'right-on-time'
+        || awardId == 'never-miss' || awardId == 'routine-builder'
+        || awardId == 'locked-in' || awardId == 'unbroken'
+        || awardId == 'back-on-track' || awardId == 'second-wind'
+        || awardId == 'hands-on' || awardId == 'badge-collector';
+    }
+
+    function isKnownAwardId(awardId) {
+      return isTieredAward(awardId)
+        || awardId == 'first-anchor' || awardId == 'meet-buddy'
+        || awardId == 'game-plan' || awardId == 'screen-time'
+        || awardId == 'off-the-grid' || awardId == 'creature-of-habit'
+        || awardId == 'safe-harbour' || awardId == 'try-them-all'
+        || awardId == 'early-bird' || awardId == 'night-owl'
+        || awardId == 'long-haul' || awardId == 'marathon';
+    }
+
+    // The progress a tier needs, from the same catalog. One-off awards have
+    // no tiers and never reach this function.
+    function tierFloor(awardId, tier) {
+      return (awardId == 'anchored' || awardId == 'deep-water')
+          ? (tier == 'bronze' ? 5 : tier == 'silver' ? 25 : tier == 'gold' ? 100 : 500)
+        : awardId == 'buddy-noticed'
+          ? (tier == 'bronze' ? 10 : tier == 'silver' ? 50 : tier == 'gold' ? 200 : 500)
+        : awardId == 'double-shift'
+          ? (tier == 'bronze' ? 2 : tier == 'silver' ? 3 : tier == 'gold' ? 4 : 5)
+        : awardId == 'on-a-roll'
+          ? (tier == 'bronze' ? 3 : tier == 'silver' ? 7 : tier == 'gold' ? 30 : 100)
+        : awardId == 'show-up'
+          ? (tier == 'bronze' ? 10 : tier == 'silver' ? 50 : tier == 'gold' ? 150 : 365)
+        : awardId == 'weekend-warrior'
+          ? (tier == 'bronze' ? 1 : tier == 'silver' ? 4 : tier == 'gold' ? 12 : 26)
+        : awardId == 'right-on-time' || awardId == 'locked-in'
+            || awardId == 'back-on-track' || awardId == 'hands-on'
+          ? (tier == 'bronze' ? 5 : tier == 'silver' ? 25 : tier == 'gold' ? 100 : 250)
+        : awardId == 'never-miss'
+          ? (tier == 'bronze' ? 5 : tier == 'silver' ? 10 : tier == 'gold' ? 25 : 50)
+        : awardId == 'routine-builder'
+          ? (tier == 'bronze' ? 2 : tier == 'silver' ? 3 : tier == 'gold' ? 5 : 8)
+        : awardId == 'unbroken' || awardId == 'second-wind'
+          ? (tier == 'bronze' ? 1 : tier == 'silver' ? 10 : tier == 'gold' ? 50 : 100)
+        : (tier == 'bronze' ? 5 : tier == 'silver' ? 15 : tier == 'gold' ? 25 : 27);
+    }
+
+    function isAwardTierPossible(awardId, tier, progress) {
+      return tier == null
+        || (isTieredAward(awardId) && progress >= tierFloor(awardId, tier));
+    }
+
+    // An award entry is earned once, or upgraded when the tier goes up. A
+    // one-off award never has a tier; a tiered one always names one.
+    function isAwardTierShape(awardId, tier) {
+      return isTieredAward(awardId) ? isTier(tier) : tier == null;
+    }
+
+    function isPlaceMode(place, mode) {
+      return (
+        (place == 'on-screen'
+          && (mode == 'relaxed' || mode == 'focused' || mode == 'locked-in'))
+        || (place == 'offline' && mode == null)
+      );
+    }
+
+    function isCount(value) {
+      return value is int && value >= 0 && value <= 100000;
+    }
+
+    // Each kind keeps its own closed key set. Grouping the four session kinds
+    // into one branch (and the five routine kinds into another) keeps the
+    // expression count well under the 1,000-per-request limit while still
+    // rejecting a field from another kind.
+    // A session entry may only describe a session record that exists, is
+    // finished and carries the same outcome. The save happens before the log
+    // entry, so the real writer always satisfies this; a hand-written entry
+    // for a session that never happened is refused. A user can still forge
+    // the session record itself if they want to cheat themselves.
+    function finishedSessionMatches(userId, sessionId, outcome) {
+      return exists(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        )
+        && get(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        ).data.status == 'finished'
+        && get(
+          /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)
+        ).data.outcome == outcome;
+    }
+
+    function isSessionActivity(userId, data) {
+      return data.keys().hasOnly([
+          'kind', 'at', 'sessionId', 'outcome', 'place', 'mode', 'minutes',
+          'completionSource', 'verdict', 'planGiven', 'offTaskNudges',
+          'idleNudges', 'extensionsCount', 'startedAt', 'issue', 'routineId',
+          'routineOccurrenceId'
+        ])
+        && (
+          data.kind == 'session-completed'
+          || data.kind == 'session-not-completed'
+          || data.kind == 'session-interrupted'
+          || data.kind == 'session-technical-issue'
+        )
+        && (
+          (data.kind == 'session-completed' && data.outcome == 'completed')
+          || (data.kind == 'session-not-completed' && data.outcome == 'not-completed')
+          || (data.kind == 'session-interrupted' && data.outcome == 'interrupted')
+          || (data.kind == 'session-technical-issue' && data.outcome == 'technical-issue')
+        )
+        && isSessionId(data.sessionId)
+        && finishedSessionMatches(userId, data.sessionId, data.outcome)
+        && isPlaceMode(data.place, data.mode)
+        && data.minutes is int
+        && data.minutes >= 0
+        && data.minutes <= 1440
+        && (
+          data.completionSource == null
+          || data.completionSource == 'buddy'
+          || data.completionSource == 'user'
+        )
+        && isVerdict(data.verdict)
+        && data.planGiven is bool
+        && isCount(data.offTaskNudges)
+        && isCount(data.idleNudges)
+        && data.extensionsCount is int
+        && data.extensionsCount >= 0
+        && data.extensionsCount <= 47
+        && data.startedAt is int
+        && data.startedAt >= 0
+        && isOptionalText(data.issue, 500)
+        && (data.routineId == null || isSessionId(data.routineId))
+        && (
+          data.routineOccurrenceId == null
+          || isSessionId(data.routineOccurrenceId)
+        );
+    }
+
+    function isExtensionActivity(data) {
+      return data.keys().hasOnly(['kind', 'at', 'sessionId', 'minutes'])
+        && data.kind == 'session-extended'
+        && isSessionId(data.sessionId)
+        && data.minutes is int
+        && data.minutes >= 1
+        && data.minutes <= 60;
+    }
+
+    // Missed and skipped entries carry the occurrence and name a live
+    // routine; a skip must come before its start and a miss only after its
+    // join window. The routine's own created/changed/deleted entries leave
+    // the occurrence null.
+    function isRoutineActivity(userId, data) {
+      return data.keys().hasOnly([
+          'kind', 'at', 'routineId', 'routineName', 'occurrenceId',
+          'occurrenceAt'
+        ])
+        && data.keys().hasAll(['occurrenceId', 'occurrenceAt'])
+        && (
+          data.kind == 'routine-missed'
+          || data.kind == 'routine-skipped'
+          || data.kind == 'routine-created'
+          || data.kind == 'routine-changed'
+          || data.kind == 'routine-deleted'
+        )
+        && isText(data.routineId, 128)
+        && isProfileText(data.routineName, 40)
+        && (data.occurrenceId == null || isText(data.occurrenceId, 128))
+        && (
+          data.occurrenceAt == null
+          || (data.occurrenceAt is int && data.occurrenceAt >= 0)
+        )
+        && (
+          (
+            (data.kind == 'routine-skipped' || data.kind == 'routine-missed')
+            && data.occurrenceId != null
+            && data.occurrenceAt != null
+            && isLiveRoutine(userId, data.routineId)
+          )
+          || (
+            data.kind != 'routine-skipped'
+            && data.kind != 'routine-missed'
+            && data.occurrenceId == null
+            && data.occurrenceAt == null
+          )
+        )
+        && (
+          data.kind != 'routine-skipped'
+          || data.occurrenceAt > request.time.toMillis()
+        )
+        && (
+          data.kind != 'routine-missed'
+          || data.occurrenceAt + routineJoinWindowMs() <= request.time.toMillis()
+        );
+    }
+
+    function isAwardActivity(data) {
+      return data.keys().hasOnly(['kind', 'at', 'awardId', 'tier', 'change'])
+        && data.kind == 'award'
+        && isKnownAwardId(data.awardId)
+        && isAwardTierShape(data.awardId, data.tier)
+        && (
+          data.change == 'earned'
+          || (isTieredAward(data.awardId) && data.change == 'upgraded')
+        );
+    }
+
+    // Every kind is closed above; only the time is checked here, so one
+    // function and one match keep the activity log in a single place.
+    function isActivityEntry(userId, data) {
+      return data.at == request.time
+        && (
+          isSessionActivity(userId, data)
+          || isExtensionActivity(data)
+          || isRoutineActivity(userId, data)
+          || isAwardActivity(data)
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // Award records (PRD 9.14, TECH-STACK 8.2). A record never moves down,
+    // never loses its first earned time, and can only become unseen again
+    // when its tier actually goes up.
+    // ------------------------------------------------------------------
+
+    // `claimedBy` and `claimedAt` are the celebration's claim: the one tab
+    // that is showing an unseen award holds it for a short while, so a second
+    // tab or device does not celebrate it too (TECH-STACK 8.2). Both are set
+    // together, the time is always the server's, and a record is created
+    // without them.
+    function isAwardDoc(awardId, data) {
+      return data.id is string
+        && data.id == awardId
+        && isKnownAwardId(awardId)
+        && data.keys().hasOnly([
+          'id', 'tier', 'progress', 'earnedAt', 'seenAt', 'claimedBy', 'claimedAt'
+        ])
+        && ('claimedBy' in data) == ('claimedAt' in data)
+        && (
+          !('claimedBy' in data)
+          || (
+            data.claimedBy is string
+            && data.claimedBy.size() >= 8
+            && data.claimedBy.size() <= 64
+            && data.claimedAt is timestamp
+          )
+        )
+        && isAwardTierPossible(awardId, data.tier, data.progress)
+        && data.progress is int
+        && data.progress >= 0
+        && data.progress <= 1000000
+        && (data.earnedAt == null || data.earnedAt is timestamp)
+        && (data.seenAt == null || data.seenAt is timestamp);
+    }
+
+    function isValidNewAward(awardId, data) {
+      return isAwardDoc(awardId, data)
+        && !('claimedBy' in data)
+        && (data.earnedAt == null || data.earnedAt == request.time)
+        && (data.tier == null || data.earnedAt == request.time)
+        && data.seenAt == null;
+    }
+
+    function isValidAwardUpdate(awardId, data, previous) {
+      return isAwardDoc(awardId, data)
+        && data.id == previous.id
+        // The claim stays as it was, or is taken now: only an earned award
+        // can be claimed, and never with a time the device chose.
+        && (
+          (
+            data.get('claimedBy', null) == previous.get('claimedBy', null)
+            && data.get('claimedAt', null) == previous.get('claimedAt', null)
+          )
+          || (data.earnedAt != null && data.get('claimedAt', null) == request.time)
+        )
+        && tierRank(data.tier) >= tierRank(previous.tier)
+        && data.progress >= previous.progress
+        && (
+          data.earnedAt == previous.earnedAt
+          || (previous.earnedAt == null && data.earnedAt == request.time)
+        )
+        && (
+          data.seenAt == previous.seenAt
+          || (previous.seenAt == null && data.seenAt == request.time)
+          || (
+            data.seenAt == null
+            && tierRank(data.tier) > tierRank(previous.tier)
+          )
+        )
+        // A tier always has a moment it was earned, and a first earn is
+        // unseen so it can be celebrated on the dashboard.
+        && (data.tier == null || data.earnedAt != null)
+        && (
+          tierRank(data.tier) == tierRank(previous.tier)
+          || data.earnedAt != null
+        )
+        && (
+          previous.earnedAt != null
+          || data.earnedAt == null
+          || data.seenAt == null
+        );
+    }
+
+    // The user's own record (PRD 9.2): created once at first sign-in, whether
+    // guest or Google, with the IANA time zone and a server timestamp.
+    // Creating it by hand is not allowed: only these two fields, a non-empty
+    // zone, and a time that is exactly request.time (TECH-STACK 8.1). It can
+    // only be deleted after the account has been marked for deletion, because
+    // without the record the rules would no longer let the remaining records
+    // be deleted.
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow delete: if isOwner(userId)
+        && resource.data.get('deletingAt', null) != null;
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['timeZone', 'createdAt'])
+        && request.resource.data.timeZone is string
+        && request.resource.data.timeZone.size() > 0
+        && request.resource.data.createdAt == request.time;
+      // The owner may update the record, but not rewrite when it was created,
+      // and only write a valid Buddy profile and valid settings (PRD 9.15).
+      // The recorded time zone changes only through `zoneChanged()`: at most
+      // once per change interval, stamped with the server's time, with the
+      // old zone added to the history so past days are never recalculated.
+      // `deletingAt` is the one marker the account deletion writes first
+      // (PRD 9.2): it must be the server's time, and once set it can never be
+      // removed or followed by another ordinary update, so the marker cannot
+      // be used to clear history and then keep the account.
+      allow update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'timeZone', 'createdAt', 'buddy', 'deletingAt', 'settings',
+          'timeZoneChangedAt', 'zoneHistory'
+        ])
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.timeZone is string
+        && request.resource.data.timeZone.size() > 0
+        && (zoneKept() || zoneChanged())
+        && (!('buddy' in request.resource.data) || isValidBuddy(request.resource.data.buddy))
+        && (
+          !('settings' in request.resource.data)
+          || isValidSettings(request.resource.data.settings)
+        )
+        && (
+          request.resource.data.get('deletingAt', null) == request.time
+          || (
+            resource.data.get('deletingAt', null) == null
+            && request.resource.data.get('deletingAt', null) == null
+          )
+        );
+    }
+
+    // One claim of the one-session slot (PRD 9.7). The start transaction
+    // creates or refreshes it, every heartbeat refreshes it, and finishing
+    // deletes it. A different session may only take it over once the stored
+    // heartbeat is stale, so two tabs cannot both claim a live slot.
+    match /users/{userId}/sessionState/current {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && !isDeleting(userId)
+        && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
+        && isSessionId(request.resource.data.sessionId)
+        && request.resource.data.heartbeatAt == request.time
+        && claimsActiveRecord(userId, request.resource.data.sessionId);
+      allow update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
+        && isSessionId(request.resource.data.sessionId)
+        && request.resource.data.heartbeatAt == request.time
+        && (
+          request.resource.data.sessionId == resource.data.sessionId
+          || isStale(resource.data.heartbeatAt)
+        )
+        && claimsActiveRecord(userId, request.resource.data.sessionId);
+      // Finishing (or settling a stale record) releases the slot in the same
+      // transaction that finishes the record, so `getAfter` sees it. A slot
+      // whose own heartbeat went stale may also be dropped. A live slot for a
+      // live record cannot be deleted, so it cannot be stolen by deleting it.
+      allow delete: if isOwner(userId)
+        && (
+          isDeleting(userId)
+          || (
+            existsAfter(
+              /databases/$(database)/documents/users/$(userId)/sessions/$(resource.data.sessionId)
+            )
+            && getAfter(
+              /databases/$(database)/documents/users/$(userId)/sessions/$(resource.data.sessionId)
+            ).data.status == 'finished'
+          )
+          || isStale(resource.data.heartbeatAt)
+        );
+    }
+
+    // One record per session (PRD 9.7). The start document holds only the
+    // setup; finishing adds the outcome. The key set is closed, so the
+    // activity log, the plan, the answer to "What got in the way?" and any
+    // screenshot path are rejected by the rules. Every stored time must be
+    // exactly request.time (TECH-STACK 8.1).
+    match /users/{userId}/sessions/{sessionId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && !isDeleting(userId)
+        && isStartRecord(request.resource.data)
+        && request.resource.data.id == sessionId
+        && claimsSlot(userId, sessionId);
+      allow update: if isOwner(userId)
+        && (isHeartbeatUpdate(userId) || isFinishUpdate() || isStaleInterrupt());
+      allow delete: if isOwner(userId) && isDeleting(userId);
+    }
+
+    // Routines (PRD 9.11). Creating stamps createdAt; an edit stamps updatedAt
+    // and may pin the occurrence already in its join window; deleting is a
+    // soft delete that stamps deletedAt, so nothing is ever removed. The three
+    // other updates are separate so clearing an expired pin or soft-deleting
+    // does not move updatedAt, which would drop the occurrences the routine
+    // already had (PRD 9.11: edits apply from the next occurrence).
+    match /users/{userId}/routines/{routineId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && !isDeleting(userId)
+        && isRoutineDocument(request.resource.data)
+        && request.resource.data.id == routineId
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == null
+        && request.resource.data.deletedAt == null
+        && request.resource.data.pinned == null;
+      allow update: if isOwner(userId)
+        && isRoutineDocument(request.resource.data)
+        && request.resource.data.id == routineId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          (
+            resource.data.deletedAt == null
+            && request.resource.data.deletedAt == null
+            && request.resource.data.updatedAt == request.time
+            && request.resource.data.updatedAt != resource.data.updatedAt
+          )
+          || (
+            resource.data.deletedAt == null
+            && request.resource.data.deletedAt == request.time
+            && request.resource.data.updatedAt == resource.data.updatedAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt'])
+          )
+          || (
+            resource.data.pinned != null
+            && request.resource.data.pinned == null
+            && request.resource.data.updatedAt == resource.data.updatedAt
+            && request.resource.data.deletedAt == resource.data.deletedAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned'])
+          )
+        );
+      allow delete: if isOwner(userId) && isDeleting(userId);
+    }
+
+    // The activity log (PRD 9.12). Entries are permanent: create only, and
+    // every time must be exactly the server's. There is no update and no
+    // normal delete, so the log cannot be cleared; deleting the account is
+    // the only way to remove it, which keeps streaks and awards honest.
+    // Sessions, extensions, awards and the five routine kinds all pass
+    // through one rule.
+    match /users/{userId}/activity/{entryId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && !isDeleting(userId)
+        && isActivityEntry(userId, request.resource.data);
+      allow update: if false;
+      allow delete: if isOwner(userId) && isDeleting(userId);
+    }
+
+    // Award records (PRD 9.14). They only move forward: a tier or a progress
+    // value can never go down, the first earned time stays, and a record only
+    // becomes unseen again when its tier goes up, so an upgrade is celebrated
+    // once. Deleting is the only way to lose an award, and only the account
+    // deletion does it.
+    match /users/{userId}/awards/{awardId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && !isDeleting(userId)
+        && isValidNewAward(awardId, request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidAwardUpdate(awardId, request.resource.data, resource.data);
+      allow delete: if isOwner(userId) && isDeleting(userId);
+    }
+
+    // When the app last looked for missed occurrences (PRD 9.11). Only the
+    // server's time is kept, so being away cannot be faked into a shorter gap.
+    // A write after the account is marked for deletion is refused: this stamp
+    // is the likeliest late write, and it must not leave a document behind.
+    match /users/{userId}/routineState/main {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && !isDeleting(userId)
+        && request.resource.data.keys().hasOnly(['lastVisitAt'])
+        && request.resource.data.lastVisitAt == request.time;
+      allow delete: if isOwner(userId) && isDeleting(userId);
+    }
+
+    // Everything under the user record lives in one or more subcollections.
+    // The first path segment is required, so this rule never overlaps with
+    // the profile record above (a recursive wildcard alone also matches the
+    // record itself, which would bypass its stricter create and update rules).
+    // Sessions, the slot, routines, the activity log, awards and the routine
+    // state have their own matches above; letting this rule cover them would
+    // make their closed key sets and time checks moot.
+    match /users/{userId}/{document}/{rest=**} {
+      allow read, write: if isOwner(userId)
+        && document != 'sessions'
+        && document != 'sessionState'
+        && document != 'routines'
+        && document != 'activity'
+        && document != 'routineState'
+        && document != 'awards';
     }
   }
 }

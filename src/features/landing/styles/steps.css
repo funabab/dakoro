@@ -1,0 +1,99 @@
+@layer components {
+  /* ---------- Steps ---------- */
+
+  /*
+   * Both layouts ship in the same prerendered HTML and CSS alone picks
+   * the visible one, so hydration never swaps layouts (round 2, CLS).
+   * Below 1024px — or under reduced motion at any width — the steps
+   * stack and each scene rests at its end state; only the desktop
+   * layout pins. The reduce block comes last so it wins at >= 1024px.
+   */
+  .steps-layout-stacked {
+    display: block;
+  }
+
+  .steps-layout-desktop {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .steps-layout-desktop {
+      display: block;
+    }
+
+    .steps-layout-stacked {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .steps-layout-desktop {
+      display: none;
+    }
+
+    .steps-layout-stacked {
+      display: block;
+    }
+  }
+
+  .steps-stage {
+    position: relative;
+  }
+
+  @media (min-width: 1024px) {
+    /*
+    /*
+     * ~300vh per step (round 2, item 5): each text/UI state holds for
+     * roughly 35–50vh of scroll at a normal scroll speed before the next
+     * change, with dwell plateaus at every state anchor (see dwellProgress
+     * in Steps.tsx) plus holds at both ends of every step.
+     */
+    .steps-track {
+      height: 900svh;
+    }
+
+    .steps-stage {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      min-height: 720px;
+      display: flex;
+      align-items: center;
+    }
+  }
+
+  .scene-art {
+    -webkit-mask-image: radial-gradient(closest-side, black 62%, transparent);
+    mask-image: radial-gradient(closest-side, black 62%, transparent);
+  }
+
+  .caret {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    margin-left: 1px;
+    vertical-align: -0.15em;
+    background: var(--accent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .caret {
+      animation: caret-blink 1s steps(1) infinite;
+    }
+  }
+
+  @keyframes caret-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  /* A pretend browser window for step 2 (decorative frame, not a control). */
+  .mock-browser {
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-lg);
+    background: var(--surface);
+    box-shadow: var(--print-card-shadow);
+    overflow: hidden;
+  }
+}

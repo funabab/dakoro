@@ -1,0 +1,163 @@
+/* Buddy's face: avatar, time ring and one status badge. */
+@layer components {
+  .buddy-face {
+    --face-px: var(--face-resize, var(--face));
+    --badge-px: calc(var(--badge) * var(--face-scale, 1));
+    position: relative;
+    flex: none;
+    width: var(--face-px);
+    height: var(--face-px);
+  }
+
+  .buddy-face__ring {
+    --progress-circle-stroke: var(--accent);
+    --progress-circle-track-stroke: var(--surface-tertiary);
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+
+  .buddy-face__ring .progress-circle__track {
+    width: 100%;
+    height: 100%;
+  }
+
+  .buddy-face__ring .progress-circle__fill-circle {
+    stroke-linecap: round;
+  }
+
+  /* Before the timer starts the ring is whole but quiet. */
+  .buddy-face[data-clock="ready"] .buddy-face__ring,
+  .buddy-face[data-clock="stopped"] .buddy-face__ring {
+    --progress-circle-stroke: var(--border);
+  }
+
+  .buddy-face[data-status="done"] .buddy-face__ring {
+    --progress-circle-stroke: var(--success);
+  }
+
+  .buddy-face[data-status="issue"] .buddy-face__ring {
+    --progress-circle-stroke: var(--warning);
+  }
+
+  .buddy-face__avatar {
+    position: absolute;
+    inset: 9%;
+    display: block;
+  }
+
+  .buddy-face__avatar .avatar.buddy-avatar,
+  .buddy-portrait .avatar.buddy-avatar {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Buddy with no ring: under the awards. */
+  .buddy-portrait {
+    display: block;
+    flex: none;
+    width: var(--face);
+    height: var(--face);
+  }
+
+  /* Eri, the default avatar: the head for the mood on a round plate. */
+  .buddy-face__eri {
+    display: grid;
+    place-items: end center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-pill);
+    background: var(--accent-soft);
+  }
+
+  .buddy-face__eri img {
+    width: 100%;
+    height: auto;
+    translate: 0 9%;
+  }
+
+  /* An issue greys a picked character; Eri has an "oops" head for it. */
+  .buddy-face[data-status="issue"] .buddy-face__avatar:has(.avatar) {
+    filter: grayscale(0.85);
+    opacity: 0.6;
+  }
+
+  .buddy-face__badge {
+    position: absolute;
+    right: -3%;
+    bottom: -3%;
+    display: grid;
+    place-items: center;
+    width: var(--badge-px);
+    height: var(--badge-px);
+    border: 2px solid var(--print-ink);
+    border-radius: var(--radius-control-pill);
+    background: var(--background);
+    opacity: 0;
+    scale: 0.6;
+  }
+
+  /* Outside the ring, low on the right: it touches the ring, not the avatar. */
+  .buddy-face[data-badge="beside"] .buddy-face__badge {
+    right: calc(var(--badge-px) * -0.74);
+    bottom: -2%;
+  }
+
+  .buddy-face__badge[data-shown] {
+    opacity: 1;
+    scale: 1;
+  }
+
+  .buddy-face__badge-in {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+  }
+
+  .buddy-face__badge-in img {
+    width: 82%;
+    height: auto;
+  }
+
+  .buddy-face__badge-in svg {
+    width: 60%;
+    height: auto;
+  }
+
+  .buddy-face[data-status="issue"] .buddy-face__badge {
+    background: var(--warning-soft);
+    color: var(--warning-soft-foreground);
+  }
+
+  .buddy-face[data-status="done"] .buddy-face__badge {
+    background: var(--success);
+    color: var(--success-foreground);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .buddy-face__badge {
+      transition:
+        opacity 160ms ease-out,
+        scale 260ms var(--app-spring);
+    }
+
+    .buddy-face__badge-in {
+      animation: buddy-badge-pop 340ms var(--app-spring) both;
+    }
+
+    .buddy-face__avatar {
+      transition:
+        filter 200ms ease-out,
+        opacity 200ms ease-out;
+    }
+  }
+
+  @keyframes buddy-badge-pop {
+    from {
+      scale: 0.5;
+    }
+  }
+}

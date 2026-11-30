@@ -1,0 +1,19 @@
+{
+  "background_color": "#faf0e6",
+  "description": "Dakoro is a focus buddy in your browser. Buddy keeps you company while you work.",
+  "display": "standalone",
+  "icons": [
+    { "sizes": "192x192", "src": "/app-icon-192.png", "type": "image/png" },
+    { "sizes": "512x512", "src": "/app-icon-512.png", "type": "image/png" },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/app-icon-maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "name": "Dakoro",
+  "short_name": "Dakoro",
+  "start_url": "/",
+  "theme_color": "#faf0e6"
+}
