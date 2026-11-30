@@ -139,3 +139,24 @@ function BuddyPicture({ look, mood, size }: { look: BuddyLook; mood: EriMood; si
     </picture>
   );
 }
+
+/**
+ * Buddy without the ring or the badge, for moments that are about the
+ * user and not the time: Buddy cheering under new awards (owner, round 5:
+ * the user's own Buddy, Eri only when they kept the default).
+ */
+export function BuddyPortrait({
+  look = { kind: "eri" },
+  mood = "cheer",
+  size,
+}: {
+  look?: BuddyLook;
+  mood?: EriMood;
+  size: number;
+}) {
+  return (
+    <span className="buddy-portrait" style={{ "--face": `${size}px` } as CSSProperties}>
+      <BuddyPicture look={look} mood={mood} size={size} />
+    </span>
+  );
+}

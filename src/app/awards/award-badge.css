@@ -1,0 +1,11 @@
+/* The wrapper the award moment and dashboard cards position and rotate.
+   The medallion, rim and ribbon are part of the approved badge images. */
+@layer components {
+  .award-badge {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: var(--award);
+    height: var(--award);
+  }
+}

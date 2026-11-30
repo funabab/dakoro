@@ -225,6 +225,8 @@ export interface SessionContext {
   completionSource: CompletionSource | null;
   whatGotInTheWay: string | null;
   encouragement: string | null;
+  /** Buddy's congratulations, kept for the end message (PRD 9.7). */
+  congratulation: string | null;
   extensionMaxMinutes: number;
   extensionDefaultMinutes: number;
   canExtend: boolean;

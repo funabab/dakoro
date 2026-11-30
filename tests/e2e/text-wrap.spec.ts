@@ -91,7 +91,7 @@ for (const viewport of [
     await expectNoOrphans(page, "landing");
 
     // The empty routines page and its one line.
-    await page.goto("/app?fakeChecks=all-ok&fakeSession=default");
+    await page.goto("/app?fakeChecks=all-ok&fakeSession=done");
     await page.getByRole("button", { name: "Continue as guest" }).click();
     await expect(page.locator("#buddy-title")).toBeVisible();
     await expectNoOrphans(page, "Buddy setup");
@@ -153,9 +153,14 @@ for (const viewport of [
     await expectNoOrphans(page, "session nudge");
     await page.evaluate(() => window.__sessionFake?.emitFrame("on-task"));
     await page.evaluate(() => window.__sessionFake?.emitShareStopped());
-    await expect(page.getByText("This session is saved.")).toBeVisible();
+    await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
     await expectNoOrphans(page, "session ended");
-    await page.getByRole("button", { name: "Back to dashboard" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(
+      page.getByText("This session is saved in this browser only. Sign in to keep it."),
+    ).toBeVisible();
+    await expectNoOrphans(page, "session guest");
+    await page.getByRole("button", { name: "Not now" }).click();
     await expect(page.locator("#dash-title")).toBeVisible();
 
     // The speech step's title and line.

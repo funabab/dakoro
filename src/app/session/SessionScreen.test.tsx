@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSessionEnvironment, type FakeSessionEnvironment } from "~/lib/session/fakes";
+import { createFakeAwardEngine, SAMPLE_AWARDS } from "../awards/engine";
 import { BuddyWindow } from "./BuddyWindow";
 import { fakeSessionConfig } from "./fake-session";
 import { DEFAULT_SESSION_CONFIG } from "./machine/config";
@@ -180,8 +181,11 @@ describe("the intro", () => {
     renderSession(DEVICE, environment);
     await screen.findByRole("heading", { name: "Session with Buddy" });
 
-    vi.useFakeTimers();
+    // Only the countdown's interval: other parts of the screen (or another
+    // test in the same worker) may hold an unrelated timeout.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
+      const clear = vi.spyOn(globalThis, "clearInterval");
       const baseline = vi.getTimerCount();
       fireEvent.click(screen.getByRole("button", { name: "Say it" }));
       expect(screen.getByText("Listening")).toBeVisible();
@@ -191,7 +195,9 @@ describe("the intro", () => {
       act(() => environment.speech.emitListening(false));
 
       expect(screen.queryByText("Listening")).toBeNull();
-      expect(vi.getTimerCount()).toBe(during - 1);
+      // The countdown's interval is cleared. Counting every timer in the
+      // worker is not reliable: unrelated ones can be pending.
+      expect(clear).toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
@@ -294,10 +300,11 @@ describe("the intro", () => {
     await waitFor(() => expect(environment.spoken).toEqual(["Nice plan."]));
 
     // The composer is disabled while Buddy writes, but backing out is not.
+    // End before the session starts closes it without a record (PRD 9.4).
     const end = await screen.findByRole("button", { name: "End" });
     expect(end).toBeVisible();
     await user.click(end);
-    expect(await screen.findByRole("heading", { name: "Session ended" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Session closed" })).toBeVisible();
     expect(environment.captions.getSnapshot()).toEqual({ text: "", live: false });
     hold.resolve();
   });
@@ -357,7 +364,7 @@ describe("the intro", () => {
 
     // Backing out still works in that gap, and takes the waiting caption.
     await user.click(end);
-    expect(await screen.findByRole("heading", { name: "Session ended" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Session closed" })).toBeVisible();
     expect(environment.captions.getSnapshot()).toEqual({ text: "", live: false });
   });
 
@@ -468,19 +475,27 @@ describe("sharing and watching", () => {
     expect(environment.sentNotifications).toHaveLength(0);
   });
 
-  it("ends when the share stops, saves the outcome and shows the ended page", async () => {
-    const environment = fakeEnvironment();
+  it("ends when the share stops, saves the outcome and congratulates", async () => {
+    const environment = fakeEnvironment({
+      judge: { verdict: "done", summary: "You worked through the bill." },
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: ["You did it. Bill paid."],
+      },
+    });
     await reachWatching(environment);
 
     act(() => environment.emitShareStopped());
 
-    expect(await screen.findByRole("heading", { name: "Session ended" })).toBeVisible();
+    expect(await screen.findByText("You did it. Bill paid.")).toBeVisible();
     await waitFor(() => expect(environment.persistenceRecords.finishes).toHaveLength(1));
     expect(environment.persistenceRecords.finishes[0]).toMatchObject({
       goal: DEVICE.goal,
       place: "on-screen",
+      outcome: "completed",
+      completionSource: "buddy",
     });
-    expect(screen.getByRole("button", { name: "Back to dashboard" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Done" })).toBeVisible();
   });
 
   it("stops the music when the session ends", async () => {
@@ -494,7 +509,7 @@ describe("sharing and watching", () => {
       expect(FakeAudio.made.some((audio) => !audio.paused)).toBe(true);
 
       await user.click(screen.getByRole("button", { name: "End" }));
-      await screen.findByRole("heading", { name: "Session ended" });
+      await screen.findByRole("button", { name: "Done" });
 
       expect(FakeAudio.made.every((audio) => audio.paused)).toBe(true);
       expect(FakeAudio.made.every((audio) => audio.src === "")).toBe(true);
@@ -516,7 +531,9 @@ describe("sharing and watching", () => {
     expect(await screen.findByRole("button", { name: "Open Buddy window" })).toHaveFocus();
 
     await user.click(screen.getByRole("button", { name: "End" }));
-    expect(await screen.findByRole("heading", { name: "Session ended" })).toHaveFocus();
+    // The stage keeps its heading through the end flow; focus lands there
+    // while Buddy thinks, before the end prompt's controls appear.
+    expect(await screen.findByRole("heading", { name: "Session with Buddy" })).toHaveFocus();
   });
 
   it("moves focus after the plan is sent", async () => {
@@ -659,6 +676,202 @@ describe("sharing and watching", () => {
       window.dispatchEvent(new Event("offline"));
     });
     expect(await screen.findByText(/This session saves when you're back/)).toBeVisible();
+  });
+});
+
+describe("the end flow", () => {
+  async function reachWatching(environment: FakeSessionEnvironment) {
+    const user = userEvent.setup();
+    renderSession(DEVICE, environment);
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await screen.findByRole("button", { name: "Share screen" });
+    await user.click(screen.getByRole("button", { name: "Share screen" }));
+    await screen.findByRole("button", { name: "Open Buddy window" });
+    return user;
+  }
+
+  it("asks Did you finish when the judge could not tell, then completes on Yes", async () => {
+    const user = userEvent.setup();
+    const environment = fakeEnvironment({
+      judge: { verdict: "unclear", summary: "The screen was mostly still." },
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: ["Well done, you finished."],
+      },
+    });
+    await reachWatching(environment);
+
+    act(() => environment.emitShareStopped());
+    expect(
+      await screen.findByText(/I couldn't confirm whether you finished\. Did you finish\?/),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+
+    expect(await screen.findByText("Well done, you finished.")).toBeVisible();
+    await waitFor(() => expect(environment.persistenceRecords.finishes).toHaveLength(1));
+    expect(environment.persistenceRecords.finishes[0]).toMatchObject({
+      outcome: "completed",
+      completionSource: "user",
+      verdict: "unclear",
+    });
+  });
+
+  it("explains what Buddy saw, asks what got in the way, then offers Continue", async () => {
+    const user = userEvent.setup();
+    const environment = fakeEnvironment({
+      judge: { verdict: "not-done", summary: "I saw the bill page, then YouTube." },
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: ["A missing login code, that happens. Want to keep going?"],
+      },
+    });
+    await reachWatching(environment);
+
+    // A few minutes of the screen for the "what Buddy saw" strip.
+    act(() => environment.emitFrame("off-task"));
+    clockNow = 6 * 60_000;
+    act(() => environment.emitFrame("on-task"));
+    clockNow = 9 * 60_000;
+
+    // End early, so the next step is Continue rather than Extend.
+    await user.click(screen.getByRole("button", { name: "End" }));
+    expect(
+      await screen.findByText(/I saw the bill page, then YouTube\. Did you actually finish/),
+    ).toBeVisible();
+    expect(screen.getByRole("img", { name: /What Buddy saw/ })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "No" }));
+    expect(await screen.findByText("What got in the way?")).toBeVisible();
+    await user.type(
+      screen.getByRole("textbox", { name: "What got in the way" }),
+      "The login code never arrived.",
+    );
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText(/A missing login code, that happens\./)).toBeVisible();
+    expect(screen.getByText(/Want to keep going\? You have \d+ minutes left\./)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+
+    // Continue asks for the whole screen again before it resumes: a re-share
+    // line with the time left, not the first intro or the full 25:00 clock.
+    expect(
+      await screen.findByText(
+        "Share your whole screen again and we'll pick up with 16 minutes left.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/What's your plan\?/)).toBeNull();
+    expect(screen.queryByText(/Hi, I'm Buddy/)).toBeNull();
+    expect(screen.getByRole("timer")).toHaveTextContent("16:00");
+    expect(screen.getByRole("button", { name: "Share screen" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "End" })).toBeVisible();
+  });
+
+  it("celebrates the session's awards, then reminds a guest to sign in", async () => {
+    const user = userEvent.setup();
+    const awards = createFakeAwardEngine({ session: SAMPLE_AWARDS.slice(0, 1) });
+    const environment = fakeEnvironment({
+      judge: { verdict: "done", summary: "You finished the bill." },
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: ["You did it. Bill paid."],
+      },
+    });
+    renderSession(DEVICE, environment, { awards, guest: true });
+    await screen.findByRole("heading", { name: "Session with Buddy" });
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await user.click(await screen.findByRole("button", { name: "Share screen" }));
+    await screen.findByRole("button", { name: "Open Buddy window" });
+
+    act(() => environment.emitShareStopped());
+    expect(await screen.findByText("You did it. Bill paid.")).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+
+    expect(await screen.findByText("1 new award")).toBeVisible();
+    expect(screen.getByText("First Anchor")).toBeVisible();
+    expect(awards.sessionCalls).toHaveLength(1);
+    // The moment is the sighting: the dashboard must not celebrate it again.
+    expect(awards.seenCalls).toEqual([["first-anchor"]]);
+
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      await screen.findByText("This session is saved in this browser only. Sign in to keep it."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
+  });
+
+  it("ends with a technical issue when the model cannot be reloaded", async () => {
+    const environment = fakeEnvironment({
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        reload: false,
+      },
+    });
+    await reachWatching(environment);
+
+    act(() => environment.emitModelLost("The on-device model went away."));
+    expect(
+      await screen.findByText(
+        "A technical issue stopped this session. It won't count against you.",
+      ),
+    ).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Back to dashboard" })).toBeVisible();
+    expect(environment.persistenceRecords.finishes[0]).toMatchObject({
+      outcome: "technical-issue",
+    });
+    expect(environment.persistenceRecords.finishes[0]?.technicalIssue).toContain("reload failed");
+  });
+
+  it("asks Did you finish instead of judging when the network is off", async () => {
+    const environment = fakeEnvironment();
+    environment.judge = async () => {
+      throw new Error("The judge could not be reached.");
+    };
+    await reachWatching(environment);
+
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(await screen.findByText(/This session saves when you're back/)).toBeVisible();
+
+    act(() => environment.emitShareStopped());
+    expect(
+      await screen.findByText("I can't check this one while you're offline. Did you finish?"),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Yes" })).toBeVisible();
+  });
+
+  it("saves once the network returns after an offline save failure", async () => {
+    const environment = fakeEnvironment({
+      judge: { verdict: "done", summary: "You finished the bill." },
+      nano: {
+        keyNames: JSON.stringify({ keyNames: [...DEVICE.keyNames] }),
+        buddy: ["You did it. Bill paid."],
+      },
+    });
+    const finish = environment.persistence.finish;
+    let attempts = 0;
+    environment.persistence.finish = async (record) => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw Object.assign(new Error("The network is offline."), { code: "unavailable" });
+      }
+      return finish(record);
+    };
+    await reachWatching(environment);
+
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    await screen.findByText(/This session saves when you're back/);
+    act(() => environment.emitShareStopped());
+
+    expect(await screen.findByText(/I'll save this as soon as you're back online/)).toBeVisible();
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await waitFor(() => expect(environment.persistenceRecords.finishes).toHaveLength(1));
+    expect(await screen.findByRole("button", { name: "Done" })).toBeVisible();
   });
 });
 

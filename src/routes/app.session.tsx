@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useAuth } from "../app/auth/AuthProvider";
 import { buddyAvatarFromProfile } from "../app/buddy/avatar";
 import { useAppGate } from "../app/gate/AppGate";
 import { fakeSessionScenarioFromSearch } from "../app/session/fake-session";
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/app/session")({
  */
 function SessionRoute() {
   const gate = useAppGate();
+  const auth = useAuth();
   const [handoff] = useState(readSessionHandoff);
   const [scenario] = useState(() =>
     __E2E_FAKES__ ? fakeSessionScenarioFromSearch(window.location.search) : null,
@@ -30,6 +32,7 @@ function SessionRoute() {
   return (
     <SessionScreen
       buddy={gate.buddy ? buddyAvatarFromProfile(gate.buddy.avatar) : undefined}
+      guest={auth.state === "guest"}
       handoff={handoff}
       scenario={scenario}
     />

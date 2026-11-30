@@ -7,8 +7,11 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode } from "react";
+import { GoogleG } from "../../auth/GoogleG";
 import { InfoTip, type InfoTipContent } from "../../InfoTip";
-import { SESSION_TIPS } from "../tips";
+import { SoonTooltip } from "../../SoonTooltip";
+import { continueTip, SESSION_TIPS } from "../tips";
+import type { SessionSetup } from "../types";
 
 /**
  * A row of buttons for one moment. The first is the main one. An info tip
@@ -120,13 +123,77 @@ export function EndAction({ onEnd }: { onEnd?: () => void }) {
   );
 }
 
-/** One way forward: after an error or the end placeholder. */
+/** "Did you finish?" and "Did I get it wrong?" */
+export function YesNoActions({ onYes, onNo }: { onYes?: () => void; onNo?: () => void }) {
+  return (
+    <ActionRow>
+      <Button onPress={onYes} size="lg" variant="primary">
+        Yes
+      </Button>
+      <Button onPress={onNo} size="lg" variant="secondary">
+        No
+      </Button>
+    </ActionRow>
+  );
+}
+
+/** Ended early and not completed: resume the time that was left, or end. */
+export function ContinueActions({
+  minutesLeft,
+  where = "device",
+  onContinue,
+  onEnd,
+}: {
+  minutesLeft: number;
+  /** An on-screen session shares the screen again before it resumes. */
+  where?: SessionSetup["where"];
+  onContinue?: () => void;
+  onEnd?: () => void;
+}) {
+  return (
+    <ActionRow about="Continue and End" tip={continueTip(where)}>
+      <Button onPress={onContinue} size="lg" variant="primary">
+        Continue
+        <span className="ses-actions__detail">{minutesLeft} min</span>
+      </Button>
+      <Button onPress={onEnd} size="lg" variant="secondary">
+        End
+      </Button>
+    </ActionRow>
+  );
+}
+
+/** One way forward: after a completion, an error or the awards. */
 export function NextAction({ label, onPress }: { label: string; onPress?: () => void }) {
   return (
     <ActionRow>
       <Button onPress={onPress} size="lg" variant="primary">
         {label}
         <HugeiconsIcon icon={ArrowRight02Icon} size={20} strokeWidth={2} />
+      </Button>
+    </ActionRow>
+  );
+}
+
+/**
+ * The guest reminder after a session (PRD 9.2, 9.7). Signing a guest in
+ * would link their data to Google, and that flow is not built yet, so the
+ * action is disabled with the same "Coming soon" tooltip as the sidebar's
+ * guest button. Not now still goes back to the dashboard.
+ */
+export function GuestActions({ onLater }: { onLater?: () => void }) {
+  return (
+    <ActionRow>
+      <SoonTooltip label="Sign in with Google" placement="top">
+        <Button isDisabled size="lg" variant="primary">
+          <span className="si-g-plate">
+            <GoogleG />
+          </span>
+          Sign in with Google
+        </Button>
+      </SoonTooltip>
+      <Button onPress={onLater} size="lg" variant="ghost">
+        Not now
       </Button>
     </ActionRow>
   );

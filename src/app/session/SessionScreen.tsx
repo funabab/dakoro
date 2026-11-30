@@ -17,19 +17,29 @@ import type { CaptionSnapshot } from "~/lib/session/captions";
 import { createSessionDeps, type SessionEnvironment } from "~/lib/session/create-session-deps";
 import { createFirestoreSessionStore } from "~/lib/session/firestore-sessions";
 import type { SpeechSession } from "~/lib/session/speech";
-import { createWorkerClock } from "~/lib/session/worker-clock";
+import { createPageClock, createWorkerClock } from "~/lib/session/worker-clock";
+import type { EarnedAward } from "../awards/AwardBadge";
+import {
+  type AwardEngine,
+  createDefaultAwardEngine,
+  createFakeAwardEngine,
+} from "../awards/engine";
 import { useModelStatus } from "../model-status";
 import type { SessionHandoff } from "../session-setup/handoff";
 import { useOnline } from "../shell/useOnline";
 import { BuddyWindow, ISSUE_TEXT, NUDGE_TEXT } from "./BuddyWindow";
 import {
   buddyIntro,
+  CANCELLED_LINE,
+  continueShareLine,
   GETTING_READY_LINE,
   READY_FOR_START_LINE,
   SHARE_CANCELLED_LINE,
   SHARE_LOADING_LINE,
   WRONG_SURFACE_LINE,
 } from "./copy";
+import { type EndPhase, EndScreen } from "./EndScreen";
+import type { EndStep } from "./end";
 import {
   createFakeSessionBridge,
   createFakeSessionRun,
@@ -102,6 +112,17 @@ function phaseOf(snapshot: SnapshotShape): Phase {
   return "unknown";
 }
 
+/** Where the end flow is, for the one screen that shows it (PRD 9.7). */
+function endPhaseOf(snapshot: SnapshotShape): EndPhase {
+  if (snapshot.matches("phases.lifecycle.ending.settle")) return "settle";
+  if (snapshot.matches("phases.lifecycle.ending.judging")) return "judging";
+  if (snapshot.matches("phases.lifecycle.ending.awaiting")) return "awaiting";
+  if (snapshot.matches("phases.lifecycle.ending.encouraging")) return "encouraging";
+  if (snapshot.matches("phases.lifecycle.ending.congratulating")) return "congratulating";
+  if (snapshot.matches("saving")) return "saving";
+  return "finished";
+}
+
 /** True while the timed session runs and the clock must tick. */
 function ticking(phase: Phase) {
   return phase === "watching" || phase === "issue" || phase === "offline-watching";
@@ -160,6 +181,15 @@ function clockFor(snapshot: SnapshotShape, setup: SessionSetup, now: number): Se
       totalSeconds,
       leftSeconds: Math.max(0, (snapshot.context.remainingMs - elapsed) / 1000),
       state: "running",
+    };
+  }
+  // Continue resumes the time that was left, so the re-share step shows it
+  // rather than the full duration the clock would show for a fresh start.
+  if (phase === "share-continue") {
+    return {
+      totalSeconds,
+      leftSeconds: Math.max(0, snapshot.context.remainingMs / 1000),
+      state: "ready",
     };
   }
   if (phase === "ending" || phase === "saving" || phase === "finished") {
@@ -321,6 +351,10 @@ export interface SessionScreenProps {
   notifyOff?: boolean;
   /** Test seam: force the mic off or on instead of reading the device flag. */
   voiceAvailable?: boolean;
+  /** The account is a guest: after the end message, remind them to sign in. */
+  guest?: boolean;
+  /** Test seam: the awards engine; #16 replaces its default. */
+  awards?: AwardEngine;
 }
 
 interface ScreenRun {
@@ -330,6 +364,7 @@ interface ScreenRun {
   settings: SessionSettings;
   input: SessionInput;
   fake: ReturnType<typeof createFakeSessionRun> | null;
+  awardEngine: AwardEngine;
   /** An injected environment: its speech adapter already knows its pack. */
   external: boolean;
   quality: { current: SpeechQuality | undefined };
@@ -395,6 +430,9 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
       },
     },
     fake,
+    awardEngine:
+      props.awards ??
+      (fake ? createFakeAwardEngine({ session: fake.awards }) : createDefaultAwardEngine()),
     external: props.createEnvironment !== undefined,
     quality,
     voiceInputOff,
@@ -424,6 +462,8 @@ function SessionRunner({
   modelLoading: forceLoading,
   notifyOff,
   voiceAvailable,
+  guest = false,
+  awards: awardsProp,
 }: SessionScreenProps & { handoff: SessionHandoff }) {
   const navigate = useNavigate();
   const setup = handoff.setup;
@@ -441,6 +481,8 @@ function SessionRunner({
         modelLoading: forceLoading,
         notifyOff,
         voiceAvailable,
+        guest,
+        awards: awardsProp,
       },
       handoff,
     ),
@@ -448,8 +490,9 @@ function SessionRunner({
   // Every XState delay (time up, idle, heartbeat, end prompts, timeouts) runs
   // on the Worker clock, so Chrome's hidden-tab throttling cannot stretch it
   // (TECH-STACK 5.1, 7.3). The clock falls back to page timers where Workers
-  // are unavailable.
-  const [sessionClock] = useState(() => createWorkerClock());
+  // are unavailable. A fake scenario runs on page timers instead: it is a
+  // test or demo, and Playwright's installed clock cannot drive a Worker.
+  const [sessionClock] = useState(() => (run.fake ? createPageClock() : createWorkerClock()));
   const [actor] = useState(() =>
     createActor(createSessionMachine(run.environment), {
       clock: sessionClock,
@@ -465,6 +508,8 @@ function SessionRunner({
     () => actor.getSnapshot(),
   ) as SnapshotShape;
   const phase = phaseOf(snapshot);
+  const endPhase = endPhaseOf(snapshot);
+  const context = snapshot.context;
   const now = useNow(ticking(phase), run.environment.now);
   const clock = clockFor(snapshot, setup, now);
   const status = statusFor(snapshot);
@@ -478,7 +523,10 @@ function SessionRunner({
   const [voiceReady, setVoiceReady] = useState(
     run.fake || run.external ? !run.voiceInputOff : false,
   );
-  const [saveEndingSent, setSaveEndingSent] = useState(false);
+  const [endStep, setEndStep] = useState<EndStep>("message");
+  const [earned, setEarned] = useState<readonly EarnedAward[] | null>(null);
+  const [awardsLoading, setAwardsLoading] = useState(false);
+  const evaluated = useRef<string | null>(null);
   // A record exists from the claim until the save settles. The blocked
   // navigation waits for the end to be recorded before it goes through.
   const recordActive =
@@ -587,13 +635,51 @@ function SessionRunner({
     return () => document.removeEventListener("visibilitychange", onChange);
   }, [actor]);
 
-  // 5b owns the end flow. Until it lands, the minimal ended page saves the
-  // outcome the machine already knows and nothing else.
+  // PRD 9.7: awards earned during the session are celebrated after Buddy's
+  // end message. The progress engine (#16) is asked only once the record is
+  // saved, and only for an outcome that can earn an award. It logs the
+  // session's activity and writes what it earned in the same call.
   useEffect(() => {
-    if (phase !== "ending" || saveEndingSent) return;
-    setSaveEndingSent(true);
-    actor.send({ type: "END" });
-  }, [actor, phase, saveEndingSent]);
+    if (phase !== "finished" || !context.sessionId) return;
+    if (context.outcome !== "completed" && context.outcome !== "not-completed") return;
+    if (evaluated.current === context.sessionId) return;
+    evaluated.current = context.sessionId;
+    setAwardsLoading(true);
+    run.awardEngine.session(context.sessionId).then(
+      (list) => {
+        setEarned(list);
+        setAwardsLoading(false);
+      },
+      () => {
+        setEarned([]);
+        setAwardsLoading(false);
+      },
+    );
+  }, [phase, context.sessionId, context.outcome, run.awardEngine]);
+
+  // Once the awards moment is on screen the celebration is the user's
+  // sighting of them: mark them seen so the dashboard does not celebrate
+  // the same awards again (the card, carousel and a second confetti burst).
+  // Achievements' "New" chips come from the ids just celebrated, not from
+  // `seenAt`, so nothing is lost for that page.
+  const awardsSeen = useRef(false);
+  useEffect(() => {
+    if (endStep !== "awards" || earned === null || earned.length === 0) return;
+    if (awardsSeen.current) return;
+    awardsSeen.current = true;
+    run.awardEngine.markSeen(earned.map((award) => award.id)).catch((error: unknown) => {
+      console.error("Dakoro couldn't mark the awards as celebrated.", error);
+    });
+  }, [endStep, earned, run.awardEngine]);
+
+  const voice = useVoiceTurn(run.environment.speech, run.config.spokenReplyLimitSeconds, (text) => {
+    const current = actor.getSnapshot().context;
+    if (current.question === "what-got-in-the-way") {
+      actor.send({ type: "WHAT_GOT_IN_THE_WAY", answer: text });
+    } else {
+      actor.send({ type: "SUBMIT_PLAN", plan: text });
+    }
+  });
 
   // The user confirmed leaving. A claim in flight has no End handler yet, so
   // end as soon as the timed states are reached; ending and saving already
@@ -634,10 +720,6 @@ function SessionRunner({
     if (!leaveConfirmed) focusAfterPhase(phase);
   }, [blocker.status, leaveConfirmed, phase]);
 
-  const voice = useVoiceTurn(run.environment.speech, run.config.spokenReplyLimitSeconds, (text) =>
-    actor.send({ type: "SUBMIT_PLAN", plan: text }),
-  );
-
   const send = (event: SessionEvent) => {
     // End and Skip stop the reply and the voice at the click, not when the
     // screen finally unmounts (PRD 9.9).
@@ -657,7 +739,6 @@ function SessionRunner({
       onKeepGoing={() => blocker.status === "blocked" && blocker.reset()}
     />
   );
-  const context = snapshot.context;
   const goal = context.goal || setup.goal;
   const keyNames = context.keyNames.length > 0 ? context.keyNames : setup.keyNames;
   const nudge = phase === "watching" || phase === "issue" ? context.watch.nudge : null;
@@ -686,6 +767,14 @@ function SessionRunner({
     phase === "starting";
   if (phase === "intro" && modelLoading) {
     // The loading state replaces the conversation until Buddy can answer.
+  } else if (phase === "share-continue") {
+    // Continue asks for the screen again; it is not a second intro, and
+    // Buddy says how much time is being picked back up (PRD 9.7).
+    turns.push({
+      id: "share-continue",
+      who: "buddy",
+      text: continueShareLine(Math.max(1, Math.ceil(context.remainingMs / 60_000))),
+    });
   } else if (inIntroOrShare) {
     turns.push(introTurn);
     if (replyTurn) turns.push(replyTurn);
@@ -856,13 +945,55 @@ function SessionRunner({
   }
 
   if (phase === "ending" || phase === "saving" || phase === "finished") {
+    const back = () => void navigate({ to: "/app/dashboard", search: true });
+    if (phase === "finished" && context.outcome === "cancelled") {
+      return (
+        <SessionNotice
+          action={<BackToDashboard onNavigate={navigate} />}
+          pose="wave"
+          title="Session closed"
+        >
+          {CANCELLED_LINE}
+        </SessionNotice>
+      );
+    }
+    const hasAwards = earned !== null && earned.length > 0;
+    const finish = () => {
+      if (hasAwards) setEndStep("awards");
+      else if (guest) setEndStep("guest");
+      else back();
+    };
+    const afterAwards = () => {
+      if (guest) setEndStep("guest");
+      else back();
+    };
     return (
       <>
-        <EndedNotice
+        <EndScreen
+          awards={earned ?? []}
+          awardsLoading={awardsLoading}
+          caption={liveReply ?? undefined}
+          clock={clock}
           context={context}
-          onBack={() => void navigate({ to: "/app/dashboard", search: true })}
-          onRetry={() => send({ type: "RETRY_SAVE" })}
-          phase={phase}
+          look={buddy}
+          onAwardsContinue={afterAwards}
+          onBack={back}
+          onContinue={() => send({ type: "CONTINUE" })}
+          onDidFinish={(finished) => send({ type: "DID_FINISH", finished })}
+          onDone={finish}
+          onEnd={() => send({ type: "END" })}
+          onExtend={(minutes) => send({ type: "EXTEND", minutes })}
+          onFinishedAnyway={(finishedAnyway) => send({ type: "FINISHED_ANYWAY", finishedAnyway })}
+          onGuestLater={back}
+          onRetrySave={() => send({ type: "RETRY_SAVE" })}
+          onWhatGotInTheWay={(answer) => send({ type: "WHAT_GOT_IN_THE_WAY", answer })}
+          online={online}
+          phase={endPhase}
+          setup={setup}
+          step={endStep}
+          title={title}
+          voice={voice}
+          voiceReady={voiceReady}
         />
         {leaveDialog}
       </>
@@ -979,55 +1110,6 @@ function NoSession() {
       title="No session to show"
     >
       Start a session from the dashboard and it will open here.
-    </SessionNotice>
-  );
-}
-
-function EndedNotice({
-  context,
-  phase,
-  onBack,
-  onRetry,
-}: {
-  context: SessionContext;
-  phase: "ending" | "saving" | "finished";
-  onBack: () => void;
-  onRetry: () => void;
-}) {
-  const failed = context.saveError !== null;
-  const saving = phase !== "finished" && !failed;
-  return (
-    <SessionNotice
-      action={
-        failed ? (
-          <>
-            <Button onPress={onRetry} variant="primary">
-              Try saving again
-            </Button>
-            <Button onPress={onBack} variant="secondary">
-              Back to dashboard
-            </Button>
-          </>
-        ) : phase === "finished" ? (
-          <Button onPress={onBack} variant="primary">
-            Back to dashboard
-          </Button>
-        ) : undefined
-      }
-      pose="cheer"
-      title="Session ended"
-    >
-      {failed ? (
-        "This session couldn't be saved yet."
-      ) : saving ? (
-        <>
-          <Spinner color="current" size="sm" /> <span>Saving this session…</span>
-        </>
-      ) : context.outcome === "cancelled" ? (
-        "Nothing was recorded."
-      ) : (
-        "This session is saved."
-      )}
     </SessionNotice>
   );
 }

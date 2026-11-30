@@ -160,14 +160,16 @@ export interface FakeJudge extends JudgeAdapter {
 }
 
 export function createFakeJudge(
-  result: JudgeResult = { verdict: "done", summary: "Looks finished." },
+  result: JudgeResult | readonly JudgeResult[] = { verdict: "done", summary: "Looks finished." },
 ): FakeJudge {
   const inputs: JudgeInput[] = [];
+  const queue = Array.isArray(result) ? [...result] : [result];
+  const fallback = queue[queue.length - 1] ?? { verdict: "done", summary: "Looks finished." };
   return {
     inputs,
     async judge(input) {
       inputs.push(input);
-      return result;
+      return takeValue(queue, fallback);
     },
   };
 }
@@ -643,7 +645,8 @@ export function createFakeTrustedClock(options: FakeTrustedClockOptions = {}): F
 }
 
 export interface FakeSessionOptions {
-  judge?: JudgeResult;
+  /** One result, or a list consumed per judge call; the last one repeats. */
+  judge?: JudgeResult | readonly JudgeResult[];
   nano?: FakeNanoOptions;
   share?: ShareStartResult;
   now?: () => number;

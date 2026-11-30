@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { type AwardEngine, createDefaultAwardEngine } from "../awards/engine";
 import { type DashboardSnapshot, EMPTY_SNAPSHOT, loadDashboard } from "./data";
+
+/** One stable default engine, so the effect never re-runs on a new object. */
+const DEFAULT_AWARDS = createDefaultAwardEngine();
 
 interface DashboardState {
   uid: string | null;
@@ -16,7 +20,11 @@ interface DashboardState {
  * shows its empty states rather than a dead page, and never the previous
  * account's or day's numbers. A late answer for those is dropped.
  */
-export function useDashboardData(uid: string | null, today: string) {
+export function useDashboardData(
+  uid: string | null,
+  today: string,
+  awards: AwardEngine = DEFAULT_AWARDS,
+) {
   const [state, setState] = useState<DashboardState>({
     uid,
     today,
@@ -29,7 +37,7 @@ export function useDashboardData(uid: string | null, today: string) {
       return;
     }
     let live = true;
-    loadDashboard(uid, today).then(
+    loadDashboard(uid, today, awards).then(
       (snapshot) => {
         if (live) setState({ uid, today, snapshot });
       },
@@ -41,7 +49,7 @@ export function useDashboardData(uid: string | null, today: string) {
     return () => {
       live = false;
     };
-  }, [uid, today]);
+  }, [uid, today, awards]);
 
   // A state from another account or day is loading: never show its numbers.
   const fresh = state.uid === uid && state.today === today;

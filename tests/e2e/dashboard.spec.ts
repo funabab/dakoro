@@ -67,7 +67,7 @@ for (const viewport of [
     // passes to the share screen on Skip, where End is always offered.
     await page.getByRole("button", { name: "Skip" }).click();
     await page.getByRole("button", { name: "End" }).click();
-    await expect(page.getByRole("heading", { name: "Session ended" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Session closed" })).toBeVisible();
     await expect(page.getByText("Nothing was recorded.")).toBeVisible();
     await page.getByRole("button", { name: "Back to dashboard" }).click();
     await expect(page).toHaveURL(/\/app\/dashboard/);
@@ -192,4 +192,69 @@ test("@dashboard the first visit asks for notifications once", async ({ page }) 
   // Give a late ask time to happen before proving there was none.
   await page.waitForTimeout(500);
   expect(await asks()).toBe(1);
+});
+
+test("@dashboard the award card dismisses without covering the page", async ({ page }) => {
+  // Short enough that the dashboard scrolls, as it will with real data.
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await signInAndFinishBuddySetup(page, "&fakeAwards=many");
+
+  const card = page.getByRole("status", { name: "New awards" });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("3 new awards")).toBeVisible();
+
+  // Scrolled to the bottom, the reserved space keeps the last rows above the
+  // fixed card; nothing hides behind it, including a routine's Join button.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect
+    .poll(async () => {
+      const pair = await page.locator(".dash__pair").boundingBox();
+      const box = await card.boundingBox();
+      return pair && box ? pair.y + pair.height <= box.y : false;
+    })
+    .toBe(true);
+
+  // The card is above the bottom edge and leaves the composer's Start button
+  // and the routine Join buttons clickable.
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(
+    page.getByRole("textbox", { name: "What are you trying to get done?" }),
+  ).toBeFocused();
+});
+
+test("@dashboard See opens one carousel, and Done lands on Achievements", async ({ page }) => {
+  await signInAndFinishBuddySetup(page, "&fakeAwards=many");
+
+  await page.getByRole("button", { name: "See the new awards" }).click();
+  const dialog = page.getByRole("dialog", { name: "New awards" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("First Anchor")).toBeVisible();
+  await expect(dialog.getByText("1 of 3")).toBeVisible();
+
+  // Closing without Done keeps them unseen, so the card comes back.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("status", { name: "New awards" })).toBeVisible();
+  await page.getByRole("button", { name: "See the new awards" }).click();
+  await expect(dialog).toBeVisible();
+
+  // The dialog section takes focus on open, so the arrows work at once.
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog.getByText("Game Plan")).toBeVisible();
+  await expect(dialog.getByText("2 of 3")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(dialog.getByText("1 of 3")).toBeVisible();
+  await expect(page.locator("canvas.award-confetti")).toHaveCount(1);
+
+  await dialog.getByRole("button", { name: /Next/ }).click();
+  await expect(dialog.getByText("Game Plan")).toBeVisible();
+  await expect(dialog.getByText("2 of 3")).toBeVisible();
+  await dialog.getByRole("button", { name: /Next/ }).click();
+  await expect(dialog.getByText("Screen Time, Well Spent")).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  // Done is the sighting; Achievements gets the ids to mark "New".
+  await expect(page).toHaveURL(/\/app\/achievements/);
+  expect(new URL(page.url()).searchParams.get("fresh")).toBe("first-anchor,game-plan,screen-time");
 });
