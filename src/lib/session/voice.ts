@@ -22,6 +22,8 @@ export interface VoiceModelLike {
   /** The voices the model can speak with. */
   readonly voices?: readonly string[];
   synth(text: string, options?: { voice?: string }): Promise<Float32Array>;
+  /** Registers another voice from its file's bytes; `PhononTTS` has it. */
+  addVoice?(name: string, source: ArrayBuffer): Promise<void>;
   dispose(): void;
 }
 
@@ -177,8 +179,14 @@ export function createSessionVoice(options: SessionVoiceOptions = {}): SessionVo
     // A name the model doesn't have (a stale setting) falls back to the
     // model's default instead of failing every line.
     const voice = wanted && tts.voices?.includes(wanted) ? wanted : undefined;
-    const samples = await tts.synth(text, voice ? { voice } : undefined);
-    return { samples, sampleRate: tts.sampleRate };
+    if (!voice) return { samples: await tts.synth(text), sampleRate: tts.sampleRate };
+    try {
+      return { samples: await tts.synth(text, { voice }), sampleRate: tts.sampleRate };
+    } catch {
+      // A chosen voice whose file can't be fetched (first use while offline)
+      // must not silence Buddy: the model's own voice speaks the line.
+      return { samples: await tts.synth(text), sampleRate: tts.sampleRate };
+    }
   }
 
   function stopCurrent(): void {

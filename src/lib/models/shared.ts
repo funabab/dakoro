@@ -1,5 +1,6 @@
 import { isVoiceModelReady } from "~/lib/device/voice";
 import { VOICE_LOAD_OPTIONS } from "~/lib/device/voice-options";
+import { type CatalogVoice, catalogVoiceUrl, VOICE_CATALOG } from "~/lib/models/voice-catalog";
 import { createNanoClient, type NanoClient } from "~/lib/session/nano";
 import type { VoiceModelLike } from "~/lib/session/voice";
 
@@ -38,7 +39,75 @@ export interface SharedVoiceModelOptions {
 
 async function loadPhonon(): Promise<VoiceModelLike> {
   const { PhononTTS } = await import("phonon-tts");
-  return PhononTTS.load({ ...VOICE_LOAD_OPTIONS });
+  return withVoiceCatalog(await PhononTTS.load({ ...VOICE_LOAD_OPTIONS }));
+}
+
+/** Where fetched catalog voices are kept, so each is downloaded once. */
+export const VOICE_FILES_CACHE = "dakoro-voices-v1";
+
+async function fetchVoiceFile(url: string): Promise<ArrayBuffer> {
+  const store = await globalThis.caches?.open(VOICE_FILES_CACHE).catch(() => undefined);
+  const kept = await store?.match(url).catch(() => undefined);
+  if (kept) return kept.arrayBuffer();
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`The voice file answered HTTP ${response.status}.`);
+  await store?.put(url, response.clone()).catch(() => undefined);
+  return response.arrayBuffer();
+}
+
+export interface VoiceCatalogOptions {
+  catalog?: readonly CatalogVoice[];
+  /** Defaults to a fetch that keeps the file in this browser's cache. */
+  fetchFile?: (url: string) => Promise<ArrayBuffer>;
+}
+
+/**
+ * The model with the whole voice catalog on offer (PRD 9.15). The model
+ * itself knows only the voices its repo ships, which is `default`; this names
+ * every catalog voice as well and registers one with the model the first
+ * time it is asked to speak, so choosing a voice never costs a download for
+ * the 36 others. A voice that fails to arrive fails that request only and is
+ * tried again the next time.
+ */
+export function withVoiceCatalog(
+  model: VoiceModelLike,
+  options: VoiceCatalogOptions = {},
+): VoiceModelLike {
+  const catalog = options.catalog ?? VOICE_CATALOG;
+  const fetchFile = options.fetchFile ?? fetchVoiceFile;
+  const byName = new Map(catalog.map((voice) => [voice.name, voice]));
+  const adding = new Map<string, Promise<void>>();
+
+  function ensure(name: string): Promise<void> {
+    const voice = byName.get(name);
+    if (!voice || model.voices?.includes(name) || !model.addVoice) return Promise.resolve();
+    let added = adding.get(name);
+    if (!added) {
+      added = fetchFile(catalogVoiceUrl(voice))
+        .then((bytes) => model.addVoice?.(name, bytes))
+        .catch((error: unknown) => {
+          adding.delete(name);
+          throw error;
+        });
+      adding.set(name, added);
+    }
+    return added;
+  }
+
+  return {
+    get sampleRate() {
+      return model.sampleRate;
+    },
+    get voices() {
+      const own = model.voices ?? [];
+      return [...own, ...catalog.map((voice) => voice.name).filter((name) => !own.includes(name))];
+    },
+    async synth(text, synthOptions) {
+      if (synthOptions?.voice) await ensure(synthOptions.voice);
+      return model.synth(text, synthOptions);
+    },
+    dispose: () => model.dispose(),
+  };
 }
 
 export class VoiceModelMissingError extends Error {
