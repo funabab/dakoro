@@ -187,7 +187,7 @@ export function Upcoming({
                       {item.start} – {item.end}
                     </b>
                   )}
-                  <i aria-hidden="true"> · </i>
+                  <i aria-hidden="true">{"\u00A0· "}</i>
                   {item.setup}
                 </span>
                 <strong>{item.name}</strong>

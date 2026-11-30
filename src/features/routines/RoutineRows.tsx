@@ -129,9 +129,9 @@ export function RoutineList({
           <p className="up-row__main">
             <span>
               <b>{row.due ? `Now · ${row.closesIn} min left` : row.nextText}</b>
-              <i aria-hidden="true"> · </i>
+              <i aria-hidden="true">{"\u00A0· "}</i>
               {row.repeatText}
-              <i aria-hidden="true"> · </i>
+              <i aria-hidden="true">{"\u00A0· "}</i>
               {row.setupText}
               <LastChip row={row} />
             </span>
