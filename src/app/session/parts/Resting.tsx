@@ -16,3 +16,13 @@ export function WatchingFor({ keyNames }: { keyNames: readonly string[] }) {
     </>
   );
 }
+
+/** The guest reminder after a session (PRD 9.2), with why signing in helps. */
+export function GuestNote() {
+  return (
+    <>
+      <span>This session is saved in this browser only. Sign in to keep it.</span>
+      <InfoTip content={SESSION_TIPS.guest} label="signing in" placement="right" />
+    </>
+  );
+}

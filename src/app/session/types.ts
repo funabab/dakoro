@@ -78,7 +78,8 @@ export type SessionViewProps = {
   loading?: boolean;
   /** The app has no connection (PRD 9.18): the frame says so. */
   offline?: boolean;
-  music: MusicState;
+  /** The music control, only while the session view offers it. */
+  music?: MusicState;
   onMusicChange?: (music: MusicState) => void;
 };
 

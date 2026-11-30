@@ -1,15 +1,13 @@
 import { Alert, Button } from "@heroui/react";
-import {
-  Activity01Icon,
-  ArrowRight01Icon,
-  Award01Icon,
-  CalendarCheckIn01Icon,
-} from "@hugeicons/core-free-icons";
+import { Activity01Icon, CalendarCheckIn01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import { Emoji } from "../../design-system/Emoji";
+import type { EarnedAward } from "../awards/AwardBadge";
+import { AwardCarousel } from "../awards/AwardCarousel";
+import { AwardMoment } from "../awards/AwardMoment";
 import { BuddyAvatar } from "../buddy/BuddyAvatar";
 import { InfoTip } from "../InfoTip";
 import { SetupComposer } from "../session-setup/SetupComposer";
@@ -50,6 +48,8 @@ export function Dashboard({
   onSeeActivity,
   onNewRoutine,
   onEnableNotifications,
+  onAwardsSeen,
+  onOpenAchievements,
 }: {
   data: DashboardData;
   /** Local hour, for the greeting. */
@@ -77,10 +77,71 @@ export function Dashboard({
   onNewRoutine?: () => void;
   /** Asks the browser for the Notifications permission (PRD 9.3). */
   onEnableNotifications?: () => void;
+  /** The card was dismissed or its carousel finished: these are seen now. */
+  onAwardsSeen?: (awards: readonly EarnedAward[]) => void;
+  /** Done in the carousel goes to Achievements, with the ids to mark "New". */
+  onOpenAchievements?: (awards: readonly EarnedAward[]) => void;
 }) {
   const ownRef = useRef<HTMLTextAreaElement>(null);
   const fieldRef = composerRef ?? ownRef;
   const [draft, setDraft] = useState<SetupDraft>({ goal: "", ...defaults });
+  const [awards, setAwards] = useState(data.awards);
+  const [dialogAwards, setDialogAwards] = useState<readonly EarnedAward[]>([]);
+  const [carouselOpen, setCarouselOpen] = useState(false);
+  // Done is the sighting; the close button or Escape must leave them unseen.
+  const finishedCarousel = useRef(false);
+  const focusSee = useRef(false);
+
+  // A new read for another day or account replaces the card.
+  useEffect(() => {
+    setAwards(data.awards);
+    if (data.awards.length === 0) setCarouselOpen(false);
+  }, [data.awards]);
+
+  // Closing without Done puts the card back and returns focus to its See
+  // button, so the keyboard is never left on nothing.
+  useEffect(() => {
+    if (!focusSee.current || awards.length === 0) return;
+    focusSee.current = false;
+    document.querySelector<HTMLElement>(".award-moment__see")?.focus();
+  }, [awards]);
+
+  function markSeen(list: readonly EarnedAward[]) {
+    onAwardsSeen?.(list);
+  }
+
+  function dismissAwards() {
+    if (awards.length === 0) return;
+    markSeen(awards);
+    setAwards([]);
+    fieldRef.current?.focus();
+  }
+
+  function seeAwards() {
+    if (awards.length === 0) return;
+    setDialogAwards(awards);
+    setAwards([]);
+    setCarouselOpen(true);
+  }
+
+  function finishAwards() {
+    finishedCarousel.current = true;
+    markSeen(dialogAwards);
+    setAwards([]);
+    onOpenAchievements?.(dialogAwards);
+  }
+
+  function carouselChanged(open: boolean) {
+    if (open) return;
+    setCarouselOpen(false);
+    if (finishedCarousel.current) {
+      finishedCarousel.current = false;
+      return;
+    }
+    // Closed without Done: nothing was marked seen, so the card returns.
+    focusSee.current = true;
+    setAwards(dialogAwards);
+  }
 
   function pick(session: RecentSession) {
     setDraft({
@@ -100,7 +161,11 @@ export function Dashboard({
   }
 
   return (
-    <section aria-labelledby="dash-title" className="dash">
+    <section
+      aria-labelledby="dash-title"
+      className="dash"
+      data-awards={awards.length > 0 || undefined}
+    >
       <div className="dash__top">
         <span className="dash__mark">
           <img alt="Dakoro" className="app-mark-light" height={32} src={lockupLight} width={125} />
@@ -127,21 +192,6 @@ export function Dashboard({
         </nav>
       </div>
 
-      {data.award ? (
-        <Alert className="dash__notice" status="warning">
-          <Alert.Indicator>
-            <HugeiconsIcon icon={Award01Icon} size={20} strokeWidth={1.9} />
-          </Alert.Indicator>
-          <Alert.Content>
-            <Alert.Title>{data.award.title}</Alert.Title>
-            <Alert.Description>{data.award.detail}</Alert.Description>
-          </Alert.Content>
-          <Button size="sm" variant="secondary">
-            See it
-            <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={2} />
-          </Button>
-        </Alert>
-      ) : null}
       {data.notifications === "granted" ? null : (
         <Alert className="dash__notice" status="accent">
           <Alert.Indicator />
@@ -223,6 +273,18 @@ export function Dashboard({
         />
         <ActivityCard activity={data.activity} onSeeAll={onSeeActivity} />
       </div>
+
+      {awards.length > 0 ? (
+        <AwardMoment awards={awards} onDismiss={dismissAwards} onSee={seeAwards} />
+      ) : null}
+      {carouselOpen ? (
+        <AwardCarousel
+          awards={dialogAwards}
+          isOpen
+          onDone={finishAwards}
+          onOpenChange={carouselChanged}
+        />
+      ) : null}
     </section>
   );
 }

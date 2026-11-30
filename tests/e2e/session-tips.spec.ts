@@ -138,7 +138,7 @@ for (const viewport of [
         page,
       }) => {
         const touch = viewport.width === 390;
-        await signIn(page, "default");
+        await signIn(page, "done");
         await startSession(page, {
           goal: "Pay the electricity bill and sort out the meter reading before Friday",
         });
@@ -217,11 +217,14 @@ for (const viewport of [
         );
         await expectTipsOnTop(page, "watching", touch);
 
-        // Stop sharing ends the session; the placeholder saves and goes back.
+        // Stop sharing runs the end flow: praise, save, then the guest reminder.
         await page.evaluate(() => window.__sessionFake?.emitShareStopped());
-        await expect(page.getByRole("heading", { name: "Session ended" })).toBeVisible();
-        await expect(page.getByText("This session is saved.")).toBeVisible();
-        await page.getByRole("button", { name: "Back to dashboard" }).click();
+        await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
+        await page.getByRole("button", { name: "Done" }).click();
+        await expect(
+          page.getByText("This session is saved in this browser only. Sign in to keep it."),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Not now" }).click();
         await expect(page.locator("#dash-title")).toBeVisible();
 
         // An offline session's facts: time and "Not watching", same alignment.
@@ -235,7 +238,7 @@ for (const viewport of [
         await page.getByRole("button", { name: "Start", exact: true }).click();
         await expect(page.getByRole("button", { name: "Open Buddy window" })).toBeVisible();
         await page.getByRole("button", { name: "End", exact: true }).click();
-        await expect(page.getByRole("heading", { name: "Session ended" })).toBeVisible();
+        await expect(page.getByText("Time's up. Did you finish?")).toBeVisible();
       });
     });
   }

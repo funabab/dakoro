@@ -169,6 +169,7 @@ function initialContext(input: SessionInput): SessionContext {
     completionSource: null,
     whatGotInTheWay: null,
     encouragement: null,
+    congratulation: null,
     extensionMaxMinutes: 0,
     extensionDefaultMinutes: 0,
     canExtend: false,
@@ -427,6 +428,7 @@ export function createSessionMachine(deps: SessionDeps) {
           completionSource: null,
           whatGotInTheWay: null,
           encouragement: null,
+          congratulation: null,
           canExtend: false,
           extensionMaxMinutes: 0,
           extensionDefaultMinutes: 0,
@@ -696,6 +698,9 @@ export function createSessionMachine(deps: SessionDeps) {
       recordEncouragement: assign(({ event }) => ({
         encouragement: outputOf<string>(event),
       })),
+      recordCongratulation: assign(({ event }) => ({
+        congratulation: outputOf<string>(event),
+      })),
       speakEncouragement: ({ context }) => {
         if (context.settings.speaksAloud && context.encouragement !== null) {
           deps.voice.speak(context.encouragement);
@@ -710,7 +715,7 @@ export function createSessionMachine(deps: SessionDeps) {
       // adapter clears only what it owns: the generation and the caption.)
       fallbackCongratulation: enqueueActions(({ context, enqueue }) => {
         const line = FALLBACK_REPLIES.congratulation;
-        enqueue.assign({ buddyReply: line });
+        enqueue.assign({ buddyReply: line, congratulation: line });
         if (context.settings.speaksAloud) {
           deps.voice.stop();
           deps.voice.speak(line);
@@ -1428,7 +1433,7 @@ export function createSessionMachine(deps: SessionDeps) {
                       }),
                       onDone: {
                         target: "#session.saving",
-                        actions: "speakCongratulation",
+                        actions: ["recordCongratulation", "speakCongratulation"],
                       },
                       onError: {
                         target: "#session.saving",

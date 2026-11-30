@@ -1,4 +1,6 @@
-import type { ActivityEntry, DashboardData, Occurrence, RecentSession } from "./types";
+import type { EarnedAward } from "../awards/AwardBadge";
+import { type AwardEngine, createDefaultAwardEngine } from "../awards/engine";
+import type { ActivityEntry, Occurrence, RecentSession } from "./types";
 
 /**
  * The dashboard's data, one small typed function per source (PRD 9.3).
@@ -21,8 +23,8 @@ export interface DashboardSnapshot {
   upcoming: readonly Occurrence[];
   activity: readonly ActivityEntry[];
   checkIns: CheckInSummary;
-  /** An award earned outside a session, celebrated on arrival (PRD 9.3). */
-  award?: DashboardData["award"];
+  /** Awards earned outside a session, celebrated on arrival (PRD 9.3). */
+  awards: readonly EarnedAward[];
 }
 
 /**
@@ -58,23 +60,31 @@ export async function readCheckIns(_uid: string, _today: string): Promise<CheckI
 }
 
 /**
- * An award earned outside a session and not yet seen (PRD 9.3).
- * Reads the unseen entry in `users/{uid}/awards`.
+ * Awards earned outside a session and not yet seen (PRD 9.3), for the one
+ * card and the one carousel (owner, 2026-11-29). `AwardEngine.unseen` reads
+ * them through the progress API; the screen never reads awards itself.
  */
-export async function readUnseenAward(_uid: string): Promise<DashboardData["award"]> {
-  return undefined;
+export async function readUnseenAward(
+  uid: string,
+  engine: AwardEngine = createDefaultAwardEngine(),
+): Promise<readonly EarnedAward[]> {
+  return engine.unseen(uid);
 }
 
 /** Everything the dashboard shows, loaded together for one account and day. */
-export async function loadDashboard(uid: string, today: string): Promise<DashboardSnapshot> {
-  const [recent, upcoming, activity, checkIns, award] = await Promise.all([
+export async function loadDashboard(
+  uid: string,
+  today: string,
+  engine: AwardEngine = createDefaultAwardEngine(),
+): Promise<DashboardSnapshot> {
+  const [recent, upcoming, activity, checkIns, awards] = await Promise.all([
     readRecentSessions(uid),
     readUpcoming(uid, today),
     readActivity(uid),
     readCheckIns(uid, today),
-    readUnseenAward(uid),
+    readUnseenAward(uid, engine),
   ]);
-  return { recent, upcoming, activity, checkIns, award };
+  return { recent, upcoming, activity, checkIns, awards };
 }
 
 export const EMPTY_SNAPSHOT: DashboardSnapshot = {
@@ -82,4 +92,5 @@ export const EMPTY_SNAPSHOT: DashboardSnapshot = {
   upcoming: [],
   activity: [],
   checkIns: { checkIns: [], streak: 0, doneToday: false },
+  awards: [],
 };

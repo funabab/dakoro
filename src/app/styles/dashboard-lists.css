@@ -153,6 +153,10 @@
       padding: 14px 14px 20px;
     }
 
+    .dash[data-awards] {
+      padding-bottom: 140px;
+    }
+
     /* The menu button floats top right: the mark and jumps keep left. */
     .dash__top {
       flex-wrap: wrap;
