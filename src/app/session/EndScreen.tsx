@@ -1,5 +1,6 @@
 import { Button, Spinner } from "@heroui/react";
 import type { ReactNode } from "react";
+import { useGuestSignIn } from "../auth/GuestSignIn";
 import { AwardBadge, type EarnedAward } from "../awards/AwardBadge";
 import { useAwardConfetti } from "../awards/confetti";
 import { Eri } from "../Eri";
@@ -95,6 +96,9 @@ export function EndScreen({
   onBack,
   onRetrySave,
 }: EndScreenProps) {
+  // The guest reminder signs in through the same upgrade seam as the
+  // sidebar card, so the anonymous user is linked and never replaced.
+  const signIn = useGuestSignIn();
   const failed = context.saveError !== null;
   const saving = phase === "saving";
   // The congratulation streams like every reply: its words take over the
@@ -130,17 +134,22 @@ export function EndScreen({
 
   if (step === "guest") {
     return (
-      <SessionStage
-        actions={<GuestActions onLater={onGuestLater} />}
-        buddy={look}
-        clock={clock}
-        quiet
-        resting={<GuestNote />}
-        setup={setup}
-        status="none"
-        title={title}
-        turns={[]}
-      />
+      <>
+        <SessionStage
+          actions={
+            <GuestActions onLater={onGuestLater} onSignIn={signIn.start} pending={signIn.pending} />
+          }
+          buddy={look}
+          clock={clock}
+          quiet
+          resting={<GuestNote />}
+          setup={setup}
+          status="none"
+          title={title}
+          turns={[]}
+        />
+        {signIn.dialog}
+      </>
     );
   }
 
