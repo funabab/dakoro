@@ -30,7 +30,7 @@ import { rememberFreshAwards } from "../awards/fresh";
 import type { SessionHandoff } from "../session-setup/handoff";
 import { DEFAULT_SETTINGS, type Settings, VOICE_SPEED_RATE } from "../settings/settings";
 import { appModelLoader, useModelStatus } from "../shell/model-status";
-import { BuddyWindow, ISSUE_TEXT, NUDGE_TEXT } from "./BuddyWindow";
+import { BuddyWindow, ISSUE_TEXT, type NUDGE_TEXT } from "./BuddyWindow";
 import {
   buddyIntro,
   CANCELLED_LINE,
@@ -47,6 +47,7 @@ import { type EndPhase, EndScreen } from "./EndScreen";
 import type { EndStep } from "./end";
 import { DEFAULT_SESSION_SETTINGS, sessionConfigFromEnv } from "./machine/config";
 import { createSessionMachine } from "./machine/machine";
+import { nudgeLine } from "./machine/messages";
 import type {
   NudgeKind,
   RoutineSessionSetup,
@@ -835,6 +836,8 @@ function SessionRunner({
   const goal = context.goal || setup.goal;
   const keyNames = context.keyNames.length > 0 ? context.keyNames : setup.keyNames;
   const nudge = phase === "watching" || phase === "issue" ? context.watch.nudge : null;
+  // A question where Buddy converses; a statement on a device without Nano.
+  const nudgeWords = nudge ? nudgeLine(nudge, run.settings.conversation) : undefined;
   const introTurn: Turn = {
     id: "hello",
     who: "buddy",
@@ -912,7 +915,7 @@ function SessionRunner({
       });
     }
   } else if (phase === "watching" || phase === "offline-watching") {
-    if (nudge) turns.push({ id: "nudge", who: "buddy", text: NUDGE_TEXT[nudgeKey(nudge)] });
+    if (nudge) turns.push({ id: "nudge", who: "buddy", text: nudgeWords ?? "" });
   } else if (phase === "issue") {
     turns.push({ id: "issue", who: "buddy", text: ISSUE_TEXT });
   }
@@ -992,6 +995,7 @@ function SessionRunner({
         goal={goal}
         look={buddy}
         nudge={nudge ? nudgeKey(nudge) : undefined}
+        nudgeText={nudgeWords}
         onEnd={() => send({ type: "END" })}
         status={status}
       />

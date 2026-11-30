@@ -15,7 +15,7 @@ export {
 } from "./config";
 export { isHeartbeatStale } from "./heartbeat";
 export { createSessionMachine } from "./machine";
-export { NUDGE_LINES, QUESTION_LINES } from "./messages";
+export { NUDGE_LINES, nudgeLine, QUESTION_LINES, QUIET_NUDGE_LINES } from "./messages";
 export {
   isNeutralOutcome,
   isUnrecordedOutcome,

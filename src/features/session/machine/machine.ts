@@ -9,7 +9,14 @@ import {
   minutesToMs,
   modeNudges,
 } from "./config";
-import { COULD_NOT_CONFIRM_LINE, FALLBACK_REPLIES, NUDGE_LINES, QUESTION_LINES } from "./messages";
+import {
+  COULD_NOT_CONFIRM_LINE,
+  FALLBACK_REPLIES,
+  NUDGE_LINES,
+  nudgeLine,
+  QUESTION_LINES,
+  QUIET_NUDGE_LINES,
+} from "./messages";
 import { toSessionRecord, toSessionStartRecord } from "./record";
 import { judgeResultSchema } from "./schemas";
 import type {
@@ -39,6 +46,7 @@ import {
 type EventOf<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
 
 const ALL_NUDGE_LINES = Object.values(NUDGE_LINES);
+const ALL_QUIET_NUDGE_LINES = Object.values(QUIET_NUDGE_LINES);
 
 /** XState's done event is not part of the machine's event union. */
 function outputOf<T>(event: SessionEvent): T {
@@ -190,9 +198,17 @@ export function createSessionMachine(deps: SessionDeps) {
   const playNudgeEffects = (context: SessionContext, effects: NudgeEffect[]) => {
     for (const effect of effects) {
       if (effect.line === null) continue;
-      if (context.settings.speaksAloud) deps.voice.speak(effect.line);
+      // The watching rules decide when; the words depend on whether Buddy
+      // converses on this device (PRD 9.6).
+      const conversation = context.settings.conversation;
+      const line = nudgeLine(effect.nudge, conversation);
+      if (context.settings.speaksAloud) deps.voice.speak(line);
       if (!context.attention.pipOpen) {
-        deps.notifications.send({ kind: "nudge", nudge: effect.nudge });
+        deps.notifications.send(
+          conversation
+            ? { kind: "nudge", nudge: effect.nudge }
+            : { kind: "nudge", nudge: effect.nudge, line },
+        );
       }
     }
   };
@@ -415,8 +431,9 @@ export function createSessionMachine(deps: SessionDeps) {
       speakBuddyReply: ({ context, event }) => {
         if (context.settings.speaksAloud) deps.voice.speak(outputOf<string>(event));
       },
-      prepareNudgeAudio: () => {
-        void Promise.resolve(deps.voice.prepareNudgeLines(ALL_NUDGE_LINES)).catch(() => undefined);
+      prepareNudgeAudio: ({ context }) => {
+        const lines = context.settings.conversation ? ALL_NUDGE_LINES : ALL_QUIET_NUDGE_LINES;
+        void Promise.resolve(deps.voice.prepareNudgeLines(lines)).catch(() => undefined);
       },
       createSessionIdentity: enqueueActions(({ context, enqueue }) => {
         const startedAt = deps.now();

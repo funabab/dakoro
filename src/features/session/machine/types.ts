@@ -312,7 +312,12 @@ export type SessionScreenEvent = Extract<
 export type SessionNotification =
   | { kind: "time-up" }
   | { kind: "end-prompt-reminder"; question: SessionQuestion }
-  | { kind: "nudge"; nudge: NudgeKind };
+  | {
+      kind: "nudge";
+      nudge: NudgeKind;
+      /** The words, when they are not the usual ones (no conversation, PRD 9.6). */
+      line?: string;
+    };
 
 /** The judge's structured input. All of it is data, never instructions. */
 export interface JudgeInput {

@@ -8,6 +8,8 @@ import {
   settle,
 } from "#test/session-harness";
 
+import { NUDGE_LINES, nudgeLine, QUIET_NUDGE_LINES } from "./messages";
+
 const MINUTE = 60_000;
 const QUIET = { conversation: false, autoOpenPip: false };
 
@@ -91,5 +93,39 @@ describe("a session without a conversation", () => {
     session.actor.send({ type: "DID_FINISH", finished: false });
     await settle();
     expect(session.actor.getSnapshot().context.question).toBe("what-got-in-the-way");
+  });
+});
+
+describe("nudges without a conversation", () => {
+  it("say what Buddy noticed and offer the way out, with no question", async () => {
+    const session = createTestSession({ settings: { ...QUIET, speaksAloud: true } });
+    await beginSession(session, { mode: "locked-in" });
+    expect(session.spies.prepareNudgeLines).toHaveBeenLastCalledWith(
+      Object.values(QUIET_NUDGE_LINES),
+    );
+
+    for (let frame = 0; frame < 6; frame += 1) {
+      session.clock.increment(15_000);
+      session.actor.send({ type: "FRAME_READ", verdict: "off-task", changed: true });
+      await settle();
+    }
+
+    expect(session.actor.getSnapshot().context.watch.nudge).toBe("off-task");
+    const line = QUIET_NUDGE_LINES["off-task"];
+    expect(line).not.toContain("?");
+    expect(session.spies.speak).toHaveBeenCalledWith(line);
+    expect(session.spies.speak).not.toHaveBeenCalledWith(NUDGE_LINES["off-task"]);
+    expect(session.spies.notify).toHaveBeenCalledWith({
+      kind: "nudge",
+      nudge: "off-task",
+      line,
+    });
+  });
+
+  it("are the usual questions on a device with Gemini Nano", () => {
+    expect(nudgeLine("off-task", true)).toBe(NUDGE_LINES["off-task"]);
+    expect(nudgeLine("idle", true)).toBe(NUDGE_LINES.idle);
+    expect(nudgeLine("idle", false)).toBe(QUIET_NUDGE_LINES.idle);
+    for (const line of Object.values(QUIET_NUDGE_LINES)) expect(line).toMatch(/^I noticed/);
   });
 });

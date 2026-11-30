@@ -29,6 +29,7 @@ export function BuddyWindow({
   clock,
   status,
   nudge,
+  nudgeText,
   caption,
   look,
   onEnd,
@@ -38,12 +39,15 @@ export function BuddyWindow({
   status: BuddyStatus;
   /** Shown at the talking stage, until the user is back on task. */
   nudge?: keyof typeof NUDGE_TEXT;
+  /** The nudge's words where they differ: no conversation, so no question (PRD 9.6). */
+  nudgeText?: string;
   /** Buddy's words as they are spoken, while a reply is live (PRD 9.9). */
   caption?: string;
   look?: BuddyLook;
   onEnd?: () => void;
 }) {
-  const message = caption || (status === "issue" ? ISSUE_TEXT : nudge ? NUDGE_TEXT[nudge] : null);
+  const message =
+    caption || (status === "issue" ? ISSUE_TEXT : nudge ? (nudgeText ?? NUDGE_TEXT[nudge]) : null);
   return (
     <section aria-label="Buddy" className="bw" data-status={status}>
       <div className="bw__top">

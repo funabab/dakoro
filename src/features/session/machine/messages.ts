@@ -9,6 +9,21 @@ export const NUDGE_LINES: Record<NudgeKind, string> = {
   idle: "Still there?",
 };
 
+/**
+ * The same two nudges on a device without Gemini Nano (PRD 9.6). Buddy does
+ * not converse there, so it does not ask: it says what it noticed, encourages
+ * the person back to the task and names the way out that is always beside it.
+ */
+export const QUIET_NUDGE_LINES: Record<NudgeKind, string> = {
+  "off-task": "I noticed you've drifted. Come back to it when you're ready, or end here.",
+  idle: "I noticed it's gone quiet. Pick it back up when you're ready, or end here.",
+};
+
+/** The nudge Buddy says: a question where it can converse, a statement where it can't. */
+export function nudgeLine(nudge: NudgeKind, conversation: boolean): string {
+  return (conversation ? NUDGE_LINES : QUIET_NUDGE_LINES)[nudge];
+}
+
 export const QUESTION_LINES: Record<SessionQuestion, string> = {
   "did-finish": "Did you finish?",
   "did-i-get-it-wrong": "Did you actually finish, and I got it wrong?",

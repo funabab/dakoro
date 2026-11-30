@@ -79,7 +79,7 @@ export function notificationCopy(notification: SessionNotification): Notificatio
   switch (notification.kind) {
     case "nudge":
       return {
-        title: NUDGE_LINES[notification.nudge],
+        title: notification.line ?? NUDGE_LINES[notification.nudge],
         body: "Buddy is still watching your session.",
         tag: notificationTag(notification.kind),
       };
