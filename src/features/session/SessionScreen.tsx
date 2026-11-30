@@ -875,7 +875,10 @@ function SessionRunner({
       />
     );
   } else if (phase === "starting") {
-    actions = <EndAction onEnd={() => send({ type: "END" })} />;
+    // The session's record is being claimed and the machine takes no End
+    // until that answers, so the button waits too instead of doing nothing
+    // when pressed. It keeps its place, so nothing moves.
+    actions = <EndAction disabled />;
   } else if (phase === "watching" || phase === "issue" || phase === "offline-watching") {
     actions = (
       <WatchActions

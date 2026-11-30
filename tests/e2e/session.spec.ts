@@ -360,14 +360,16 @@ test.describe("@session an offline session", () => {
     await page.getByRole("button", { name: "Yes" }).click();
     await expect(page.getByRole("img", { name: "Completed" })).toBeVisible();
 
-    const [record] = await readCollection(`users/${uid}/sessions`);
-    expect(record).toMatchObject({
-      place: "offline",
-      mode: null,
-      outcome: "completed",
-      completionSource: "user",
-      planGiven: true,
-    });
+    // The Completed mark shows as the record is being saved; wait for the save.
+    await expect
+      .poll(async () => (await readCollection(`users/${uid}/sessions`))[0])
+      .toMatchObject({
+        place: "offline",
+        mode: null,
+        outcome: "completed",
+        completionSource: "user",
+        planGiven: true,
+      });
     // An offline session reads no screen at all.
     expect(await page.evaluate(() => window.__dakoroTest?.imagePrompts())).toBe(0);
     expect(await page.evaluate(() => window.__dakoroTest?.shares())).toBe(0);

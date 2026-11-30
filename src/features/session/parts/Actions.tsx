@@ -112,10 +112,10 @@ export function WatchActions({
 }
 
 /** The only thing to do while Buddy's models load: back out. */
-export function EndAction({ onEnd }: { onEnd?: () => void }) {
+export function EndAction({ onEnd, disabled = false }: { onEnd?: () => void; disabled?: boolean }) {
   return (
     <ActionRow>
-      <Button onPress={onEnd} size="lg" variant="secondary">
+      <Button isDisabled={disabled} onPress={onEnd} size="lg" variant="secondary">
         End
       </Button>
     </ActionRow>
