@@ -40,4 +40,17 @@ export interface ProgressStore {
   writeAwards(changes: readonly AwardChange[]): Promise<readonly AwardChange[]>;
   /** Marks earned awards seen; omitted ids mark every unseen one. */
   markAwardsSeen(awardIds?: readonly string[]): Promise<void>;
+  /**
+   * Claims the celebration of unseen awards for one holder (a tab), in one
+   * transaction, and returns the ids that holder now holds. An award is
+   * taken when nobody holds it, when the holder already does (the claim is
+   * renewed), or when the last claim is older than `leaseMs` at `now`.
+   * Anything else belongs to another tab and is left out. Two holders
+   * claiming at once can never both get the same award.
+   */
+  claimAwards(
+    awardIds: readonly string[],
+    holder: string,
+    options: { now: number; leaseMs: number },
+  ): Promise<string[]>;
 }

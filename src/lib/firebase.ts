@@ -4,16 +4,20 @@ import type { AppCheck } from "firebase/app-check";
 import { type Auth, connectAuthEmulator, getAuth } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
 import { env } from "~/config/runtime";
+import { JUDGE_GENERATION_CONFIG } from "./session/judge-config";
 
 /**
  * The single Firebase app instance (TECH-STACK 6). Authentication lives on the
  * same app as AI Logic, so cloud judge calls carry the user's sign-in token.
- * App Check tokens are only ever attached to cloud calls by the SDK.
+ *
+ * App Check is enforced for Cloud Firestore, so it starts with the app: a
+ * Firestore request sent before App Check exists carries no token and is
+ * refused. `getFirebase()` starts it in the background and `getFirestoreDb()`
+ * waits for it. Against the emulators there is no App Check at all.
  *
  * Initialised lazily and only in the browser: the SPA shell is prerendered in
- * Node at build time, where none of this may run. The AI Logic and App Check
- * SDKs load on the first cloud call, not here, so signing in doesn't download
- * them (the AppGate chunk warning).
+ * Node at build time, where none of this may run. The AI Logic SDK loads on
+ * the first cloud call, not here, so signing in doesn't download it.
  */
 export interface FirebaseServices {
   app: FirebaseApp;
@@ -68,7 +72,42 @@ export function getFirebase(): FirebaseServices {
   }
 
   services = { app, auth };
+  // Start App Check now, so its first token is on its way before anything
+  // asks Firestore. A failure here is not the end: `getFirestoreDb()` and
+  // the AI path each try again.
+  if (!env.VITE_USE_EMULATORS) void getAppCheck().catch(() => undefined);
   return services;
+}
+
+/** How long Firestore waits for App Check to start before going on without it. */
+const APP_CHECK_WAIT_MS = 10_000;
+
+/**
+ * App Check, ready before Firestore is used (it is enforced for Firestore).
+ * Never throws and never waits forever: when App Check can't start (its
+ * chunk doesn't load, the configuration is refused), Firestore still starts,
+ * so the cache still serves a returning account offline, and requests the
+ * server then refuses reach the screens as their ordinary errors, with their
+ * ordinary retries, instead of a splash that never ends.
+ */
+async function appCheckBeforeFirestore(): Promise<void> {
+  if (env.VITE_USE_EMULATORS) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      getAppCheck(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("App Check took too long to start.")),
+          APP_CHECK_WAIT_MS,
+        );
+      }),
+    ]);
+  } catch (error) {
+    console.error("Dakoro couldn't start App Check; Firestore requests may be refused.", error);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /**
@@ -78,7 +117,8 @@ export function getFirebase(): FirebaseServices {
  *
  * The cache is persistent and shared by every tab, so a returning account's
  * `users/{uid}` is still readable offline (PRD 9.18). `initializeFirestore`
- * must set the cache before the client is used, hence one call here.
+ * must set the cache before the client is used, hence one call here. App
+ * Check is started first (see `appCheckBeforeFirestore`).
  */
 export function getFirestoreDb(): Promise<Firestore> {
   const { app } = getFirebase();
@@ -86,6 +126,8 @@ export function getFirestoreDb(): Promise<Firestore> {
     // A sign-out clears the previous account's cache; a sign-in that arrives
     // before the clear finishes must start its client after it.
     await dbReset;
+    // Enforced for Firestore: no request may go out before App Check exists.
+    await appCheckBeforeFirestore();
     const {
       connectFirestoreEmulator,
       initializeFirestore,
@@ -154,9 +196,9 @@ async function initAppCheck(app: FirebaseApp): Promise<AppCheck> {
 }
 
 /**
- * App Check is only needed for cloud AI Logic calls, so it initialises on the
- * first of those instead of during sign-in. A failed initialisation is not
- * cached, so a later call can try again.
+ * App Check, initialised once for the app. Firestore (enforced) and cloud AI
+ * Logic calls both need it. A failed initialisation is not cached, so a
+ * later call can try again.
  */
 export function getAppCheck(): Promise<AppCheck> {
   const { app } = getFirebase();
@@ -188,12 +230,17 @@ export function getFirebaseAI(): Promise<AI> {
  * The cloud judge (PRD 9.7): ONLY_IN_CLOUD, text only. With a hybrid mode set,
  * the SDK ignores top-level model settings, so the model goes in inCloudParams.
  * On-device (Gemini Nano) models follow TECH-STACK 7.1 and are added with the
- * screen-reading work.
+ * screen-reading work. The generation settings make the verdict the same for
+ * the same log (`judge-config.ts`); like the model, they must be in
+ * inCloudParams to be sent at all.
  */
 export async function getJudgeModel() {
   const { getGenerativeModel, InferenceMode } = await import("firebase/ai");
   return getGenerativeModel(await getFirebaseAI(), {
     mode: InferenceMode.ONLY_IN_CLOUD,
-    inCloudParams: { model: env.VITE_JUDGE_MODEL },
+    inCloudParams: {
+      model: env.VITE_JUDGE_MODEL,
+      generationConfig: { ...JUDGE_GENERATION_CONFIG },
+    },
   });
 }

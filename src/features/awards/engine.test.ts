@@ -105,6 +105,8 @@ describe("the default award engine", () => {
     await expect(engine.markSeen(awards.map((award) => award.id))).rejects.toThrow();
     const stolen = createDefaultAwardEngine({
       ...api,
+      // This made-up record is not in the store, so the claim is stood in too.
+      claimAwards: async (ids) => [...ids],
       readAwards: async () =>
         [
           {

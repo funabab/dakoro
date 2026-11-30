@@ -125,8 +125,11 @@ export async function readUserRecord(uid: string): Promise<UserRecord | null> {
     snapshot = cached;
   }
   if (!snapshot.exists()) return null;
+  return recordFrom(snapshot.data());
+}
 
-  const data = snapshot.data();
+/** The account record out of the document's data; null when it can't be read. */
+function recordFrom(data: DocumentData): UserRecord | null {
   const parsed = userRecordSchema.safeParse(data);
   if (!parsed.success) {
     console.warn("Dakoro couldn't read the user record.", parsed.error);
@@ -147,6 +150,49 @@ export async function readUserRecord(uid: string): Promise<UserRecord | null> {
     return record;
   }
   return { ...record, buddy: buddy.data };
+}
+
+/**
+ * Watches the account record, so a change made in another tab or on another
+ * device (a new avatar, a setting) reaches every open tab without a reload
+ * (review). `onRecord` gets each version the server has confirmed. Versions
+ * that still hold this tab's own unconfirmed writes are skipped: the screen
+ * that made them already shows them, and a queued second write must not be
+ * undone on screen by the echo of the first.
+ *
+ * The listener is a nicety on top of `readUserRecord`: when it can't start
+ * or it fails, the tab keeps what it loaded and nothing is shown.
+ */
+export function watchUserRecord(uid: string, onRecord: (record: UserRecord) => void): () => void {
+  let stopped = false;
+  let unsubscribe: (() => void) | null = null;
+  void Promise.all([import("firebase/firestore"), getFirestoreDb()])
+    .then(([{ doc, onSnapshot }, db]) => {
+      if (stopped) return;
+      unsubscribe = onSnapshot(
+        doc(db, "users", uid),
+        // Tabs share one local cache, so another tab's write first shows
+        // here as pending too. Its confirmation changes no data, only the
+        // metadata, and is delivered only when metadata changes are asked
+        // for; without this the other tab's change would never be applied.
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          if (snapshot.metadata.hasPendingWrites || !snapshot.exists()) return;
+          const record = recordFrom(snapshot.data());
+          if (record) onRecord(record);
+        },
+        (error) => {
+          console.warn("Dakoro stopped watching the account record.", error);
+        },
+      );
+    })
+    .catch((error: unknown) => {
+      console.warn("Dakoro couldn't watch the account record.", error);
+    });
+  return () => {
+    stopped = true;
+    unsubscribe?.();
+  };
 }
 
 /**
@@ -190,6 +236,36 @@ export class TimeZoneChangeTooSoonError extends Error {
   }
 }
 
+/**
+ * How long before the old zone's midnight a change stops being offered. The
+ * rules refuse a zone that would stop applying less than 15 minutes after
+ * the server's now (they can't work out a zone's midnight, so that bound is
+ * what keeps a hand-made write from applying a change almost at once). The
+ * extra minute covers the gap between this device's trusted clock and the
+ * server's.
+ */
+export const TIME_ZONE_CHANGE_MIDNIGHT_GAP_MS = 16 * 60_000;
+
+/** The old zone's day is about to end: the change has to wait for midnight. */
+export class TimeZoneChangeNearMidnightError extends Error {
+  readonly code = "time-zone-near-midnight";
+
+  constructor() {
+    super("The day is about to end in the current time zone; change it after midnight.");
+    this.name = "TimeZoneChangeNearMidnightError";
+  }
+}
+
+/**
+ * The instant a zone replaced at `now` stops applying: the start of tomorrow
+ * there (PRD 9.15). Throws when that is too close for the rules to accept.
+ */
+export function oldZoneEnd(now: number, zone: string): number {
+  const until = startOfNextDay(now, zone);
+  if (until - now < TIME_ZONE_CHANGE_MIDNIGHT_GAP_MS) throw new TimeZoneChangeNearMidnightError();
+  return until;
+}
+
 export interface TimeZoneChange {
   timeZone: string;
   zoneHistory: ZoneChange[];
@@ -204,7 +280,9 @@ export interface TimeZoneChange {
  * has passed since it (TECH-STACK 8.1).
  *
  * `now` must be the trusted clock. The transaction reads the record first,
- * so two devices changing at once can't both add a history entry.
+ * so two devices changing at once can't both add a history entry. In the
+ * last minutes before the old zone's midnight the change is not made at all
+ * (`TimeZoneChangeNearMidnightError`): the rules would refuse it.
  */
 export async function changeTimeZone(
   uid: string,
@@ -225,7 +303,7 @@ export async function changeTimeZone(
       const previous = typeof data.timeZone === "string" ? data.timeZone : "UTC";
       const history = Array.isArray(data.zoneHistory) ? (data.zoneHistory as ZoneChange[]) : [];
       if (previous === timeZone) return { timeZone, zoneHistory: zoneHistoryFrom(history) };
-      const zoneHistory = [...history, { zone: previous, until: startOfNextDay(now, previous) }];
+      const zoneHistory = [...history, { zone: previous, until: oldZoneEnd(now, previous) }];
       transaction.update(user, {
         timeZone,
         timeZoneChangedAt: serverTimestamp(),
@@ -234,6 +312,7 @@ export async function changeTimeZone(
       return { timeZone, zoneHistory: zoneHistoryFrom(zoneHistory) };
     });
   } catch (error) {
+    if (error instanceof TimeZoneChangeNearMidnightError) throw error;
     if (
       typeof error === "object" &&
       error !== null &&

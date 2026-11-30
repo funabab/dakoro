@@ -28,21 +28,31 @@ export interface DashboardDataOptions {
   /** The user's recorded IANA zone (PRD 9.2). */
   timeZone: string;
   awards?: AwardEngine;
-  /** Test seam: the sources and the app-open wait, already built. */
+  /** Test seam: the sources, and what starts the app-open sequence. */
   sources?: DashboardSources;
   whenOpened?: () => Promise<unknown>;
 }
 
 /**
- * The dashboard's data for one account (PRD 9.3). It waits for the app-open
- * sequence (missed occurrences, then awards), so the unseen awards it reads
- * include the ones that open just earned, then loads every source together.
+ * The dashboard's data for one account (PRD 9.3). The lists are read at
+ * once, as soon as the account is known, and shown as soon as their own data
+ * is in. They are read again when the app-open sequence finishes (the
+ * trusted time, missed occurrences, then awards), so occurrences that open
+ * marked missed leave the list and awards it earned get their card.
+ *
+ * The lists used to wait for that whole sequence before their own read even
+ * started: on a fresh load against the real backend they took about nine
+ * seconds while everything else was usable (review). Nothing they show needs
+ * the sequence first. Until the trusted time is in, "today" comes from the
+ * device's clock, exactly as the greeting's does; the second read corrects
+ * it in the rare case the two disagree.
  *
  * `loading` is the first read; a later read (a skip, the connection coming
  * back, a new award check) keeps what is on screen until its answer lands.
  * `error` means the read failed: the screen says so and offers a retry, and
  * never shows another account's numbers. A late answer for an account that
- * has since changed is dropped.
+ * has since changed is dropped, and so is an older read's answer that lands
+ * after a newer one's.
  */
 export function useDashboardData({
   uid,
@@ -54,9 +64,17 @@ export function useDashboardData({
   const [state, setState] = useState<DashboardState>({ uid, status: "loading", snapshot: null });
   const [attempt, setAttempt] = useState(0);
   const opened = useAppOpenVersion();
-  // The latest wait is used, but its identity never restarts the read.
-  const wait = useRef(whenOpened);
-  wait.current = whenOpened;
+  // The latest opener is used, but its identity never restarts the read.
+  const open = useRef(whenOpened);
+  open.current = whenOpened;
+  // Reads are numbered: the first one may still be on its way when the
+  // app-open sequence finishes and starts the second. Whichever lands is
+  // shown, unless a newer one already has been.
+  const reads = useRef({ started: 0, landed: 0 });
+  const scope = useRef<{ uid: string | null; sources: DashboardSources | null }>({
+    uid: null,
+    sources: null,
+  });
 
   const sources = useMemo<DashboardSources | null>(() => {
     if (injected) return injected;
@@ -78,32 +96,44 @@ export function useDashboardData({
       setState({ uid: null, status: "ready", snapshot: null });
       return;
     }
-    let live = true;
     setState((previous) =>
       previous.uid === uid && previous.snapshot
         ? previous
         : { uid, status: "loading", snapshot: null },
     );
-    const opening = wait.current ?? (() => ensureAppOpen(uid, timeZone));
-    Promise.resolve()
+    if (scope.current.uid !== uid || scope.current.sources !== sources) {
+      scope.current = { uid, sources };
+      reads.current = { started: 0, landed: 0 };
+    }
+    // Start (or join) the app-open sequence, without waiting for it. When
+    // it finishes, `opened` changes and this effect reads again.
+    const opening = open.current ?? (() => ensureAppOpen(uid, timeZone));
+    void Promise.resolve()
       .then(opening)
-      .catch(() => undefined)
-      .then(() => loadDashboard(uid, sources))
-      .then(
-        (snapshot) => {
-          if (live) setState({ uid, status: "ready", snapshot });
-        },
-        (error: unknown) => {
-          console.error("Dakoro couldn't load the dashboard.", error);
-          if (live) setState({ uid, status: "error", snapshot: null });
-        },
-      );
-    return () => {
-      live = false;
-    };
+      .catch(() => undefined);
+
+    reads.current.started += 1;
+    const mine = reads.current.started;
+    const current = () => scope.current.uid === uid && scope.current.sources === sources;
+    loadDashboard(uid, sources).then(
+      (snapshot) => {
+        if (!current() || mine < reads.current.landed) return;
+        reads.current.landed = mine;
+        setState({ uid, status: "ready", snapshot });
+      },
+      (error: unknown) => {
+        console.error("Dakoro couldn't load the dashboard.", error);
+        // A newer read is on its way or already in: it has the last word.
+        if (!current() || mine < reads.current.started) return;
+        setState({ uid, status: "error", snapshot: null });
+      },
+    );
   }, [uid, timeZone, sources, attempt, opened]);
 
   const reload = useCallback(() => setAttempt((count) => count + 1), []);
+
+  // An award another tab was showing may be free to celebrate here now.
+  useEffect(() => awards.onRecheck?.(reload), [awards, reload]);
 
   // A state from another account is loading: never show its numbers.
   const fresh = state.uid === uid;

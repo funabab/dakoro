@@ -409,9 +409,11 @@ export function installBrowserStubs(options: BrowserStubOptions): void {
   if (options.buddyWindow === "none") {
     remove("documentPictureInPicture");
   } else {
-    const closeFrame = () => {
+    // Closes the open window, or only `only` when given: a window's own
+    // `close()` must never close the one that replaced it.
+    const closeFrame = (only?: HTMLIFrameElement) => {
       const frame = state.buddyFrame;
-      if (!frame) return;
+      if (!frame || (only && only !== frame)) return;
       state.buddyFrame = null;
       frame.contentWindow?.dispatchEvent(new Event("pagehide"));
       frame.remove();
@@ -431,7 +433,7 @@ export function installBrowserStubs(options: BrowserStubOptions): void {
         state.buddyFrame = frame;
         const opened = frame.contentWindow;
         if (!opened) throw new Error("The test window could not be made.");
-        opened.close = closeFrame;
+        opened.close = () => closeFrame(frame);
         return opened;
       },
     });

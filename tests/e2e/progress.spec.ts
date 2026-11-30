@@ -121,6 +121,46 @@ test.describe("@progress the dashboard", () => {
   });
 });
 
+test.describe("@progress two tabs", () => {
+  test("only one tab celebrates an award, and seeing it there settles it everywhere", async ({
+    page,
+    context,
+  }) => {
+    const uid = await enterAsGuest(page);
+    await seedDailySessions(uid, 3);
+    await page.reload();
+    // This tab's dashboard has the card: the celebration is its to show.
+    const card = page.getByRole("status", { name: "New awards" });
+    await expect(card).toBeVisible();
+
+    // A second tab of the same account shows the same dashboard, without it.
+    const other = await context.newPage();
+    await other.goto("/app/dashboard");
+    await expect(other.getByRole("button", { name: /3 day streak/ })).toBeVisible();
+    await expect(other.locator(".dash-waiting")).toHaveCount(0);
+    await expect(other.getByRole("status", { name: "New awards" })).toHaveCount(0);
+    // Reading again does not change who holds it.
+    await other.reload();
+    await expect(other.getByRole("button", { name: /3 day streak/ })).toBeVisible();
+    await expect(other.locator(".dash-waiting")).toHaveCount(0);
+    await expect(other.getByRole("status", { name: "New awards" })).toHaveCount(0);
+    await expect(card).toBeVisible();
+
+    // Dismissed in the first tab, the awards are seen for good.
+    await card.getByRole("button", { name: /Dismiss/ }).click();
+    await expect
+      .poll(async () =>
+        (await readCollection(`users/${uid}/awards`)).filter(
+          (award) => award.earnedAt !== null && award.seenAt === null,
+        ),
+      )
+      .toEqual([]);
+    await other.reload();
+    await expect(other.getByRole("button", { name: /3 day streak/ })).toBeVisible();
+    await expect(other.getByRole("status", { name: "New awards" })).toHaveCount(0);
+  });
+});
+
 test.describe("@progress reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 

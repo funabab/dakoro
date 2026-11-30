@@ -12,8 +12,11 @@ import {
   scrollsSideways,
   shift,
 } from "#test/layout";
+import { buddyIntro } from "./copy";
 import { ShareActions, WatchActions } from "./parts/Actions";
+import { Composer } from "./parts/Composer";
 import { SessionStage } from "./SessionStage";
+import { SESSION_TIPS } from "./tips";
 import type { SessionSetup, SessionViewProps, Turn } from "./types";
 
 /**
@@ -86,6 +89,80 @@ describe("the session stage stays put while Buddy's words arrive", () => {
       }
     });
   }
+});
+
+describe("Buddy's words never cover the clock (review)", () => {
+  const composer = (
+    <Composer
+      about="your plan"
+      label="Your plan"
+      listening={false}
+      onCancel={() => {}}
+      onMic={() => {}}
+      onSend={() => {}}
+      onSkip={() => {}}
+      onStop={() => {}}
+      placeholder="Type it, or tap the mic"
+      skipLabel="Skip"
+      tip={SESSION_TIPS.plan}
+      voice
+    />
+  );
+  /** How far the bubble, with its tail, reaches above the clock's digits. */
+  const overClock = () => {
+    const clock = one('[data-part="clock"] time').getBoundingClientRect();
+    const bubble = one(".ses-bubble").getBoundingClientRect();
+    const tail = 8;
+    return clock.bottom - (bubble.top - tail);
+  };
+  // Common laptop windows, the reviewer's own, a tall one and a phone.
+  const WINDOWS = [
+    { width: 1440, height: 783 },
+    { width: 1440, height: 700 },
+    { width: 1280, height: 720 },
+    { width: 1366, height: 768 },
+    { width: 1024, height: 768 },
+    DESKTOP,
+    PHONE,
+    SMALL_PHONE,
+  ];
+
+  for (const viewport of WINDOWS) {
+    it(`the longest intro sits under the clock at ${viewport.width}×${viewport.height}`, async () => {
+      for (const mode of ["relaxed", "focused", "locked-in"] as const) {
+        const setup = { ...SETUP, mode };
+        // Its longest form: on screen, voice input, and notifications off.
+        const text = buddyIntro(setup, true, true, 120);
+        const screen = await mount(
+          <SessionStage
+            {...base}
+            actions={composer}
+            setup={setup}
+            turns={[{ id: "hello", who: "buddy", text }]}
+          />,
+          viewport,
+        );
+        expect(overClock(), `${mode}: the bubble is over the clock`).toBeLessThanOrEqual(0);
+        // And the intro fits its reserved room, so nothing below it is pushed.
+        const say = one('[data-part="say"]');
+        const reserve = Number.parseFloat(getComputedStyle(say).minHeight);
+        expect(say.getBoundingClientRect().height).toBeLessThanOrEqual(reserve + 0.5);
+        await screen.unmount();
+      }
+    });
+  }
+
+  it("makes the stage taller, instead of covering the clock, for words longer than the room", async () => {
+    const long = `${buddyIntro(SETUP, true, true, 120)} `.repeat(2).trim();
+    for (const viewport of [{ width: 1440, height: 783 }, DESKTOP, PHONE]) {
+      const screen = await mount(
+        <SessionStage {...base} actions={composer} turns={says(long)} />,
+        viewport,
+      );
+      expect(overClock()).toBeLessThanOrEqual(0);
+      await screen.unmount();
+    }
+  });
 });
 
 describe("the session stage fits a phone", () => {

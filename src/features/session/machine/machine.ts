@@ -574,6 +574,9 @@ export function createSessionMachine(deps: SessionDeps) {
           })
           .catch(() => undefined);
       },
+      closeBuddyWindow: () => {
+        deps.pip.close();
+      },
       recordFinalFrame: enqueueActions(({ context, event: rawEvent, enqueue }) => {
         const event = rawEvent as EventOf<"FRAME_READ">;
         const update = applyFrame({
@@ -1552,7 +1555,12 @@ export function createSessionMachine(deps: SessionDeps) {
           },
         },
       },
-      finished: { type: "final" },
+      // A finished session has nothing left for Buddy's window to show or
+      // do, so it closes with the session instead of sitting on "00:00 End".
+      // The window manager owns the close (it unmounts the window's root and
+      // closes it outside React's work), so this is safe even when End was
+      // pressed inside that window.
+      finished: { type: "final", entry: "closeBuddyWindow" },
     },
   });
 }

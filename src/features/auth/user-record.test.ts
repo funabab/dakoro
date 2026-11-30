@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../settings/settings";
 import {
   buddyProfileSchema,
+  changeTimeZone,
   detectTimeZone,
   ensureUserRecord,
+  oldZoneEnd,
   readUserRecord,
   saveBuddyProfile,
+  TimeZoneChangeNearMidnightError,
 } from "./user-record";
 
 const avatar = { kind: "dicebear", style: "bottts", seed: "dot" } as const;
@@ -296,5 +299,53 @@ describe("ensureUserRecord", () => {
       firestore.userRef,
       expect.objectContaining({ timeZone: "Europe/Berlin" }),
     );
+  });
+});
+
+describe("the instant a replaced zone stops applying (PRD 9.15)", () => {
+  // Lagos is UTC+1 all year: its midnight is 23:00 UTC.
+  const midnight = Date.parse("2026-11-30T23:00:00Z");
+
+  it("is the start of tomorrow in that zone, on a quarter hour of UTC", () => {
+    const until = oldZoneEnd(Date.parse("2026-11-30T11:00:00Z"), "Africa/Lagos");
+    expect(until).toBe(midnight);
+    // The rules check both: every zone's offset is a multiple of 15 minutes.
+    for (const zone of ["Asia/Kathmandu", "Pacific/Chatham", "Australia/Eucla", "Asia/Kolkata"]) {
+      expect(oldZoneEnd(Date.parse("2026-11-30T11:00:00Z"), zone) % 900_000).toBe(0);
+    }
+  });
+
+  it("refuses in the last minutes before that midnight, which the rules would refuse", () => {
+    expect(() => oldZoneEnd(midnight - 15 * 60_000, "Africa/Lagos")).toThrow(
+      TimeZoneChangeNearMidnightError,
+    );
+    expect(() => oldZoneEnd(midnight - 1000, "Africa/Lagos")).toThrow(
+      TimeZoneChangeNearMidnightError,
+    );
+    // Just outside the gap, and just after midnight, it goes through.
+    expect(oldZoneEnd(midnight - 17 * 60_000, "Africa/Lagos")).toBe(midnight);
+    expect(oldZoneEnd(midnight + 1000, "Africa/Lagos")).toBe(midnight + 86_400_000);
+  });
+
+  it("writes nothing and says why when the change is asked for too close to midnight", async () => {
+    const update = vi.fn();
+    firestore.runTransaction.mockImplementation(
+      async (_db: unknown, run: (tx: unknown) => Promise<unknown>) =>
+        run({
+          get: async () => ({ exists: () => true, data: () => ({ timeZone: "Africa/Lagos" }) }),
+          update,
+        }),
+    );
+
+    await expect(changeTimeZone("u1", "Asia/Tokyo", midnight - 5 * 60_000)).rejects.toBeInstanceOf(
+      TimeZoneChangeNearMidnightError,
+    );
+    expect(update).not.toHaveBeenCalled();
+
+    await expect(changeTimeZone("u1", "Asia/Tokyo", midnight - 3_600_000)).resolves.toEqual({
+      timeZone: "Asia/Tokyo",
+      zoneHistory: [{ zone: "Africa/Lagos", until: midnight }],
+    });
+    expect(update).toHaveBeenCalledTimes(1);
   });
 });

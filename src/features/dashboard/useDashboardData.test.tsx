@@ -1,5 +1,6 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ensureAppOpen } from "../shell/app-open";
 import type { DashboardSnapshot, DashboardSources } from "./data";
 import { useDashboardData } from "./useDashboardData";
 
@@ -15,6 +16,9 @@ vi.mock("./data", async (importOriginal) => {
 });
 
 afterEach(() => {
+  // Unmount first: a hook left mounted would read again when a later test
+  // finishes the app-open sequence.
+  cleanup();
   vi.restoreAllMocks();
   loadDashboard.mockReset();
 });
@@ -48,20 +52,71 @@ describe("the dashboard's data", () => {
     expect(result.current.snapshot).toBe(SNAPSHOT);
   });
 
-  it("waits for the app-open checks, so awards they earned are in the read", async () => {
-    let opened!: () => void;
-    const whenOpened = () =>
-      new Promise<void>((resolve) => {
-        opened = resolve;
-      });
+  it("reads at once, without waiting for the app-open checks (review)", async () => {
+    // The checks never finish: the lists must not wait for them.
+    const whenOpened = () => new Promise<void>(() => undefined);
     loadDashboard.mockResolvedValueOnce(SNAPSHOT);
     const { result } = renderHook(() => useDashboardData(options("uid-1", whenOpened)));
-    await Promise.resolve();
-    expect(loadDashboard).not.toHaveBeenCalled();
-
-    opened();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(loadDashboard).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.snapshot).toBe(SNAPSHOT);
+  });
+
+  it("reads again when the app-open checks finish, so what they earned shows", async () => {
+    let finishAwards!: () => void;
+    const steps = {
+      syncClock: async () => undefined,
+      clockSynced: () => true,
+      catchUpMissed: async () => ({ logged: 0 }) as never,
+      evaluateAwards: () =>
+        new Promise<never>((resolve) => {
+          finishAwards = () => resolve([] as never);
+        }),
+    };
+    // The real sequence, with its steps stood in: finishing it is what tells
+    // the screen to read again.
+    const whenOpened = () => ensureAppOpen("uid-open", "UTC", { steps });
+    const earned = { ...SNAPSHOT, awards: [{ title: "Creature of Habit" }] as never };
+    loadDashboard.mockResolvedValueOnce(SNAPSHOT).mockResolvedValueOnce(earned);
+
+    const { result } = renderHook(() => useDashboardData(options("uid-open", whenOpened)));
+    await waitFor(() => expect(result.current.snapshot).toBe(SNAPSHOT));
+    expect(loadDashboard).toHaveBeenCalledTimes(1);
+
+    await act(async () => finishAwards());
+    await waitFor(() => expect(result.current.snapshot).toBe(earned));
+    expect(loadDashboard).toHaveBeenCalledTimes(2);
+    // In place: no flash back to loading.
+    expect(result.current.status).toBe("ready");
+  });
+
+  it("drops an older read's answer that lands after a newer one's", async () => {
+    let landFirst!: (snapshot: DashboardSnapshot) => void;
+    loadDashboard.mockReturnValueOnce(
+      new Promise<DashboardSnapshot>((resolve) => {
+        landFirst = resolve;
+      }),
+    );
+    const { result } = renderHook(() => useDashboardData(options("uid-1")));
+    expect(result.current.status).toBe("loading");
+
+    const newer = { ...SNAPSHOT, checkIns: { checkIns: [2], streak: 2, doneToday: true } };
+    loadDashboard.mockResolvedValueOnce(newer);
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.snapshot).toBe(newer));
+
+    await act(async () => landFirst(SNAPSHOT));
+    expect(result.current.snapshot).toBe(newer);
+  });
+
+  it("shows the first read when it lands while a second is still on its way", async () => {
+    loadDashboard.mockResolvedValueOnce(SNAPSHOT);
+    loadDashboard.mockReturnValueOnce(new Promise(() => undefined));
+    const { result } = renderHook(() => useDashboardData(options("uid-1")));
+    // The second read starts before the first has landed.
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.snapshot).toBe(SNAPSHOT);
   });
 
   it("still reads when the app-open checks fail", async () => {

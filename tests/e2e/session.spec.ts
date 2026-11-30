@@ -94,6 +94,12 @@ test.describe("@session an on-screen session", () => {
     expect(judge.requests).toHaveLength(1);
     expect(judge.requests[0]).not.toContain("inlineData");
     expect(judge.requests[0]).not.toContain("image/");
+    // The verdict is asked for with settings that never vary (review).
+    expect(JSON.parse(judge.requests[0] ?? "{}").generationConfig).toMatchObject({
+      temperature: 0,
+      topK: 1,
+      candidateCount: 1,
+    });
     expect(outside).toEqual([]);
   });
 
@@ -268,6 +274,9 @@ test.describe("@session Buddy's window", () => {
     await page.getByRole("button", { name: "Open Buddy window" }).click();
     await buddyWindow(page).getByRole("button", { name: "End" }).click();
     await expect(page.getByRole("img", { name: "Completed" })).toBeVisible();
+    // A finished session closes the window instead of leaving "00:00 End".
+    await expect(page.getByTestId("buddy-window")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   });
 });
 

@@ -14,11 +14,11 @@ import { DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import { deleteMyAccount, describeDeleteError } from "../auth/delete-account";
 import { useGuestSignIn } from "../auth/GuestSignIn";
 import { reloadApp } from "../auth/reload";
-import { TimeZoneChangeTooSoonError } from "../auth/user-record";
+import { TimeZoneChangeNearMidnightError, TimeZoneChangeTooSoonError } from "../auth/user-record";
 import { useAppGate } from "../shell/AppGate";
 import { recheckAwards } from "../shell/app-open";
 import { forgetAppearance } from "./appearance";
-import { type SaveState, SettingsPage } from "./SettingsPage";
+import { SettingsPage } from "./SettingsPage";
 import { AccountSection, ModelsSection, NotificationsSection } from "./sections-system";
 import {
   AppearanceSection,
@@ -30,10 +30,8 @@ import { type Settings, VOICE_SPEED_RATE } from "./settings";
 import { timeZoneView } from "./time-zone";
 import type { Account, NotificationStatus, SettingsSection } from "./types";
 import { useDeviceModels } from "./useDeviceModels";
+import { useSaveStatus } from "./useSaveStatus";
 import { useVoicePicker } from "./useVoicePicker";
-
-/** How long the "Saved" tick stays after a change. */
-const SAVED_MS = 1800;
 
 const NOTIFY: Record<NotificationChoice, NotificationStatus> = {
   granted: "on",
@@ -83,35 +81,11 @@ export function SettingsScreen({
   const { settings, saveSettings } = gate;
 
   // ---------- saving ----------
-  const [save, setSave] = useState<SaveState>("idle");
-  const failed = useRef<(() => Promise<void>) | null>(null);
-  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { save, failedIn, track, markSaved, retry } = useSaveStatus();
 
-  const track = useCallback((write: () => Promise<void>) => {
-    if (savedTimer.current) clearTimeout(savedTimer.current);
-    write().then(
-      () => {
-        failed.current = null;
-        setSave("saved");
-        savedTimer.current = setTimeout(() => setSave("idle"), SAVED_MS);
-      },
-      (error: unknown) => {
-        console.error("Dakoro couldn't save the setting.", error);
-        failed.current = write;
-        setSave("failed");
-      },
-    );
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (savedTimer.current) clearTimeout(savedTimer.current);
-    },
-    [],
-  );
-
-  const change = useCallback(
-    (next: Partial<Settings>) => track(() => saveSettings(next)),
+  const changeIn = useCallback(
+    (section: SettingsSection) => (next: Partial<Settings>) =>
+      track(section, () => saveSettings(next)),
     [track, saveSettings],
   );
 
@@ -136,14 +110,16 @@ export function SettingsScreen({
     try {
       await gate.changeTimeZone(next);
       setNow(appClock.now());
-      setSave("saved");
+      markSaved();
       return true;
     } catch (error) {
       console.error("Dakoro couldn't change the time zone.", error);
       setZoneError(
         error instanceof TimeZoneChangeTooSoonError
           ? "It was changed too recently to change it again."
-          : "Couldn't change it. Check your connection and try again.",
+          : error instanceof TimeZoneChangeNearMidnightError
+            ? "It's almost midnight in your current time zone. Change it after midnight."
+            : "Couldn't change it. Check your connection and try again.",
       );
       return false;
     } finally {
@@ -176,7 +152,7 @@ export function SettingsScreen({
           profileSaving.current -= 1;
         });
       profileSaves.current = save;
-      return track(async () => {
+      return track("buddy", async () => {
         await save;
         // A name or avatar of one's own is Meet Buddy (PRD B.2).
         void recheckAwards();
@@ -200,7 +176,7 @@ export function SettingsScreen({
   const { models, download } = useDeviceModels({
     actions: gate.device,
     voiceInput: settings.voiceInput,
-    onVoiceInput: (voiceInput) => change({ voiceInput }),
+    onVoiceInput: (voiceInput) => changeIn("models")({ voiceInput }),
     onChanged: gate.recheck,
   });
 
@@ -239,9 +215,9 @@ export function SettingsScreen({
       });
   }
 
-  const props = { settings, onChange: change };
+  const propsFor = (id: SettingsSection) => ({ settings, onChange: changeIn(id) });
   const sections: Record<SettingsSection, ReactNode> = {
-    appearance: <AppearanceSection {...props} />,
+    appearance: <AppearanceSection {...propsFor("appearance")} />,
     "time-zone": (
       <TimeZoneSection
         busy={zoneBusy}
@@ -254,7 +230,7 @@ export function SettingsScreen({
     ),
     buddy: (
       <BuddySection
-        {...props}
+        {...propsFor("buddy")}
         onPreview={voice.preview}
         onProfileChange={changeProfile}
         onVoicesWanted={voice.want}
@@ -263,17 +239,26 @@ export function SettingsScreen({
         voices={voice.list}
       />
     ),
-    sessions: <SessionDefaultsSection {...props} maxMinutes={env.VITE_MAX_SESSION_MINUTES} />,
+    sessions: (
+      <SessionDefaultsSection {...propsFor("sessions")} maxMinutes={env.VITE_MAX_SESSION_MINUTES} />
+    ),
     notifications: (
       <NotificationsSection
-        {...props}
+        {...propsFor("notifications")}
         asking={asking}
         onTest={() => sendTestNotification(!settings.notificationSound)}
         onTurnOn={() => void turnOnNotifications()}
         status={notify}
       />
     ),
-    models: <ModelsSection {...props} models={models} offline={!online} onDownload={download} />,
+    models: (
+      <ModelsSection
+        {...propsFor("models")}
+        models={models}
+        offline={!online}
+        onDownload={download}
+      />
+    ),
     account: (
       <>
         <AccountSection
@@ -293,11 +278,9 @@ export function SettingsScreen({
 
   return (
     <SettingsPage
+      failedIn={failedIn}
       initial={section}
-      onRetry={() => {
-        const retry = failed.current;
-        if (retry) track(retry);
-      }}
+      onRetry={retry}
       onSectionChange={(next) => {
         onSectionChange?.(next);
         if (!onSectionChange) void navigate({ to: "/app/settings", search: { section: next } });

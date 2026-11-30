@@ -185,7 +185,12 @@ export async function readCheckIns(
   };
 }
 
-/** Everything the dashboard shows, loaded together for one account. */
+/**
+ * Everything the dashboard shows, loaded together for one account. Only the
+ * activity rows and the check-ins need the sessions first; the routines and
+ * the unseen awards are asked for at the same moment as the sessions, not
+ * after them, so the slowest single read decides the wait, not their sum.
+ */
 export async function loadDashboard(
   uid: string,
   sources: DashboardSources,
@@ -195,11 +200,12 @@ export async function loadDashboard(
   const today = todayIn(sources.now(), timeZone);
   // One read of the finished sessions serves Again, the graph and the
   // activity rows' goals.
-  const sessions = await sources.progress.readSessions();
-  const [upcoming, activity, checkIns, awards] = await Promise.all([
+  const reading = sources.progress.readSessions();
+  const [sessions, upcoming, activity, checkIns, awards] = await Promise.all([
+    reading,
     readUpcoming(zoned),
-    readActivity(zoned, sessions, today),
-    readCheckIns(zoned, sessions, today),
+    reading.then((sessions) => readActivity(zoned, sessions, today)),
+    reading.then((sessions) => readCheckIns(zoned, sessions, today)),
     sources.awards.unseen(uid),
   ]);
   return { today, recent: recentSessions(sessions), upcoming, activity, checkIns, awards };

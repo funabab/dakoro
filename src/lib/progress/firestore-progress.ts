@@ -197,6 +197,8 @@ function toAward(id: string, data: DocumentData): AwardRecord {
     progress: Math.max(0, integer(data.progress) ?? 0),
     earnedAt: millis(data.earnedAt),
     seenAt: millis(data.seenAt),
+    claimedBy: text(data.claimedBy) ?? null,
+    claimedAt: millis(data.claimedAt),
   };
 }
 
@@ -478,6 +480,36 @@ export function createFirestoreProgressStore(
         writes += 1;
       }
       if (writes > 0) await batch.commit();
+    },
+
+    async claimAwards(awardIds, holder, { now, leaseMs }) {
+      const ids = [...new Set(awardIds)];
+      if (ids.length === 0) return [];
+      const ctx = await context();
+      const { db, sdk, uid } = ctx;
+      let held: string[] = [];
+      // A transaction reads each record from the server and retries when
+      // another tab's claim lands first, so the second one always sees it.
+      await sdk.runTransaction(db, async (transaction) => {
+        const records = [];
+        for (const id of ids) {
+          const ref = sdk.doc(db, "users", uid, "awards", id);
+          records.push({ id, ref, snapshot: await transaction.get(ref) });
+        }
+        const mine: string[] = [];
+        for (const { id, ref, snapshot } of records) {
+          if (!snapshot.exists()) continue;
+          if (snapshot.get("earnedAt") == null || snapshot.get("seenAt") != null) continue;
+          const by = text(snapshot.get("claimedBy"));
+          const at = millis(snapshot.get("claimedAt"));
+          const free = !by || at === null || at + leaseMs <= now;
+          if (by !== holder && !free) continue;
+          transaction.update(ref, { claimedBy: holder, claimedAt: sdk.serverTimestamp() });
+          mine.push(id);
+        }
+        held = mine;
+      });
+      return held;
     },
   };
 }

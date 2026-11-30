@@ -11,8 +11,10 @@ import { createRoot } from "react-dom/client";
  * The window gets the app's styles and theme classes copied in, and a React
  * root renders Buddy's content. Moving or copying nodes between the two
  * documents would strand timers and state, so the root lives in the PiP
- * document and is unmounted when the window closes. `open()` can be called
- * again after a close; it is the same manager, so content survives a reopen.
+ * document and is unmounted when the window closes. The manager owns that
+ * order: it forgets the window first, then unmounts the root and closes the
+ * window in a microtask (see `handleClosed`). `open()` can be called again
+ * after a close; it is the same manager, so content survives a reopen.
  */
 
 export interface PipWindowRequestOptions {
@@ -64,6 +66,11 @@ export interface PipEnvironment {
   source?: PipSourceDocument;
   /** Creates the React root. Defaults to `react-dom/client`'s `createRoot`. */
   createRoot?: (container: HTMLElement) => PipRootLike;
+  /**
+   * Runs the unmount-then-close of a window that is being let go, outside
+   * whatever React is doing right now. Defaults to a microtask.
+   */
+  defer?: (task: () => void) => void;
 }
 
 export interface PipManager {
@@ -71,6 +78,11 @@ export interface PipManager {
   open(content?: PipContent): Promise<boolean>;
   /** Renders new content into an open window; does nothing while closed. */
   update(content: PipContent): void;
+  /**
+   * Closes the window. Safe to call from anywhere, including a React effect
+   * or a click inside the window itself: the root is unmounted, and the
+   * window closed, just after the caller returns.
+   */
   close(): void;
   isOpen(): boolean;
   /** Fires after the user or Chrome closed the window. */
@@ -110,6 +122,7 @@ function copyPageShell(source: PipSourceDocument | undefined, target: PipWindowL
 export function createPipManager(environment: PipEnvironment = {}): PipManager {
   const pip = documentPipFrom(environment);
   const rootFactory = environment.createRoot ?? ((container) => createRoot(container));
+  const defer = environment.defer ?? ((task) => queueMicrotask(task));
   const closeListeners = new Set<() => void>();
 
   let window: PipWindowLike | null = null;
@@ -120,20 +133,43 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
   let disposed = false;
 
   const onPageHide = (): void => {
-    if (window) handleClosed(window);
+    if (window) handleClosed(window, false);
   };
 
-  function handleClosed(closed: PipWindowLike): void {
+  /**
+   * Lets go of a window that closed or is about to be closed.
+   *
+   * The manager forgets the window and its root at once, so `isOpen()` is
+   * false and a late `update()` does nothing. The root itself is unmounted a
+   * moment later, in a microtask, and only then is the window closed.
+   * `root.unmount()` is synchronous in React and flushes every root's pending
+   * work with it. Called while the tab's own root is rendering or committing
+   * (a session screen effect, or a store update that lands in the same task
+   * as the window's `pagehide`), it made the session screen re-render and
+   * push new content into the root that was half unmounted: React's "Cannot
+   * update an unmounted root", which took the page down. A microtask runs
+   * after React's work on the stack has finished, never inside it.
+   */
+  function handleClosed(closed: PipWindowLike, closeWindow: boolean): void {
     if (window !== closed) return;
     closed.removeEventListener("pagehide", onPageHide);
-    try {
-      root?.unmount();
-    } catch {
-      // React may already have been torn down with the window.
-    }
+    const closedRoot = root;
     window = null;
     root = null;
     container = null;
+    defer(() => {
+      try {
+        closedRoot?.unmount();
+      } catch {
+        // React may already have been torn down with the window.
+      }
+      if (!closeWindow) return;
+      try {
+        closed.close();
+      } catch {
+        // Already gone.
+      }
+    });
     for (const listener of closeListeners) listener();
   }
 
@@ -162,7 +198,7 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
     try {
       root.render(content(container));
     } catch {
-      handleClosed(win);
+      handleClosed(win, true);
     }
   }
 
@@ -235,14 +271,7 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
       updateContent();
     },
     close() {
-      const win = window;
-      if (!win) return;
-      try {
-        win.close();
-      } catch {
-        // Already gone.
-      }
-      handleClosed(win);
+      if (window) handleClosed(window, true);
     },
     isOpen: () => window !== null,
     onClose(listener) {

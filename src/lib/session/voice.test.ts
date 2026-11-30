@@ -187,6 +187,36 @@ describe("Buddy's session voice", () => {
     expect(model.spoken).toEqual(["You've got this.", "You've got this."]);
   });
 
+  it("changes the voice speed by stretching the audio, not by playing it faster (PRD 9.15)", async () => {
+    // A second of sound: long enough to be stretched.
+    class LongModel extends FakeModel {
+      override async synth(text: string): Promise<Float32Array> {
+        this.spoken.push(text);
+        return Float32Array.from({ length: 24_000 }, (_, index) =>
+          Math.sin((2 * Math.PI * 200 * index) / 24_000),
+        );
+      }
+    }
+    for (const [rate, length] of [
+      [1, 24_000],
+      [1.14, Math.round(24_000 / 1.14)],
+      [0.88, Math.round(24_000 / 0.88)],
+    ] as const) {
+      const context = new FakeContext();
+      const voice = createSessionVoice({
+        load: async () => new LongModel(),
+        createAudioContext: () => context,
+        rate: () => rate,
+      });
+      void voice.speak("Still there?");
+      await vi.waitFor(() => expect(context.sources).toHaveLength(1));
+      // Faster is a shorter buffer and slower a longer one, played as recorded:
+      // a playback rate on the source would shift Buddy's pitch.
+      expect(context.copied).toEqual([length]);
+      expect("playbackRate" in (context.sources[0] ?? {})).toBe(false);
+    }
+  });
+
   it("synthesises a line that was not pre-rendered", async () => {
     const { model, context, voice } = setup();
     voice.speak("Well done. You finished your session.");

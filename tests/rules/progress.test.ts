@@ -9,6 +9,7 @@ import type { Firestore } from "firebase/firestore";
 import * as firestoreSdk from "firebase/firestore";
 import {
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   serverTimestamp,
@@ -17,7 +18,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createProgressApi } from "~/lib/progress/api";
+import { AWARD_CLAIM_LEASE_MS, createProgressApi } from "~/lib/progress/api";
 import { createFirestoreProgressStore } from "~/lib/progress/firestore-progress";
 
 let testEnv: RulesTestEnvironment;
@@ -442,6 +443,46 @@ describe("the award rules (PRD 9.14)", () => {
     expect((await getDoc(doc(db, path))).get("earnedAt")).toEqual(earned);
   });
 
+  it("lets an earned award be claimed with the server's time only (review)", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    const earned = doc(db, "users/alice/awards/first-anchor");
+    const fresh = { id: "first-anchor", tier: null, progress: 1, seenAt: null };
+    // A record is created without a claim.
+    await assertFails(
+      setDoc(earned, {
+        ...fresh,
+        earnedAt: serverTimestamp(),
+        claimedBy: "tab-aaaaaaaa",
+        claimedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(setDoc(earned, { ...fresh, earnedAt: serverTimestamp() }));
+
+    // The holder and the time go together, and the time is the server's.
+    await assertFails(updateDoc(earned, { claimedBy: "tab-aaaaaaaa" }));
+    await assertFails(updateDoc(earned, { claimedAt: serverTimestamp() }));
+    await assertFails(
+      updateDoc(earned, { claimedBy: "tab-aaaaaaaa", claimedAt: new Date(Date.now() - 60_000) }),
+    );
+    await assertFails(updateDoc(earned, { claimedBy: "x", claimedAt: serverTimestamp() }));
+    await assertFails(updateDoc(earned, { claimedBy: 7, claimedAt: serverTimestamp() }));
+    await assertSucceeds(
+      updateDoc(earned, { claimedBy: "tab-aaaaaaaa", claimedAt: serverTimestamp() }),
+    );
+    // Renewed, taken over, and still markable as seen.
+    await assertSucceeds(
+      updateDoc(earned, { claimedBy: "tab-bbbbbbbb", claimedAt: serverTimestamp() }),
+    );
+    await assertSucceeds(updateDoc(earned, { seenAt: serverTimestamp() }));
+
+    // A locked award has no celebration to claim.
+    const locked = doc(db, "users/alice/awards/anchored");
+    await assertSucceeds(setDoc(locked, LOCKED_AWARD));
+    await assertFails(
+      updateDoc(locked, { claimedBy: "tab-aaaaaaaa", claimedAt: serverTimestamp() }),
+    );
+  });
+
   it("cannot be deleted and is owner-only", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     await assertSucceeds(setDoc(doc(db, "users/alice/awards/anchored"), LOCKED_AWARD));
@@ -592,6 +633,97 @@ describe("the progress store against the rules", () => {
 
     const second = await api.evaluateAwards({ kind: "app-open" });
     expect(second.celebrated).toEqual([]);
+  });
+
+  describe("two tabs at once (review)", () => {
+    /** One tab: its own Firestore client and its own API. */
+    function tab() {
+      const db = testEnv.authenticatedContext("alice").firestore();
+      return createProgressApi({ store: storeFor(db), now: () => Date.now() });
+    }
+
+    it("tells exactly one of two concurrent evaluations about each award", async () => {
+      await seedFinishedSession();
+      const first = tab();
+      const second = tab();
+
+      const [a, b] = await Promise.all([
+        first.evaluateAwards({ kind: "session", sessionId: "s1" }),
+        second.evaluateAwards({ kind: "app-open" }),
+      ]);
+
+      const told = [...a.celebrated, ...b.celebrated].map((award) => award.awardId).sort();
+      // Every award once, whichever tab stored it: never twice, never lost.
+      expect(told).toEqual(["first-anchor", "meet-buddy", "screen-time", "unbroken"]);
+      const entries = await first.readActivity({ limit: 100 });
+      expect(entries.items.filter((item) => item.kind === "award")).toHaveLength(4);
+    }, 30_000);
+
+    it("gives each award's celebration to exactly one of two tabs claiming at once", async () => {
+      await seedFinishedSession();
+      const first = tab();
+      const second = tab();
+      await first.evaluateAwards({ kind: "session", sessionId: "s1" });
+      const ids = ["first-anchor", "meet-buddy", "screen-time", "unbroken"];
+
+      for (let round = 0; round < 3; round += 1) {
+        // Each round starts with nobody holding anything.
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          const db = context.firestore();
+          const batch = writeBatch(db);
+          for (const id of ids) {
+            batch.update(doc(db, `users/alice/awards/${id}`), {
+              claimedBy: deleteField(),
+              claimedAt: deleteField(),
+            });
+          }
+          await batch.commit();
+        });
+
+        const [a, b] = await Promise.all([
+          first.claimAwards(ids, "tab-aaaaaaaa"),
+          second.claimAwards(ids, "tab-bbbbbbbb"),
+        ]);
+        expect([...a, ...b].sort()).toEqual(ids);
+        expect(a.filter((id) => b.includes(id))).toEqual([]);
+      }
+      // The loser's transaction is retried by the SDK after a back-off.
+    }, 30_000);
+
+    it("keeps a claim for its holder, hands it on after the lease, and ends it when seen", async () => {
+      await seedFinishedSession();
+      const first = tab();
+      const second = tab();
+      await first.evaluateAwards({ kind: "session", sessionId: "s1" });
+      /** Makes the claim on First Anchor as old as if nobody had renewed it. */
+      const leaveUnrenewed = async (forMs: number) => {
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await updateDoc(doc(context.firestore(), "users/alice/awards/first-anchor"), {
+            claimedAt: new Date(Date.now() - forMs),
+          });
+        });
+      };
+
+      expect(await first.claimAwards(["first-anchor"], "tab-aaaaaaaa")).toEqual(["first-anchor"]);
+      expect(await second.claimAwards(["first-anchor"], "tab-bbbbbbbb")).toEqual([]);
+      // The holder renews as often as it likes.
+      expect(await first.claimAwards(["first-anchor"], "tab-aaaaaaaa")).toEqual(["first-anchor"]);
+      // Inside the lease it is still the holder's.
+      await leaveUnrenewed(AWARD_CLAIM_LEASE_MS - 20_000);
+      expect(await second.claimAwards(["first-anchor"], "tab-bbbbbbbb")).toEqual([]);
+
+      // The holder's tab was closed: once the lease has run out, the other
+      // tab takes the award over, so it is still celebrated.
+      await leaveUnrenewed(AWARD_CLAIM_LEASE_MS + 5000);
+      expect(await second.claimAwards(["first-anchor"], "tab-bbbbbbbb")).toEqual(["first-anchor"]);
+      expect(await first.claimAwards(["first-anchor"], "tab-aaaaaaaa")).toEqual([]);
+
+      await second.markAwardsSeen(["first-anchor"]);
+      await leaveUnrenewed(AWARD_CLAIM_LEASE_MS + 5000);
+      expect(await first.claimAwards(["first-anchor"], "tab-aaaaaaaa")).toEqual([]);
+      // A locked award and one that does not exist are never held.
+      expect(await first.claimAwards(["anchored", "double-shift"], "tab-aaaaaaaa")).toEqual([]);
+    });
   });
 
   it("pages the log and marks unseen awards seen", async () => {

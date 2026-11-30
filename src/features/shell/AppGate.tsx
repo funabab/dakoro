@@ -23,6 +23,7 @@ import {
   saveSettings as saveStoredSettings,
   type TimeZoneChange,
   type UserRecord,
+  watchUserRecord,
 } from "../auth/user-record";
 import { createGuestReminderState, type GuestReminderState } from "../dashboard/GuestReminder";
 import { getOnboardingChecks } from "../onboarding/checks";
@@ -139,6 +140,17 @@ const AppGateContext = createContext<AppGateValue | null>(null);
 
 const NO_STEPS: ReadonlySet<OnboardingStepId> = new Set();
 
+/** Whether two small plain records hold the same values, whatever the key order. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  return keys.every((key) => key in right && sameValue(left[key], right[key]));
+}
+
 /** The session-completed steps belong to one account; another uid starts clean. */
 interface CompletedSteps {
   uid: string | null;
@@ -149,6 +161,12 @@ export interface AppGateProviderProps {
   checks?: OnboardingChecks;
   /** Reads `users/{uid}`; tests inject a fake. */
   readAccount?: (uid: string) => Promise<UserRecord | null>;
+  /**
+   * Watches `users/{uid}` for changes made elsewhere. The real listener by
+   * default; with an injected `readAccount` there is no document to watch,
+   * so nothing is watched unless this is injected too.
+   */
+  watchAccount?: (uid: string, onRecord: (record: UserRecord) => void) => () => void;
   /** Writes Buddy's profile to `users/{uid}`; tests inject a fake. */
   writeAccount?: (uid: string, profile: BuddyProfile) => Promise<void>;
   /** Writes the settings to `users/{uid}`; tests inject a fake. */
@@ -169,6 +187,7 @@ export interface AppGateProviderProps {
 export function AppGateProvider({
   checks: injectedChecks,
   readAccount,
+  watchAccount,
   writeAccount,
   writeSettings,
   writeTimeZone,
@@ -177,6 +196,7 @@ export function AppGateProvider({
   const auth = useAuth();
   const [checks] = useState(() => injectedChecks ?? getOnboardingChecks());
   const [loadAccount] = useState(() => readAccount ?? readUserRecord);
+  const [watch] = useState(() => watchAccount ?? (readAccount ? null : watchUserRecord));
   const [storeAccount] = useState(() => writeAccount ?? saveBuddyProfile);
   // One per app open: a reload is a new open and reminds again.
   const [guestReminder] = useState(createGuestReminderState);
@@ -246,10 +266,20 @@ export function AppGateProvider({
     setAttempt((count) => count + 1);
   }, []);
 
+  // Saves of this tab that have not been answered yet. While there are any,
+  // the record's other versions are not applied (see the watcher below).
+  const buddySaves = useRef(0);
+  const settingsSaves = useRef(0);
+
   const saveBuddy = useCallback(
     async (profile: BuddyProfile) => {
       if (!uid) throw new Error("Buddy setup needs a signed-in account.");
-      await storeAccount(uid, profile);
+      buddySaves.current += 1;
+      try {
+        await storeAccount(uid, profile);
+      } finally {
+        buddySaves.current -= 1;
+      }
       // The dashboard reads this state, not the record, so the greeting uses
       // the new name at once instead of waiting for the next load.
       setState((previous) =>
@@ -282,9 +312,13 @@ export function AppGateProvider({
             : previous,
         );
       apply(next);
+      settingsSaves.current += 1;
       const write = saving.current
         .catch(() => undefined)
-        .then(() => storeSettings(uid, latest.current));
+        .then(() => storeSettings(uid, latest.current))
+        .finally(() => {
+          settingsSaves.current -= 1;
+        });
       saving.current = write;
       return write.catch((error: unknown) => {
         // Put back only what this change touched: a later change that is
@@ -321,6 +355,33 @@ export function AppGateProvider({
   );
 
   const recheck = useCallback(() => setAttempt((count) => count + 1), []);
+
+  // Another tab or device changed the account (a new avatar or name, a
+  // setting): this tab takes it without a reload (review). Only Buddy's
+  // profile and the settings follow; they are whole values written in one
+  // go, so the newest confirmed version is always right. Something this tab
+  // is still saving wins until its save is answered. A session in progress
+  // keeps the settings it started with (PRD 9.4): it took its own copy.
+  const loadedUid = state.status === "ready" ? state.uid : null;
+  useEffect(() => {
+    if (!watch || !uid || loadedUid !== uid) return;
+    return watch(uid, (record) => {
+      const takeBuddy = buddySaves.current === 0 && record.buddy !== undefined;
+      const takeSettings = settingsSaves.current === 0;
+      setState((previous) => {
+        if (previous.status !== "ready" || previous.uid !== uid) return previous;
+        let next = previous;
+        // Buddy setup is this tab's own step: a profile only replaces one.
+        if (takeBuddy && previous.buddy !== null && !sameValue(previous.buddy, record.buddy)) {
+          next = { ...next, buddy: record.buddy ?? null };
+        }
+        if (takeSettings && !sameValue(previous.settings, record.settings)) {
+          next = { ...next, settings: record.settings };
+        }
+        return next;
+      });
+    });
+  }, [watch, uid, loadedUid]);
 
   // A ready state from another uid is loading: the effect below re-runs for the
   // new account, and its answers (Buddy setup in particular) are the only ones

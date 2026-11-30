@@ -154,7 +154,10 @@ describe("the PiP window manager", () => {
     win.emitPageHide();
 
     expect(manager.isOpen()).toBe(false);
+    await Promise.resolve();
     expect(roots[0]?.unmounted).toBe(1);
+    // The user closed it; the manager has nothing left to close.
+    expect(win.closed).toBe(false);
     expect(onClose).toHaveBeenCalledTimes(1);
 
     await expect(manager.open()).resolves.toBe(true);
@@ -224,8 +227,10 @@ describe("the PiP window manager", () => {
 
     manager.dispose();
     expect(manager.isOpen()).toBe(false);
-    expect(root.unmounted).toBe(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    expect(root.unmounted).toBe(1);
+    expect(win.closed).toBe(true);
 
     manager.dispose();
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -258,5 +263,44 @@ describe("the PiP window manager", () => {
     // And it can be opened again afterwards.
     gone = false;
     expect(await manager.open(() => "third")).toBe(true);
+  });
+
+  it("forgets the window at once, then unmounts the root, then closes the window", async () => {
+    const order: string[] = [];
+    const win = fakeWindow();
+    const closeWindow = win.close.bind(win);
+    win.close = () => {
+      order.push("close");
+      closeWindow();
+    };
+    const root = fakeRoot();
+    const manager = createPipManager({
+      pip: { window: null, requestWindow: async () => win },
+      source: fakeSource(),
+      createRoot: () => ({
+        render: (children) => root.render(children),
+        unmount: () => {
+          order.push("unmount");
+          root.unmount();
+        },
+      }),
+    });
+    const closed = vi.fn();
+    manager.onClose(closed);
+    await manager.open(() => "Buddy");
+
+    manager.close();
+    // Nothing has touched React or the window yet: the caller may be in the
+    // middle of a render, a commit or a click inside the window.
+    expect(order).toEqual([]);
+    expect(manager.isOpen()).toBe(false);
+    expect(closed).toHaveBeenCalledTimes(1);
+    // New content in that gap goes nowhere.
+    manager.update(() => "late");
+    expect(root.renders).toEqual(["Buddy"]);
+
+    await Promise.resolve();
+    expect(order).toEqual(["unmount", "close"]);
+    expect(closed).toHaveBeenCalledTimes(1);
   });
 });
