@@ -8,11 +8,28 @@ import { newRoutineDefaults } from "./defaults";
 import { RoutineCreated } from "./RoutineCreated";
 import { RoutineEditor } from "./RoutineEditor";
 import { RoutinesPage } from "./RoutinesPage";
-import { occurrenceSetup, type RoutineRow } from "./rows";
+import { occurrenceSetup, type RoutineRow, routineRow, sortRows } from "./rows";
 import { useRoutines } from "./useRoutines";
 
 /** How often the page's "due now" and "7 min left" move without a read. */
 const TICK_MS = 15_000;
+
+/**
+ * A deleted row takes its own menu button with it, so focus would fall to
+ * <body>. It moves to the next routine's menu, the one before it when the
+ * last was deleted, or New routine when the list is empty.
+ */
+function focusAfterDelete(nextName: string | null) {
+  const menu = nextName
+    ? [...document.querySelectorAll<HTMLButtonElement>(".rt-row button[aria-label]")].find(
+        (button) => button.getAttribute("aria-label") === `More for ${nextName}`,
+      )
+    : undefined;
+  const fallback =
+    document.querySelector<HTMLElement>(".page-empty .button") ??
+    document.querySelector<HTMLElement>(".page__head .button");
+  (menu ?? fallback ?? document.getElementById("routines-title"))?.focus();
+}
 
 export interface RoutinesViewProps {
   api: RoutineApi;
@@ -58,6 +75,7 @@ export function RoutinesView({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [focusTarget, setFocusTarget] = useState<{ next: string | null } | null>(null);
   const refreshedExpiry = useRef<string | null>(null);
 
   useEffect(() => {
@@ -70,6 +88,13 @@ export function RoutinesView({
   useEffect(() => {
     if (data.status === "ready") setNow(nowOf());
   }, [data.status, nowOf]);
+
+  // The new list has to be on screen before focus can move into it.
+  useEffect(() => {
+    if (!focusTarget) return;
+    setFocusTarget(null);
+    focusAfterDelete(focusTarget.next);
+  }, [focusTarget]);
 
   // A page left open must stop saying "Now" when the join window closes.
   // The catch-up logs the miss; one refresh per expired occurrence is enough.
@@ -144,10 +169,14 @@ export function RoutinesView({
     if (!deleting || offline) return;
     setBusy(true);
     setDeleteError(null);
+    const rows = sortRows(data.listings.map((listing) => routineRow(listing, now)));
+    const index = rows.findIndex((row) => row.routine.id === deleting.id);
+    const next = rows[index + 1]?.routine.name ?? rows[index - 1]?.routine.name ?? null;
     try {
       await api.deleteRoutine(deleting.id);
       setDeleting(null);
       await data.refresh();
+      setFocusTarget({ next });
     } catch (error) {
       console.error("Dakoro couldn't delete the routine.", error);
       setDeleteError("Couldn't delete. Check your connection.");

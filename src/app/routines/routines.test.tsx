@@ -363,6 +363,32 @@ describe("the routines screen wiring", () => {
     await user.click(within(confirm).getByRole("button", { name: "Delete routine" }));
     await screen.findByRole("heading", { name: "No routines yet" });
     expect(screen.queryByText("Evening reading")).toBeNull();
+    // The menu button went with the row; the empty page's one way in has focus.
+    await waitFor(() => expect(screen.getByRole("button", { name: "New routine" })).toHaveFocus());
+  });
+
+  it("moves focus to the next routine's menu after a delete", async () => {
+    const user = userEvent.setup({ delay: null });
+    const api = createFakeRoutineApi({
+      now: () => NOW,
+      timeZone: "Europe/London",
+      routines: [dueRoutine, tomorrowRoutine],
+    });
+    renderView(api);
+    await screen.findByText("Desk tidy");
+
+    await user.click(screen.getByRole("button", { name: "More for Evening reading" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Delete routine",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "More for Desk tidy" })).toHaveFocus(),
+    );
+    expect(screen.queryByText("Evening reading")).toBeNull();
   });
 
   it("hands a due occurrence to the session with the routine's own setup", async () => {
