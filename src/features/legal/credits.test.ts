@@ -113,6 +113,8 @@ describe("the credits page's list", () => {
       lenis: "lenis",
       motion: "motion",
       "phonon-tts": "phonon-tts",
+      "@paddleocr/paddleocr-js": "paddleocr.js",
+      "onnxruntime-web": "onnx runtime web",
       react: "react",
       "react-aria-components": "react aria",
       rrule: "rrule",
