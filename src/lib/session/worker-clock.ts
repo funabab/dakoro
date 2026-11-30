@@ -11,8 +11,13 @@
  * covers it, so do not lower that timeout to compensate.
  *
  * Where Workers are unavailable (Vitest's jsdom, a blocked blob URL), the
- * clock falls back to the page's timers. Tests inject XState's
- * `SimulatedClock` instead.
+ * clock falls back to the page's timers. A Worker can also fail after it is
+ * created: a CSP-blocked blob Worker fires an async `error` instead of
+ * throwing. The clock then moves every pending callback onto page timers with
+ * its remaining deadline and keeps scheduling there, because a clock that
+ * silently never fires is worse than a throttled one. Any future content
+ * security policy must allow `worker-src blob:` (TECH-STACK 5.1).
+ * Tests inject XState's `SimulatedClock` instead.
  */
 
 /** The part of XState's `Clock` the session needs. */
@@ -28,6 +33,8 @@ export interface WorkerClock extends TimerClock {
 
 export interface ClockWorker {
   onmessage: ((event: { data: unknown }) => void) | null;
+  /** Fired asynchronously when the Worker fails after it was created. */
+  onerror: ((event: unknown) => void) | null;
   postMessage(message: unknown): void;
   terminate(): void;
 }
@@ -36,6 +43,8 @@ export interface WorkerClockEnvironment {
   createWorker?: (url: string) => ClockWorker;
   createObjectUrl?: (blob: Blob) => string;
   revokeObjectUrl?: (url: string) => void;
+  /** Page time, so a fallback keeps the remaining part of a deadline. */
+  now?: () => number;
 }
 
 /** The Worker global's shape, so the Worker body can be unit-tested. */
@@ -179,6 +188,7 @@ export function createWorkerClock(environment: WorkerClockEnvironment = {}): Wor
     environment.createObjectUrl ?? ((blob: Blob) => URL.createObjectURL(blob));
   const revokeObjectUrl =
     environment.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url));
+  const now = environment.now ?? (() => performance.now());
 
   let objectUrl: string | null = null;
   let worker: ClockWorker;
@@ -192,35 +202,97 @@ export function createWorkerClock(environment: WorkerClockEnvironment = {}): Wor
     return createPageClock();
   }
 
-  const timers = new Map<number, () => void>();
+  interface PendingTimer {
+    readonly callback: () => void;
+    /** Page time, so a fallback can keep the remaining part of the delay. */
+    readonly due: number;
+  }
+
+  const timers = new Map<number, PendingTimer>();
+  /** Page timers, created on demand when the Worker fails after it starts. */
+  let pageTimers: Map<number, ReturnType<typeof setTimeout>> | null = null;
   let nextId = 1;
   let disposed = false;
 
   worker.onmessage = (event) => {
     const message = event?.data as WorkerMessage | null | undefined;
     if (message?.type !== "fire" || typeof message.id !== "number") return;
-    const callback = timers.get(message.id);
-    if (!callback) return;
+    const timer = timers.get(message.id);
+    if (!timer) return;
     timers.delete(message.id);
-    callback();
+    timer.callback();
   };
+
+  function scheduleOnPage(id: number, callback: () => void, delayMs: number): void {
+    let handles = pageTimers;
+    if (handles === null) {
+      handles = new Map();
+      pageTimers = handles;
+    }
+    const handle = setTimeout(
+      () => {
+        handles.delete(id);
+        callback();
+      },
+      Math.max(0, delayMs),
+    );
+    handles.set(id, handle);
+  }
+
+  function fallBackToPageTimers(): void {
+    if (disposed || pageTimers !== null) return;
+    const pending = [...timers];
+    timers.clear();
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
+    if (objectUrl !== null) {
+      revokeObjectUrl(objectUrl);
+      objectUrl = null;
+    }
+    pageTimers = new Map();
+    const current = now();
+    for (const [id, timer] of pending) {
+      scheduleOnPage(id, timer.callback, Math.max(0, timer.due - current));
+    }
+  }
+
+  // A CSP-blocked blob Worker does not throw: it fires an async error event.
+  // Without this handler every session delay would silently never fire.
+  worker.onerror = () => fallBackToPageTimers();
 
   return {
     setTimeout(callback, delayMs) {
       const id = nextId++;
       if (disposed) return id;
-      timers.set(id, callback);
-      worker.postMessage({ type: "schedule", id, delayMs: Math.max(0, delayMs) });
+      const delay = Math.max(0, delayMs);
+      if (pageTimers !== null) {
+        scheduleOnPage(id, callback, delay);
+        return id;
+      }
+      timers.set(id, { callback, due: now() + delay });
+      worker.postMessage({ type: "schedule", id, delayMs: delay });
       return id;
     },
     clearTimeout(id) {
       if (disposed) return;
+      if (pageTimers !== null) {
+        const handle = pageTimers.get(id);
+        if (handle !== undefined) clearTimeout(handle);
+        pageTimers.delete(id);
+        return;
+      }
       if (!timers.delete(id)) return;
       worker.postMessage({ type: "cancel", id });
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      if (pageTimers !== null) {
+        for (const handle of pageTimers.values()) clearTimeout(handle);
+        pageTimers.clear();
+        return;
+      }
       timers.clear();
       worker.postMessage({ type: "stop" });
       worker.terminate();

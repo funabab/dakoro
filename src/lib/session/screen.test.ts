@@ -431,6 +431,7 @@ describe("screen capture", () => {
       createWorker: (url) => {
         const worker: TickerWorker = {
           onmessage: null,
+          onerror: null,
           postMessage: vi.fn(),
           terminate: vi.fn(),
         };
@@ -454,6 +455,45 @@ describe("screen capture", () => {
     ticker.stop();
     expect(created?.worker.terminate).toHaveBeenCalled();
     expect(revoke).toHaveBeenCalledWith("blob:ticker");
+  });
+
+  it("falls back to page ticks when the ticker Worker errors after it starts", () => {
+    vi.useFakeTimers();
+    const workers: TickerWorker[] = [];
+    const revoke = vi.fn();
+    let ticks = 0;
+    const ticker = createWorkerTicker({
+      createWorker: () => {
+        const worker: TickerWorker = {
+          onmessage: null,
+          onerror: null,
+          postMessage: vi.fn(),
+          terminate: vi.fn(),
+        };
+        workers.push(worker);
+        return worker;
+      },
+      createObjectUrl: () => "blob:ticker",
+      revokeObjectUrl: revoke,
+    });
+
+    ticker.start(1000, () => {
+      ticks += 1;
+    });
+    workers[0]?.onerror?.({});
+    expect(workers[0]?.terminate).toHaveBeenCalledOnce();
+    expect(revoke).toHaveBeenCalledWith("blob:ticker");
+
+    vi.advanceTimersByTime(999);
+    expect(ticks).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(ticks).toBe(1);
+    vi.advanceTimersByTime(1000);
+    expect(ticks).toBe(2);
+
+    ticker.stop();
+    vi.advanceTimersByTime(5000);
+    expect(ticks).toBe(2);
   });
 
   it("stops the share on request and releases the stream", async () => {

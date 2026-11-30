@@ -5,6 +5,7 @@ import {
   type ClockWorkerScope,
   clockWorkerMain,
   createWorkerClock,
+  type WorkerClockEnvironment,
 } from "./worker-clock";
 
 afterEach(() => {
@@ -124,7 +125,9 @@ describe("the session Worker clock", () => {
     const harness = workerHarness();
     harness.send({ type: "schedule", id: 1, delayMs: 100 });
 
-    harness.stallTo(450);
+    // The probe saw a frozen tab stall the Worker for 44.7 s. The timer was
+    // due 44.9 s earlier and must still fire exactly once.
+    harness.stallTo(45_000);
     harness.runNext();
 
     expect(harness.posted).toEqual([{ type: "fire", id: 1 }]);
@@ -185,6 +188,7 @@ describe("the XState clock", () => {
     const posted: unknown[] = [];
     const worker: ClockWorker = {
       onmessage: null,
+      onerror: null,
       postMessage: vi.fn((message: unknown) => {
         posted.push(message);
       }),
@@ -193,17 +197,18 @@ describe("the XState clock", () => {
     return { worker, posted };
   }
 
-  function createClock() {
-    const created: Array<{ url: string; worker: ClockWorker }> = [];
+  function createClock(extra: WorkerClockEnvironment = {}) {
+    const created: Array<{ url: string; worker: ClockWorker; posted: unknown[] }> = [];
     const revoke = vi.fn();
     const clock = createWorkerClock({
       createWorker: (url) => {
         const fake = fakeWorker();
-        created.push({ url, worker: fake.worker });
+        created.push({ url, worker: fake.worker, posted: fake.posted });
         return fake.worker;
       },
       createObjectUrl: () => "blob:clock",
       revokeObjectUrl: revoke,
+      ...extra,
     });
     return { clock, created, revoke };
   }
@@ -270,6 +275,38 @@ describe("the XState clock", () => {
     vi.advanceTimersByTime(1);
     expect(callback).toHaveBeenCalledOnce();
     expect(revoke).toHaveBeenCalledWith("blob:blocked");
+  });
+
+  it("moves pending timers to page timers when the Worker errors after it starts", () => {
+    vi.useFakeTimers();
+    let pageNow = 0;
+    const { clock, created, revoke } = createClock({ now: () => pageNow });
+    const callback = vi.fn();
+
+    clock.setTimeout(callback, 5000);
+    pageNow = 2000;
+    const worker = created[0]?.worker;
+    worker?.onerror?.({});
+
+    expect(worker?.terminate).toHaveBeenCalledOnce();
+    expect(revoke).toHaveBeenCalledWith("blob:clock");
+    vi.advanceTimersByTime(2999);
+    expect(callback).not.toHaveBeenCalled();
+    pageNow = 5000;
+    vi.advanceTimersByTime(1);
+    expect(callback).toHaveBeenCalledOnce();
+
+    // Later timers go to page timers too, never to the dead Worker.
+    const later = vi.fn();
+    clock.setTimeout(later, 1000);
+    vi.advanceTimersByTime(1000);
+    expect(later).toHaveBeenCalledOnce();
+    const cancelled = vi.fn();
+    const cancelledId = clock.setTimeout(cancelled, 500);
+    clock.clearTimeout(cancelledId);
+    vi.advanceTimersByTime(500);
+    expect(cancelled).not.toHaveBeenCalled();
+    expect(created[0]?.posted).toEqual([{ type: "schedule", id: 1, delayMs: 5000 }]);
   });
 
   it("uses page timers where Workers are unavailable (jsdom)", () => {

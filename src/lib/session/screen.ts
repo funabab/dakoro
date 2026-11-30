@@ -129,6 +129,8 @@ export interface CaptureTicker {
 
 export interface TickerWorker {
   onmessage: ((event: unknown) => void) | null;
+  /** Fired asynchronously when the Worker fails after it was created. */
+  onerror: ((event: unknown) => void) | null;
   postMessage(message: unknown): void;
   terminate(): void;
 }
@@ -165,28 +167,58 @@ export function createWorkerTicker(environment: TickerEnvironment = {}): Capture
   let worker: TickerWorker | null = null;
   let objectUrl: string | null = null;
   let fallback: ReturnType<typeof setInterval> | null = null;
+  let activeTick: (() => void) | null = null;
+  let activeIntervalMs = 0;
 
-  function stop(): void {
+  function releaseWorker(): void {
     if (worker) worker.terminate();
     worker = null;
     if (objectUrl !== null) revokeObjectUrl(objectUrl);
     objectUrl = null;
+  }
+
+  function stopPageTicks(): void {
     if (fallback !== null) clearInterval(fallback);
     fallback = null;
+  }
+
+  function startPageTicks(): void {
+    if (activeTick === null || fallback !== null) return;
+    fallback = setInterval(activeTick, activeIntervalMs);
+  }
+
+  function stop(): void {
+    releaseWorker();
+    stopPageTicks();
+    activeTick = null;
   }
 
   return {
     start(intervalMs, tick) {
       stop();
+      activeTick = tick;
+      activeIntervalMs = intervalMs;
       if (!canUseWorker) {
-        fallback = setInterval(tick, intervalMs);
+        startPageTicks();
         return;
       }
-      objectUrl = createObjectUrl(new Blob([TICKER_WORKER_SOURCE], { type: "text/javascript" }));
-      const created = createWorker(objectUrl);
-      created.onmessage = () => tick();
-      worker = created;
-      created.postMessage({ intervalMs });
+      try {
+        objectUrl = createObjectUrl(new Blob([TICKER_WORKER_SOURCE], { type: "text/javascript" }));
+        const created = createWorker(objectUrl);
+        worker = created;
+        created.onmessage = () => tick();
+        // A CSP-blocked blob Worker fires an async error instead of throwing;
+        // without this the session would stop reading the screen.
+        created.onerror = () => {
+          if (worker !== created) return;
+          releaseWorker();
+          startPageTicks();
+        };
+        created.postMessage({ intervalMs });
+      } catch {
+        releaseWorker();
+        startPageTicks();
+      }
     },
     stop,
   };
