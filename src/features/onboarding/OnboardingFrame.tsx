@@ -108,7 +108,12 @@ function StepTracker({ current, done }: { current: FrameStepId; done: readonly F
       </p>
       <ol className="app-steps__list">
         {steps.map((item, i) => {
-          const isDone = done.includes(item.id);
+          // Only a step the user has reached can show a tick. A later one
+          // the gate will pass over (speech in a browser that can't
+          // recognise it, a model already here, a Skip kept on the account)
+          // stays a plain number: ticked ahead of time, it read as if the
+          // setup had jumped a step (owner, 2026-11-30).
+          const isDone = i <= index && done.includes(item.id);
           const isCurrent = item.id === current;
           return (
             <li

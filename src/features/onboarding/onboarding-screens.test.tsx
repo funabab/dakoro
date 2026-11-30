@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakePromptApi, createFakeSpeech, createFakeVoiceModel } from "#test/device-fakes";
@@ -266,6 +266,25 @@ describe("ModelDownloadStep: Skip (PRD 9.1, every step can be skipped)", () => {
   it("has no Skip where the step can't be left out", () => {
     render(<ModelDownloadStep download={vi.fn()} model="reader" onComplete={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the step tracker", () => {
+  it("ticks only steps the user has reached, never one further on", () => {
+    // Speech is already settled (this browser can't recognise speech, say),
+    // and the Gemini Nano download before this one is done.
+    render(
+      <ModelDownloadStep
+        done={["nano-download", "speech"]}
+        download={vi.fn()}
+        model="voice"
+        onComplete={vi.fn()}
+      />,
+    );
+    const steps = within(screen.getByRole("navigation", { name: "Setup progress" }));
+    expect(steps.getByText("Gemini Nano").closest("li")).toHaveAttribute("data-state", "done");
+    expect(steps.getByText("Voice").closest("li")).toHaveAttribute("data-state", "current");
+    expect(steps.getByText("Speech").closest("li")).toHaveAttribute("data-state", "todo");
   });
 });
 

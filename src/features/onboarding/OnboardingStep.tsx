@@ -35,7 +35,8 @@ function CurrentStep({ step }: { step: string }) {
   }
 
   // The tracker ticks every step the gate no longer reports as missing, so a
-  // skipped step (voice already cached, speech unsupported) reads as done.
+  // step already passed reads as done. The tracker never ticks a step that
+  // comes after the one being shown.
   const done = frameDoneSteps(gate.missing);
 
   switch (step) {
