@@ -151,9 +151,24 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
     root = rootFactory(next);
   }
 
+  /**
+   * Renders into the window, and treats a root that can no longer be
+   * rendered into as a closed window. Chrome can take the window (and React
+   * its root) away between two renders; that must close Buddy's window, not
+   * throw into the session screen and take the whole page down.
+   */
+  function render(win: PipWindowLike): void {
+    if (!root || !container || !content) return;
+    try {
+      root.render(content(container));
+    } catch {
+      handleClosed(win);
+    }
+  }
+
   function renderInto(win: PipWindowLike): void {
     ensureRoot(win);
-    if (root && container && content) root.render(content(container));
+    render(win);
   }
 
   async function open(nextContent?: PipContent): Promise<boolean> {
@@ -210,8 +225,7 @@ export function createPipManager(environment: PipEnvironment = {}): PipManager {
   function updateContent(): void {
     if (!window) return;
     if (!root || !container) ensureRoot(window);
-    if (!root || !container || !content) return;
-    root.render(content(container));
+    render(window);
   }
 
   return {
