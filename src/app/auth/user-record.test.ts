@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SETTINGS } from "../settings/settings";
 import {
   buddyProfileSchema,
   detectTimeZone,
@@ -142,11 +143,14 @@ describe("readUserRecord", () => {
     createdAt: { seconds: 1 },
     buddy: { userName: "Ada", avatar },
   };
+  /** What the reader adds: the settings' defaults and no zone change yet. */
+  const account = { settings: DEFAULT_SETTINGS, zoneHistory: [], timeZoneChangedAt: null };
+  const read = { ...record, ...account };
 
   it("returns the account record with its Buddy fields", async () => {
     firestore.getDoc.mockResolvedValue({ exists: () => true, data: () => record });
 
-    await expect(readUserRecord("u1")).resolves.toEqual(record);
+    await expect(readUserRecord("u1")).resolves.toEqual(read);
     expect(firestore.doc).toHaveBeenCalledWith(firestore.db, "users", "u1");
   });
 
@@ -171,6 +175,7 @@ describe("readUserRecord", () => {
     await expect(readUserRecord("u1")).resolves.toEqual({
       timeZone: "Africa/Lagos",
       createdAt: { seconds: 1 },
+      ...account,
     });
     expect(warn).toHaveBeenCalled();
   });
@@ -195,7 +200,7 @@ describe("readUserRecord", () => {
     });
 
     // A returning account still reaches the dashboard offline (PRD 9.18).
-    await expect(readUserRecord("u1")).resolves.toEqual(record);
+    await expect(readUserRecord("u1")).resolves.toEqual(read);
   });
 
   it("falls back on a timeout as well", async () => {
@@ -206,7 +211,7 @@ describe("readUserRecord", () => {
       data: () => record,
     });
 
-    await expect(readUserRecord("u1")).resolves.toEqual(record);
+    await expect(readUserRecord("u1")).resolves.toEqual(read);
   });
 
   it("keeps a permission error instead of falling back to stale data", async () => {

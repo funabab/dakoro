@@ -1,6 +1,14 @@
 import type { DocumentData, DocumentSnapshot } from "firebase/firestore";
 import { z } from "zod";
 import { getFirestoreDb } from "~/lib/firebase";
+import {
+  isValidTimeZone,
+  startOfNextDay,
+  type ZoneChange,
+  type ZoneTimeline,
+  zoneHistoryFrom,
+} from "~/lib/progress/dates";
+import { type Settings, settingsFromRecord, settingsSchema } from "../settings/settings";
 import { type BuddyProfile, buddyProfileSchema } from "./buddy-profile";
 
 /**
@@ -21,7 +29,26 @@ export const userRecordSchema = z.object({
   createdAt: z.unknown(),
 });
 
-export type UserRecord = z.infer<typeof userRecordSchema> & { buddy?: BuddyProfile };
+export type UserRecord = z.infer<typeof userRecordSchema> & {
+  buddy?: BuddyProfile;
+  /** The account's settings, with the default for anything not stored. */
+  settings: Settings;
+  /** Zones the recorded one replaced, oldest first (PRD 9.15). */
+  zoneHistory: ZoneChange[];
+  /** Server time of the last time zone change; null when it never changed. */
+  timeZoneChangedAt: number | null;
+};
+
+/** The recorded zone with its history, as the progress engine reads it. */
+export function zoneTimeline(record: Pick<UserRecord, "timeZone" | "zoneHistory">): ZoneTimeline {
+  return { zone: record.timeZone, history: record.zoneHistory };
+}
+
+function timestampMillis(value: unknown): number | null {
+  if (typeof value !== "object" || value === null) return null;
+  const toMillis = (value as { toMillis?: unknown }).toMillis;
+  return typeof toMillis === "function" ? (toMillis as () => number).call(value) : null;
+}
 
 /**
  * The device's IANA time zone (PRD 9.2, TECH-STACK 8.1). Intl returns an empty
@@ -106,14 +133,20 @@ export async function readUserRecord(uid: string): Promise<UserRecord | null> {
     return null;
   }
 
+  const record: UserRecord = {
+    ...parsed.data,
+    settings: settingsFromRecord(data.settings),
+    zoneHistory: zoneHistoryFrom(data.zoneHistory),
+    timeZoneChangedAt: timestampMillis(data.timeZoneChangedAt),
+  };
   const buddy = buddyProfileSchema.safeParse(data.buddy);
   if (!buddy.success) {
     if (data.buddy !== undefined) {
       console.warn("Dakoro couldn't read Buddy's profile.", buddy.error);
     }
-    return parsed.data;
+    return record;
   }
-  return { ...parsed.data, buddy: buddy.data };
+  return { ...record, buddy: buddy.data };
 }
 
 /**
@@ -130,4 +163,84 @@ export async function saveBuddyProfile(uid: string, profile: BuddyProfile): Prom
     getFirestoreDb(),
   ]);
   await updateDoc(doc(db, "users", uid), { buddy: parsed });
+}
+
+/**
+ * Saves the account's settings (PRD 9.15). The whole map is written each
+ * time: it is small, and one write keeps two devices from leaving a mix of
+ * each other's keys. The schema checks every value before it reaches the
+ * rules, which repeat the same keys and ranges.
+ */
+export async function saveSettings(uid: string, settings: Settings): Promise<void> {
+  const parsed = settingsSchema.parse(settings);
+  const [{ doc, updateDoc }, db] = await Promise.all([
+    import("firebase/firestore"),
+    getFirestoreDb(),
+  ]);
+  await updateDoc(doc(db, "users", uid), { settings: parsed });
+}
+
+/** The rules refused the change: the interval since the last one hasn't passed. */
+export class TimeZoneChangeTooSoonError extends Error {
+  readonly code = "time-zone-too-soon";
+
+  constructor() {
+    super("The time zone was changed too recently to change it again.");
+    this.name = "TimeZoneChangeTooSoonError";
+  }
+}
+
+export interface TimeZoneChange {
+  timeZone: string;
+  zoneHistory: ZoneChange[];
+}
+
+/**
+ * Changes the recorded time zone (PRD 9.15). The new zone applies from the
+ * next day: the old zone is added to `zoneHistory` with the instant it stops
+ * applying (the start of tomorrow in the old zone), so today finishes in the
+ * old zone and no past day is ever recalculated. `timeZoneChangedAt` is the
+ * server's time, and the rules allow a change only once the change interval
+ * has passed since it (TECH-STACK 8.1).
+ *
+ * `now` must be the trusted clock. The transaction reads the record first,
+ * so two devices changing at once can't both add a history entry.
+ */
+export async function changeTimeZone(
+  uid: string,
+  timeZone: string,
+  now: number,
+): Promise<TimeZoneChange> {
+  if (!isValidTimeZone(timeZone)) throw new Error(`Unknown time zone: ${timeZone}`);
+  const [{ doc, runTransaction, serverTimestamp }, db] = await Promise.all([
+    import("firebase/firestore"),
+    getFirestoreDb(),
+  ]);
+  const user = doc(db, "users", uid);
+  try {
+    return await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(user);
+      if (!snapshot.exists()) throw new Error("The account record is missing.");
+      const data = snapshot.data();
+      const previous = typeof data.timeZone === "string" ? data.timeZone : "UTC";
+      const history = Array.isArray(data.zoneHistory) ? (data.zoneHistory as ZoneChange[]) : [];
+      if (previous === timeZone) return { timeZone, zoneHistory: zoneHistoryFrom(history) };
+      const zoneHistory = [...history, { zone: previous, until: startOfNextDay(now, previous) }];
+      transaction.update(user, {
+        timeZone,
+        timeZoneChangedAt: serverTimestamp(),
+        zoneHistory,
+      });
+      return { timeZone, zoneHistory: zoneHistoryFrom(zoneHistory) };
+    });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      (error as { code?: unknown }).code === "permission-denied"
+    ) {
+      throw new TimeZoneChangeTooSoonError();
+    }
+    throw error;
+  }
 }
