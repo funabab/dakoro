@@ -12,7 +12,7 @@ import { NANO_CREATE_OPTIONS, type NanoAvailability } from "~/lib/device/prompt-
  * call, so two calls at once would kill each other; serialising is mandatory.
  */
 
-export type NanoSchemaName = "frame" | "key-names" | "buddy";
+export type NanoSchemaName = "frame" | "key-names" | "buddy" | "judge";
 
 export interface NanoImage {
   readonly mimeType: "image/jpeg";
@@ -92,9 +92,21 @@ export const KEY_NAMES_CONSTRAINT = {
   additionalProperties: false,
 } as const;
 
+/** The end judge's answer, for when Nano stands in for the cloud (PRD 9.7). */
+export const JUDGE_CONSTRAINT = {
+  type: "object",
+  properties: {
+    verdict: { type: "string", enum: ["done", "not-done", "unclear"] },
+    summary: { type: "string" },
+  },
+  required: ["verdict", "summary"],
+  additionalProperties: false,
+} as const;
+
 const SCHEMA_CONSTRAINTS: Partial<Record<NanoSchemaName, object>> = {
   frame: FRAME_READING_CONSTRAINT,
   "key-names": KEY_NAMES_CONSTRAINT,
+  judge: JUDGE_CONSTRAINT,
 };
 
 /**
@@ -401,6 +413,9 @@ export function createNanoClient(options: { backend?: NanoBackend } = {}): NanoC
 /** The user-visible reason a read failed because the model went away. */
 export function modelLostReason(error: unknown): string | null {
   if (error instanceof NanoUnavailableError) return error.message;
+  // The text reader of a device without Gemini Nano (src/lib/ocr/engine.ts);
+  // matched by name so this file does not import the reader.
+  if (error instanceof Error && error.name === "OcrUnavailableError") return error.message;
   const message =
     error instanceof Error ? error.message : typeof error === "string" ? error : undefined;
   if (message === undefined) return null;

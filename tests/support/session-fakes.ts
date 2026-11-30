@@ -60,6 +60,8 @@ export interface FakeNanoOptions {
   readonly frame?: string | readonly string[];
   readonly keyNames?: string | readonly string[];
   readonly buddy?: string | readonly string[];
+  /** Nano's answer when it stands in for the cloud judge (PRD 9.7). */
+  readonly judge?: string | readonly string[];
   /** Chunk timing for streamed replies (PRD 9.9). */
   readonly stream?: FakeNanoStreamOptions;
   /** The model state `availability()` and every call see. */
@@ -78,6 +80,7 @@ const DEFAULT_NANO: Record<NanoSchemaName, string> = {
   frame: '{"verdict":"on-task"}',
   "key-names": '{"keyNames":["focus"]}',
   buddy: "Let's get started.",
+  judge: '{"verdict":"unclear","summary":"Nano could not tell."}',
 };
 
 function take(queue: string[]): string {
@@ -97,6 +100,7 @@ export function createFakeNano(options: FakeNanoOptions = {}): FakeNano {
       ...(typeof options.keyNames === "string" ? [options.keyNames] : (options.keyNames ?? [])),
     ],
     buddy: [...(typeof options.buddy === "string" ? [options.buddy] : (options.buddy ?? []))],
+    judge: [...(typeof options.judge === "string" ? [options.judge] : (options.judge ?? []))],
   };
   for (const schema of Object.keys(queues) as NanoSchemaName[]) {
     if (queues[schema].length === 0) queues[schema].push(DEFAULT_NANO[schema]);
