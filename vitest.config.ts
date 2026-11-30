@@ -13,6 +13,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
+    // Layout tests need a real browser; they run with vitest.browser.config.ts.
+    exclude: ["src/**/*.browser.test.{ts,tsx}", "node_modules/**"],
     setupFiles: ["./tests/setup.ts"],
     // Unit tests run without .env.local (CI has no env file). The app parses
     // every VITE_* value at import, so give it a valid test configuration:

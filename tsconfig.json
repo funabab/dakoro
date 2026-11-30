@@ -23,5 +23,6 @@
       "#buddy-credit-styles": ["./src/app/buddy/credit-styles.ts"]
     }
   },
-  "include": ["src", "tests", "scripts", "*.ts"]
+  "include": ["src", "tests", "scripts", "*.ts"],
+  "exclude": ["src/**/*.browser.test.tsx", "tests/support/layout.tsx", "vitest.browser.config.ts"]
 }
