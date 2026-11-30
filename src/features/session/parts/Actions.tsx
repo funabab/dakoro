@@ -94,10 +94,25 @@ export function StartActions({ onStart, onEnd }: { onStart?: () => void; onEnd?:
 export function WatchActions({
   onOpenWindow,
   onEnd,
+  canOpenWindow = true,
 }: {
   onOpenWindow?: () => void;
   onEnd?: () => void;
+  /**
+   * False in a browser without Document Picture-in-Picture: a button that
+   * can do nothing is not shown, and neither is the tip about the window.
+   */
+  canOpenWindow?: boolean;
 }) {
+  if (!canOpenWindow) {
+    return (
+      <ActionRow>
+        <Button onPress={onEnd} size="lg" variant="secondary">
+          End
+        </Button>
+      </ActionRow>
+    );
+  }
   return (
     <ActionRow about="Buddy's window" tip={SESSION_TIPS.buddyWindow}>
       <Button onPress={onOpenWindow} size="lg" variant="secondary">

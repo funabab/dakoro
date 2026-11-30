@@ -290,7 +290,11 @@ export function SettingsScreen({
       />
     ),
     sessions: (
-      <SessionDefaultsSection {...propsFor("sessions")} maxMinutes={env.VITE_MAX_SESSION_MINUTES} />
+      <SessionDefaultsSection
+        {...propsFor("sessions")}
+        maxMinutes={env.VITE_MAX_SESSION_MINUTES}
+        pipSupported={typeof window !== "undefined" && "documentPictureInPicture" in window}
+      />
     ),
     notifications: (
       <NotificationsSection

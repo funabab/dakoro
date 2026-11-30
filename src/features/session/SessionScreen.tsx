@@ -998,6 +998,7 @@ function SessionRunner({
   } else if (phase === "watching" || phase === "issue" || phase === "offline-watching") {
     actions = (
       <WatchActions
+        canOpenWindow={run.environment.pip.supported !== false}
         onEnd={() => send({ type: "END" })}
         onOpenWindow={() => send({ type: "OPEN_BUDDY_WINDOW" })}
       />

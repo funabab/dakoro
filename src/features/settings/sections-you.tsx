@@ -305,7 +305,12 @@ export function SessionDefaultsSection({
   settings,
   onChange,
   maxMinutes,
-}: SectionProps & { maxMinutes: number }) {
+  pipSupported = true,
+}: SectionProps & {
+  maxMinutes: number;
+  /** Whether this browser can open Buddy's window (Document Picture-in-Picture). */
+  pipSupported?: boolean;
+}) {
   return (
     <SettingGroup icon={Timer02Icon} id="sessions" title="Session defaults">
       <SettingRow label="Mode" tip={SETTINGS_TIPS.mode} wide>
@@ -331,11 +336,17 @@ export function SessionDefaultsSection({
           onChange={(extensionMinutes) => onChange({ extensionMinutes })}
         />
       </SettingRow>
-      <SettingRow label="Open picture-in-picture automatically" tip={SETTINGS_TIPS.autoPip}>
+      <SettingRow
+        hint={pipSupported ? undefined : "Not available in this browser"}
+        label="Open picture-in-picture automatically"
+        off={!pipSupported}
+        tip={SETTINGS_TIPS.autoPip}
+      >
         <Toggle
+          isDisabled={!pipSupported}
           label="Open picture-in-picture automatically"
           onChange={(autoPip) => onChange({ autoPip })}
-          value={settings.autoPip}
+          value={pipSupported && settings.autoPip}
         />
       </SettingRow>
       <SettingRow label="Calming music">
