@@ -2,6 +2,7 @@
   "name": "dakoro",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Dakoro: a focus companion in the browser. Buddy keeps you company while you work, reading your screen on the device.",
   "type": "module",
   "packageManager": "pnpm@12.15.0",
