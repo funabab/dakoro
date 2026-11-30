@@ -149,7 +149,7 @@ describe("landing art manifest", () => {
     const source = readFileSync(resolve(import.meta.dirname, module), "utf8");
     const specifiers = [...source.matchAll(/from "([^"]+)"/g)]
       .map((match) => match[1] ?? "")
-      .filter((specifier) => specifier.startsWith("../../../assets/landing"));
+      .filter((specifier) => specifier.startsWith("../../../assets/landing/"));
     expect(specifiers.length).toBeGreaterThan(0);
     for (const specifier of specifiers) {
       expect(specifier.endsWith("?no-inline")).toBe(true);

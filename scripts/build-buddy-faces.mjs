@@ -9,7 +9,7 @@ import { Avatar, Style } from "@dicebear/core";
 import { BUDDY_STYLES, seedAt } from "../src/shared/buddy/styles.ts";
 
 const require = createRequire(import.meta.url);
-const out = new URL("../src/shared/buddy/faces", import.meta.url);
+const out = new URL("../src/shared/buddy/faces/", import.meta.url);
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
