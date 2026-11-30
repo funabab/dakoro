@@ -19,6 +19,8 @@
     "format": "biome format --write .",
     "check:modes": "node scripts/check-inference-modes.mjs",
     "check:test-code": "node scripts/check-test-imports.mjs",
+    "check:credits": "node scripts/build-credits-md.mjs --check",
+    "credits:md": "node scripts/build-credits-md.mjs",
     "check:dist": "node scripts/check-dist-test-code.mjs && node scripts/check-dist-prerender.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

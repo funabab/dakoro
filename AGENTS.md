@@ -12,6 +12,7 @@
 - `pnpm dev`: start the app at http://localhost:3000. Needs `.env.local` (copy `.env.example`).
 - `pnpm build`: build the static app into `dist/client`.
 - `pnpm check`, `pnpm check:modes`, `pnpm check:test-code`, `pnpm typecheck`: Biome, the banned inference-mode check, the check that no app code imports test-only code, and TypeScript.
+- `pnpm credits:md`: rewrite `CREDITS.md` from the credits list (`src/features/legal/credits.ts`) after changing it. `pnpm check:credits` fails when the two differ.
 - `pnpm check:dist`: after a build, checks that no test code is in `dist/client` and that every prerendered page is.
 - `pnpm test`: unit tests (jsdom). `pnpm test:browser`: layout tests, which render real components in the installed Chrome. `pnpm test:rules`: Firestore rules tests against the emulator (needs Java). `pnpm test:e2e`: end-to-end tests in the installed Chrome; the full suite runs in CI, so locally run only the tag for your area (for example `pnpm test:e2e --grep @session`), never the whole suite. Needs Java, free emulator ports and starts its own dev server on port 3400.
 

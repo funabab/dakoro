@@ -11,6 +11,8 @@ pre-commit:
       run: pnpm check:modes
     - name: test-code
       run: pnpm check:test-code
+    - name: credits
+      run: pnpm check:credits
 
 commit-msg:
   jobs:

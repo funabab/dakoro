@@ -45,6 +45,12 @@
     line-height: var(--text-small--line-height);
   }
 
+  .credits__note {
+    color: var(--muted);
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+  }
+
   @media (max-width: 767px) {
     .t-hero {
       font-size: 16.6vw;
