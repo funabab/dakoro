@@ -493,6 +493,10 @@ test("@session-end a guest links Google from the reminder and keeps the account"
   await popup.locator("#display-name-input").fill("Session End");
   await popup.locator("#sign-in").click();
 
+  // The page reloads without the finished session; the dashboard shows the
+  // linked address in the sidebar.
+  await page.getByRole("button", { name: "Back to dashboard" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard/);
   await expect(page.locator(".side__account")).toContainText("session-end@example.com");
 });
 
