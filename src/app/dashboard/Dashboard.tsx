@@ -232,8 +232,8 @@ export function Dashboard({
             </Alert.Title>
             {data.notifications === "denied" ? (
               <Alert.Description>
-                Blocked in Chrome&apos;s site settings. Open the padlock in the address bar and
-                allow notifications for this site.
+                Blocked in Chrome&apos;s site settings. Click the icon to the left of the address,
+                then allow notifications for this site.
               </Alert.Description>
             ) : null}
           </Alert.Content>

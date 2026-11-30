@@ -277,8 +277,12 @@ describe("Dashboard while its data loads or fails (PRD 9.3)", () => {
     expect(screen.getByText("Getting your routines…")).toBeInTheDocument();
     expect(screen.getByText("Getting your check-ins…")).toBeInTheDocument();
     expect(screen.getByText("Getting your activity…")).toBeInTheDocument();
-    expect(screen.queryByText("No routines yet")).not.toBeInTheDocument();
-    expect(screen.queryByText("Nothing here yet")).not.toBeInTheDocument();
+    // The empty states only hold the room they will need: laid out, never
+    // shown, read or reachable.
+    for (const text of ["No routines yet", "Nothing here yet"]) {
+      expect(screen.getByText(text).closest("[inert][aria-hidden='true']")).not.toBeNull();
+    }
+    expect(screen.queryByRole("button", { name: "New routine" })).not.toBeInTheDocument();
     // The composer never waits for the lists.
     expect(screen.getByRole("textbox", { name: "What are you trying to get done?" })).toBeEnabled();
   });

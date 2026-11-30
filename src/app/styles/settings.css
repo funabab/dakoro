@@ -116,6 +116,8 @@
     color: var(--muted);
     font-size: var(--text-small);
     line-height: 1.4;
+    /* A hint is a line or two: balanced, so it never ends on one word. */
+    text-wrap: balance;
   }
 
   .set-row__hint [data-tone="danger"] {

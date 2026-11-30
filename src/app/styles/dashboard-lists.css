@@ -174,20 +174,28 @@
   }
 }
 
-/* Loading: a quiet line with a spinner, as tall as the empty state it
-   replaces, so the first answer doesn't move the cards below. */
+/* Loading: the waiting line sits over an invisible copy of the empty
+   state, so it takes exactly that state's room at every width and the first
+   answer moves nothing below it (Waiting.tsx). */
 @layer components {
-  .dash-wait {
+  .dash-waiting {
+    position: relative;
+  }
+
+  /* `display: contents` lets the copy lay out inside the same row or card
+     box the real empty state uses. */
+  .dash-waiting__room {
+    display: contents;
+    visibility: hidden;
+  }
+
+  .dash-waiting__line {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 100px;
-    color: var(--muted);
-    font-size: var(--text-small);
-  }
-
-  .up-row--wait {
-    gap: 10px;
+    padding-inline: inherit;
     color: var(--muted);
     font-size: var(--text-small);
   }

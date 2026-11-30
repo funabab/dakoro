@@ -72,6 +72,15 @@ export function SetupComposer({
     );
   }
 
+  const duration = (
+    <DurationChip
+      maxMinutes={maxMinutes}
+      minutes={draft.minutes}
+      onChange={(minutes) => set({ minutes })}
+    />
+  );
+  const tip = <InfoTip content={COMPOSER_TIP} label="Session settings" />;
+
   return (
     <Composer
       busy={busy}
@@ -89,22 +98,29 @@ export function SetupComposer({
             options={PLACES}
             value={draft.where}
           />
-          <DurationChip
-            maxMinutes={maxMinutes}
-            minutes={draft.minutes}
-            onChange={(minutes) => set({ minutes })}
-          />
-          {onDevice ? (
-            <ChoiceChip
-              label="Mode"
-              onChange={(mode) => set({ mode })}
-              options={MODES}
-              value={draft.mode}
-            />
-          ) : null}
           {/* One tip after the chips, as the approved preview shows: the three
-              settings shape the session together (owner, 2026-11-29). */}
-          <InfoTip content={COMPOSER_TIP} label="Session settings" />
+              settings shape the session together (owner, 2026-11-29). It is
+              paired with the last chip, so on a narrow screen the two wrap
+              together and the (i) never sits alone on a line. */}
+          {onDevice ? (
+            <>
+              {duration}
+              <span className="composer__pair">
+                <ChoiceChip
+                  label="Mode"
+                  onChange={(mode) => set({ mode })}
+                  options={MODES}
+                  value={draft.mode}
+                />
+                {tip}
+              </span>
+            </>
+          ) : (
+            <span className="composer__pair">
+              {duration}
+              {tip}
+            </span>
+          )}
         </>
       }
       value={draft.goal}

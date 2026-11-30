@@ -100,6 +100,14 @@
     min-width: 0;
   }
 
+  /* The last chip and the one tip after it wrap as a pair. */
+  .composer__pair {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+
   .composer__bar > .button {
     flex: none;
     width: 44px;

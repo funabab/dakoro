@@ -1,4 +1,4 @@
-import { Button, Spinner, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import { Button, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import {
   Add01Icon,
   ArrowLeft01Icon,
@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Eri } from "../Eri";
 import { InfoTip } from "../InfoTip";
 import type { Occurrence } from "./types";
+import { Waiting } from "./Waiting";
 
 const DAY_MS = 86_400_000;
 const utc = { timeZone: "UTC" } as const;
@@ -155,10 +156,9 @@ export function Upcoming({
         ) : null}
       </header>
       {status === "loading" ? (
-        <p className="up-row up-row--quiet up-row--wait" role="status">
-          <Spinner color="current" size="sm" />
-          <span>Getting your routines…</span>
-        </p>
+        <Waiting className="up-row up-row--empty" label="Getting your routines…">
+          <NoRoutines />
+        </Waiting>
       ) : status === "error" ? (
         <div className="up-row up-row--empty" role="alert">
           <Eri flip pose="oops" size={72} />
@@ -172,15 +172,7 @@ export function Upcoming({
         </div>
       ) : upcoming.length === 0 ? (
         <div className="up-row up-row--empty">
-          <Eri flip pose="point" size={72} />
-          <p className="up-row__main">
-            <strong>No routines yet</strong>
-            <span>A routine is a session on a schedule.</span>
-          </p>
-          <Button onPress={onNewRoutine} variant="secondary">
-            <HugeiconsIcon icon={Add01Icon} size={18} strokeWidth={2.2} />
-            New routine
-          </Button>
+          <NoRoutines onNewRoutine={onNewRoutine} />
         </div>
       ) : (
         <ul className="up__rows">
@@ -243,5 +235,22 @@ export function Upcoming({
         </ul>
       )}
     </section>
+  );
+}
+
+/** A first visit: Eri, what a routine is, and the one button. */
+function NoRoutines({ onNewRoutine }: { onNewRoutine?: () => void }) {
+  return (
+    <>
+      <Eri flip pose="point" size={72} />
+      <p className="up-row__main">
+        <strong>No routines yet</strong>
+        <span>A routine is a session on a schedule.</span>
+      </p>
+      <Button onPress={onNewRoutine} variant="secondary">
+        <HugeiconsIcon icon={Add01Icon} size={18} strokeWidth={2.2} />
+        New routine
+      </Button>
+    </>
   );
 }

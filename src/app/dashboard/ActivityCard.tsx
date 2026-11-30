@@ -1,7 +1,8 @@
-import { Button, Card, Link, Spinner } from "@heroui/react";
+import { Button, Card, Link } from "@heroui/react";
 import { RowIcon } from "../activity/RowIcon";
 import { EriEmpty } from "./EriEmpty";
 import type { ActivityEntry } from "./types";
+import { Waiting } from "./Waiting";
 
 /** The five newest entries of the activity log (PRD 9.12); the rest is on the Activity page. */
 export function ActivityCard({
@@ -28,10 +29,9 @@ export function ActivityCard({
       </Card.Header>
       <Card.Content>
         {status === "loading" ? (
-          <p className="dash-wait" role="status">
-            <Spinner color="current" size="sm" />
-            Getting your activity…
-          </p>
+          <Waiting label="Getting your activity…">
+            <NothingYet />
+          </Waiting>
         ) : status === "error" ? (
           <div role="alert">
             <EriEmpty
@@ -47,9 +47,7 @@ export function ActivityCard({
             </EriEmpty>
           </div>
         ) : activity.length === 0 ? (
-          <EriEmpty pose="think" title="Nothing here yet">
-            Everything you do in Dakoro is logged here.
-          </EriEmpty>
+          <NothingYet />
         ) : (
           <ul className="rows">
             {activity.slice(0, 5).map((entry) => (
@@ -66,5 +64,13 @@ export function ActivityCard({
         )}
       </Card.Content>
     </Card>
+  );
+}
+
+function NothingYet() {
+  return (
+    <EriEmpty pose="think" title="Nothing here yet">
+      Everything you do in Dakoro is logged here.
+    </EriEmpty>
   );
 }

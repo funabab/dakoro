@@ -1,7 +1,8 @@
-import { Button, Card, Spinner } from "@heroui/react";
+import { Button, Card } from "@heroui/react";
 import { Emoji } from "../../design-system/Emoji";
 import { InfoTip } from "../InfoTip";
 import { EriEmpty } from "./EriEmpty";
+import { Waiting } from "./Waiting";
 
 const WEEKS = 20;
 const DAY_MS = 86_400_000;
@@ -84,10 +85,9 @@ export function StreakCard({
       </Card.Header>
       <Card.Content>
         {status === "loading" ? (
-          <p className="dash-wait" role="status">
-            <Spinner color="current" size="sm" />
-            Getting your check-ins…
-          </p>
+          <Waiting label="Getting your check-ins…">
+            <FirstSquare />
+          </Waiting>
         ) : status === "error" ? (
           <div role="alert">
             <EriEmpty
@@ -103,9 +103,7 @@ export function StreakCard({
             </EriEmpty>
           </div>
         ) : empty ? (
-          <EriEmpty pose="sleep" title="Your first square is waiting">
-            Finish a session and today lights up.
-          </EriEmpty>
+          <FirstSquare />
         ) : (
           <p className="dash-streak__hint">
             {doneToday
@@ -151,5 +149,13 @@ export function StreakCard({
         </div>
       </Card.Content>
     </Card>
+  );
+}
+
+function FirstSquare() {
+  return (
+    <EriEmpty pose="sleep" title="Your first square is waiting">
+      Finish a session and today lights up.
+    </EriEmpty>
   );
 }
