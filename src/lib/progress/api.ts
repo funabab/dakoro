@@ -59,6 +59,14 @@ export interface ProgressApiOptions {
   newId?: () => string;
 }
 
+/**
+ * How long a tab's claim on an award's celebration lasts without being
+ * renewed. The tab showing the award renews it well inside this; a tab that
+ * was closed stops renewing, and after this long another tab may take the
+ * award over, so a celebration is never lost with the tab that held it.
+ */
+export const AWARD_CLAIM_LEASE_MS = 90_000;
+
 export interface ProgressApi {
   readActivity(page?: ActivityPage): Promise<ActivityPageResult>;
   /** Every finished session, for the activity screen's goals and records. */
@@ -71,6 +79,12 @@ export interface ProgressApi {
   readUnseenAward(): Promise<UnseenAward | null>;
   evaluateAwards(trigger: AwardTrigger): Promise<AwardEvaluation>;
   markAwardsSeen(awardIds?: readonly string[]): Promise<void>;
+  /**
+   * Claims the celebration of these unseen awards for one tab and returns
+   * the ids it holds (PRD 9.14: each award is celebrated once). A claim
+   * lasts `AWARD_CLAIM_LEASE_MS` unless it is renewed by claiming again.
+   */
+  claimAwards(awardIds: readonly string[], holder: string): Promise<string[]>;
   /**
    * Logs one finished session once, after its record is saved: its outcome
    * and each extension it had (PRD 9.12).
@@ -324,6 +338,10 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
 
     async markAwardsSeen(awardIds) {
       await store.markAwardsSeen(awardIds);
+    },
+
+    async claimAwards(awardIds, holder) {
+      return store.claimAwards(awardIds, holder, { now: now(), leaseMs: AWARD_CLAIM_LEASE_MS });
     },
 
     recordSessionActivity: recordSession,

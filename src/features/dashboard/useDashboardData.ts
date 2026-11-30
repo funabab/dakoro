@@ -132,6 +132,9 @@ export function useDashboardData({
 
   const reload = useCallback(() => setAttempt((count) => count + 1), []);
 
+  // An award another tab was showing may be free to celebrate here now.
+  useEffect(() => awards.onRecheck?.(reload), [awards, reload]);
+
   // A state from another account is loading: never show its numbers.
   const fresh = state.uid === uid;
   const today = todayIn(sources?.now() ?? appClock.now(), timeZone);

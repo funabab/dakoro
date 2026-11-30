@@ -193,5 +193,19 @@ export function createFakeProgressStore(options: FakeProgressStoreOptions = {}):
         award.seenAt = currentTime();
       }
     },
+    async claimAwards(awardIds, holder, { now, leaseMs }) {
+      const held: string[] = [];
+      for (const id of new Set(awardIds)) {
+        const award = awards.find((candidate) => candidate.id === id);
+        if (!award || award.earnedAt === null || award.seenAt !== null) continue;
+        const free =
+          !award.claimedBy || award.claimedAt == null || award.claimedAt + leaseMs <= now;
+        if (award.claimedBy !== holder && !free) continue;
+        award.claimedBy = holder;
+        award.claimedAt = currentTime();
+        held.push(id);
+      }
+      return held;
+    },
   };
 }

@@ -725,11 +725,28 @@ service cloud.firestore {
     // when its tier actually goes up.
     // ------------------------------------------------------------------
 
+    // `claimedBy` and `claimedAt` are the celebration's claim: the one tab
+    // that is showing an unseen award holds it for a short while, so a second
+    // tab or device does not celebrate it too (TECH-STACK 8.2). Both are set
+    // together, the time is always the server's, and a record is created
+    // without them.
     function isAwardDoc(awardId, data) {
       return data.id is string
         && data.id == awardId
         && isKnownAwardId(awardId)
-        && data.keys().hasOnly(['id', 'tier', 'progress', 'earnedAt', 'seenAt'])
+        && data.keys().hasOnly([
+          'id', 'tier', 'progress', 'earnedAt', 'seenAt', 'claimedBy', 'claimedAt'
+        ])
+        && ('claimedBy' in data) == ('claimedAt' in data)
+        && (
+          !('claimedBy' in data)
+          || (
+            data.claimedBy is string
+            && data.claimedBy.size() >= 8
+            && data.claimedBy.size() <= 64
+            && data.claimedAt is timestamp
+          )
+        )
         && isAwardTierPossible(awardId, data.tier, data.progress)
         && data.progress is int
         && data.progress >= 0
@@ -740,6 +757,7 @@ service cloud.firestore {
 
     function isValidNewAward(awardId, data) {
       return isAwardDoc(awardId, data)
+        && !('claimedBy' in data)
         && (data.earnedAt == null || data.earnedAt == request.time)
         && (data.tier == null || data.earnedAt == request.time)
         && data.seenAt == null;
@@ -748,6 +766,15 @@ service cloud.firestore {
     function isValidAwardUpdate(awardId, data, previous) {
       return isAwardDoc(awardId, data)
         && data.id == previous.id
+        // The claim stays as it was, or is taken now: only an earned award
+        // can be claimed, and never with a time the device chose.
+        && (
+          (
+            data.get('claimedBy', null) == previous.get('claimedBy', null)
+            && data.get('claimedAt', null) == previous.get('claimedAt', null)
+          )
+          || (data.earnedAt != null && data.get('claimedAt', null) == request.time)
+        )
         && tierRank(data.tier) >= tierRank(previous.tier)
         && data.progress >= previous.progress
         && (

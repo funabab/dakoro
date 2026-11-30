@@ -250,6 +250,9 @@ export interface AwardRecord {
   earnedAt: number | null;
   /** Server time the celebration was seen; null means unseen. */
   seenAt: number | null;
+  /** The tab that is showing its celebration, and the server time it said so. */
+  claimedBy?: string | null;
+  claimedAt?: number | null;
 }
 
 /** Why awards were evaluated. The trigger decides when the result is shown. */
