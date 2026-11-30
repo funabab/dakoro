@@ -1,5 +1,11 @@
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 /**
  * A single-choice filter or setting as one control (owner, 2026-11-29):
@@ -65,10 +71,38 @@ export function SegmentedControl<Key extends string>({
     return () => cancelAnimationFrame(frame);
   }, [pill, settled]);
 
+  /**
+   * A radio group selects as the arrow keys move (WAI-ARIA). HeroUI's
+   * ToggleButtonGroup moves focus between the radios but leaves the choice
+   * where it was, and React Aria consumes the key on the radio itself. A
+   * capture handler on the group runs first: select the radio the key lands
+   * on and keep focus there.
+   */
+  function onKeyDownCapture(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    const current = options.findIndex((option) => option.id === value);
+    const last = options.length - 1;
+    let next = current;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      next = current >= last ? 0 : current + 1;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      next = current <= 0 ? last : current - 1;
+    } else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = last;
+    const option = options[next];
+    if (!option || next === current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onChange(option.id);
+    track.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+  }
+
   return (
     <div
       className={className ? `seg ${className}` : "seg"}
       data-settled={settled || undefined}
+      onKeyDownCapture={onKeyDownCapture}
       ref={track}
       style={
         pill
