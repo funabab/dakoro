@@ -3,6 +3,7 @@ import type {
   FrameVerdict,
   JudgeInput,
   JudgeResult,
+  SessionConfig,
   SessionEvent,
   SessionNotification,
   SessionRecord,
@@ -11,21 +12,28 @@ import type {
 } from "~/app/session/machine/types";
 import type { NanoAvailability } from "~/lib/device/prompt-api";
 import type { SpeechQuality } from "~/lib/device/speech";
-import { createSessionDeps, type SessionEnvironment } from "./create-session-deps";
-import type { JudgeAdapter } from "./judge";
+import { createSessionDeps, type SessionEnvironment } from "~/lib/session/create-session-deps";
+import type { JudgeAdapter } from "~/lib/session/judge";
 import {
   type NanoClient,
   type NanoGenerateRequest,
   type NanoSchemaName,
   NanoUnavailableError,
-} from "./nano";
-import type { NotificationPermissionState, SessionNotifications } from "./notifications";
-import type { SessionPersistence } from "./persistence";
-import type { PipManager } from "./pip";
-import type { CapturedFrame, ScreenCapture, ShareStartResult } from "./screen";
-import type { SpeechSession, SpeechSessionError, SpeechSessionHandlers } from "./speech";
-import type { TrustedClock } from "./trusted-time";
-import type { SessionVoice } from "./voice";
+} from "~/lib/session/nano";
+import type {
+  NotificationPermissionState,
+  SessionNotifications,
+} from "~/lib/session/notifications";
+import type { SessionPersistence } from "~/lib/session/persistence";
+import type { PipManager } from "~/lib/session/pip";
+import type { CapturedFrame, ScreenCapture, ShareStartResult } from "~/lib/session/screen";
+import type {
+  SpeechSession,
+  SpeechSessionError,
+  SpeechSessionHandlers,
+} from "~/lib/session/speech";
+import type { TrustedClock } from "~/lib/session/trusted-time";
+import type { SessionVoice } from "~/lib/session/voice";
 
 /**
  * Deterministic stand-ins for every session adapter, exported from the app
@@ -792,5 +800,26 @@ export function createFakeSessionEnvironment(
     get pipOpens() {
       return pip.opens;
     },
+  };
+}
+
+/**
+ * The timings the screen tests use. The off-task nudge threshold is one
+ * second instead of two minutes, so a test can watch a real nudge appear;
+ * the idle threshold stays long because a one-second idle would keep
+ * interrupting the off-task sequence. Everything else is short but never
+ * zero: the machine and the fake adapters share the wall clock, and the
+ * threshold is compressed instead of frozen.
+ */
+export function fakeSessionConfig(config: SessionConfig): SessionConfig {
+  return {
+    ...config,
+    idleNudgeSeconds: Math.max(config.idleNudgeSeconds, 120),
+    focusedOffTaskSeconds: 1,
+    lockedInOffTaskSeconds: 1,
+    endPromptReminderSeconds: 30,
+    endPromptInterruptSeconds: 30,
+    callTimeoutSeconds: 5,
+    judgeTimeoutSeconds: 5,
   };
 }

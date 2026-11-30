@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeSession } from "#test/progress-fixtures";
 import {
   type ActivityItem,
   activityItem,
@@ -10,7 +11,6 @@ import {
   type StoredActivityEntry,
   sessionActivity,
 } from "~/lib/progress";
-import { makeSession } from "../../lib/progress/test-support";
 import { ActivityPage } from "./ActivityPage";
 import { dayLabel, groupByDay, matches, rowFor, timeLabel } from "./log";
 

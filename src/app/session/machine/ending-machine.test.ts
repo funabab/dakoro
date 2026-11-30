@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { isHeartbeatStale } from "./heartbeat";
-import { FALLBACK_REPLIES } from "./messages";
 import {
   beginSession,
   createTestSession,
@@ -12,7 +10,9 @@ import {
   inSetupStep,
   settle,
   type TestSession,
-} from "./test-harness";
+} from "#test/session-harness";
+import { isHeartbeatStale } from "./heartbeat";
+import { FALLBACK_REPLIES } from "./messages";
 import type { SessionRecord } from "./types";
 
 const MINUTE = 60_000;

@@ -1,16 +1,16 @@
 import type { OnboardingChecks, PromptApiStatus } from "~/app/onboarding/steps";
-import { abortReason } from "./abort";
-import { createDeviceChecks } from "./device-checks";
-import { createProgressReporter } from "./progress";
-import { PROMPT_API_MISSING_MESSAGE, type PromptApiAdapter } from "./prompt-api";
+import { abortReason } from "~/lib/device/abort";
+import { createDeviceChecks } from "~/lib/device/device-checks";
+import { createProgressReporter } from "~/lib/device/progress";
+import { PROMPT_API_MISSING_MESSAGE, type PromptApiAdapter } from "~/lib/device/prompt-api";
 import {
   SPEECH_NOT_INSTALLABLE_MESSAGE,
   type SpeechAdapter,
   type SpeechCheck,
   type SpeechQuality,
   type SpeechStatus,
-} from "./speech";
-import { VOICE_NOT_CACHED_MESSAGE, type VoiceModelAdapter } from "./voice";
+} from "~/lib/device/speech";
+import { VOICE_NOT_CACHED_MESSAGE, type VoiceModelAdapter } from "~/lib/device/voice";
 
 /**
  * Deterministic stand-ins for the device adapters. They are exported from the

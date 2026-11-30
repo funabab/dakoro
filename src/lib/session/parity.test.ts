@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { NanoAvailability } from "~/lib/device/prompt-api";
 import {
   createFakeNano,
   createFakeScreenCapture,
   type FakeNanoOptions,
   type FakeScreenCaptureOptions,
-} from "./fakes";
+} from "#test/session-fakes";
+import type { NanoAvailability } from "~/lib/device/prompt-api";
 import type { NanoClient, NanoGenerateRequest } from "./nano";
 import { createNanoClient } from "./nano";
 import {

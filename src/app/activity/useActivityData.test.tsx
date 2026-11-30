@@ -2,9 +2,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { StrictMode } from "react";
 import { describe, expect, it } from "vitest";
+import { createFakeProgressStore } from "#test/progress-fakes";
+import { at, makeSession } from "#test/progress-fixtures";
 import { createProgressApi } from "~/lib/progress/api";
-import { createFakeProgressStore } from "~/lib/progress/fakes";
-import { at, makeSession } from "~/lib/progress/test-support";
 import { useActivityData } from "./useActivityData";
 
 function apiWith(overrides = {}) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StateNode } from "xstate";
+import { createFakeSessionDeps } from "#test/session-harness";
 import { createSessionMachine } from "./machine";
-import { createFakeSessionDeps } from "./test-harness";
 import type { SessionContext, SessionEvent } from "./types";
 
 /** Promise actors the machine awaits; each must have a timeout or escape. */

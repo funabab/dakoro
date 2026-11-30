@@ -1,6 +1,6 @@
-import { type ActivityDraft, activityItem, awardActivityId } from "./activity";
-import type { AwardChange } from "./evaluate";
-import type { NewActivityEntry, ProgressStore } from "./store";
+import { type ActivityDraft, activityItem, awardActivityId } from "~/lib/progress/activity";
+import type { AwardChange } from "~/lib/progress/evaluate";
+import type { NewActivityEntry, ProgressStore } from "~/lib/progress/store";
 import type {
   ActivityPage,
   ActivityPageResult,
@@ -9,8 +9,8 @@ import type {
   ProgressSession,
   RoutineFacts,
   StoredActivityEntry,
-} from "./types";
-import { tierRank } from "./types";
+} from "~/lib/progress/types";
+import { tierRank } from "~/lib/progress/types";
 
 /**
  * In-memory progress store for tests and UI development. It follows the real

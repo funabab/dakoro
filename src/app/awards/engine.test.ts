@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createFakeProgressStore, createProgressApi } from "~/lib/progress";
-import { makeSession } from "~/lib/progress/test-support";
+import { createFakeProgressStore } from "#test/progress-fakes";
+import { makeSession } from "#test/progress-fixtures";
+import { createProgressApi } from "~/lib/progress";
 import { earnedAward } from "./catalog";
 import { createDefaultAwardEngine } from "./engine";
 

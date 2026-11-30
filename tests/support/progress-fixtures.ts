@@ -1,4 +1,4 @@
-import type { ProgressSession, StoredActivityEntry } from "./types";
+import type { ProgressSession, StoredActivityEntry } from "~/lib/progress/types";
 
 /** Fixtures for the progress tests. Not exported from the module's index. */
 

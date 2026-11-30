@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { FALLBACK_REPLIES } from "./messages";
 import {
   beginSession,
   createTestSession,
@@ -11,7 +10,8 @@ import {
   inSetupStep,
   settle,
   type TestSession,
-} from "./test-harness";
+} from "#test/session-harness";
+import { FALLBACK_REPLIES } from "./messages";
 
 const MINUTE = 60_000;
 

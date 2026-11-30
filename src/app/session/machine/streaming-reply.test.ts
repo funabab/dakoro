@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createActor, SimulatedClock } from "xstate";
-import { createFakeSessionEnvironment } from "~/lib/session/fakes";
+import { createFakeSessionEnvironment } from "#test/session-fakes";
+import { beginSession, settle } from "#test/session-harness";
 import { DEFAULT_SESSION_CONFIG, DEFAULT_SESSION_SETTINGS } from "./config";
 import { createSessionMachine } from "./machine";
 import { FALLBACK_REPLIES } from "./messages";
-import { beginSession, settle } from "./test-harness";
 import type { SessionSettings } from "./types";
 
 function deferred() {

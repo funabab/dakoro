@@ -41,11 +41,6 @@ export const envSchema = z.object({
   VITE_AUTH_EMULATOR_HOST: hostPort("127.0.0.1:9099"),
   VITE_FIRESTORE_EMULATOR_HOST: hostPort("127.0.0.1:8080"),
 
-  // Build-time switch for the deterministic e2e fakes (?fakeChecks=,
-  // ?fakeSession=, ...). Development and tests always have them; a
-  // production build must never set it, and CI checks its dist for them.
-  VITE_E2E_FAKES: flag(false),
-
   // Cloud judge model (the on-device model, Gemini Nano, is fixed).
   VITE_JUDGE_MODEL: required.default("gemini-3.5-flash-lite"),
 
@@ -75,11 +70,6 @@ export const envSchema = z.object({
   VITE_JOIN_WINDOW_MINUTES: positiveInt(10),
   VITE_SPOKEN_REPLY_LIMIT_SECONDS: positiveInt(30),
   VITE_AWARD_MIN_SESSION_MINUTES: positiveInt(10),
-
-  // Avatar styles whose DiceBear licence (CC BY 4.0) requires a credit in the
-  // app. They stay out of the picker until the credits page exists; the
-  // runtime also allows them in development (TECH-STACK 4).
-  VITE_BUDDY_CC_BY_STYLES: flag(false),
 
   // Time zone changes (PRD 9.15). Must match timeZoneChangeDays() in firestore.rules,
   // which can't read settings: change both and push; CI redeploys the rules (TECH-STACK 8.1).

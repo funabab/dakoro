@@ -1,6 +1,5 @@
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getModelStatus, setModelStatus, useModelStatus } from "../model-status";
 import { useOnline } from "./useOnline";
 import { useSidebarState } from "./useSidebarState";
 
@@ -26,7 +25,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
-  setModelStatus("ready");
   vi.restoreAllMocks();
 });
 
@@ -139,16 +137,5 @@ describe("useOnline", () => {
     const { result } = renderHook(() => useOnline());
     expect(result.current).toBe(false);
     Object.defineProperty(window.navigator, "onLine", { configurable: true, value: true });
-  });
-});
-
-describe("model status", () => {
-  it("starts ready (model loading is not built yet) and reaches the rail", async () => {
-    expect(getModelStatus()).toBe("ready");
-    const { result } = renderHook(() => useModelStatus());
-    expect(result.current).toBe("ready");
-    act(() => setModelStatus("loading"));
-    await waitFor(() => expect(result.current).toBe("loading"));
-    expect(getModelStatus()).toBe("loading");
   });
 });

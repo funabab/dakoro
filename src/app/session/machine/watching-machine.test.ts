@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { NUDGE_LINES } from "./messages";
 import {
   beginSession,
   createTestSession,
@@ -8,7 +7,8 @@ import {
   inLifecycleChild,
   settle,
   type TestSession,
-} from "./test-harness";
+} from "#test/session-harness";
+import { NUDGE_LINES } from "./messages";
 import type { FrameVerdict } from "./types";
 
 const MINUTE = 60_000;

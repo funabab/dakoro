@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createFakeProgressStore } from "#test/progress-fakes";
+import { at, makeEntry, sessionAt } from "#test/progress-fixtures";
 import type { ActivityDraft } from "./activity";
 import { createProgressApi } from "./api";
-import { createFakeProgressStore } from "./fakes";
-import { at, makeEntry, sessionAt } from "./test-support";
 
 function setup(options: Parameters<typeof createFakeProgressStore>[0] = {}) {
   const store = createFakeProgressStore(options);

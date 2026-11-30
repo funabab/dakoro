@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { beginSession, createTestSession, settle } from "#test/session-harness";
 import {
   isNeutralOutcome,
   isUnrecordedOutcome,
@@ -6,7 +7,6 @@ import {
   toSessionRecord,
   toSessionStartRecord,
 } from "./record";
-import { beginSession, createTestSession, settle } from "./test-harness";
 
 describe("session records (PRD 9.7)", () => {
   it("cannot build a start record before the session starts", () => {

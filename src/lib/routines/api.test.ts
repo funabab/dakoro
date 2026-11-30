@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createFakeRoutineApi, type FakeRoutineApiOptions } from "#test/routines-fakes";
 import {
   OccurrenceNotScheduledError,
   RoutineDeletedError,
@@ -7,7 +8,6 @@ import {
   SkipNotAllowedError,
 } from "./api";
 import { buildIcs } from "./calendar";
-import { createFakeRoutineApi, type FakeRoutineApiOptions } from "./fakes";
 import { occurrencesIn, ruleStarts } from "./occurrences";
 import type { RoutineSaveInput } from "./routine";
 import { ALL_DAYS, type Schedule } from "./schedule";

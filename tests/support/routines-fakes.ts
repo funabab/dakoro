@@ -4,10 +4,10 @@ import {
   type RoutineOccurrenceMark,
   routineActivityDraftSchema,
   routineActivityEntrySchema,
-} from "./activity";
-import { createRoutineApi, type RoutineApi, type RoutineApiOptions } from "./api";
-import type { RoutineStore } from "./firestore-routines";
-import type { Routine, RoutineContent } from "./routine";
+} from "~/lib/routines/activity";
+import { createRoutineApi, type RoutineApi, type RoutineApiOptions } from "~/lib/routines/api";
+import type { RoutineStore } from "~/lib/routines/firestore-routines";
+import type { Routine, RoutineContent } from "~/lib/routines/routine";
 
 /**
  * In-memory stand-ins for the routines store and API, exported from the app

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { at, makeSession } from "#test/progress-fixtures";
 import { countsForAwards, sessionLengthMinutes } from "./session";
-import { at, makeSession } from "./test-support";
 
 describe("how long a session counted for awards (PRD B.1)", () => {
   it("uses the planned length when the session ran to its end", () => {

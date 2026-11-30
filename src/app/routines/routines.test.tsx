@@ -1,8 +1,8 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createFakeRoutineApi } from "#test/routines-fakes";
 import type { RoutineListing } from "~/lib/routines/api";
-import { createFakeRoutineApi } from "~/lib/routines/fakes";
 import { occurrenceAt } from "~/lib/routines/occurrences";
 import type { Routine } from "~/lib/routines/routine";
 import type { StoredSchedule } from "~/lib/routines/schedule";

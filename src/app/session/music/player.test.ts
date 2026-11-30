@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeAudio } from "#test/fake-audio";
 import manifest from "../../../assets/music/tracks.generated.json";
-import { FakeAudio } from "./fake-audio";
 import {
   createMusicPlayer,
   DEFAULT_MUSIC_PRESET,

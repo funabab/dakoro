@@ -17,6 +17,8 @@
     "check:fix": "biome check --write .",
     "format": "biome format --write .",
     "check:modes": "node scripts/check-inference-modes.mjs",
+    "check:test-code": "node scripts/check-test-imports.mjs",
+    "check:dist": "node scripts/check-dist-test-code.mjs && node scripts/check-dist-prerender.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rules": "node scripts/emulator-ports.mjs rules",

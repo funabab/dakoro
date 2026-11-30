@@ -1,8 +1,8 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { createFakeProgressStore } from "#test/progress-fakes";
+import { at } from "#test/progress-fixtures";
 import { createProgressApi } from "~/lib/progress/api";
-import { createFakeProgressStore } from "~/lib/progress/fakes";
-import { at } from "~/lib/progress/test-support";
 import { useAchievementsData } from "./useAchievementsData";
 
 describe("the achievements data", () => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createActor } from "xstate";
+import { beginSession, createFakeSessionDeps, inLifecycle, settle } from "#test/session-harness";
 import { DEFAULT_SESSION_CONFIG, DEFAULT_SESSION_SETTINGS } from "./config";
 import { createSessionMachine } from "./machine";
-import { beginSession, createFakeSessionDeps, inLifecycle, settle } from "./test-harness";
 
 const MINUTE = 60_000;
 

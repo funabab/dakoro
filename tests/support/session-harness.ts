@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import { createActor, matchesState, SimulatedClock } from "xstate";
-import { DEFAULT_SESSION_CONFIG, DEFAULT_SESSION_SETTINGS } from "./config";
-import { createSessionMachine } from "./machine";
+import { DEFAULT_SESSION_CONFIG, DEFAULT_SESSION_SETTINGS } from "~/app/session/machine/config";
+import { createSessionMachine } from "~/app/session/machine/machine";
 import type {
   BuddyReplyInput,
   JudgeInput,
@@ -16,7 +16,7 @@ import type {
   SessionSettings,
   SessionStartRecord,
   ShareSurface,
-} from "./types";
+} from "~/app/session/machine/types";
 
 /**
  * Fakes for everything the machine touches, so the whole lifecycle runs in

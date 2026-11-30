@@ -9,6 +9,8 @@ pre-commit:
       run: pnpm typecheck
     - name: inference-modes
       run: pnpm check:modes
+    - name: test-code
+      run: pnpm check:test-code
 
 commit-msg:
   jobs:
