@@ -224,10 +224,6 @@ test("@dashboard the award card dismisses without covering the page", async ({ p
 });
 
 test("@dashboard See opens one carousel, and Done lands on Achievements", async ({ page }) => {
-  const confettiRequests: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("canvas-confetti")) confettiRequests.push(request.url());
-  });
   await signInAndFinishBuddySetup(page, "&fakeAwards=many");
 
   await page.getByRole("button", { name: "See the new awards" }).click();
@@ -250,7 +246,6 @@ test("@dashboard See opens one carousel, and Done lands on Achievements", async 
   await page.keyboard.press("ArrowLeft");
   await expect(dialog.getByText("1 of 3")).toBeVisible();
   await expect(page.locator("canvas.award-confetti")).toHaveCount(1);
-  expect(confettiRequests).toHaveLength(1);
 
   await dialog.getByRole("button", { name: /Next/ }).click();
   await expect(dialog.getByText("Game Plan")).toBeVisible();

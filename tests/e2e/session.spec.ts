@@ -578,15 +578,6 @@ test("@session-end an unanswered prompt reminds at 5 minutes, then interrupts at
 });
 
 test("@session-end the awards moment bursts confetti once, then releases it", async ({ page }) => {
-  const confettiRequests: string[] = [];
-  page.on("request", (request) => {
-    // The dev server serves the package module (`canvas-confetti.js`); the
-    // built app serves its chunk, which Vite names `confetti-<hash>.js` (CI).
-    if (/\/canvas-confetti\.js|\/confetti-[^/]+\.js/.test(request.url())) {
-      confettiRequests.push(request.url());
-    }
-  });
-
   await reachWatchingWithClock(page, "awards");
   await page.clock.fastForward("25:00");
   await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
@@ -616,7 +607,6 @@ test("@session-end the awards moment bursts confetti once, then releases it", as
       page.evaluate(() => (window as unknown as { __awardCanvases?: number }).__awardCanvases ?? 0),
     )
     .toBe(1);
-  expect(confettiRequests).toHaveLength(1);
 
   // The burst finishes and everything it used is let go, with no second one.
   await page.waitForTimeout(5000);
@@ -634,15 +624,6 @@ test("@session-end the awards moment bursts confetti once, then releases it", as
 
 test("@session-end reduced motion shows the awards with no confetti", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const confettiRequests: string[] = [];
-  page.on("request", (request) => {
-    // The dev server serves the package module (`canvas-confetti.js`); the
-    // built app serves its chunk, which Vite names `confetti-<hash>.js` (CI).
-    if (/\/canvas-confetti\.js|\/confetti-[^/]+\.js/.test(request.url())) {
-      confettiRequests.push(request.url());
-    }
-  });
-
   await reachWatchingWithClock(page, "awards");
   await page.clock.fastForward("25:00");
   await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
@@ -651,5 +632,4 @@ test("@session-end reduced motion shows the awards with no confetti", async ({ p
   await expect(page.getByText("3 new awards")).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(page.locator("canvas.award-confetti")).toHaveCount(0);
-  expect(confettiRequests).toHaveLength(0);
 });

@@ -32,9 +32,9 @@ function localToday(now: Date) {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-/** `?fakeAwards=one|many` for screenshots and the e2e (development only). */
+/** `?fakeAwards=one|many` for screenshots and the e2e (test builds only). */
 function devAwards(): AwardEngine | null {
-  if (!import.meta.env.DEV) return null;
+  if (!__E2E_FAKES__) return null;
   const value = new URLSearchParams(window.location.search).get("fakeAwards");
   if (value === null) return null;
   return createFakeAwardEngine({
