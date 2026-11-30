@@ -497,6 +497,8 @@ describe("9.4 session setup and intro", () => {
     expect(session.actor.getSnapshot().context.outcome).toBe("cancelled");
     expect(session.spies.persistenceStart).not.toHaveBeenCalled();
     expect(session.spies.persistenceFinish).not.toHaveBeenCalled();
+    // A finished session closes Buddy's window, through the window manager.
+    expect(session.spies.pipClose).toHaveBeenCalledOnce();
   });
 
   it("uses a fallback intro reply when Buddy's reply hangs", async () => {

@@ -460,6 +460,22 @@ describe("sharing and watching", () => {
     expect(environment.sentNotifications).toHaveLength(0);
   });
 
+  it("closes Buddy's window when the session is finished, not before", async () => {
+    const environment = fakeEnvironment({
+      pip: true,
+      judge: { verdict: "done", summary: "You worked through the bill." },
+    });
+    const user = await reachWatching(environment);
+    await user.click(screen.getByRole("button", { name: "Open Buddy window" }));
+    expect(environment.pip.isOpen()).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "End" }));
+    await screen.findByRole("button", { name: "Done" });
+
+    await waitFor(() => expect(environment.pip.isOpen()).toBe(false));
+    expect(environment.pip.closeEvents).toBe(1);
+  });
+
   it("ends when the share stops, saves the outcome and congratulates", async () => {
     const environment = fakeEnvironment({
       judge: { verdict: "done", summary: "You worked through the bill." },

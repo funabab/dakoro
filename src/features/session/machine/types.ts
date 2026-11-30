@@ -456,5 +456,7 @@ export interface SessionDeps {
   };
   pip: {
     open(): Promise<boolean>;
+    /** Closes Buddy's window; does nothing when it is not open. */
+    close(): void;
   };
 }

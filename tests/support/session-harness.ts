@@ -70,6 +70,7 @@ export function createFakeSessionDeps(now: () => number) {
   const ensureLoaded = vi.fn(async (): Promise<void> => undefined);
   const reloadModel = vi.fn(async (): Promise<boolean> => true);
   const pipOpen = vi.fn(async (): Promise<boolean> => true);
+  const pipClose = vi.fn();
 
   const deps: SessionDeps = {
     now,
@@ -94,7 +95,7 @@ export function createFakeSessionDeps(now: () => number) {
       stopShare,
     },
     models: { ensureLoaded, reload: reloadModel },
-    pip: { open: pipOpen },
+    pip: { open: pipOpen, close: pipClose },
   };
 
   return {
@@ -126,6 +127,7 @@ export function createFakeSessionDeps(now: () => number) {
       ensureLoaded,
       reloadModel,
       pipOpen,
+      pipClose,
     },
   };
 }
