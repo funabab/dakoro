@@ -17,7 +17,7 @@ import type { CaptionSnapshot } from "~/lib/session/captions";
 import { createSessionDeps, type SessionEnvironment } from "~/lib/session/create-session-deps";
 import { createFirestoreSessionStore } from "~/lib/session/firestore-sessions";
 import type { SpeechSession } from "~/lib/session/speech";
-import { createWorkerClock } from "~/lib/session/worker-clock";
+import { createPageClock, createWorkerClock } from "~/lib/session/worker-clock";
 import type { EarnedAward } from "../awards/AwardBadge";
 import {
   type AwardEngine,
@@ -489,8 +489,9 @@ function SessionRunner({
   // Every XState delay (time up, idle, heartbeat, end prompts, timeouts) runs
   // on the Worker clock, so Chrome's hidden-tab throttling cannot stretch it
   // (TECH-STACK 5.1, 7.3). The clock falls back to page timers where Workers
-  // are unavailable.
-  const [sessionClock] = useState(() => createWorkerClock());
+  // are unavailable. A fake scenario runs on page timers instead: it is a
+  // test or demo, and Playwright's installed clock cannot drive a Worker.
+  const [sessionClock] = useState(() => (run.fake ? createPageClock() : createWorkerClock()));
   const [actor] = useState(() =>
     createActor(createSessionMachine(run.environment), {
       clock: sessionClock,
