@@ -252,4 +252,12 @@ describe("the activity page", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Routines" }));
     expect(screen.getByText("No routines yet")).toBeTruthy();
   });
+
+  it("doesn't say there are no awards when earlier pages may hold some", () => {
+    render(<ActivityPage {...base} items={[completed]} nextBefore sessions={[session]} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Awards" }));
+    expect(screen.getByText("No awards in what's loaded yet")).toBeTruthy();
+    expect(screen.getByText("Show earlier to keep looking through your log.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show earlier" })).toBeTruthy();
+  });
 });

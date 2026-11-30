@@ -168,10 +168,15 @@ export function ActivityPage({
           />
 
           {days.length === 0 ? (
-            <EriEmpty pose="think" title={`No ${filter} yet`}>
-              {filter === "awards"
-                ? "Awards you earn show up here."
-                : "Nothing of this kind in your log yet."}
+            <EriEmpty
+              pose="think"
+              title={nextBefore ? `No ${filter} in what's loaded yet` : `No ${filter} yet`}
+            >
+              {nextBefore
+                ? "Show earlier to keep looking through your log."
+                : filter === "awards"
+                  ? "Awards you earn show up here."
+                  : "Nothing of this kind in your log yet."}
             </EriEmpty>
           ) : null}
 
