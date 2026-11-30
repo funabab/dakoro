@@ -40,6 +40,7 @@ export function Dashboard({
   maxMinutes = 180,
   busy = false,
   running,
+  onEndRunning,
   example,
   composerRef,
   asking = false,
@@ -71,6 +72,8 @@ export function Dashboard({
   busy?: boolean;
   /** The goal of a session already running elsewhere (PRD 9.4). */
   running?: string;
+  /** Ends that session from the dashboard (PRD 9.7). */
+  onEndRunning?: () => Promise<void>;
   /** Fix the placeholder's goal example (previews, tests). */
   example?: string;
   /** Lets other parts of the page focus the composer. */
@@ -279,6 +282,7 @@ export function Dashboard({
             if (next.goal !== "" && draft.goal === "") onSetupOpen?.();
             setDraft(next);
           }}
+          onEndRunning={onEndRunning}
           onStart={(session) => onStart?.(session)}
           running={running}
         />

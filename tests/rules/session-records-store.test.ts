@@ -148,6 +148,39 @@ describe("the Firestore session store against the emulator", () => {
     });
   });
 
+  it("ends the running session from another tab: Interrupted, and the slot is free", async () => {
+    // The tab that runs the session, and the dashboard in another tab.
+    await storeFor().start(START, OPTIONS);
+    const dashboard = storeFor();
+
+    await expect(dashboard.endRunning({ now: Date.now() })).resolves.toBe(true);
+
+    const record = await getDoc(doc(db, RECORD));
+    expect(record.data()).toMatchObject({
+      status: "finished",
+      outcome: "interrupted",
+      verdict: null,
+      workedMinutes: 0,
+    });
+    expect((await getDoc(doc(db, SLOT))).exists()).toBe(false);
+    // The session's own tab then saves the same outcome without a conflict.
+    await expect(
+      storeFor().finish({
+        ...FINISHED,
+        outcome: "interrupted",
+        verdict: null,
+        summary: null,
+        completionSource: null,
+      }),
+    ).resolves.toBeUndefined();
+    // And the next session can start straight away.
+    await expect(storeFor().start({ ...START, id: "s2" }, OPTIONS)).resolves.toBeUndefined();
+  });
+
+  it("has nothing to end when no session is running", async () => {
+    await expect(storeFor().endRunning({ now: Date.now() })).resolves.toBe(false);
+  });
+
   it("settles only a stale active record", async () => {
     const store = storeFor();
     await store.start(START, OPTIONS);

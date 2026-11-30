@@ -18,10 +18,11 @@ import { ERI_AVATAR } from "../auth/buddy-profile";
 import { type AwardEngine, createDefaultAwardEngine } from "../awards/engine";
 import { createAppRoutineApi } from "../routines/data";
 import { occurrenceSetup } from "../routines/rows";
-import { useActiveSession } from "../session/useActiveSession";
+import { endRunningSession, useActiveSession } from "../session/useActiveSession";
 import { rememberRoutineSession } from "../session-setup/handoff";
 import { useStartSession } from "../session-setup/useStartSession";
 import { useAppGate } from "../shell/AppGate";
+import { ensureAppOpen } from "../shell/app-open";
 import { useModelStatus } from "../shell/model-status";
 import { Dashboard } from "./Dashboard";
 import { occurrenceRow, UPCOMING_WEEKS } from "./data";
@@ -190,6 +191,16 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
       onSetupOpen={prepare}
       onSkip={(occurrence) => void skip(occurrence)}
       onStart={start}
+      onEndRunning={
+        uid
+          ? async () => {
+              await endRunningSession();
+              // Record the ended session in the activity and read the
+              // dashboard again, as an app open does for a stale one.
+              void ensureAppOpen(uid, timeZone, { again: true }).then(reload);
+            }
+          : undefined
+      }
       routineError={routineError}
       running={running}
       skipping={skipping}

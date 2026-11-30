@@ -160,6 +160,7 @@ function reportSlotLoss(
     activeId: () => persistence.activeId(),
     abandon: (sessionId) => persistence.abandon(sessionId),
     watchSlot: (listener) => persistence.watchSlot(listener),
+    watchOwnSlot: (listener) => persistence.watchOwnSlot?.(listener) ?? (() => undefined),
     dispose: () => persistence.dispose(),
   };
 }
@@ -229,6 +230,10 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
   const stopWatchingSlot = persistence.watchSlot((anotherSessionActive) => {
     sendEvent({ type: "SESSION_SLOT_CHANGED", anotherSessionActive });
   });
+  // The session was ended from the dashboard in another tab (or its slot was
+  // taken): end it here now, the way a lost heartbeat does, as Interrupted.
+  const stopWatchingOwnSlot =
+    persistence.watchOwnSlot?.(() => sendEvent({ type: "HEARTBEAT_TIMEOUT" })) ?? (() => undefined);
 
   const keyNames = createKeyNamesAdapter({
     nano:
@@ -329,6 +334,7 @@ export function createSessionDeps(options: CreateSessionDepsOptions): SessionEnv
     dispose() {
       stopWatchingPip();
       stopWatchingSlot();
+      stopWatchingOwnSlot();
       // Removes the store's own listener and any pending stale check, so a
       // remounted session screen does not stack Firestore watchers.
       basePersistence.dispose();

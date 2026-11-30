@@ -9,6 +9,7 @@ import {
   SessionSlotTakenError,
   type SessionStartOptions,
   type SlotSnapshot,
+  timestampMillis,
 } from "./persistence";
 
 /**
@@ -85,9 +86,22 @@ export function sessionFinishData(record: SessionRecord): Record<string, unknown
   };
 }
 
+/**
+ * Ends the session that holds the one-session slot, from a tab that is not
+ * running it (PRD 9.7; owner, 2026-11-30): the dashboard's "End session".
+ */
+export interface RunningSessionEnder {
+  /**
+   * Finishes the running session as Interrupted and frees the slot, in one
+   * transaction. Resolves false when there was nothing to end. `now` is the
+   * trusted clock, used only to count the minutes worked.
+   */
+  endRunning(options: { now: number }): Promise<boolean>;
+}
+
 export function createFirestoreSessionStore(
   options: FirestoreSessionStoreOptions = {},
-): SessionRecordStore {
+): SessionRecordStore & RunningSessionEnder {
   const retryDelayMs = options.retryDelayMs ?? 1_000;
   let resolved: Promise<Resolved> | null = null;
 
@@ -207,6 +221,48 @@ export function createFirestoreSessionStore(
         if (slotSnapshot.exists() && slotSnapshot.get("sessionId") === record.id) {
           transaction.delete(slot);
         }
+      });
+    },
+
+    async endRunning({ now }) {
+      const ctx = await context();
+      const { db, sdk } = ctx;
+      const slot = slotPath(ctx);
+      return sdk.runTransaction(db, async (transaction) => {
+        const slotSnapshot = await transaction.get(slot);
+        const sessionId = slotSnapshot.exists() ? slotSnapshot.get("sessionId") : null;
+        if (typeof sessionId !== "string" || sessionId === "") return false;
+        const session = sdk.doc(db, "users", ctx.uid, "sessions", sessionId);
+        const record = await transaction.get(session);
+        if (record.exists() && record.get("status") === "active") {
+          // The rules cap the worked time at the server's own elapsed time,
+          // so count whole minutes with ten seconds to spare for a clock
+          // that runs slightly ahead, and never more than the planned length.
+          const started = timestampMillis(record.get("startedAt"));
+          const elapsed = started === null ? 0 : Math.max(0, now - started - 10_000);
+          const planned = record.get("durationMinutes");
+          const worked = Math.min(
+            Math.floor(elapsed / 60_000),
+            typeof planned === "number" ? planned : 0,
+          );
+          transaction.update(session, {
+            status: "finished",
+            // Ended from outside, with no end flow and no judge: neither
+            // completed nor not completed, the same as a closed tab.
+            outcome: "interrupted",
+            verdict: null,
+            summary: null,
+            completionSource: null,
+            extensionsMinutes: [],
+            workedMinutes: worked,
+            offTaskNudges: 0,
+            idleNudges: 0,
+            technicalIssue: null,
+            endedAt: sdk.serverTimestamp(),
+          });
+        }
+        transaction.delete(slot);
+        return true;
       });
     },
 
