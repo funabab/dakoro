@@ -68,6 +68,15 @@ export function RoutineEditor({ isOpen, onOpenChange, ...form }: RoutineEditorPr
   );
 }
 
+/**
+ * The Starts picker's floor: today for a new routine, but an edited routine
+ * whose first day has passed keeps that day selectable (the stored start is
+ * what the engine keeps anyway).
+ */
+export function earliestStart(routine: Routine | undefined, today: string): string {
+  return routine && routine.schedule.start < today ? routine.schedule.start : today;
+}
+
 function EditorForm({
   routine,
   defaults,
@@ -204,9 +213,9 @@ function EditorForm({
         </div>
         <div className="routine-form__col">
           <RepeatFields
+            earliest={earliestStart(routine, today)}
             onChange={(schedule: Schedule) => set({ schedule })}
             schedule={draft.schedule}
-            today={today}
           />
         </div>
       </div>

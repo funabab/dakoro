@@ -96,12 +96,15 @@ function DateInput({
  */
 export function RepeatFields({
   schedule,
-  today,
+  earliest,
   onChange,
 }: {
   schedule: Schedule;
-  /** Today in the user's recorded time zone: nothing starts before it. */
-  today: string;
+  /**
+   * The first day the picker allows. Today for a new routine; an edited
+   * routine whose first day has passed keeps that day selectable.
+   */
+  earliest: string;
   onChange: (schedule: Schedule) => void;
 }) {
   const set = (change: Partial<Schedule>) => onChange({ ...schedule, ...change });
@@ -122,7 +125,7 @@ export function RepeatFields({
         <div className="repeat__pair">
           <DateInput
             label="First day"
-            min={today}
+            min={earliest}
             onChange={(start) => set({ start })}
             value={schedule.start}
           />

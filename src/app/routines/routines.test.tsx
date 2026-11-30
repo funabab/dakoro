@@ -8,7 +8,7 @@ import type { Routine } from "~/lib/routines/routine";
 import type { StoredSchedule } from "~/lib/routines/schedule";
 import { newRoutineDefaults } from "./defaults";
 import { RoutineCreated } from "./RoutineCreated";
-import { RoutineEditor } from "./RoutineEditor";
+import { earliestStart, RoutineEditor } from "./RoutineEditor";
 import { RoutinesPage } from "./RoutinesPage";
 import { RoutinesView } from "./RoutinesView";
 
@@ -311,6 +311,13 @@ describe("the routine editor (PRD 9.11)", () => {
     expect(screen.getByRole("textbox", { name: "How many times" })).toHaveValue("10");
     await user.click(screen.getByRole("radio", { name: "On" }));
     expect(screen.getByRole("button", { name: /Last day: open the calendar/ })).toBeInTheDocument();
+  });
+
+  it("keeps an edited routine's first day selectable after it has passed", () => {
+    expect(earliestStart(undefined, TODAY)).toBe(TODAY);
+    expect(earliestStart(dueRoutine, TODAY)).toBe("2026-11-02");
+    const future = makeRoutine({ schedule: stored("FREQ=DAILY", "2026-12-05", "07:00") });
+    expect(earliestStart(future, TODAY)).toBe(TODAY);
   });
 });
 
