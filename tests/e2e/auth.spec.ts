@@ -460,8 +460,8 @@ test.describe("@auth", () => {
 
     await page.getByRole("button", { name: "Sign in and delete guest data" }).click();
 
-    // The existing account opens, and every guest record and the anonymous
-    // user are gone.
+    // The existing account opens and every guest record is gone; the
+    // anonymous Auth user is left for Firebase's automatic clean-up.
     await expect(page.locator(".side__account").getByText("existing@example.com")).toBeVisible();
     expect(await signedInUid(page)).toBe(googleUid);
     // The existing account's own zone wins over the guest's.
