@@ -1,7 +1,8 @@
-// Serves the production build the way Firebase Hosting does: an existing file
-// wins, a route without an extension falls back to the SPA shell, and a
-// missing asset is a 404 (so a broken chunk fails the page instead of loading
-// HTML as JavaScript). Used by scripts/e2e-server.mjs in CI, where the tests
+// Serves the production build much as Firebase Hosting does: an existing file
+// wins and a route without an extension falls back to the SPA shell. One
+// difference is deliberate: Hosting also rewrites a missing path that has an
+// extension to the shell, while this server answers 404, so a broken chunk
+// fails the page instead of loading HTML as JavaScript. Used by scripts/e2e-server.mjs in CI, where the tests
 // run against `pnpm build` output instead of the Vite dev server.
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";

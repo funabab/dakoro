@@ -223,6 +223,12 @@ export function run(action, extraArgs = []) {
   const stop = (signal) => child.kill(signal);
   process.once("SIGINT", () => stop("SIGINT"));
   process.once("SIGTERM", () => stop("SIGTERM"));
+  // A failed spawn (firebase-tools missing) fires "error" and never "exit".
+  child.once("error", (error) => {
+    cleanup();
+    console.error(`Couldn't start the Firebase emulators: ${error.message}`);
+    process.exit(1);
+  });
   child.once("exit", (code) => {
     cleanup();
     process.exit(code ?? 1);
