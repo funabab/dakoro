@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AuthCredential } from "firebase/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GUEST_SIGN_IN_AFTER_DELETE } from "./errors";
+import { GUEST_DELETE_PARTIAL, GUEST_SIGN_IN_AFTER_DELETE } from "./errors";
 import { useGuestSignIn } from "./GuestSignIn";
 
 const credential: AuthCredential = {
@@ -180,6 +180,34 @@ describe("useGuestSignIn", () => {
     await waitFor(() => expect(switchAccount).toHaveBeenCalledTimes(2));
     expect(switchAccount).toHaveBeenLastCalledWith(credential);
     expect(upgrade).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+
+  it("retries when the deletion failed part-way, saying some data may be gone", async () => {
+    const user = userEvent.setup();
+    const upgrade = vi.fn(async () => ({
+      kind: "existing-account" as const,
+      credential,
+      email: null,
+    }));
+    const switchAccount = vi
+      .fn()
+      .mockRejectedValueOnce({ code: GUEST_DELETE_PARTIAL })
+      .mockResolvedValueOnce(undefined);
+    render(<Harness switchAccount={switchAccount} upgrade={upgrade} />);
+
+    await user.click(screen.getByRole("button", { name: "Sign in with Google" }));
+    await screen.findByRole("alertdialog");
+    await user.click(screen.getByRole("button", { name: "Sign in and delete guest data" }));
+
+    const errorDialog = await screen.findByRole("alertdialog");
+    expect(errorDialog).toHaveTextContent("Sign-in stopped part-way");
+    expect(errorDialog).toHaveTextContent(/may already be deleted/i);
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(switchAccount).toHaveBeenCalledTimes(2));
+    expect(switchAccount).toHaveBeenLastCalledWith(credential);
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   });
 });

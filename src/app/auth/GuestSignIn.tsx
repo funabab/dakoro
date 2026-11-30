@@ -198,5 +198,6 @@ function errorTitle(problem: GuestSignInProblem | null): string {
   if (problem?.kind === "blocked") return "Your browser blocked the Google window";
   if (problem?.kind === "network") return "Couldn't reach Google";
   if (problem?.kind === "after-delete") return "Your guest data was deleted";
+  if (problem?.kind === "delete-partial") return "Sign-in stopped part-way";
   return "Sign-in didn't finish";
 }

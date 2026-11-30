@@ -7,11 +7,15 @@
  *
  * "after-delete" is the account switch's sign-in step failing once the guest's
  * records are already gone (PRD 9.2): the message has to say so, because the
- * guest can't go back to the account they had.
+ * guest can't go back to the account they had. "delete-partial" is the record
+ * deletion itself failing, where some data may already be gone.
  */
 export type SignInProblem =
   | { kind: "quiet" }
-  | { kind: "blocked" | "network" | "unknown" | "after-delete"; message: string };
+  | {
+      kind: "blocked" | "network" | "unknown" | "after-delete" | "delete-partial";
+      message: string;
+    };
 
 /**
  * Tags the failure of the sign-in that follows the guest's deletion. It is a
@@ -19,6 +23,12 @@ export type SignInProblem =
  * guest data is gone and only the retry is left.
  */
 export const GUEST_SIGN_IN_AFTER_DELETE = "dakoro/guest-sign-in-after-delete";
+
+/**
+ * Tags a record deletion that failed part-way, so the dialog can warn that
+ * some guest data may already be deleted before the retry finishes the job.
+ */
+export const GUEST_DELETE_PARTIAL = "dakoro/guest-delete-partial";
 
 const QUIET_CODES = new Set([
   "auth/popup-closed-by-user",
@@ -46,6 +56,14 @@ export function describeSignInError(error: unknown): SignInProblem {
   }
 
   if (QUIET_CODES.has(code)) return { kind: "quiet" };
+
+  if (code === GUEST_DELETE_PARTIAL) {
+    return {
+      kind: "delete-partial",
+      message:
+        "Some guest data may already be deleted. Try again to finish; your Google account is untouched.",
+    };
+  }
 
   if (code === "auth/popup-blocked") {
     return {

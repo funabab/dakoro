@@ -6,7 +6,7 @@ import {
   switchToExistingAccount,
   upgradeGuestToGoogle,
 } from "./actions";
-import { describeSignInError, GUEST_SIGN_IN_AFTER_DELETE } from "./errors";
+import { describeSignInError, GUEST_DELETE_PARTIAL, GUEST_SIGN_IN_AFTER_DELETE } from "./errors";
 
 const mocks = vi.hoisted(() => {
   const GoogleAuthProvider = Object.assign(vi.fn(), {
@@ -200,9 +200,13 @@ describe("switchToExistingAccount", () => {
   });
 
   it("stops before switching accounts when a record delete fails", async () => {
-    mocks.deleteUserRecords.mockRejectedValueOnce(new Error("offline"));
+    const cause = new Error("offline");
+    mocks.deleteUserRecords.mockRejectedValueOnce(cause);
 
-    await expect(switchToExistingAccount(credential)).rejects.toThrow(/offline/i);
+    await expect(switchToExistingAccount(credential)).rejects.toMatchObject({
+      code: GUEST_DELETE_PARTIAL,
+      cause,
+    });
     expect(mocks.deleteUser).not.toHaveBeenCalled();
     expect(mocks.signInWithCredential).not.toHaveBeenCalled();
     expect(mocks.reloadApp).not.toHaveBeenCalled();
@@ -289,6 +293,15 @@ describe("describeSignInError", () => {
     const problem = describeSignInError({ code: GUEST_SIGN_IN_AFTER_DELETE });
     expect(problem.kind).toBe("after-delete");
     if (problem.kind !== "quiet") expect(problem.message).toMatch(/records are gone/i);
+  });
+
+  it("warns that some data may already be deleted when the deletion fails part-way", () => {
+    const problem = describeSignInError({ code: GUEST_DELETE_PARTIAL });
+    expect(problem.kind).toBe("delete-partial");
+    if (problem.kind !== "quiet") {
+      expect(problem.message).toMatch(/may already be deleted/i);
+      expect(problem.message).toMatch(/try again/i);
+    }
   });
 
   it("falls back to a retry message for anything else", () => {

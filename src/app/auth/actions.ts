@@ -10,7 +10,7 @@ import {
 } from "firebase/auth";
 import { clearFirestoreAccountCache, getFirebase } from "~/lib/firebase";
 import { deleteUserRecords } from "./delete-user-data";
-import { authErrorCode, GUEST_SIGN_IN_AFTER_DELETE } from "./errors";
+import { authErrorCode, GUEST_DELETE_PARTIAL, GUEST_SIGN_IN_AFTER_DELETE } from "./errors";
 import { reloadApp } from "./reload";
 
 /**
@@ -98,9 +98,9 @@ export async function upgradeGuestToGoogle(): Promise<GuestUpgrade> {
  * anonymous sign-in is older than a few minutes, and an anonymous user cannot
  * reauthenticate. Calling it after the records were gone would strand the
  * person with no data and no way to reach the account. An orphaned anonymous
- * user with no records can't read anything; Firebase's automatic cleanup of
- * anonymous accounts (Identity Platform) or a later admin job can remove it
- * (open question, TECH-STACK 6).
+ * user with no records can't read anything; Firebase's automatic clean-up of
+ * anonymous accounts is enabled (owner's decision, 2026-11-30), so there is
+ * no admin job to remove it (TECH-STACK 6).
  *
  * If the switch is retried, the deletion is idempotent: the marker is stamped
  * again and the remaining records, if any, are deleted before the credential
@@ -111,7 +111,11 @@ export async function switchToExistingAccount(credential: AuthCredential): Promi
   const guest = auth.currentUser;
 
   if (guest?.isAnonymous) {
-    await deleteUserRecords(guest.uid);
+    try {
+      await deleteUserRecords(guest.uid);
+    } catch (error) {
+      throw new GuestDeletePartway(error);
+    }
     try {
       await clearFirestoreAccountCache();
     } catch (error) {
@@ -128,6 +132,20 @@ export async function switchToExistingAccount(credential: AuthCredential): Promi
     throw error;
   }
   reloadApp();
+}
+
+/**
+ * The record deletion failed after it began. The marker may already be
+ * stamped and some records gone, so the dialog says so and offers the retry
+ * that finishes the idempotent deletion; nothing has switched accounts.
+ */
+class GuestDeletePartway extends Error {
+  readonly code = GUEST_DELETE_PARTIAL;
+
+  constructor(cause: unknown) {
+    super("The guest's records weren't all deleted.", { cause });
+    this.name = "GuestDeletePartway";
+  }
 }
 
 /**
