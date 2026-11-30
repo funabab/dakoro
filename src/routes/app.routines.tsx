@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ComingSoon } from "../app/shell/ComingSoon";
+import { RoutinesScreen } from "../app/routines/RoutinesScreen";
 
 export const Route = createFileRoute("/app/routines")({
-  component: () => <ComingSoon title="Routines" />,
+  component: RoutinesScreen,
 });

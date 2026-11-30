@@ -11,7 +11,12 @@ import {
 } from "react";
 import { type AuthContextValue, useAuth } from "../auth/AuthProvider";
 import type { BuddyProfile } from "../auth/buddy-profile";
-import { readUserRecord, saveBuddyProfile, type UserRecord } from "../auth/user-record";
+import {
+  detectTimeZone,
+  readUserRecord,
+  saveBuddyProfile,
+  type UserRecord,
+} from "../auth/user-record";
 import { getOnboardingChecks } from "../onboarding/checks";
 import {
   type AppStep,
@@ -51,6 +56,12 @@ type ChecksState =
       missing: OnboardingStepId[];
       /** The account's Buddy profile, for the dashboard greeting. */
       buddy: BuddyProfile | null;
+      /**
+       * The IANA zone recorded at sign-in (PRD 9.2). Routine schedules and
+       * calendars count in it, so screens read it here instead of probing the
+       * device again.
+       */
+      timeZone: string | null;
     }
   | { status: "error" };
 
@@ -62,6 +73,11 @@ export interface AppGateValue {
   promptApi: PromptApiStatus | null;
   /** The account's Buddy profile once the record is read, else null. */
   buddy: BuddyProfile | null;
+  /**
+   * The zone the account records time in: the stored one once the record is
+   * read, the device's until then (PRD 9.2, TECH-STACK 8.1).
+   */
+  timeZone: string;
   /** The setup steps still to do, in order, for the step tracker. */
   missing: readonly OnboardingStepId[];
   /** A check is running again after Check again; the current screen stays up. */
@@ -142,6 +158,7 @@ export function AppGateProvider({
             buddyConfigured: account?.buddy !== undefined,
           }),
           buddy: account?.buddy ?? null,
+          timeZone: account?.timeZone ?? null,
         });
       })
       .catch((error: unknown) => {
@@ -205,6 +222,7 @@ export function AppGateProvider({
         step,
         promptApi: ready ? ready.promptApi : null,
         buddy: ready ? ready.buddy : null,
+        timeZone: ready?.timeZone ?? detectTimeZone(),
         missing,
         checking,
         device: checks,

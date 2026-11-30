@@ -48,6 +48,7 @@ vi.mock("../auth/AuthProvider", async () => {
 // The real reader pulls in Firebase and parses the environment at module
 // load, which the unit CI job doesn't have. Every render injects a loader.
 vi.mock("../auth/user-record", () => ({
+  detectTimeZone: () => "Africa/Lagos",
   readUserRecord: vi.fn(),
   saveBuddyProfile: vi.fn(),
 }));
@@ -76,6 +77,7 @@ function Probe() {
       <p data-testid="checking">{String(gate.checking)}</p>
       <p data-testid="step">{gate.step ? JSON.stringify(gate.step) : "none"}</p>
       <p data-testid="buddy">{gate.buddy?.userName ?? "none"}</p>
+      <p data-testid="time-zone">{gate.timeZone}</p>
       <button onClick={() => gate.completeStep("nano-download")} type="button">
         Complete nano
       </button>
@@ -292,6 +294,14 @@ describe("AppGateProvider", () => {
     });
 
     await expectStep('{"kind":"dashboard"}');
+  });
+
+  it("hands the account's recorded time zone to the app", async () => {
+    signInAs("alice");
+    renderGate({ readAccount: async () => account() });
+
+    await expectStep('{"kind":"dashboard"}');
+    expect(screen.getByTestId("time-zone")).toHaveTextContent("Africa/Lagos");
   });
 
   it("shows Buddy setup when the account has no Buddy fields, even if the device reports nothing", async () => {

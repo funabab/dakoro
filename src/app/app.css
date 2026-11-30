@@ -33,6 +33,11 @@
 @import "@heroui/styles/components/input.css" layer(components);
 @import "@heroui/styles/components/number-field.css" layer(components);
 @import "@heroui/styles/components/textarea.css" layer(components);
+@import "@heroui/styles/components/calendar.css" layer(components);
+@import "@heroui/styles/components/date-field.css" layer(components);
+@import "@heroui/styles/components/time-field.css" layer(components);
+@import "@heroui/styles/components/date-input-group.css" layer(components);
+@import "@heroui/styles/components/date-picker.css" layer(components);
 @import "@heroui/styles/components/textfield.css" layer(components);
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/avatar.css" layer(components);
@@ -65,6 +70,7 @@
 @import "./styles/dashboard-lists.css";
 @import "./styles/buddy.css";
 @import "./styles/page.css";
+@import "./styles/routines.css";
 
 /* The session view, once the app enters /app/session (remove the shell). */
 @import "./awards/award-badge.css";

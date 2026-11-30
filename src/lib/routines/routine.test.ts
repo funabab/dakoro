@@ -92,5 +92,7 @@ describe("the design branch's editor shape (PRD 9.11)", () => {
 
     const back = toDesignDraft({ ...stored, where: "offline", mode: null });
     expect(back.where).toBe("offline");
+    // Nothing was stored; the editor shows the setup's default (PRD 9.6).
+    expect(back.mode).toBe("relaxed");
   });
 });
