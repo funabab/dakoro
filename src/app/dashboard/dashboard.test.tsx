@@ -351,8 +351,11 @@ describe("Dashboard awards", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     expect(onAwardsSeen).not.toHaveBeenCalled();
-    // Still unseen, so the card is back for later.
+    // Still unseen, so the card is back for later, with focus on See.
     expect(await screen.findByRole("status", { name: "New awards" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "See the new awards" })).toHaveFocus(),
+    );
   });
 
   it("steps through every award in one dialog and Done goes to Achievements", async () => {

@@ -86,12 +86,21 @@ export function Dashboard({
   const [carouselOpen, setCarouselOpen] = useState(false);
   // Done is the sighting; the close button or Escape must leave them unseen.
   const finishedCarousel = useRef(false);
+  const focusSee = useRef(false);
 
   // A new read for another day or account replaces the card.
   useEffect(() => {
     setAwards(data.awards);
     if (data.awards.length === 0) setCarouselOpen(false);
   }, [data.awards]);
+
+  // Closing without Done puts the card back and returns focus to its See
+  // button, so the keyboard is never left on nothing.
+  useEffect(() => {
+    if (!focusSee.current || awards.length === 0) return;
+    focusSee.current = false;
+    document.querySelector<HTMLElement>(".award-moment__see")?.focus();
+  }, [awards]);
 
   function markSeen(list: readonly EarnedAward[]) {
     onAwardsSeen?.(list);
@@ -126,6 +135,7 @@ export function Dashboard({
       return;
     }
     // Closed without Done: nothing was marked seen, so the card returns.
+    focusSee.current = true;
     setAwards(dialogAwards);
   }
 
