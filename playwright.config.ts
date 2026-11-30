@@ -18,10 +18,10 @@ const firestoreEmulatorHost = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
-  // Each test opens its own browser context and guest account, so tests in
-  // one file can share the workers. This also balances the CI shards by test
-  // instead of by file; otherwise a shard holding three big files runs with
-  // three workers and takes far longer than the rest.
+  // Each test opens its own browser context and guest account, so tests from
+  // one file can share the workers. The whole suite runs in one CI job with
+  // the four workers below; fullyParallel keeps the big session files from
+  // serialising the run.
   fullyParallel: true,
   // Eight workers on an eight-core machine starve the Vite dev server while
   // it transforms the first route chunks, so the first specs time out on

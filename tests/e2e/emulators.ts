@@ -14,6 +14,14 @@ function firestoreHost(): string {
   return value;
 }
 
+/** A document path split into URL segments, so ids with spaces stay safe. */
+function documentUrl(path: string): string {
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  return `http://${firestoreHost()}/v1/projects/${project}/databases/(default)/documents/${encoded}`;
+}
+
+const OWNER = { Authorization: "Bearer owner" };
+
 export interface EmulatorBuddyProfile {
   userName?: { stringValue?: string };
   avatar?: {
@@ -37,15 +45,44 @@ export interface EmulatorUserRecord {
 
 /** The `users/{uid}` document as the Firestore emulator stores it, or null. */
 export async function readUserRecord(uid: string): Promise<EmulatorUserRecord | null> {
-  const response = await fetch(
-    `http://${firestoreHost()}/v1/projects/${project}/databases/(default)/documents/users/${encodeURIComponent(uid)}`,
-    { headers: { Authorization: "Bearer owner" } },
-  );
+  return (await readDocument(`users/${uid}`)) as EmulatorUserRecord | null;
+}
+
+/** Any document as the Firestore emulator stores it, or null when absent. */
+export async function readDocument(
+  path: string,
+): Promise<{ fields?: Record<string, unknown> } | null> {
+  const response = await fetch(documentUrl(path), { headers: OWNER });
   if (response.status === 404) return null;
   if (!response.ok) {
     throw new Error(`Firestore emulator read failed (HTTP ${response.status}).`);
   }
-  return (await response.json()) as EmulatorUserRecord;
+  return (await response.json()) as { fields?: Record<string, unknown> };
+}
+
+/** Creates or replaces a document, bypassing the security rules. */
+export async function writeDocument(path: string, fields: Record<string, unknown>): Promise<void> {
+  const response = await fetch(documentUrl(path), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...OWNER },
+    body: JSON.stringify({ fields }),
+  });
+  if (!response.ok) {
+    throw new Error(`Firestore emulator write failed (HTTP ${response.status}).`);
+  }
+}
+
+/** The document names in a collection, or [] when it has none. */
+export async function listDocuments(path: string): Promise<string[]> {
+  const response = await fetch(documentUrl(path), { headers: OWNER });
+  if (response.status === 404) return [];
+  if (!response.ok) {
+    throw new Error(`Firestore emulator list failed (HTTP ${response.status}).`);
+  }
+  const body = (await response.json()) as { documents?: Array<{ name?: string }> };
+  return (body.documents ?? []).flatMap((document) =>
+    document.name ? [document.name.split("/").at(-1) ?? ""] : [],
+  );
 }
 
 /**

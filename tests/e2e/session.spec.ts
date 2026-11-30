@@ -461,13 +461,43 @@ test("@session-end the done path praises, saves and then reminds the guest", asy
   await expect(
     page.getByText("This session is saved in this browser only. Sign in to keep it."),
   ).toBeVisible();
-  // Signing a guest in would orphan their records until linking is built,
-  // so the reminder is disabled and says why, like the sidebar's button.
-  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
-  await page.getByRole("group", { name: "Sign in with Google" }).focus();
-  await expect(page.getByText("Coming soon")).toBeVisible();
+  // The reminder runs the same upgrade flow as the sidebar card, so signing
+  // in is offered here rather than disabled as "Coming soon".
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
+});
+
+test("@session-end a guest links Google from the reminder and keeps the account", async ({
+  page,
+}) => {
+  await reachWatchingWithClock(page, "done");
+  await page.clock.fastForward("25:00");
+  await expect(page.getByText("You did it. Bill paid.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(
+    page.getByText("This session is saved in this browser only. Sign in to keep it."),
+  ).toBeVisible();
+  await page.clock.resume();
+
+  // A new Google account links to the anonymous user, so the page reloads
+  // signed in with the address the widget chose.
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  const popup = await popupPromise;
+  await popup.waitForURL(/\/emulator\/auth\/handler/);
+  await popup.waitForLoadState("load");
+  await popup.getByRole("button", { name: "Add new account" }).click();
+  await popup.locator("#email-input").fill("session-end@example.com");
+  await popup.locator("#display-name-input").fill("Session End");
+  await popup.locator("#sign-in").click();
+
+  // The page reloads without the finished session; the dashboard shows the
+  // linked address in the sidebar.
+  await page.getByRole("button", { name: "Back to dashboard" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page.locator(".side__account")).toContainText("session-end@example.com");
 });
 
 test("@session-end an unclear verdict asks, and Yes completes the session", async ({ page }) => {

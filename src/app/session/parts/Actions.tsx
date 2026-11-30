@@ -9,7 +9,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode } from "react";
 import { GoogleG } from "../../auth/GoogleG";
 import { InfoTip, type InfoTipContent } from "../../InfoTip";
-import { SoonTooltip } from "../../SoonTooltip";
 import { continueTip, SESSION_TIPS } from "../tips";
 import type { SessionSetup } from "../types";
 
@@ -176,22 +175,28 @@ export function NextAction({ label, onPress }: { label: string; onPress?: () => 
 }
 
 /**
- * The guest reminder after a session (PRD 9.2, 9.7). Signing a guest in
- * would link their data to Google, and that flow is not built yet, so the
- * action is disabled with the same "Coming soon" tooltip as the sidebar's
- * guest button. Not now still goes back to the dashboard.
+ * The guest reminder after a session (PRD 9.2, 9.7). Signing in goes
+ * through the same upgrade seam as the sidebar card, so a new Google
+ * account keeps the guest's records and an existing one warns first.
+ * Not now still goes back to the dashboard.
  */
-export function GuestActions({ onLater }: { onLater?: () => void }) {
+export function GuestActions({
+  onSignIn,
+  pending,
+  onLater,
+}: {
+  onSignIn?: () => void;
+  pending?: boolean;
+  onLater?: () => void;
+}) {
   return (
     <ActionRow>
-      <SoonTooltip label="Sign in with Google" placement="top">
-        <Button isDisabled size="lg" variant="primary">
-          <span className="si-g-plate">
-            <GoogleG />
-          </span>
-          Sign in with Google
-        </Button>
-      </SoonTooltip>
+      <Button isPending={pending} onPress={onSignIn} size="lg" variant="primary">
+        <span className="si-g-plate">
+          <GoogleG />
+        </span>
+        Sign in with Google
+      </Button>
       <Button onPress={onLater} size="lg" variant="ghost">
         Not now
       </Button>

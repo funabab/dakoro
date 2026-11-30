@@ -27,6 +27,21 @@
 
   .dash__notice {
     align-items: center;
+    /*
+     * The notification permission answer can replace the button with the
+     * blocked message, which is a line taller. Reserve the taller variant at
+     * each width so the hero and composer never move when the answer settles
+     * (owner rule: no layout jumps). The blocked message wraps to two lines
+     * until the dashboard is wide enough for one; the narrow value is in
+     * dashboard-lists.css.
+     */
+    min-block-size: 5.625rem;
+  }
+
+  @media (min-width: 1100px) {
+    .dash__notice {
+      min-block-size: 4.375rem;
+    }
   }
 
   .dash__notice .button {

@@ -1,11 +1,23 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { switchToExistingAccount, upgradeGuestToGoogle } from "../auth/actions";
 import type { EarnedAward } from "../awards/AwardBadge";
 import { EndScreen, type EndScreenProps } from "./EndScreen";
 import { DEFAULT_SESSION_CONFIG, DEFAULT_SESSION_SETTINGS } from "./machine/config";
 import type { SessionContext } from "./machine/types";
 import { createWatchProgress } from "./machine/watching";
+
+vi.mock("../auth/actions", () => ({
+  upgradeGuestToGoogle: vi.fn(),
+  switchToExistingAccount: vi.fn(),
+}));
+
+const CREDENTIAL = {
+  providerId: "google.com",
+  signInMethod: "google.com",
+  toJSON: () => ({}),
+};
 
 const SETUP = {
   goal: "Pay the electricity bill",
@@ -18,6 +30,11 @@ const SETUP = {
 const CLOCK = { totalSeconds: 1500, leftSeconds: 0, state: "stopped" as const };
 
 afterEach(cleanup);
+
+beforeEach(() => {
+  vi.mocked(upgradeGuestToGoogle).mockReset();
+  vi.mocked(switchToExistingAccount).mockReset();
+});
 
 function context(overrides: Partial<SessionContext> = {}): SessionContext {
   return {
@@ -319,21 +336,33 @@ describe("the end flow", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeVisible();
   });
 
-  it("reminds a guest to sign in, with signing in disabled until linking exists", async () => {
+  it("reminds a guest to sign in, and Not now returns to the dashboard", async () => {
     const user = userEvent.setup();
     const handlers = renderEnd({ outcome: "completed" }, { phase: "finished", step: "guest" });
     expect(
       screen.getByText("This session is saved in this browser only. Sign in to keep it."),
     ).toBeVisible();
-    // Signing a guest in would orphan their data until guest → Google
-    // linking is built (PRD 9.2), so the action is disabled and explained
-    // exactly like the sidebar's guest button.
-    const signIn = screen.getByRole("button", { name: "Sign in with Google" });
-    expect(signIn).toBeDisabled();
-    await user.hover(screen.getByRole("group", { name: "Sign in with Google" }));
-    expect(await screen.findByText("Coming soon")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Not now" }));
     expect(handlers.onGuestLater).toHaveBeenCalled();
+  });
+
+  it("starts the same upgrade flow from the end screen, warning before a switch", async () => {
+    const user = userEvent.setup();
+    vi.mocked(upgradeGuestToGoogle).mockResolvedValueOnce({
+      kind: "existing-account",
+      credential: CREDENTIAL,
+      email: "existing@example.com",
+    });
+    renderEnd({ outcome: "completed" }, { phase: "finished", step: "guest" });
+
+    await user.click(screen.getByRole("button", { name: "Sign in with Google" }));
+
+    expect(upgradeGuestToGoogle).toHaveBeenCalledTimes(1);
+    const warning = await screen.findByRole("alertdialog");
+    expect(warning).toHaveTextContent("This Google account already has Dakoro data");
+    expect(warning).toHaveTextContent("existing@example.com");
+    expect(switchToExistingAccount).not.toHaveBeenCalled();
   });
 
   it("offers a retry when the session could not be saved", () => {

@@ -166,6 +166,55 @@ test("@dashboard the notice is gone when the browser already allows notification
   await expect(page.getByText("Buddy can't reach you outside this tab")).toHaveCount(0);
 });
 
+test("@dashboard the notifications notice keeps its height when the answer is blocked", async ({
+  page,
+}) => {
+  // At 900px the blocked message wraps to two lines, so its taller state is
+  // the one the notice must reserve before the permission answer arrives.
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.addInitScript(() => {
+    // Hold the first visit's auto-ask open until the test answers it, so the
+    // notice has to swap its button for the blocked message in place.
+    Object.defineProperty(Notification, "permission", {
+      configurable: true,
+      get: () => "default",
+    });
+    Object.defineProperty(Notification, "requestPermission", {
+      configurable: true,
+      value: () =>
+        new Promise((resolve) => {
+          (
+            window as unknown as {
+              answerNotifications: (choice: NotificationPermission) => void;
+            }
+          ).answerNotifications = resolve;
+        }),
+    });
+  });
+  await signInAndFinishBuddySetup(page);
+  await page.waitForFunction(() => "answerNotifications" in window);
+
+  const notice = page.locator(".dash__notice").first();
+  const noticeBefore = await notice.boundingBox();
+  const heroBefore = await boxOf(page, ".dash-hero");
+  if (!noticeBefore) throw new Error("No box for the notifications notice");
+
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        answerNotifications: (choice: NotificationPermission) => void;
+      }
+    ).answerNotifications("denied");
+  });
+  await expect(page.getByText(/Blocked in Chrome's site settings/)).toBeVisible();
+
+  const noticeAfter = await notice.boundingBox();
+  if (!noticeAfter) throw new Error("No box for the notifications notice");
+  // The answer swaps the content; it must not move the notice or the page.
+  expectSameBox(noticeBefore, noticeAfter, "notifications notice");
+  expectSameBox(heroBefore, await boxOf(page, ".dash-hero"), "dashboard hero");
+});
+
 test("@dashboard the first visit asks for notifications once", async ({ page }) => {
   // Count the asks across reloads; the app's own once-only flag lives in
   // localStorage, and a dismissed prompt leaves the permission at default.

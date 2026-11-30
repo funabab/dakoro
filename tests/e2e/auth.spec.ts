@@ -1,5 +1,11 @@
-import { expect, type Page, test } from "@playwright/test";
-import { readUserRecord, writeBuddyProfile } from "./emulators";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  listDocuments,
+  readDocument,
+  readUserRecord,
+  writeBuddyProfile,
+  writeDocument,
+} from "./emulators";
 
 /**
  * The signed-in uid, read from this page's own Firebase Auth IndexedDB entry.
@@ -78,6 +84,96 @@ async function recordAppPaths(page: Page): Promise<void> {
 
 async function appPaths(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __appPaths?: string[] }).__appPaths ?? []);
+}
+
+/** Firestore REST values, so a spec can seed what the app would have written. */
+const text = (value: string) => ({ stringValue: value });
+const count = (value: number) => ({ integerValue: String(value) });
+const truth = (value: boolean) => ({ booleanValue: value });
+const stamp = (value: number | Date) => ({ timestampValue: new Date(value).toISOString() });
+const none = { nullValue: null };
+const values = (items: unknown[] = []) => ({ arrayValue: { values: items } });
+
+/** Three completed days and one award, as a guest would have earned them. */
+async function seedGuestRecords(uid: string): Promise<void> {
+  const day = 24 * 60 * 60 * 1000;
+  for (let index = 0; index < 3; index++) {
+    const id = `guest-s${index + 1}`;
+    const endedAt = Date.now() - (3 - index) * day;
+    const startedAt = endedAt - 25 * 60 * 1000;
+    await writeDocument(`users/${uid}/sessions/${id}`, {
+      id: text(id),
+      goal: text("Finish lesson 4"),
+      keyNames: values(),
+      place: text("on-screen"),
+      mode: text("focused"),
+      durationMinutes: count(25),
+      routineOccurrenceId: none,
+      planGiven: truth(false),
+      status: text("finished"),
+      outcome: text("completed"),
+      verdict: text("done"),
+      summary: text("Worked through lesson 4."),
+      completionSource: text("buddy"),
+      extensionsMinutes: values(),
+      workedMinutes: count(25),
+      offTaskNudges: count(0),
+      idleNudges: count(0),
+      technicalIssue: none,
+      startedAt: stamp(startedAt),
+      heartbeatAt: stamp(endedAt),
+      endedAt: stamp(endedAt),
+    });
+    await writeDocument(`users/${uid}/activity/session-${id}`, {
+      kind: text("session-completed"),
+      at: stamp(endedAt),
+      sessionId: text(id),
+      outcome: text("completed"),
+      place: text("on-screen"),
+      mode: text("focused"),
+      minutes: count(25),
+      completionSource: text("buddy"),
+      verdict: text("done"),
+      planGiven: truth(false),
+      offTaskNudges: count(0),
+      idleNudges: count(0),
+      extensionsCount: count(0),
+      startedAt: count(startedAt),
+      issue: none,
+      routineId: none,
+      routineOccurrenceId: none,
+    });
+  }
+  await writeDocument(`users/${uid}/awards/first-anchor`, {
+    id: text("first-anchor"),
+    tier: none,
+    progress: count(1),
+    earnedAt: stamp(Date.now()),
+    seenAt: stamp(Date.now()),
+  });
+}
+
+/** The emulator widget is ready once its blocking external scripts are done. */
+async function waitForWidget(popup: Page): Promise<void> {
+  await popup.waitForURL(/\/emulator\/auth\/handler/);
+  await popup.waitForLoadState("load");
+}
+
+/** Clicks a trigger, then adds a new Google account in the emulator's popup. */
+async function addGoogleAccount(
+  page: Page,
+  trigger: Locator,
+  email: string,
+  name: string,
+): Promise<void> {
+  const popupPromise = page.waitForEvent("popup");
+  await trigger.click();
+  const popup = await popupPromise;
+  await waitForWidget(popup);
+  await popup.getByRole("button", { name: "Add new account" }).click();
+  await popup.locator("#email-input").fill(email);
+  await popup.locator("#display-name-input").fill(name);
+  await popup.locator("#sign-in").click();
 }
 
 /**
@@ -255,5 +351,131 @@ test.describe("@auth", () => {
     await page.goBack();
     await expect(page).toHaveURL((url) => url.pathname === "/");
     await expect(page.getByRole("heading", { name: "Your quiet work buddy." })).toBeVisible();
+  });
+
+  test("a guest is reminded once per app open", async ({ page }) => {
+    await page.goto("/app?fakeChecks=all-ok");
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+
+    const reminder = page.getByText("You're working as a guest");
+    await expect(reminder).toBeVisible();
+
+    // A different page and back is still the same app open, so no repeat.
+    await page.getByRole("link", { name: "Routines" }).click();
+    await expect(page).toHaveURL(/\/app\/routines/);
+    await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+    await expect(reminder).toHaveCount(0);
+
+    // A reload is a new app open, so the reminder returns.
+    await page.reload();
+    await expect(reminder).toBeVisible();
+  });
+
+  test("a guest signing in with a new Google account keeps every record", async ({ page }) => {
+    await page.context().route("https://unpkg.com/**", (route) => route.abort());
+    await page.goto("/app?fakeChecks=all-ok");
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+
+    const uid = await signedInUid(page);
+    await expect.poll(async () => (await readUserRecord(uid)) !== null).toBe(true);
+    const zone = (await readUserRecord(uid))?.fields?.timeZone?.stringValue;
+    expect(zone).toBeTruthy();
+    await seedGuestRecords(uid);
+
+    await addGoogleAccount(
+      page,
+      page.locator(".side__guest").getByRole("button", { name: "Sign in with Google" }),
+      "new-guest@example.com",
+      "New Guest",
+    );
+
+    // The link keeps the anonymized uid, so the reload comes back as Google
+    // on the same account and the sidebar shows the address.
+    await expect(page.locator(".side__account")).toContainText("new-guest@example.com");
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+    expect(await signedInUid(page)).toBe(uid);
+
+    expect((await listDocuments(`users/${uid}/sessions`)).length).toBe(3);
+    expect((await listDocuments(`users/${uid}/activity`)).length).toBe(3);
+    expect(await listDocuments(`users/${uid}/awards`)).toEqual(["first-anchor"]);
+    // The guest's recorded zone is the account's zone; linking never rewrites it.
+    expect((await readUserRecord(uid))?.fields?.timeZone?.stringValue).toBe(zone);
+  });
+
+  test("a guest signing in to an existing account is warned, then its records are deleted", async ({
+    page,
+  }) => {
+    await page.context().route("https://unpkg.com/**", (route) => route.abort());
+    await page.goto("/app?fakeChecks=all-ok");
+
+    // Create the account this browser will later find, then sign out so the
+    // same tab can become the guest holding the records that must go.
+    await addGoogleAccount(
+      page,
+      page.getByRole("button", { name: "Continue with Google" }),
+      "existing@example.com",
+      "Existing",
+    );
+    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+    const googleUid = await signedInUid(page);
+    const googleZone = (await readUserRecord(googleUid))?.fields?.timeZone?.stringValue;
+    await page.getByRole("button", { name: "Account: Existing" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/app\/sign-in/);
+
+    await expect(page.getByRole("button", { name: "Continue as guest" })).toBeEnabled();
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+
+    const guestUid = await signedInUid(page);
+    expect(guestUid).not.toBe(googleUid);
+    await expect.poll(async () => (await readUserRecord(guestUid)) !== null).toBe(true);
+    await seedGuestRecords(guestUid);
+
+    const popupPromise = page.waitForEvent("popup");
+    await page.locator(".side__guest").getByRole("button", { name: "Sign in with Google" }).click();
+    const popup = await popupPromise;
+    await waitForWidget(popup);
+    await popup.locator(".js-reuse-account", { hasText: "existing@example.com" }).click();
+
+    // The warning comes before anything changes.
+    const warning = page.getByRole("alertdialog");
+    await expect(warning).toBeVisible();
+    await expect(warning).toContainText("This Google account already has Dakoro data");
+    await expect(warning).toContainText("existing@example.com");
+    await expect(warning).toContainText(/won't carry over, and will be deleted/);
+    expect(await readDocument(`users/${guestUid}`)).not.toBeNull();
+    expect((await listDocuments(`users/${guestUid}/sessions`)).length).toBe(3);
+
+    await page.getByRole("button", { name: "Sign in and delete guest data" }).click();
+
+    // The existing account opens and every guest record is gone; the
+    // anonymous Auth user is left for Firebase's automatic clean-up.
+    await expect(page.locator(".side__account").getByText("existing@example.com")).toBeVisible();
+    expect(await signedInUid(page)).toBe(googleUid);
+    // The existing account's own zone wins over the guest's.
+    expect((await readUserRecord(googleUid))?.fields?.timeZone?.stringValue).toBe(googleZone);
+    expect(await readDocument(`users/${guestUid}`)).toBeNull();
+    for (const name of [
+      "sessions",
+      "sessionState",
+      "routines",
+      "activity",
+      "awards",
+      "routineState",
+    ]) {
+      expect(await listDocuments(`users/${guestUid}/${name}`)).toEqual([]);
+    }
   });
 });

@@ -32,6 +32,19 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    // True once the owner has begun deleting the account (PRD 9.2 and 9.15).
+    // The marker is written with the server's time, and only then may the
+    // otherwise create-only records be deleted; a normal client can never
+    // clear the log. The user record itself is deleted last, because the
+    // subcollection rules need the marker to still exist. Every create is also
+    // refused while the marker is set: a late write from a live listener would
+    // otherwise leave one orphaned document under the deleted user.
+    function isDeleting(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId))
+          .data.get('deletingAt', null) != null;
+    }
+
     // A stored timestamp that is old enough for its holder to be considered gone.
     function isStale(heartbeatAt) {
       return heartbeatAt is timestamp
@@ -624,9 +637,14 @@ service cloud.firestore {
     // The user's own record (PRD 9.2): created once at first sign-in, whether
     // guest or Google, with the IANA time zone and a server timestamp.
     // Creating it by hand is not allowed: only these two fields, a non-empty
-    // zone, and a time that is exactly request.time (TECH-STACK 8.1).
+    // zone, and a time that is exactly request.time (TECH-STACK 8.1). It can
+    // only be deleted after the account has been marked for deletion, because
+    // without the record the rules would no longer let the remaining records
+    // be deleted.
     match /users/{userId} {
-      allow read, delete: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow delete: if isOwner(userId)
+        && resource.data.get('deletingAt', null) != null;
       allow create: if isOwner(userId)
         && request.resource.data.keys().hasOnly(['timeZone', 'createdAt'])
         && request.resource.data.timeZone is string
@@ -635,12 +653,23 @@ service cloud.firestore {
       // Later work adds the time zone change limit (PRD 9.15). For now the
       // owner may update the record, but not rewrite when it was created,
       // never leave the zone empty, and only write a valid Buddy profile.
+      // `deletingAt` is the one marker the account deletion writes first
+      // (PRD 9.2): it must be the server's time, and once set it can never be
+      // removed or followed by another ordinary update, so the marker cannot
+      // be used to clear history and then keep the account.
       allow update: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['timeZone', 'createdAt', 'buddy'])
+        && request.resource.data.keys().hasOnly(['timeZone', 'createdAt', 'buddy', 'deletingAt'])
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.timeZone is string
         && request.resource.data.timeZone.size() > 0
-        && (!('buddy' in request.resource.data) || isValidBuddy(request.resource.data.buddy));
+        && (!('buddy' in request.resource.data) || isValidBuddy(request.resource.data.buddy))
+        && (
+          request.resource.data.get('deletingAt', null) == request.time
+          || (
+            resource.data.get('deletingAt', null) == null
+            && request.resource.data.get('deletingAt', null) == null
+          )
+        );
     }
 
     // One claim of the one-session slot (PRD 9.7). The start transaction
@@ -650,6 +679,7 @@ service cloud.firestore {
     match /users/{userId}/sessionState/current {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && request.resource.data.keys().hasOnly(['sessionId', 'heartbeatAt'])
         && isSessionId(request.resource.data.sessionId)
         && request.resource.data.heartbeatAt == request.time
@@ -669,7 +699,8 @@ service cloud.firestore {
       // live record cannot be deleted, so it cannot be stolen by deleting it.
       allow delete: if isOwner(userId)
         && (
-          (
+          isDeleting(userId)
+          || (
             existsAfter(
               /databases/$(database)/documents/users/$(userId)/sessions/$(resource.data.sessionId)
             )
@@ -689,12 +720,13 @@ service cloud.firestore {
     match /users/{userId}/sessions/{sessionId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && isStartRecord(request.resource.data)
         && request.resource.data.id == sessionId
         && claimsSlot(userId, sessionId);
       allow update: if isOwner(userId)
         && (isHeartbeatUpdate(userId) || isFinishUpdate() || isStaleInterrupt());
-      allow delete: if false;
+      allow delete: if isOwner(userId) && isDeleting(userId);
     }
 
     // Routines (PRD 9.11). Creating stamps createdAt; an edit stamps updatedAt
@@ -706,6 +738,7 @@ service cloud.firestore {
     match /users/{userId}/routines/{routineId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && isRoutineDocument(request.resource.data)
         && request.resource.data.id == routineId
         && request.resource.data.createdAt == request.time
@@ -737,42 +770,50 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned'])
           )
         );
-      allow delete: if false;
+      allow delete: if isOwner(userId) && isDeleting(userId);
     }
 
     // The activity log (PRD 9.12). Entries are permanent: create only, and
-    // every time must be exactly the server's. There is no update or delete,
-    // so the log cannot be cleared; deleting the account is the only way to
-    // remove it, which keeps streaks and awards honest. Sessions, extensions,
-    // awards and the five routine kinds all pass through one rule.
+    // every time must be exactly the server's. There is no update and no
+    // normal delete, so the log cannot be cleared; deleting the account is
+    // the only way to remove it, which keeps streaks and awards honest.
+    // Sessions, extensions, awards and the five routine kinds all pass
+    // through one rule.
     match /users/{userId}/activity/{entryId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && isActivityEntry(userId, request.resource.data);
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isOwner(userId) && isDeleting(userId);
     }
 
     // Award records (PRD 9.14). They only move forward: a tier or a progress
     // value can never go down, the first earned time stays, and a record only
     // becomes unseen again when its tier goes up, so an upgrade is celebrated
-    // once. Deleting is the only way to lose an award, and it is denied.
+    // once. Deleting is the only way to lose an award, and only the account
+    // deletion does it.
     match /users/{userId}/awards/{awardId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
+        && !isDeleting(userId)
         && isValidNewAward(awardId, request.resource.data);
       allow update: if isOwner(userId)
         && isValidAwardUpdate(awardId, request.resource.data, resource.data);
-      allow delete: if false;
+      allow delete: if isOwner(userId) && isDeleting(userId);
     }
 
     // When the app last looked for missed occurrences (PRD 9.11). Only the
     // server's time is kept, so being away cannot be faked into a shorter gap.
+    // A write after the account is marked for deletion is refused: this stamp
+    // is the likeliest late write, and it must not leave a document behind.
     match /users/{userId}/routineState/main {
       allow read: if isOwner(userId);
       allow create, update: if isOwner(userId)
+        && !isDeleting(userId)
         && request.resource.data.keys().hasOnly(['lastVisitAt'])
         && request.resource.data.lastVisitAt == request.time;
-      allow delete: if false;
+      allow delete: if isOwner(userId) && isDeleting(userId);
     }
 
     // Everything under the user record lives in one or more subcollections.

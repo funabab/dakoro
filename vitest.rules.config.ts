@@ -9,5 +9,8 @@ export default defineConfig({
     environment: "node",
     include: ["tests/rules/**/*.test.ts"],
     fileParallelism: false,
+    // Uploading the full rules file to the emulator can take longer than
+    // Vitest's 10s default on a loaded machine; every file initialises it.
+    hookTimeout: 30_000,
   },
 });
