@@ -55,6 +55,7 @@ describe("account deletion", () => {
   it("keeps every record undeletable until the account is marked", async () => {
     const db = testEnv.authenticatedContext("alice").firestore();
     for (const path of RECORDS) await assertFails(deleteDoc(doc(db, path)));
+    await assertFails(deleteDoc(doc(db, "users/alice")));
   });
 
   it("deletes every record once the owner marks the account, then the user record", async () => {

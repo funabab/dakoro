@@ -427,6 +427,7 @@ test.describe("@auth", () => {
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page).toHaveURL(/\/app\/dashboard/);
     const googleUid = await signedInUid(page);
+    const googleZone = (await readUserRecord(googleUid))?.fields?.timeZone?.stringValue;
     await page.getByRole("button", { name: "Account: Existing" }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/app\/sign-in/);
@@ -463,6 +464,8 @@ test.describe("@auth", () => {
     // user are gone.
     await expect(page.locator(".side__account").getByText("existing@example.com")).toBeVisible();
     expect(await signedInUid(page)).toBe(googleUid);
+    // The existing account's own zone wins over the guest's.
+    expect((await readUserRecord(googleUid))?.fields?.timeZone?.stringValue).toBe(googleZone);
     expect(await readDocument(`users/${guestUid}`)).toBeNull();
     for (const name of [
       "sessions",

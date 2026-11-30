@@ -635,9 +635,14 @@ service cloud.firestore {
     // The user's own record (PRD 9.2): created once at first sign-in, whether
     // guest or Google, with the IANA time zone and a server timestamp.
     // Creating it by hand is not allowed: only these two fields, a non-empty
-    // zone, and a time that is exactly request.time (TECH-STACK 8.1).
+    // zone, and a time that is exactly request.time (TECH-STACK 8.1). It can
+    // only be deleted after the account has been marked for deletion, because
+    // without the record the rules would no longer let the remaining records
+    // be deleted.
     match /users/{userId} {
-      allow read, delete: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow delete: if isOwner(userId)
+        && resource.data.get('deletingAt', null) != null;
       allow create: if isOwner(userId)
         && request.resource.data.keys().hasOnly(['timeZone', 'createdAt'])
         && request.resource.data.timeZone is string
