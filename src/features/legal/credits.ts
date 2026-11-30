@@ -379,7 +379,7 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
         use: "Reads the words on your screen, on your computer, where Chrome's AI can't run",
         licence: "Apache 2.0",
         licenceUrl: APACHE_2,
-        source: "https://github.com/PaddlePaddle/PaddleOCR",
+        source: "https://github.com/PaddlePaddle/PaddleOCR/tree/main/paddleocr-js",
       },
       {
         name: "compromise",
@@ -395,15 +395,15 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
         use: "Runs the text reader",
         licence: "MIT",
         licenceUrl: MIT,
-        source: "https://onnxruntime.ai",
+        source: "https://github.com/microsoft/onnxruntime",
       },
       {
         name: "OpenCV.js",
-        by: "OpenCV team",
-        use: "Prepares each frame for the text reader",
+        by: "OpenCV team, packaged by TechStark",
+        use: "Prepares each frame for the text reader; it comes inside PaddleOCR.js",
         licence: "Apache 2.0",
         licenceUrl: APACHE_2,
-        source: "https://opencv.org",
+        source: "https://github.com/TechStark/opencv-js",
       },
       {
         name: "Firebase JavaScript SDK",
