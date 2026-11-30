@@ -3,7 +3,7 @@
 # Job layout (why it looks like this):
 # - Four check jobs run in parallel so the wall-clock time is the slowest
 #   job, not the sum: `lint` (commit messages, Biome, banned inference
-#   modes, test-only imports, typecheck, build), `unit` (unit tests, then
+#   modes, test-only imports, CREDITS.md, typecheck, build), `unit` (unit tests, then
 #   the layout tests in the runner's Chrome), `rules` (Firestore rules
 #   tests in the emulator) and `e2e` (the whole Playwright suite).
 #   Each extra job pays for its own checkout, toolchain setup and
@@ -116,6 +116,10 @@ jobs:
 
       - name: No app code imports test-only code
         run: pnpm check:test-code
+
+      - name: CREDITS.md matches the credits list
+        # The page and the document come from one list (TECH-STACK 4).
+        run: pnpm check:credits
 
       - name: Type check
         run: pnpm typecheck

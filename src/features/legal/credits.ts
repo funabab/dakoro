@@ -8,9 +8,12 @@ import {
 } from "../landing/film";
 
 /**
- * Everything Dakoro ships or was made with that someone else made, with its
- * author, licence and source: the data behind `/credits`. Kept as plain data
- * so a test can check it against what the repo really bundles.
+ * Everything Dakoro ships, runs on or was made with that someone else made,
+ * with its author, licence and source. This file is the one source for both
+ * the `/credits` page and `CREDITS.md` at the repo root, which
+ * `scripts/build-credits-md.mjs` writes from it (`pnpm credits:md`);
+ * `pnpm check:credits` fails when the two differ. Kept as plain data, with
+ * no imports beyond other plain data, so that script and a test can read it.
  *
  * The page is more than courtesy. Four of Buddy's avatar styles and the
  * animated emoji are CC BY 4.0, which requires the credit; those entries are
@@ -22,6 +25,11 @@ export interface Credit {
   by: string;
   /** What Dakoro uses it for, in a few words. */
   use?: string;
+  /**
+   * The licence, or for a hosted service the terms it is used under. A
+   * service is not licensed to Dakoro, so its entry says "terms", never a
+   * licence name.
+   */
   licence: string;
   licenceUrl?: string;
   source?: string;
@@ -33,7 +41,22 @@ export interface CreditGroup {
   /** One sentence above the list. */
   lead: string;
   credits: readonly Credit[];
+  /** One sentence below the list, for what needs a mention but no row. */
+  note?: string;
 }
+
+/** The sentence both the page and the document open with. */
+export const CREDITS_INTRO =
+  "Dakoro stands on other people's work. Here is who made what, and the licence each piece comes under.";
+
+/** What was made for Dakoro itself, said once after the lists. */
+export const OWN_WORK = {
+  title: "Dakoro's own",
+  text: "Eri the mascot, the achievement badges, the paintings on the home page and the calming music were made for Dakoro.",
+  sourceUrl: "https://github.com/funabab/dakoro",
+} as const;
+
+export const CREDITS_CONTACT = "hello@devfunsho.me";
 
 const CC_BY_4 = "https://creativecommons.org/licenses/by/4.0/";
 const CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
@@ -76,6 +99,77 @@ export const AVATAR_CREDITS: readonly Credit[] = BUDDY_STYLES.map((style) => ({
 
 export const CREDIT_GROUPS: readonly CreditGroup[] = [
   {
+    id: "ai",
+    title: "AI and Google services",
+    lead: "Buddy reads your screen with a model that runs inside Chrome. Sign-in, storage and the end-of-session judge are Google services, used under Google's terms.",
+    credits: [
+      {
+        name: "Gemini Nano",
+        by: "Google",
+        use: "Chrome's built-in model, through the Prompt API: reads the screen and writes Buddy's words on your computer",
+        licence: "Used under Google's Generative AI Prohibited Uses Policy",
+        licenceUrl: "https://policies.google.com/terms/generative-ai/use-policy",
+        source: "https://developer.chrome.com/docs/ai/built-in",
+      },
+      {
+        name: "Gemini Developer API",
+        by: "Google",
+        use: "The cloud model that judges a finished session",
+        licence: "Used under the Gemini API Additional Terms of Service",
+        licenceUrl: "https://ai.google.dev/gemini-api/terms",
+        source: "https://ai.google.dev/gemini-api/docs",
+      },
+      {
+        name: "Firebase",
+        by: "Google",
+        use: "AI Logic, Authentication, Cloud Firestore, App Check and Hosting",
+        licence: "Used under the Terms of Service for Firebase Services",
+        licenceUrl: "https://firebase.google.com/terms",
+        source: "https://firebase.google.com",
+      },
+      {
+        name: "reCAPTCHA Enterprise",
+        by: "Google",
+        use: "Tells App Check that a request comes from the real app",
+        licence: "Used under the Google Cloud Terms of Service",
+        licenceUrl: "https://cloud.google.com/terms",
+        source: "https://cloud.google.com/security/products/recaptcha",
+      },
+    ],
+    note: "Built on the web platform: Chrome's Prompt API, on-device Web Speech, Document Picture-in-Picture, Screen Capture and Notifications.",
+  },
+  {
+    id: "sound",
+    title: "Buddy's voice",
+    lead: "Buddy speaks with a voice model that runs on your computer.",
+    credits: [
+      {
+        name: "Phonon 31M",
+        by: "Gradium",
+        use: "Buddy's voice, downloaded once from Hugging Face",
+        licence: "Apache 2.0",
+        licenceUrl: APACHE_2,
+        source: "https://huggingface.co/gradium/phonon-31m-en",
+      },
+      {
+        name: "Phonon voices",
+        by: "Gradium",
+        use: "The 37 voices Buddy can speak with; each is downloaded the first time you try it",
+        licence: "Apache 2.0",
+        licenceUrl: APACHE_2,
+        source: "https://huggingface.co/gradium/phonon-voices",
+      },
+      {
+        name: "phonon-tts",
+        by: "Gradium",
+        use: "Runs the voice in the browser",
+        licence: "MIT or Apache 2.0",
+        licenceUrl: APACHE_2,
+        source: "https://www.npmjs.com/package/phonon-tts",
+      },
+    ],
+  },
+  {
     id: "avatars",
     title: "Buddy's avatars",
     lead: "The characters you can pick for Buddy are drawn in your browser with DiceBear. Each style has its own artist and licence.",
@@ -89,29 +183,6 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
         source: "https://www.dicebear.com",
       },
       ...AVATAR_CREDITS,
-    ],
-  },
-  {
-    id: "emoji",
-    title: "Emoji",
-    lead: "Buddy's faces and the streak flame are Google's Noto emoji, served from Dakoro itself.",
-    credits: [
-      {
-        name: "Noto Animated Emoji",
-        by: "Google",
-        use: "The moving emoji",
-        licence: "CC BY 4.0",
-        licenceUrl: CC_BY_4,
-        source: "https://googlefonts.github.io/noto-emoji-animation/",
-      },
-      {
-        name: "Noto Emoji",
-        by: "Google",
-        use: "The still emoji, shown with reduced motion",
-        licence: "Apache 2.0",
-        licenceUrl: APACHE_2,
-        source: "https://github.com/googlefonts/noto-emoji",
-      },
     ],
   },
   {
@@ -154,48 +225,33 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
     ],
   },
   {
-    id: "film",
-    title: "The film",
-    lead: "The film on the home page is a stand-in until Dakoro's own is ready. It plays from YouTube, and only after you press play.",
+    id: "emoji",
+    title: "Emoji",
+    lead: "Buddy's faces and the streak flame are Google's Noto emoji, served from Dakoro itself.",
     credits: [
       {
-        name: FILM_CREDIT_NAME,
-        by: FILM_CREDIT_STUDIO,
-        licence: FILM_CREDIT_LICENCE,
-        licenceUrl: FILM_CREDIT_LICENCE_URL,
-        source: FILM_WATCH_URL,
+        name: "Noto Animated Emoji",
+        by: "Google",
+        use: "The moving emoji, made smaller and with every other frame left out",
+        licence: "CC BY 4.0",
+        licenceUrl: CC_BY_4,
+        source: "https://googlefonts.github.io/noto-emoji-animation/",
+      },
+      {
+        name: "Noto Emoji",
+        by: "Google",
+        use: "The still emoji, shown with reduced motion",
+        licence: "Apache 2.0",
+        licenceUrl: APACHE_2,
+        source: "https://github.com/googlefonts/noto-emoji",
       },
     ],
   },
   {
-    id: "sound",
-    title: "Voice and music",
-    lead: "Buddy speaks with a voice model that runs on your computer. The three calming tracks are Dakoro's own pieces.",
+    id: "media",
+    title: "Music and film",
+    lead: "The three calming tracks are Dakoro's own pieces. The film on the home page is a stand-in until Dakoro's own is ready; it plays from YouTube, and only after you press play.",
     credits: [
-      {
-        name: "Phonon 31M",
-        by: "Gradium",
-        use: "Buddy's voice, downloaded once from Hugging Face",
-        licence: "Apache 2.0",
-        licenceUrl: APACHE_2,
-        source: "https://huggingface.co/gradium",
-      },
-      {
-        name: "Phonon voices",
-        by: "Gradium",
-        use: "The voices Buddy can speak with; each is downloaded the first time you try it",
-        licence: "Apache 2.0",
-        licenceUrl: APACHE_2,
-        source: "https://huggingface.co/gradium/phonon-voices",
-      },
-      {
-        name: "phonon-tts",
-        by: "Gradium",
-        use: "Runs the voice in the browser",
-        licence: "MIT or Apache 2.0",
-        licenceUrl: APACHE_2,
-        source: "https://www.npmjs.com/package/phonon-tts",
-      },
       {
         name: "FluidR3 GM",
         by: "Frank Wen",
@@ -203,6 +259,14 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
         licence: "MIT",
         licenceUrl: MIT,
         source: "https://packages.debian.org/sid/fluid-soundfont-gm",
+      },
+      {
+        name: FILM_CREDIT_NAME,
+        by: FILM_CREDIT_STUDIO,
+        use: "The stand-in film on the home page, a Blender open movie",
+        licence: FILM_CREDIT_LICENCE,
+        licenceUrl: FILM_CREDIT_LICENCE_URL,
+        source: FILM_WATCH_URL,
       },
     ],
   },

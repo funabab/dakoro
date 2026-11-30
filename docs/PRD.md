@@ -583,7 +583,7 @@ A public page that explains Dakoro, with a call to action that opens the app. It
 
 ### 9.16a Credits (P2)
 
-A public page, linked from the site footer and from Settings, that names the artists, fonts, emoji, music and open-source software Dakoro is made with, and the licence of each. Buddy's avatar styles that need attribution (CC BY) are offered only because this page credits their artists.
+A public page, linked from the site footer and from Settings, that names the AI models and services, the voice, the artists, fonts, emoji, music, film and open-source software Dakoro is made with, and the licence of each (for a service, the terms it is used under). The same list is published in the repository as `CREDITS.md`. Buddy's avatar styles that need attribution (CC BY) are offered only because this page credits their artists.
 
 ### 9.17 Calming music (P2)
 

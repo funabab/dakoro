@@ -51,6 +51,39 @@ describe("the credits page's list", () => {
     }
   });
 
+  it("groups the list by kind, tools and models first, plain software last", () => {
+    expect(CREDIT_GROUPS.map((group) => group.id)).toEqual([
+      "ai",
+      "sound",
+      "avatars",
+      "fonts",
+      "emoji",
+      "media",
+      "interface",
+      "software",
+    ]);
+  });
+
+  it("names Google's models and services as used under their terms, not licensed", () => {
+    const services = CREDIT_GROUPS.find((group) => group.id === "ai");
+    expect(services?.credits.map((credit) => credit.name)).toEqual([
+      "Gemini Nano",
+      "Gemini Developer API",
+      "Firebase",
+      "reCAPTCHA Enterprise",
+    ]);
+    for (const credit of services?.credits ?? []) {
+      expect(credit.by).toBe("Google");
+      expect(credit.licence, credit.name).toMatch(/^Used under /);
+      expect(credit.licenceUrl, credit.name).toMatch(/^https:\/\//);
+    }
+    expect(services?.note).toContain("Document Picture-in-Picture");
+  });
+
+  it("says how the CC BY emoji were changed, as the licence asks", () => {
+    expect(named("Noto Animated Emoji")?.use).toMatch(/smaller.*every other frame/);
+  });
+
   it("gives every entry a maker and a licence, and never lists one twice", () => {
     for (const credit of all) {
       expect(credit.by.trim(), credit.name).not.toBe("");
