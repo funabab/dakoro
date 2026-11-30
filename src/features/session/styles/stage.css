@@ -5,7 +5,12 @@
  */
 @layer components {
   .stage {
-    --stage-say: 10.5rem;
+    /*
+     * Room for the longest thing Buddy says by script: the on-screen intro
+     * with the notifications line, six lines here. Review found it one line
+     * short at every size, so the bubble's top lay over the clock.
+     */
+    --stage-say: 12.75rem;
     --stage-slot: 8.25rem;
     display: grid;
     align-self: center;
@@ -100,9 +105,14 @@
     align-content: end;
     justify-items: center;
     width: 100%;
-    height: var(--stage-say);
+    /*
+     * A reserve, not a ceiling: words longer than the reserve make the stage
+     * taller instead of growing up over the clock. The top padding is the
+     * tail's own room, so the tail never touches the clock either.
+     */
+    min-height: var(--stage-say);
     margin-top: 14px;
-    padding: 0 6px 6px 0;
+    padding: 10px 6px 6px 0;
   }
 
   /* The bubble's tail points up at Buddy. */
@@ -187,6 +197,15 @@
       --stage-slot: 8rem;
     }
 
+    /*
+     * A short window has no height to give, so Buddy's words are set a size
+     * smaller instead: the longest intro then fits the same reserve.
+     */
+    .stage__say .ses-bubble {
+      padding: 10px 16px;
+      font-size: var(--text-body);
+    }
+
     .stage__face {
       --stage-face: 128px;
       height: 128px;
@@ -211,7 +230,7 @@
 
   @media (max-width: 600px) {
     .stage {
-      --stage-say: 12.5rem;
+      --stage-say: 16rem;
       --stage-slot: 8.5rem;
     }
 
