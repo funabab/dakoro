@@ -236,6 +236,36 @@ export class TimeZoneChangeTooSoonError extends Error {
   }
 }
 
+/**
+ * How long before the old zone's midnight a change stops being offered. The
+ * rules refuse a zone that would stop applying less than 15 minutes after
+ * the server's now (they can't work out a zone's midnight, so that bound is
+ * what keeps a hand-made write from applying a change almost at once). The
+ * extra minute covers the gap between this device's trusted clock and the
+ * server's.
+ */
+export const TIME_ZONE_CHANGE_MIDNIGHT_GAP_MS = 16 * 60_000;
+
+/** The old zone's day is about to end: the change has to wait for midnight. */
+export class TimeZoneChangeNearMidnightError extends Error {
+  readonly code = "time-zone-near-midnight";
+
+  constructor() {
+    super("The day is about to end in the current time zone; change it after midnight.");
+    this.name = "TimeZoneChangeNearMidnightError";
+  }
+}
+
+/**
+ * The instant a zone replaced at `now` stops applying: the start of tomorrow
+ * there (PRD 9.15). Throws when that is too close for the rules to accept.
+ */
+export function oldZoneEnd(now: number, zone: string): number {
+  const until = startOfNextDay(now, zone);
+  if (until - now < TIME_ZONE_CHANGE_MIDNIGHT_GAP_MS) throw new TimeZoneChangeNearMidnightError();
+  return until;
+}
+
 export interface TimeZoneChange {
   timeZone: string;
   zoneHistory: ZoneChange[];
@@ -250,7 +280,9 @@ export interface TimeZoneChange {
  * has passed since it (TECH-STACK 8.1).
  *
  * `now` must be the trusted clock. The transaction reads the record first,
- * so two devices changing at once can't both add a history entry.
+ * so two devices changing at once can't both add a history entry. In the
+ * last minutes before the old zone's midnight the change is not made at all
+ * (`TimeZoneChangeNearMidnightError`): the rules would refuse it.
  */
 export async function changeTimeZone(
   uid: string,
@@ -271,7 +303,7 @@ export async function changeTimeZone(
       const previous = typeof data.timeZone === "string" ? data.timeZone : "UTC";
       const history = Array.isArray(data.zoneHistory) ? (data.zoneHistory as ZoneChange[]) : [];
       if (previous === timeZone) return { timeZone, zoneHistory: zoneHistoryFrom(history) };
-      const zoneHistory = [...history, { zone: previous, until: startOfNextDay(now, previous) }];
+      const zoneHistory = [...history, { zone: previous, until: oldZoneEnd(now, previous) }];
       transaction.update(user, {
         timeZone,
         timeZoneChangedAt: serverTimestamp(),
@@ -280,6 +312,7 @@ export async function changeTimeZone(
       return { timeZone, zoneHistory: zoneHistoryFrom(zoneHistory) };
     });
   } catch (error) {
+    if (error instanceof TimeZoneChangeNearMidnightError) throw error;
     if (
       typeof error === "object" &&
       error !== null &&

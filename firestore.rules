@@ -257,6 +257,23 @@ service cloud.firestore {
     // map is closed to the app's keys; a key may be absent (it then reads as
     // its default), but one that is present must be a value the app can use.
     // Keep in step with `settingsSchema`; a unit test pins the keys.
+    // Buddy's voice (PRD 9.15): the model's own `default`, or one of the 37
+    // names in `src/lib/models/voice-catalog.ts`. A name the app doesn't
+    // ship is refused, not just a long or empty one: the name picks a file
+    // the session fetches. A rules test keeps this list equal to the catalog.
+    function isBuddyVoice(value) {
+      return value is string
+        && value in [
+          'default', 'Zoey', 'Juniper', 'Everly', 'Harper', 'Hadley', 'Delia', 'Easton',
+          'Micah', 'Trevor', 'Russell', 'Preston', 'Miles', 'Maeve', 'Freya', 'Pippa',
+          'Elodie-Rose', 'Imogen', 'Lottie', 'Bryony', 'Alfie', 'Hugh', 'Edwin',
+          'Spencer', 'Toby', 'Teddy', 'Captain Silas Blackwater', 'Morwenna of the Deep',
+          'Old Mortlake', 'Azgorath', 'Fennick the Young Elf',
+          'The Thing Under the Stairs', 'Vyrmathrax the Ancient', 'Grub the Ogre',
+          'Master Aldric', 'The Snow Queen', 'Sir Bramwell', 'Fairy Godmother'
+        ];
+    }
+
     function isValidSettings(s) {
       return s is map
         && s.keys().hasOnly([
@@ -268,7 +285,7 @@ service cloud.firestore {
         ])
         && (!('theme' in s) || s.theme in ['system', 'light', 'dark'])
         && (!('reduceMotion' in s) || s.reduceMotion in ['system', 'always'])
-        && (!('voice' in s) || isProfileText(s.voice, 64))
+        && (!('voice' in s) || isBuddyVoice(s.voice))
         && (!('speaksAloud' in s) || s.speaksAloud is bool)
         && (!('voiceSpeed' in s) || s.voiceSpeed in ['slower', 'normal', 'faster'])
         && (!('captions' in s) || s.captions is bool)
@@ -303,9 +320,17 @@ service cloud.firestore {
         );
     }
 
-    // An IANA zone name, in the shape `Intl` can read (as in routine schedules).
+    // An IANA zone name as browsers report and list them: `UTC`, an `Etc/`
+    // zone, or one of the tz database's ten areas followed by one to three
+    // capitalised parts (`Europe/Paris`, `America/Argentina/Buenos_Aires`).
+    // `Mars/Olympus` is refused. A made-up place inside a real area would
+    // still fit: rules can't hold the tz database, and the app reads any zone
+    // `Intl` doesn't know as UTC (`resolveTimeZone`), so it can't break a page.
     function isZoneName(value) {
-      return isText(value, 64) && value.matches('^[A-Za-z][A-Za-z0-9_+./-]*$');
+      return isText(value, 64)
+        && value.matches(
+          '^(UTC|Etc/[A-Za-z0-9+-]{1,14}|(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)(/[A-Z][A-Za-z0-9_+-]{0,31}){1,3})$'
+        );
     }
 
     // An ordinary update leaves the recorded zone, the time of its last
@@ -320,9 +345,20 @@ service cloud.firestore {
 
     // The history gains exactly one entry: the zone being replaced, and the
     // instant it stops applying. A change applies from the next day (PRD
-    // 9.15), so that instant is the start of tomorrow in the old zone. Rules
-    // can't work out a zone's midnight, so they bound it instead: after now
-    // and at most 26 hours ahead (a day is 25 hours when clocks go back).
+    // 9.15), so that instant is the start of tomorrow in the old zone.
+    //
+    // Rules have no time zone arithmetic, so they can't work out a zone's
+    // midnight and check `until` against it. They bound it three ways:
+    // - on a quarter hour of UTC: every zone's offset is a multiple of 15
+    //   minutes, so every real start of day is, and most made-up instants
+    //   are not;
+    // - at least 15 minutes after now: a hand-made write can't make the
+    //   change apply almost at once. The app does not offer a change in the
+    //   last minutes before the old zone's midnight for this reason;
+    // - at most 26 hours ahead (a day is 25 hours when clocks go back).
+    // What is left is accepted (TECH-STACK 8.1): a hand-made write can still
+    // pick a quarter hour sooner than the real midnight, never under 15
+    // minutes away, and only once per change interval.
     function isNextZoneHistory(next, previous, oldZone) {
       return next is list
         && next.size() == previous.size() + 1
@@ -333,7 +369,8 @@ service cloud.firestore {
         && next[previous.size()].keys().hasOnly(['zone', 'until'])
         && next[previous.size()].zone == oldZone
         && next[previous.size()].until is int
-        && next[previous.size()].until > request.time.toMillis()
+        && next[previous.size()].until % 900000 == 0
+        && next[previous.size()].until >= request.time.toMillis() + 900000
         && next[previous.size()].until <= request.time.toMillis() + 93600000;
     }
 

@@ -14,7 +14,7 @@ import { DEFAULT_BUDDY_PROFILE } from "../auth/buddy-profile";
 import { deleteMyAccount, describeDeleteError } from "../auth/delete-account";
 import { useGuestSignIn } from "../auth/GuestSignIn";
 import { reloadApp } from "../auth/reload";
-import { TimeZoneChangeTooSoonError } from "../auth/user-record";
+import { TimeZoneChangeNearMidnightError, TimeZoneChangeTooSoonError } from "../auth/user-record";
 import { useAppGate } from "../shell/AppGate";
 import { recheckAwards } from "../shell/app-open";
 import { forgetAppearance } from "./appearance";
@@ -117,7 +117,9 @@ export function SettingsScreen({
       setZoneError(
         error instanceof TimeZoneChangeTooSoonError
           ? "It was changed too recently to change it again."
-          : "Couldn't change it. Check your connection and try again.",
+          : error instanceof TimeZoneChangeNearMidnightError
+            ? "It's almost midnight in your current time zone. Change it after midnight."
+            : "Couldn't change it. Check your connection and try again.",
       );
       return false;
     } finally {

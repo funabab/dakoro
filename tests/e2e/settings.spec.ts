@@ -234,6 +234,13 @@ test.describe("@settings time zone", () => {
   test("a change applies from tomorrow and locks the next one for the interval", async ({
     page,
   }) => {
+    // The app holds a change back for the last 16 minutes before the old
+    // zone's midnight (the rules need the zone to keep applying for at least
+    // 15 more). Lagos is UTC+1 all year, so its midnight is 23:00 UTC; unit
+    // and rules tests cover that edge, and this journey sits it out.
+    const toLagosMidnight = 86_400_000 - ((Date.now() + 3_600_000) % 86_400_000);
+    test.skip(toLagosMidnight < 20 * 60_000, "Too close to midnight in Lagos to change the zone.");
+
     const uid = await enterAsGuest(page);
     await openSettings(page, "Time zone");
     await expect(page.getByText("Lagos · GMT+1")).toBeVisible();
