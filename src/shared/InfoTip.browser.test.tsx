@@ -117,6 +117,8 @@ describe("info tips: the words never break", () => {
     expect(style.wordBreak).toBe("normal");
     expect(style.hyphens).toBe("manual");
     expect(["normal", "break-word"]).toContain(style.overflowWrap);
-    expect(one(".info-tip__tip").getBoundingClientRect().width).toBeLessThanOrEqual(281);
+    // The words' own column, as laid out: the tip scales in, and a rect
+    // taken mid-animation would measure the scale instead.
+    expect(text.offsetWidth).toBeLessThanOrEqual(280);
   });
 });
