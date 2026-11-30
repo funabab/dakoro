@@ -147,7 +147,7 @@ describe("the activity log's helpers", () => {
       detail: "by 10 min",
     });
     expect(rowFor(missed, undefined, "UTC").title).toBe("You missed Morning reading");
-    expect(rowFor(created, undefined, "UTC").title).toBe("Created the routine Thesis writing");
+    expect(rowFor(created, undefined, "UTC").title).toBe("You created the routine Thesis writing");
     expect(rowFor(award, undefined, "UTC")).toMatchObject({
       title: "Anchored went up to gold",
       detail: "Gold",

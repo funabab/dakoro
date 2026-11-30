@@ -122,10 +122,10 @@ describe("the activity log model (PRD 9.12)", () => {
       title: "You missed Morning reading",
     });
     expect(item({ kind: "routine-skipped", routineName: "Morning reading" })).toMatchObject({
-      title: "Skipped Morning reading",
+      title: "You skipped Morning reading",
     });
     expect(item({ kind: "routine-created", routineName: "Morning reading" })).toMatchObject({
-      title: "Created Morning reading",
+      title: "You created the routine Morning reading",
     });
     expect(item({ kind: "award", awardId: "first-anchor", change: "earned" })).toMatchObject({
       tone: "award",

@@ -110,12 +110,6 @@ export interface ActivityRow {
   opens: RowOpens;
 }
 
-const ROUTINE_VERB = {
-  "routine-created": "Created",
-  "routine-changed": "Changed",
-  "routine-deleted": "Deleted",
-} as const;
-
 /**
  * One log row, in the approved words: session rows name the goal, award rows
  * say what changed, routine rows keep the routine's name. The progress
@@ -179,20 +173,11 @@ export function rowFor(
         opens: stored.sessionId ? ("session" as const) : null,
       } satisfies ActivityRow;
     case "routine-missed":
-      return { ...base, title: entry.title, detail: null, opens: null } satisfies ActivityRow;
     case "routine-skipped":
-      return { ...base, title: entry.title, detail: null, opens: null } satisfies ActivityRow;
     case "routine-created":
     case "routine-changed":
-    case "routine-deleted": {
-      const name = stored.routineName ?? "a routine";
-      return {
-        ...base,
-        title: `${ROUTINE_VERB[entry.kind]} the routine ${name}`,
-        detail: null,
-        opens: null,
-      } satisfies ActivityRow;
-    }
+    case "routine-deleted":
+      return { ...base, title: entry.title, detail: null, opens: null } satisfies ActivityRow;
     case "award": {
       const awardId = stored.awardId;
       const def = awardId ? awardById(awardId) : undefined;
