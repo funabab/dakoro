@@ -187,7 +187,10 @@ export function Dashboard({
     <section
       aria-labelledby="dash-title"
       className="dash"
-      data-awards={awards.length > 0 || undefined}
+      // The card's room stays while its carousel is open: the card comes
+      // back if the carousel is closed without Done, and the page behind
+      // must not jump either way.
+      data-awards={awards.length > 0 || carouselOpen || undefined}
     >
       <div className="dash__top">
         <span className="dash__mark">

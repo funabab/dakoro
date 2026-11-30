@@ -134,6 +134,23 @@ describe("the dashboard: nothing jumps when a state changes", () => {
   });
 });
 
+describe("the award card's carousel", () => {
+  it("keeps the page behind it where it was, scrolled to the end", async () => {
+    await mount(<Dashboard data={{ ...FULL, awards: SAMPLE_AWARDS }} hour={19} />, PHONE);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await nextFrame();
+    const before = {
+      height: document.documentElement.scrollHeight,
+      pair: boxOf(one(".dash__pair")),
+    };
+    await userEvent.click(page.getByRole("button", { name: /See the new awards?/ }));
+    await expect.element(page.getByRole("dialog", { name: /New awards?/ })).toBeVisible();
+    await nextFrame();
+    expect(document.documentElement.scrollHeight).toBe(before.height);
+    expect(shift(before.pair, boxOf(one(".dash__pair")))).toBeLessThanOrEqual(0.5);
+  });
+});
+
 describe("the award card on a phone", () => {
   for (const viewport of [PHONE, SMALL_PHONE]) {
     it(`says how many awards without cutting the words, at ${viewport.width}`, async () => {
