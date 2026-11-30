@@ -87,6 +87,7 @@ export function DashboardScreen() {
       asking={asking}
       busy={busy || model === "loading"}
       data={data}
+      guest={auth.state === "guest"}
       hour={now.getHours()}
       offline={!online}
       onEnableNotifications={() => void enableNotifications()}

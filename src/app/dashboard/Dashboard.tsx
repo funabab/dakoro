@@ -16,6 +16,7 @@ import { SetupComposer } from "../session-setup/SetupComposer";
 import { DEFAULT_SETUP, type SetupDraft } from "../session-setup/setup";
 import { ActivityCard } from "./ActivityCard";
 import { AgainList } from "./AgainList";
+import { GuestReminder } from "./GuestReminder";
 import { StreakCard } from "./StreakCard";
 import type { DashboardData, Occurrence, RecentSession, SessionSetup } from "./types";
 import { Upcoming } from "./Upcoming";
@@ -43,6 +44,7 @@ export function Dashboard({
   example,
   composerRef,
   asking = false,
+  guest = false,
   onStart,
   onJoin,
   onSeeActivity,
@@ -67,6 +69,8 @@ export function Dashboard({
   composerRef?: RefObject<HTMLTextAreaElement | null>;
   /** The browser is asking for notification permission. */
   asking?: boolean;
+  /** The account is a guest: show the return-visit sign-in reminder (PRD 9.2). */
+  guest?: boolean;
   onStart?: (setup: SessionSetup) => void;
   onJoin?: (occurrence: Occurrence) => void;
   onSeeActivity?: () => void;
@@ -172,6 +176,8 @@ export function Dashboard({
           ) : null}
         </Alert>
       )}
+
+      {guest ? <GuestReminder /> : null}
 
       <div className="dash-hero">
         <p className="dash-hero__hello">

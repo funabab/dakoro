@@ -1,8 +1,9 @@
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dashboard } from "./Dashboard";
+import { resetGuestReminderForTests } from "./GuestReminder";
 import type { DashboardData, Occurrence, RecentSession } from "./types";
 
 afterEach(() => {
@@ -266,5 +267,25 @@ describe("Dashboard composer growth", () => {
     expect(field).toHaveAttribute("rows", "1");
     fireEvent.change(field, { target: { value: "One\nTwo\nThree" } });
     expect(field).toHaveValue("One\nTwo\nThree");
+  });
+});
+
+describe("the guest reminder", () => {
+  beforeEach(() => resetGuestReminderForTests());
+
+  it("reminds a guest once per app open, with a way to sign in", () => {
+    const first = render(<Dashboard data={EMPTY} guest hour={19} />);
+    expect(screen.getByText("You're working as a guest")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeInTheDocument();
+
+    // Coming back to the dashboard in the same app open doesn't repeat it.
+    first.unmount();
+    render(<Dashboard data={EMPTY} guest hour={19} />);
+    expect(screen.queryByText("You're working as a guest")).not.toBeInTheDocument();
+  });
+
+  it("does not remind a signed-in account", () => {
+    render(<Dashboard data={EMPTY} hour={19} />);
+    expect(screen.queryByText("You're working as a guest")).not.toBeInTheDocument();
   });
 });

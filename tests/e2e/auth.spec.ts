@@ -353,6 +353,28 @@ test.describe("@auth", () => {
     await expect(page.getByRole("heading", { name: "Your quiet work buddy." })).toBeVisible();
   });
 
+  test("a guest is reminded once per app open", async ({ page }) => {
+    await page.goto("/app?fakeChecks=all-ok");
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page).toHaveURL(/\/app\/onboarding\/buddy-setup/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+
+    const reminder = page.getByText("You're working as a guest");
+    await expect(reminder).toBeVisible();
+
+    // A different page and back is still the same app open, so no repeat.
+    await page.getByRole("link", { name: "Routines" }).click();
+    await expect(page).toHaveURL(/\/app\/routines/);
+    await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+    await expect(reminder).toHaveCount(0);
+
+    // A reload is a new app open, so the reminder returns.
+    await page.reload();
+    await expect(reminder).toBeVisible();
+  });
+
   test("a guest signing in with a new Google account keeps every record", async ({ page }) => {
     await page.context().route("https://unpkg.com/**", (route) => route.abort());
     await page.goto("/app?fakeChecks=all-ok");
