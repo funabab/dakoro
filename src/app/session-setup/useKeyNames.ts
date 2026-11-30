@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { appNano } from "~/lib/models/shared";
 import {
   createKeyNamesAdapter,
-  createNanoClient,
   KEY_NAMES_DEBOUNCE_MS,
   NANO_READY,
   type NanoClient,
@@ -11,14 +11,6 @@ import { prepareKeyNames } from "./setup";
 /** What the key-names adapter needs from Nano. */
 export type KeyNamesNano = Pick<NanoClient, "availability" | "generate">;
 
-// One client per page: the composer and the modal can both mount this hook,
-// and Firebase AI should be set up once.
-let shared: NanoClient | null = null;
-function sharedNano() {
-  shared ??= createNanoClient();
-  return shared;
-}
-
 /**
  * The key names for the "Watching for" line (PRD 9.4): Gemini Nano prepares
  * them a moment after typing stops, through the merged key-names adapter, so
@@ -26,8 +18,10 @@ function sharedNano() {
  * where Nano cannot run; on a device with Nano, waiting for the real names is
  * better than showing guessed ones. Nano is checked lazily, when there is a
  * goal to watch for, so the dashboard doesn't set up the model on arrival.
+ * The default is the app's one Nano client (`appNano`), the same one the
+ * model loader and the session use, so Firebase AI is set up once per page.
  */
-export function useKeyNames(goal: string, nano: KeyNamesNano = sharedNano()) {
+export function useKeyNames(goal: string, nano: KeyNamesNano = appNano()) {
   const wants = goal.trim().length > 2;
   const [nanoState, setNanoState] = useState<"idle" | "checking" | "ready" | "unavailable">("idle");
   const [answer, setAnswer] = useState<{ goal: string; names: string[] } | null>(null);

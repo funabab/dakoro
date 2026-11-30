@@ -49,7 +49,7 @@ export interface NanoLanguageModel {
   create(options?: NanoCreateOptions): Promise<NanoSession>;
 }
 
-/** The globals the check reads; injectable so tests and the fakes work offline. */
+/** The globals the check reads; injectable so tests work offline. */
 export interface PromptApiEnvironment {
   LanguageModel?: NanoLanguageModel;
 }
@@ -193,7 +193,7 @@ export async function downloadNano(
   reporter.finish();
 }
 
-/** The adapter shape `createDeviceChecks()` and the fakes share. */
+/** The adapter shape `createDeviceChecks()` and the tests share. */
 export function createPromptApiAdapter(
   environment: PromptApiEnvironment = globalThis as PromptApiEnvironment,
 ): PromptApiAdapter {

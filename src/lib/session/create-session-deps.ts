@@ -32,7 +32,7 @@ type WatchConfig = Pick<
  * screen needs around it.
  *
  * `persistence` and the adapter set are required by the real app but every
- * one can be replaced with the fakes for UI development and Playwright.
+ * one can be replaced by a unit test.
  */
 export interface SessionEnvironment extends SessionDeps {
   persistence: SessionPersistence;

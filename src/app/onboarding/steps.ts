@@ -56,7 +56,7 @@ export interface OnboardingDeviceActions {
 /**
  * The device checks. The interface stays small so the gate never needs to know
  * which adapter answers. The real implementation is `createDeviceChecks()` in
- * `src/lib/device`; `getOnboardingChecks()` chooses it or a development fake.
+ * `src/lib/device`, which `getOnboardingChecks()` returns; tests pass their own.
  */
 export interface OnboardingChecks extends OnboardingDeviceActions {
   promptApi(): Promise<PromptApiStatus>;

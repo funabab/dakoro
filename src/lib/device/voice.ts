@@ -25,7 +25,7 @@ const DEFAULT_VOICE_FILE = "default-voice.safetensors";
  * `voice-options.ts` so the session voice does not import this downloader.
  */
 
-/** The Cache API surface the check reads. Injectable for tests and fakes. */
+/** The Cache API surface the check reads. Injectable for tests. */
 export interface CacheResponse {
   json(): Promise<unknown>;
 }
@@ -384,7 +384,7 @@ function loadWithAbort(
   });
 }
 
-/** The adapter shape `createDeviceChecks()` and the fakes share. */
+/** The adapter shape `createDeviceChecks()` and the tests share. */
 export function createVoiceModelAdapter(
   environment: VoiceModelEnvironment = globalThis as VoiceModelEnvironment,
 ): VoiceModelAdapter {
