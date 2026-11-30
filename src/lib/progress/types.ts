@@ -166,6 +166,11 @@ export interface CheckInRange {
   today?: string;
   /** How many days to return, today included. Defaults to 126 (18 weeks). */
   days?: number;
+  /**
+   * Finished sessions already loaded by the caller (the activity screen
+   * needs them for goals), so the store is not asked for them twice.
+   */
+  sessions?: readonly ProgressSession[];
 }
 
 export interface StreakSummary {

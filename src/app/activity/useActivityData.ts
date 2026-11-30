@@ -59,22 +59,32 @@ export function useActivityData(uid: string | null, api: ActivityApi = DEFAULT_A
     }
     let live = true;
     setState({ uid, status: "loading", ...EMPTY });
-    Promise.all([
-      api.readActivity({ limit: ACTIVITY_PAGE_SIZE }),
-      api.readCheckIns(),
-      api.readSessions(),
-    ]).then(
-      ([page, summary, sessions]) => {
+    // The screen needs every finished session for goals; hand them to the
+    // check-in read so the collection is not read twice.
+    api.readSessions().then(
+      (sessions) => {
         if (!live) return;
-        setState({
-          uid,
-          status: "ready",
-          items: page.items,
-          sessions,
-          summary,
-          nextBefore: page.nextBefore,
-          loadingMore: false,
-        });
+        Promise.all([
+          api.readActivity({ limit: ACTIVITY_PAGE_SIZE }),
+          api.readCheckIns({ sessions }),
+        ]).then(
+          ([page, summary]) => {
+            if (!live) return;
+            setState({
+              uid,
+              status: "ready",
+              items: page.items,
+              sessions,
+              summary,
+              nextBefore: page.nextBefore,
+              loadingMore: false,
+            });
+          },
+          (error: unknown) => {
+            console.error("Dakoro couldn't load the activity log.", error);
+            if (live) setState({ uid, status: "error", ...EMPTY });
+          },
+        );
       },
       (error: unknown) => {
         console.error("Dakoro couldn't load the activity log.", error);

@@ -162,7 +162,10 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
     },
 
     async readCheckIns(range = {}) {
-      const [sessions, profile] = await Promise.all([readSessions(), readProfile()]);
+      const [sessions, profile] = await Promise.all([
+        range.sessions ?? readSessions(),
+        readProfile(),
+      ]);
       const zone = resolveTimeZone(profile.timeZone);
       const today = range.today && isIsoDay(range.today) ? range.today : todayIn(now(), zone);
       const days = clamp(range.days ?? DEFAULT_CHECK_IN_DAYS, 0, MAX_CHECK_IN_DAYS);

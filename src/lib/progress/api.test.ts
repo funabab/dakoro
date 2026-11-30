@@ -35,6 +35,23 @@ describe("the progress API", () => {
     });
   });
 
+  it("uses the sessions a screen already read instead of the collection again", async () => {
+    const store = createFakeProgressStore({ timeZone: "UTC" });
+    const api = createProgressApi({ store, now: () => store.clock.now });
+    store.seedSession(sessionAt("2026-01-01"));
+    let reads = 0;
+    const original = store.readSessions.bind(store);
+    store.readSessions = async () => {
+      reads += 1;
+      return original();
+    };
+    const sessions = await api.readSessions();
+    expect(reads).toBe(1);
+    const summary = await api.readCheckIns({ sessions, today: "2026-01-01", days: 2 });
+    expect(reads).toBe(1);
+    expect(summary.days.find((day) => day.day === "2026-01-01")?.count).toBe(1);
+  });
+
   it("accepts the dashboard's own today instead of reading the device clock", async () => {
     const { store, api } = setup({ timeZone: "UTC" });
     store.setNow(Date.UTC(2026, 0, 10));

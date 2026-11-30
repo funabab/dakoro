@@ -55,13 +55,13 @@ describe("the activity data", () => {
     let calls = 0;
     const failing = {
       readActivity: async () => {
-        calls += 1;
         throw new Error("offline");
       },
       readCheckIns: async () => {
         throw new Error("offline");
       },
       readSessions: async () => {
+        calls += 1;
         throw new Error("offline");
       },
     };
