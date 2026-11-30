@@ -16,6 +16,11 @@ import {
  * - the cloud judge (Firebase AI Logic, ONLY_IN_CLOUD): a spec sets the
  *   verdict it wants, and the request is kept so the spec can prove what the
  *   app sent;
+ * - on a device without Gemini Nano, the two other cloud calls (a frame
+ *   reading and the key names), the same way, through `cloud`;
+ * - the on-device text reader's worker: the real one needs a model run the
+ *   test machine can't be relied on for, so a worker that speaks the same
+ *   small protocol answers with the words a spec puts "on the screen";
  * - App Check's token exchange and reCAPTCHA's script;
  * - Hugging Face, which is refused: the voice model's files are seeded in the
  *   cache the way a finished download leaves them.
@@ -35,12 +40,56 @@ export interface Judge {
   readonly requests: string[];
 }
 
+/** The cloud reader's calls on a device without Gemini Nano. */
+export interface CloudReader {
+  /** What the cloud answers for each frame from now on. */
+  reading: FrameVerdict;
+  /** The key names the cloud prepares from a goal. */
+  keyNames: string[];
+  /** Every frame call fails with this HTTP status (429 is the quota). */
+  failsWith: number | null;
+  /** The words the on-device text reader finds on the screen. */
+  screen: string[];
+  /** The JSON body of every frame-reading request, oldest first. */
+  readonly frames: string[];
+  /** The JSON body of every key-names request, oldest first. */
+  readonly keyNameRequests: string[];
+  /** The body of every cloud model request of any kind, oldest first. */
+  readonly all: string[];
+}
+
+/** A stand-in for PaddleOCR.js's worker: the same messages, no model. */
+const TEXT_READER_WORKER = `
+self.onmessage = async (event) => {
+  const { kind, type, requestId, payload } = event.data || {};
+  if (kind !== "worker-transport-request") return;
+  let result = {};
+  if (type === "predict") {
+    const source = payload.sources[0].imageBitmap;
+    const width = source.width, height = source.height;
+    source.close();
+    const lines = await (await fetch("/__test/screen-text")).json();
+    result = [{
+      image: { width, height },
+      items: lines.map((text, index) => ({
+        text, score: 0.97,
+        poly: [[40, 40 + index * 32], [40 + text.length * 9, 40 + index * 32],
+               [40 + text.length * 9, 62 + index * 32], [40, 62 + index * 32]],
+      })),
+      runtime: { detProvider: "wasm" },
+    }];
+  }
+  self.postMessage({ kind: "worker-transport-response", status: "success", requestId, payload: result });
+};
+`;
+
 export interface AppFixtures {
   /** Browser capabilities for this test; `test.use({ browser: … })`. */
   device: Partial<BrowserStubOptions>;
   /** Whether Buddy's voice model is already in this browser's cache. */
   voiceModel: boolean;
   judge: Judge;
+  cloud: CloudReader;
   /** Requests to anywhere but this machine that nothing answered. */
   outside: string[];
   /** Installed before the page loads; nothing to call. */
@@ -94,20 +143,86 @@ export const test = base.extend<AppFixtures>({
     });
   },
 
+  cloud: async ({ page: _page }, use) => {
+    await use({
+      reading: "on-task",
+      keyNames: ["electricity bill", "billing page"],
+      failsWith: null,
+      screen: [
+        "Northfield Bank - Pay a bill",
+        "Payee: City Power & Light - Electricity",
+        "Amount due: $84.20",
+        "Receipt to jordan.morales@example.com",
+        "Card 4242 4242 4242 4242",
+      ],
+      frames: [],
+      keyNameRequests: [],
+      all: [],
+    });
+  },
+
   outside: async ({ page: _page }, use) => {
     await use([]);
   },
 
   stubs: [
-    async ({ context, page, device, voiceModel, judge, outside }, use) => {
+    async ({ context, page, device, voiceModel, judge, cloud, outside }, use) => {
       await context.addInitScript(installBrowserStubs, { ...DEFAULT_BROWSER, ...device });
+
+      // The on-device text reader (a device without Gemini Nano): its worker
+      // is answered here, and it asks this route what is "on the screen".
+      await context.route(/\/ocr\/runtime-[^/]+\/paddleocr-worker\.js$/, (route) =>
+        route.fulfill({ contentType: "text/javascript", body: TEXT_READER_WORKER }),
+      );
+      await context.route("**/__test/screen-text", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(cloud.screen) }),
+      );
 
       await context.route(
         (url) => !isLocal(url.href),
         async (route) => {
           const url = route.request().url();
           if (/:(stream)?[gG]enerateContent/.test(url)) {
-            judge.requests.push(route.request().postData() ?? "");
+            const body = route.request().postData() ?? "";
+            cloud.all.push(body);
+            const text = (reply: unknown) =>
+              route.fulfill({
+                contentType: "application/json",
+                body: JSON.stringify({
+                  candidates: [
+                    {
+                      index: 0,
+                      finishReason: "STOP",
+                      content: { role: "model", parts: [{ text: JSON.stringify(reply) }] },
+                    },
+                  ],
+                }),
+              });
+            // The three cloud prompts each open with their own first line.
+            if (body.includes("You check whether a person is working")) {
+              cloud.frames.push(body);
+              if (cloud.failsWith !== null) {
+                await route.fulfill({
+                  status: cloud.failsWith,
+                  contentType: "application/json",
+                  body: JSON.stringify({
+                    error: {
+                      code: cloud.failsWith,
+                      message: "Quota exceeded. Please retry in 40s.",
+                    },
+                  }),
+                });
+                return;
+              }
+              await text({ verdict: cloud.reading, note: "What the screen showed." });
+              return;
+            }
+            if (body.includes("You prepare the short labels")) {
+              cloud.keyNameRequests.push(body);
+              await text({ keyNames: cloud.keyNames });
+              return;
+            }
+            judge.requests.push(body);
             if (judge.fails) {
               await route.abort("failed");
               return;

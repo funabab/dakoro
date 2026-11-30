@@ -888,10 +888,14 @@ function SessionRunner({
   } else if (inIntroOrShare) {
     turns.push(introTurn);
     if (replyTurn) turns.push(replyTurn);
-    if (phase === "ready" && !replyTurn) {
+    // Without Gemini Nano there is no plan turn: Buddy's hello is the whole
+    // intro and already ends with "whenever you're ready" (PRD 9.4), so it
+    // stays up beside Share or Start instead of being replaced.
+    const helloStands = run.reader === "cloud";
+    if (phase === "ready" && !replyTurn && !helloStands) {
       turns.push({ id: "ready", who: "buddy", text: READY_FOR_START_LINE });
     }
-    if (phase === "share" && !replyTurn && !modelLoading) {
+    if (phase === "share" && !replyTurn && !modelLoading && !helloStands) {
       // The plan was skipped: the intro's "What's your plan?" must not stay
       // beside the Share screen button.
       turns.push({ id: "share", who: "buddy", text: READY_TO_SHARE_LINE });
