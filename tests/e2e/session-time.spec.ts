@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { enterAsGuest, expect, shownNotifications, test } from "./support/app";
-import { readCollection, seedRoutine, thisMinute } from "./support/firestore";
+import { finishedSession, readCollection, seedRoutine, thisMinute } from "./support/firestore";
 
 /**
  * Sessions that reach their end time, and prompts nobody answers (PRD 9.5,
@@ -64,7 +64,7 @@ test.describe("@session the end time", () => {
     await page.getByRole("button", { name: "End" }).click();
     await expect(page.getByRole("img", { name: "Completed" })).toBeVisible();
 
-    const [record] = await readCollection(`users/${uid}/sessions`);
+    const record = await finishedSession(uid);
     expect(record).toMatchObject({
       outcome: "completed",
       durationMinutes: 1,
@@ -92,7 +92,7 @@ test.describe("@session the end time", () => {
     await page.getByRole("button", { name: "Yes" }).click();
     await expect(page.getByRole("img", { name: "Completed" })).toBeVisible();
 
-    const [record] = await readCollection(`users/${uid}/sessions`);
+    const record = await finishedSession(uid);
     expect(record).toMatchObject({ outcome: "completed", place: "offline", workedMinutes: 1 });
     // The tab was in view the whole time, so no "Time's up" notification.
     expect((await shownNotifications(page)).map((item) => item.tag)).not.toContain(

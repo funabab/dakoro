@@ -206,10 +206,7 @@ describe("You and Buddy", () => {
 
     await user.type(name, "Tola");
     fireEvent.blur(name);
-    expect(onProfileChange).toHaveBeenLastCalledWith({
-      ...DEFAULT_BUDDY_PROFILE,
-      userName: "Tola",
-    });
+    expect(onProfileChange).toHaveBeenLastCalledWith({ userName: "Tola" });
   });
 
   it("saves the name after a pause in typing, without a blur", async () => {
@@ -218,7 +215,7 @@ describe("You and Buddy", () => {
     await user.type(screen.getByRole("textbox", { name: "Your name" }), "Ada");
     expect(onProfileChange).not.toHaveBeenCalled();
     await waitFor(() => expect(onProfileChange).toHaveBeenCalledTimes(1), { timeout: 2000 });
-    expect(onProfileChange).toHaveBeenCalledWith({ ...DEFAULT_BUDDY_PROFILE, userName: "Ada" });
+    expect(onProfileChange).toHaveBeenCalledWith({ userName: "Ada" });
   });
 
   it("dims the voice and its speed when Buddy doesn't speak aloud", () => {

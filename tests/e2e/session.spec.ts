@@ -9,7 +9,7 @@ import {
   stopSharing,
   test,
 } from "./support/app";
-import { listIds, readCollection, readRecord } from "./support/firestore";
+import { finishedSession, listIds, readCollection } from "./support/firestore";
 
 /**
  * On-screen sessions, start to finish (PRD 9.4, 9.6, 9.7), on the real app:
@@ -75,8 +75,7 @@ test.describe("@session an on-screen session", () => {
     await expect(page).toHaveURL(/\/app\/dashboard/);
 
     // What was stored: the verdict and summary, never the plan or the log.
-    const [sessionId] = await listIds(`users/${uid}/sessions`);
-    const record = await readRecord(`users/${uid}/sessions/${sessionId}`);
+    const record = await finishedSession(uid);
     expect(record).toMatchObject({
       goal: "Pay the electricity bill",
       outcome: "completed",

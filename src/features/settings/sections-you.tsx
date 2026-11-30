@@ -153,7 +153,8 @@ export function BuddySection({
 }: SectionProps & {
   /** The name Buddy uses and Buddy's avatar (`users/{uid}.buddy`). */
   profile: BuddyProfile;
-  onProfileChange: (profile: BuddyProfile) => void;
+  /** One part of the profile changed; the rest is whatever was chosen last. */
+  onProfileChange: (change: Partial<BuddyProfile>) => void;
   voices: VoiceListState;
   /** The voice whose preview is playing. */
   playing?: string;
@@ -172,7 +173,7 @@ export function BuddySection({
 
   function commitName(value: string) {
     const userName = value.trim() || DEFAULT_BUDDY_NAME;
-    if (userName !== profile.userName) onProfileChange({ ...profile, userName });
+    if (userName !== profile.userName) onProfileChange({ userName });
   }
 
   // The name saves after a pause in typing, and at once when focus leaves.
@@ -246,7 +247,6 @@ export function BuddySection({
         isOpen={open === "avatar"}
         onChange={(next) =>
           onProfileChange({
-            ...profile,
             avatar:
               next.kind === "eri"
                 ? { kind: "eri" }

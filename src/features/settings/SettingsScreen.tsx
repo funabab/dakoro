@@ -155,13 +155,33 @@ export function SettingsScreen({
   const profile = gate.buddy ?? DEFAULT_BUDDY_PROFILE;
   const voice = useVoicePicker(VOICE_SPEED_RATE[settings.voiceSpeed]);
   const saveBuddy = gate.saveBuddy;
+  // The name and the avatar save separately and a save can still be on its
+  // way when the next change comes. Each change is laid over the newest
+  // profile chosen here, not the last one saved, and the writes go one after
+  // another, so a slow name save can never put the old avatar back.
+  const chosenProfile = useRef(profile);
+  const profileSaves = useRef<Promise<void>>(Promise.resolve());
+  const profileSaving = useRef(0);
+  // With nothing on its way, the account's profile is the newest there is.
+  if (profileSaving.current === 0) chosenProfile.current = profile;
   const changeProfile = useCallback(
-    (next: typeof profile) =>
-      track(async () => {
-        await saveBuddy(next);
+    (change: Partial<typeof profile>) => {
+      const next = { ...chosenProfile.current, ...change };
+      chosenProfile.current = next;
+      profileSaving.current += 1;
+      const save = profileSaves.current
+        .catch(() => {})
+        .then(() => saveBuddy(next))
+        .finally(() => {
+          profileSaving.current -= 1;
+        });
+      profileSaves.current = save;
+      return track(async () => {
+        await save;
         // A name or avatar of one's own is Meet Buddy (PRD B.2).
         void recheckAwards();
-      }),
+      });
+    },
     [track, saveBuddy],
   );
 

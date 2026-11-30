@@ -95,6 +95,21 @@ export async function readCollection(path: string): Promise<Record<string, unkno
   return records.filter((record): record is Record<string, unknown> => record !== null);
 }
 
+/**
+ * The account's one session once its outcome is saved. The screen shows the
+ * outcome as the record is being written, so a spec that reads straight away
+ * can see the record before the save lands.
+ */
+export async function finishedSession(uid: string): Promise<Record<string, unknown>> {
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    const [record] = await readCollection(`users/${uid}/sessions`);
+    if (record && typeof record.outcome === "string") return record;
+    if (Date.now() > deadline) throw new Error("The session's outcome was never saved.");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
 /** Creates or replaces a document, past the security rules. */
 export async function writeRecord(path: string, data: Record<string, unknown>): Promise<void> {
   const response = await fetch(url(path), {
