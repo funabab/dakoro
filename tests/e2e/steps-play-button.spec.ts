@@ -21,7 +21,7 @@ async function overlayOpacity(button: Locator): Promise<number> {
 
 for (const width of WIDTHS) {
   for (const scheme of SCHEMES) {
-    test(`step-2 play button is centred at ${width}px (${scheme})`, async ({ page }) => {
+    test(`@landing step-2 play button is centred at ${width}px (${scheme})`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/");

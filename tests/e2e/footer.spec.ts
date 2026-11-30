@@ -27,7 +27,7 @@ async function linkIsOnTop(link: Locator) {
 }
 
 for (const width of [1440, 1024, 768, 390]) {
-  test(`every footer link is clickable at ${width}px`, async ({ page }) => {
+  test(`@landing every footer link is clickable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     const footer = page.locator("footer");
@@ -38,7 +38,7 @@ for (const width of [1440, 1024, 768, 390]) {
   });
 }
 
-test("the inline submission link is underlined at rest", async ({ page }) => {
+test("@landing the inline submission link is underlined at rest", async ({ page }) => {
   // WCAG 1.4.1: the link sits mid-sentence and must not rely on colour.
   await page.goto("/");
   await expect(page.getByRole("link", { name: "See our submission" })).toHaveCSS(
@@ -47,7 +47,7 @@ test("the inline submission link is underlined at rest", async ({ page }) => {
   );
 });
 
-test("the Terms link navigates to the terms page", async ({ page }) => {
+test("@landing the Terms link navigates to the terms page", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Terms" }).click();
   await expect(page).toHaveURL(/\/terms$/);
