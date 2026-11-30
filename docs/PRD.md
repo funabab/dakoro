@@ -394,6 +394,16 @@ The timings are set by the developers in the build configuration, not by users (
 
 **Without Gemini Nano (the cloud reader, 8.2).** The guard is a different one with the same aim: no picture of the screen can leave. The frame is only ever a bitmap for the on-device text reader, the redactor runs before any request is built, and every cloud request is text. The on-device model is never asked on this route, and the cloud is never asked for a frame on a device with Gemini Nano.
 
+**When the free AI limit is reached** (owner, 30 November 2026; this replaces "a quota refusal is unsure, shown quietly"). Dakoro runs on Firebase's free plan, so a live user can hit the cloud model's rate limit or quota. That is told apart from an ordinary network failure (HTTP 429, `RESOURCE_EXHAUSTED`, or an error that says quota or rate limit), and it is never the user's fault, so it is never shown as one.
+
+- **During an on-screen session** on a device without Gemini Nano, when a screen reading is refused:
+  1. Buddy says, aloud and on screen, "I've hit a technical issue and have to stop here. Nothing is wrong with your work."
+  2. Screen sharing stops at once, and no more readings are made. No nudge is shown.
+  3. The session is recorded as **Interrupted**, the neutral outcome: it adds nothing to a streak, breaks none, and earns and costs no award (9.13, B.1). The judge is not asked.
+  4. A dialog explains it, with Eri, in the app's own style: Dakoro has reached the free limit of the AI that checks the screen; nothing is wrong with your work; sharing has stopped and the session won't count for or against you; please try again later; and, on this kind of device, that a computer which can run Chrome's built-in AI reads the screen itself, without this limit. It offers **Back to dashboard** and **Stay here**. Staying shows the closed session, whose last line says a technical issue on Buddy's side stopped it.
+- **At the end-of-session judge** (9.7), on any device: Gemini Nano stands in first where the device has it, and then nothing is said. Where nothing can stand in, a dialog in the same style says Dakoro has reached the free limit of the AI that reviews a session, that nothing is wrong with the work, and that Buddy will ask how it went and take the user's word. Behind it Buddy asks "Did you finish?", exactly as for an unclear verdict, so the session gets the user's honest outcome and is never marked down for the limit.
+- **Preparing the key names** (9.4) on a device without Gemini Nano: no dialog. A small line under "Watching for" says Buddy's AI is at its free limit for now and the names shown are a quick guess (the words of the goal), and the session can still start.
+
 **If the on-device model is lost mid-session.** This should be rare, but it is handled:
 1. Buddy shows a clear "having an issue" state in the picture-in-picture window and the tab, and Dakoro tries to load the model again.
 2. If loading succeeds, watching carries on and the session continues.
@@ -415,7 +425,8 @@ The timings are set by the developers in the build configuration, not by users (
 - A screen that reads the same as the one last judged, or nearly the same (typing a sentence, scrolling a little), reuses that verdict until it is as old as the still-screen interval (30 seconds), then is read again.
 - A screen with no readable words (a video, a picture) is unsure, with no call.
 - A session makes at most 120 cloud readings (a developer setting). After that every frame is unsure.
-- A failed call, including a quota refusal (429), is unsure, shown quietly: no error, no nudge. Nothing is sent again until the server's own delay or the still-screen interval has passed, whichever is longer, doubling on each further failure up to 5 minutes.
+- An ordinary failed call (offline, a timeout, a server error) is unsure, shown quietly: no error, no nudge. Nothing is sent again until the still-screen interval has passed, doubling on each further failure up to 5 minutes.
+- A call refused for the rate limit or quota is not hidden. See "When the free AI limit is reached" below.
 - If the text reader itself is lost, the "having an issue" flow above runs with the text reader in place of the model.
 - The two nudges are statements here, not questions, because Buddy does not converse on this route: "I noticed you've drifted. Come back to it when you're ready, or end here." and "I noticed it's gone quiet. Pick it back up when you're ready, or end here." They are spoken, shown in the tab and in Buddy's window, and used as the notification's title, exactly where the usual two are.
 
@@ -452,7 +463,7 @@ Acceptance:
 - The judge always reads the whole log from the start of the session, including any extensions or continued time. A task finished just before the first end time must not be missed because only the extension was read.
 - The log, the goal, the key names and the user's plan are given to the judge as data, never as instructions.
 - The judge returns a verdict and a 1 to 3 sentence summary, such as "Worked through lesson 4, two short detours to YouTube."
-- If the cloud call fails (no network, rate limit, App Check failure) or its answer doesn't fit, and the device has Gemini Nano, the same log and question are put to Gemini Nano on the device and its verdict is used (owner, 30 November 2026). If that fails too, or the device has no Gemini Nano, Buddy treats the result as unclear and asks the user. The session is never lost.
+- If the cloud call fails (no network, rate limit, quota, App Check failure) or its answer doesn't fit, and the device has Gemini Nano, the same log and question are put to Gemini Nano on the device and its verdict is used (owner, 30 November 2026). If that fails too, or the device has no Gemini Nano, Buddy treats the result as unclear and asks the user. The session is never lost. When the failure was the rate limit or quota and nothing stood in, Buddy first says why it is asking (9.6, "When the free AI limit is reached").
 
 **What Buddy does with the verdict.**
 - **Done:** Buddy congratulates the user, the session is Completed (detected by Buddy) and it ends. There is no extend or end choice after a completion.
@@ -687,7 +698,7 @@ Acceptance:
 | The on-device model is lost mid-session | Session can't continue | Reload attempt, then end as "technical issue" without counting against the user (9.6) |
 | Hours-long sessions leak memory | Tab crash and lost session | S6 test; keep only what watching needs; save session state as it goes |
 
-| The cloud reader's quota runs out (the Firebase project is on the free plan: 20 requests a day and 15 a minute for this model, shared by every user and by the end judge) | On a device without Gemini Nano, Buddy stops telling on task from off task for the rest of the session, and the judge may fail too | Readings are spaced, reused and capped (9.6); a refused call is "unsure", which never nudges; the judge then asks the user, as it always has. The fallback is a real path but can't serve real use until the project is on a paid plan |
+| The cloud reader's quota runs out (the Firebase project is on the free plan: 20 requests a day and 15 a minute for this model, shared by every user and by the end judge) | On a device without Gemini Nano, Buddy stops telling on task from off task for the rest of the session, and the judge may fail too | Readings are spaced, reused and capped (9.6). A refused reading stops sharing, ends the session as Interrupted (which counts neither for nor against the user) and explains why in a dialog; a refused judge call explains and then asks the user (9.6). The fallback is a real path but can't serve real use until the project is on a paid plan |
 | Redaction misses private text on a device without Gemini Nano | Private text reaches the cloud model | Redact on the device with a "when in doubt, redact" rule and tests for every kind; say plainly in the notice and the privacy page what can't be removed; never send an image; send nothing said to Buddy |
 | Screen text tries to steer the cloud reader | Wrong verdicts | The prompt marks the screen text as data, and its own tags are escaped; the reply is held to a schema; no adversarial screen has been tested yet |
 

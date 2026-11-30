@@ -386,7 +386,8 @@ Decided by the owner on 2026-11-30 and validated by an experiment the same day (
 | Same screen | Identical redacted text, or word overlap of 0.8 or more, reuses the last verdict for `VITE_STILL_FRAME_INTERVAL_SECONDS` (30 s) | Typing a sentence or scrolling a little is not a new screen. Without this, writing in one document would cost a call every 6 s |
 | No text | `unsure`, no call | The model has nothing to judge on a video or a picture |
 | Cap | `VITE_CLOUD_READS_PER_SESSION`, 120 | A hard ceiling per session; after it every frame is `unsure` |
-| Failure, 429 included | `unsure`, then nothing is sent (and no frame is read) until the server's `retry in Ns` or the still-screen interval has passed, whichever is longer, doubling per further failure up to 5 min | Never a retry loop. `unsure` never nudges and never resets an off-task streak |
+| Ordinary failure (offline, timeout, 5xx) | `unsure`, then nothing is sent (and no frame is read) until the still-screen interval has passed, doubling per further failure up to 5 min | Never a retry loop. `unsure` never nudges and never resets an off-task streak |
+| Rate limit or quota (429, `RESOURCE_EXHAUSTED`) | Thrown. The session stops as Interrupted with an explanation; see "The free AI limit" below | Owner, 2026-11-30, replacing "429 is `unsure`, quietly": watching on with no verdicts looks like Buddy working when it isn't |
 | Text reader lost | Thrown as `OcrUnavailableError`, which `modelLostReason()` recognises, so the machine's existing reload path runs and `models.reload()` restarts the Worker | The same MODEL_LOST flow as Nano |
 
 **What a 25-minute session costs.** Steady work on one page: one reading every 30 s, about 50 calls, plus one per change of page. A screen that changes completely more often than every 6 s: one every 6 s, 250 if unbounded, held to 120 by the cap (reached after 12 minutes; `unsure` for the rest). Add 1 call for the key names (per distinct goal typed, after a 1.5 s pause) and 1 for the judge. Every one of those numbers is over the free plan's 20 a day.
@@ -394,6 +395,18 @@ Decided by the owner on 2026-11-30 and validated by an experiment the same day (
 **Cost on a paid plan** (the experiment's estimate, at $0.30 per million input tokens and $2.50 per million output for this model through another gateway; Google's own Firebase price was not checked): about 1,600 input and 40 output tokens a reading, so roughly $0.03 for the 50-call session above and $0.07 at the cap.
 
 **No conversation.** On this route `createSessionDeps` uses `createFixedBuddyReplies()` instead of `createBuddyReplies()`, and the machine runs with `settings.conversation: false`: `intro.greeting` goes straight on with no plan, a No at the end goes to the encouragement without asking what got in the way, and `SUBMIT_PLAN` and `WHAT_GOT_IN_THE_WAY` are ignored. `createCloudKeyNames()` answers key names only and refuses any other request, and any request with an image, before a provider sees it. The two during-session nudges are statements on this route (`QUIET_NUDGE_LINES`, chosen by `nudgeLine(kind, conversation)`): the machine speaks and pre-renders those, the notification carries them as its `line`, and the stage and Buddy's window show them.
+
+**The free AI limit** (PRD 9.6). One helper decides what counts: `isQuotaError()` in `src/lib/cloud-ai/types.ts` is true for a `CloudAiError` whose status is 429, for an SDK error carrying `customErrorData.status === 429`, and for a message that says `RESOURCE_EXHAUSTED`, quota, rate limit or too many requests. A status the provider reported wins over words in the message, so a 500 that mentions a quota is not the limit. Both providers of 7.5 throw `CloudAiError`, so the local development one is covered by the same test. Being offline, a timeout and a 5xx are not the limit and keep their handling.
+
+| Where | What happens |
+|---|---|
+| A frame reading | `createCloudFrameReader` rethrows. `createScreenWatcher` pauses the capture, calls `onCloudLimit` (which sets `cloudLimit` to `"watching"`) and sends the machine `CLOUD_LIMIT`, once |
+| The machine | `CLOUD_LIMIT` is handled in `watching` only: `sayCloudLimit` (stops the voice queue and speaks `CLOUD_LIMIT_LINE`), `stopShare`, `interruptSession`, `stopWatching`, then `saving`. The outcome is `interrupted`, not `technical-issue`: both are neutral, but a technical issue is recorded with a model fault's text, and this is not a fault on the device |
+| The judge | `createJudge({ onLimit })`. When the cloud call was a limit error and the Nano fallback did not answer (or there is none), `onLimit` sets `cloudLimit` to `"judge"`. The result is still `unclear`, so the machine asks "Did you finish?" as it always has |
+| Key names | `createCloudKeyNames().limited()` is true after a refused call. `useKeyNames` then shows the word-split stand-in names and `WatchingLine` shows one quiet line. No dialog |
+| The screen | `SessionEnvironment.cloudLimit` is a small store (`src/lib/session/cloud-limit.ts`) because two things report and one reads. `SessionScreen` shows `CloudLimitDialog` over the closed session (`"watching"`) or over the question (`"judge"`); the end line of a limit-stopped session is `CLOUD_LIMIT_END_LINE` instead of the "I didn't hear back" line |
+
+`CloudLimitDialog` is HeroUI's `AlertDialog` with the design system's border, radius and print shadow, Eri (`oops`) above the title, and the app's buttons; `CloudLimitDialog.browser.test.tsx` checks it fits and is centred at 1440, 390 and 360 in light and dark.
 
 ### 7.5 The cloud provider seam
 
