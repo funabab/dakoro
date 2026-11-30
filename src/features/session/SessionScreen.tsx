@@ -24,6 +24,7 @@ import { createWorkerClock } from "~/lib/session/worker-clock";
 import { useOnline } from "../../shared/hooks/useOnline";
 import type { EarnedAward } from "../awards/AwardBadge";
 import { type AwardEngine, createDefaultAwardEngine } from "../awards/engine";
+import { rememberFreshAwards } from "../awards/fresh";
 import type { SessionHandoff } from "../session-setup/handoff";
 import { DEFAULT_SETTINGS, type Settings, VOICE_SPEED_RATE } from "../settings/settings";
 import { appModelLoader, useModelStatus } from "../shell/model-status";
@@ -691,12 +692,15 @@ function SessionRunner({
   // sighting of them: mark them seen so the dashboard does not celebrate
   // the same awards again (the card, carousel and a second confetti burst).
   // Achievements' "New" chips come from the ids just celebrated, not from
-  // `seenAt`, so nothing is lost for that page.
+  // `seenAt`: they are kept for this tab (`awards/fresh.ts`), so nothing is
+  // lost for that page.
   const awardsSeen = useRef(false);
   useEffect(() => {
     if (endStep !== "awards" || earned === null || earned.length === 0) return;
     if (awardsSeen.current) return;
     awardsSeen.current = true;
+    // Achievements points these out as "New" the next time it is opened.
+    rememberFreshAwards(earned.map((award) => award.id));
     run.awardEngine.markSeen(earned.map((award) => award.id)).catch((error: unknown) => {
       console.error("Dakoro couldn't mark the awards as celebrated.", error);
     });

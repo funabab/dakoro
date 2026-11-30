@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { takeFreshAwards } from "../awards/fresh";
 import { AchievementsPage } from "./AchievementsPage";
 import { useAchievementsData } from "./useAchievementsData";
 
@@ -21,12 +23,16 @@ export function AchievementsScreen({
 }) {
   const auth = useAuth();
   const data = useAchievementsData(auth.user?.uid ?? null);
-  const freshIds = fresh
+  // The dashboard's carousel names its awards in the link; a session's end
+  // leaves its own waiting for this tab. Taken once, when the screen opens.
+  const [fromSession] = useState(takeFreshAwards);
+  const fromLink = fresh
     ? fresh
         .split(",")
         .map((id) => id.trim())
         .filter(Boolean)
     : [];
+  const freshIds = [...new Set([...fromLink, ...fromSession])];
 
   return (
     <AchievementsPage

@@ -225,5 +225,13 @@ test.describe("@progress achievements", () => {
     await expect(page.getByRole("status", { name: "New awards" })).toHaveCount(0);
     expect(await listIds(`users/${uid}/awards`)).toContain("meet-buddy");
     await expect(page.locator(".dash-list").getByText("Earned Meet Buddy")).toBeVisible();
+
+    // Achievements points the session's award out as New, once.
+    await page.getByRole("link", { name: "Achievements", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Achievements", level: 1 })).toBeVisible();
+    await expect(page.getByText("New", { exact: true }).first()).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Achievements", level: 1 })).toBeVisible();
+    await expect(page.getByText("New", { exact: true })).toHaveCount(0);
   });
 });
