@@ -9,18 +9,19 @@ export function PrivacyPage() {
 
       <h2>What stays on your device</h2>
       <p>
-        Screenshots of your screen, your plan, what you say to Buddy, and your answer to “What got
-        in the way?” never leave your computer. The screenshots are read on your device by the AI
-        built into Chrome, and the activity log is held in memory only for the length of your
-        session.
+        Screenshots of your screen and your answer to “What got in the way?” never leave your
+        computer. The screenshots are read on your device by the AI built into Chrome, and Buddy
+        talks with you using that same on-device AI. Your plan and the text log of what Buddy saw
+        are held in memory only for the length of your session and are never stored.
       </p>
 
       <h2>What goes to Google&apos;s Gemini</h2>
       <p>
-        At the end of an on-screen session, a short text note of what Buddy saw goes to
-        Google&apos;s Gemini to decide whether you finished. It isn&apos;t stored anywhere. If you
-        open the film on this page, the YouTube player loads only after you press play — nothing
-        goes to YouTube before that click.
+        At the end of an on-screen session, your goal, your plan if you gave one, and the
+        session&apos;s text log of what Buddy saw go to Google&apos;s Gemini to decide whether you
+        finished. No screenshot is ever sent, and none of it is stored anywhere. If you open the
+        film on this page, the YouTube player loads only after you press play — nothing goes to
+        YouTube before that click.
       </p>
 
       <h2>What Dakoro stores in Firebase</h2>
