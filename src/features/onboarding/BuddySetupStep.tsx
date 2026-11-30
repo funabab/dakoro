@@ -1,4 +1,4 @@
-import { Alert, Button, Input, Label, TextField } from "@heroui/react";
+import { Button, Input, Label, TextField } from "@heroui/react";
 import { ArrowRight02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useRef, useState } from "react";
@@ -151,15 +151,11 @@ export function BuddySetupStep({
           onChange={setAvatar}
           value={avatar}
         />
-        {problem ? (
-          <Alert className="buddy-step__problem" status="danger">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Title>Buddy couldn&apos;t save that</Alert.Title>
-              <Alert.Description>{problem}</Alert.Description>
-            </Alert.Content>
-          </Alert>
-        ) : null}
+        {/* Always there, so a failed save says so in room already kept for
+            it and nothing on the step moves. */}
+        <p className="buddy-step__problem" role={problem ? "alert" : undefined}>
+          {problem ? <>Buddy couldn&apos;t save that. {problem}</> : null}
+        </p>
         <div className="buddy-step__actions">
           <Button
             isDisabled={saving}

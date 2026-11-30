@@ -199,10 +199,17 @@
     font-weight: 700;
   }
 
+  /* Room for two lines, kept whether or not there is anything to say. */
   .buddy-step__problem {
+    display: grid;
+    align-content: center;
     width: 100%;
-    margin-top: 14px;
-    text-align: left;
+    min-height: calc(var(--text-small) * 1.4 * 2);
+    margin-top: 10px;
+    color: var(--danger);
+    font-size: var(--text-small);
+    line-height: 1.4;
+    text-wrap: balance;
   }
 
   .buddy-step__name {
@@ -231,7 +238,7 @@
     align-items: center;
     justify-content: center;
     gap: 12px;
-    margin-top: 20px;
+    margin-top: 8px;
   }
 
   @media (max-width: 520px) {

@@ -453,7 +453,7 @@ describe("BuddySetupStep", () => {
     render(<BuddySetupStep onSave={onSave} />);
     await user.click(screen.getByRole("button", { name: "Skip" }));
 
-    expect(await screen.findByText("offline")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("offline");
     await user.click(screen.getByRole("button", { name: "Skip" }));
 
     expect(onSave).toHaveBeenCalledTimes(2);
