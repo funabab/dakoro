@@ -1,5 +1,5 @@
 import { AWARDS, type AwardDefinition, awardById, tierForProgress } from "./catalog";
-import { minutesOfDay } from "./dates";
+import { minutesOfDay, type ZoneLike } from "./dates";
 import { countsForAwards, sessionLengthMinutes } from "./session";
 import { completedWeekends, countCompletedDays, longestStreak, totalCheckInDays } from "./streak";
 import type {
@@ -50,7 +50,10 @@ export interface AwardComputation {
 
 function computeSessions(input: AwardInput): Map<string, AwardComputation> {
   const { profile, minSessionMinutes } = input;
-  const zone = profile.timeZone;
+  const zone: ZoneLike =
+    profile.zoneHistory && profile.zoneHistory.length > 0
+      ? { zone: profile.timeZone, history: profile.zoneHistory }
+      : profile.timeZone;
   const eligible = input.sessions.filter((session) => countsForAwards(session, minSessionMinutes));
   const counts = countCompletedDays(eligible, zone);
   const modes = new Set(

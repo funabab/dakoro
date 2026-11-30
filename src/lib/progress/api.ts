@@ -1,6 +1,6 @@
 import { type ActivityDraft, activityItem, sessionActivity } from "./activity";
 import { AWARDS, awardById, nextTarget } from "./catalog";
-import { isIsoDay, isoDay, resolveTimeZone, todayIn } from "./dates";
+import { isIsoDay, isoDay, resolveTimeZone, todayIn, type ZoneLike, zoneAt } from "./dates";
 import { type AwardChangeKind, computeAwards, pendingAwardChanges } from "./evaluate";
 import { createFirestoreProgressStore } from "./firestore-progress";
 import type { NewActivityEntry, ProgressStore } from "./store";
@@ -106,6 +106,13 @@ function awardView(awardId: string, record: AwardRecord | undefined): AwardView 
   };
 }
 
+/** The recorded zone with the zones it replaced (PRD 9.15). */
+export function profileZones(profile: ProgressProfile): ZoneLike {
+  const zone = resolveTimeZone(profile.timeZone);
+  const history = profile.zoneHistory ?? [];
+  return history.length === 0 ? zone : { zone, history };
+}
+
 function celebrationFor(change: {
   award: { id: string; title: string };
   tier: AwardRecord["tier"];
@@ -166,15 +173,15 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
         range.sessions ?? readSessions(),
         readProfile(),
       ]);
-      const zone = resolveTimeZone(profile.timeZone);
+      const zone = profileZones(profile);
       const today = range.today && isIsoDay(range.today) ? range.today : todayIn(now(), zone);
       const days = clamp(range.days ?? DEFAULT_CHECK_IN_DAYS, 0, MAX_CHECK_IN_DAYS);
-      return checkInSummary(sessions, zone, today, days);
+      return checkInSummary(sessions, zone, today, days, now());
     },
 
     async readStreak() {
       const [sessions, profile] = await Promise.all([readSessions(), readProfile()]);
-      const zone = resolveTimeZone(profile.timeZone);
+      const zone = profileZones(profile);
       const today = todayIn(now(), zone);
       const counts = countCompletedDays(sessions, zone);
       return {
@@ -193,9 +200,10 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
 
     async readAwardHistory() {
       const [activity, profile] = await Promise.all([store.readActivity(), readProfile()]);
-      const timeZone = resolveTimeZone(profile.timeZone);
+      const zones = profileZones(profile);
       return {
-        timeZone,
+        timeZone: zoneAt(zones, now()),
+        zones,
         items: activity
           .filter(
             (entry): entry is StoredActivityEntry & { awardId: string } =>
@@ -204,7 +212,7 @@ export function createProgressApi(options: ProgressApiOptions = {}): ProgressApi
           .map((entry) => ({
             awardId: entry.awardId,
             tier: entry.tier ?? null,
-            day: isoDay(entry.at, timeZone),
+            day: isoDay(entry.at, zones),
           })),
       } satisfies AwardHistory;
     },

@@ -4,6 +4,7 @@ import {
   isoDay,
   type ProgressSession,
   TIER_LABEL,
+  type ZoneLike,
 } from "~/lib/progress";
 
 export type Filter = "all" | "sessions" | "routines" | "awards";
@@ -258,7 +259,7 @@ export interface DayGroup {
 }
 
 /** Newest-first rows cut into days in the recorded zone, in the order given. */
-export function groupByDay(rows: readonly ActivityRow[], timeZone: string): DayGroup[] {
+export function groupByDay(rows: readonly ActivityRow[], timeZone: ZoneLike): DayGroup[] {
   const groups: DayGroup[] = [];
   for (const item of rows) {
     const day = isoDay(item.at, timeZone);

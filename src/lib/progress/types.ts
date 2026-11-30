@@ -5,6 +5,7 @@ import type {
   SessionPlace,
   SessionVerdict,
 } from "~/app/session/machine/types";
+import type { ZoneChange, ZoneLike } from "./dates";
 
 /**
  * The progress model: the permanent activity log, the check-in graph and the
@@ -149,8 +150,10 @@ export interface CheckInDay {
 export interface CheckInSummary {
   /** Today, in the user's recorded zone. */
   today: string;
-  /** The recorded zone the days are counted in (PRD 9.15). */
+  /** The recorded zone in force today, for clock times (PRD 9.15). */
   timeZone: string;
+  /** That zone with the ones it replaced: what days are counted in. */
+  zones?: ZoneLike;
   /** One entry per day, oldest first, ending today. */
   days: readonly CheckInDay[];
   /** Consecutive days with a completed session, ending today or yesterday. */
@@ -229,6 +232,8 @@ export interface RoutineFacts {
 export interface ProgressProfile {
   /** The recorded IANA zone (PRD 9.2). */
   timeZone: string;
+  /** Zones it replaced and when each stopped applying (PRD 9.15). */
+  zoneHistory?: readonly ZoneChange[];
   /** True when the user changed the default name or avatar (Meet Buddy). */
   personalizedBuddy: boolean;
   /** True when the account is signed in with Google (Safe Harbour). */
@@ -318,5 +323,6 @@ export interface AwardHistoryItem {
 /** Every award activity entry, with the zone its days were counted in. */
 export interface AwardHistory {
   timeZone: string;
+  zones?: ZoneLike;
   items: readonly AwardHistoryItem[];
 }

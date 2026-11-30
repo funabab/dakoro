@@ -1,4 +1,4 @@
-import { addDays, dayRange, isoDay, weekdayOf } from "./dates";
+import { addDays, dayRange, isoDay, weekdayOf, type ZoneLike, zoneAt } from "./dates";
 import type { CheckInDay, CheckInSummary, ProgressSession } from "./types";
 
 /**
@@ -18,7 +18,7 @@ import type { CheckInDay, CheckInSummary, ProgressSession } from "./types";
 /** Completed sessions per day, in the recorded zone. */
 export function countCompletedDays(
   sessions: readonly ProgressSession[],
-  timeZone: string,
+  timeZone: ZoneLike,
 ): Map<string, number> {
   const counts = new Map<string, number>();
   for (const session of sessions) {
@@ -101,14 +101,16 @@ export function checkInSeries(
 
 export function checkInSummary(
   sessions: readonly ProgressSession[],
-  timeZone: string,
+  timeZone: ZoneLike,
   today: string,
   days: number,
+  now: number = Date.now(),
 ): CheckInSummary {
   const counts = countCompletedDays(sessions, timeZone);
   return {
     today,
-    timeZone,
+    timeZone: zoneAt(timeZone, now),
+    zones: timeZone,
     days: checkInSeries(counts, today, days),
     streak: currentStreak(counts, today),
     longestStreak: longestStreak(counts),
