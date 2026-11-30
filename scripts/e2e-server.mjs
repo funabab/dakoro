@@ -5,8 +5,8 @@
 // signing guests in against the real project.
 //
 // E2E_SERVE=build (CI) serves `pnpm build` output with the static server
-// instead of the Vite dev server: no per-shard transform of route chunks, so
-// the first page of a shard is as fast as the rest. Locally the dev server is
+// instead of the Vite dev server: no on-demand transform of route chunks, so
+// the first page of the run is as fast as the rest. Locally the dev server is
 // the default, so a run needs no build.
 import { existsSync } from "node:fs";
 
