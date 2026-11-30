@@ -1,8 +1,11 @@
 import { defineConfig } from "@playwright/test";
+import { e2eDeveloperSettings } from "./scripts/e2e-env.ts";
 
-// End-to-end tests run in the installed Chrome locally (needed for Gemini
-// Nano) and in the Chrome that ships with the ubuntu-latest runner in CI. The
-// specs use the deterministic fakes, so neither needs Nano or screen capture.
+// End-to-end tests run in the installed Chrome locally and in the Chrome that
+// ships with the ubuntu-latest runner in CI. They drive the real app: what the
+// test browser lacks (Gemini Nano, screen capture, speech, Buddy's window,
+// notifications) is stood in for at the browser's own APIs by
+// tests/e2e/support, never by a switch in the app (TECH-STACK 11).
 // `pnpm test:e2e` starts the Auth and Firestore emulators around the run. The
 // server is always a fresh one on its own port: Playwright never reuses a
 // developer's `pnpm dev` on :3000, which would run with the real project's
@@ -17,7 +20,7 @@ const firestoreEmulatorHost = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  globalSetup: "./tests/e2e/global-setup.ts",
+  globalSetup: "./tests/e2e/support/global-setup.ts",
   // Each test opens its own browser context and guest account, so tests from
   // one file can share the workers. The whole suite runs in one CI job with
   // the four workers below; fullyParallel keeps the big session files from
@@ -35,18 +38,21 @@ export default defineConfig({
   // longer; the assertions themselves are unchanged.
   timeout: 60_000,
   expect: { timeout: 30_000 },
-  // CI retries a failure once: the landing visual specs depend on layout and
-  // timing and are the flakiest part of the suite. A retry that passes is
-  // reported in the job summary (tests/e2e/flaky-reporter.ts) and never
-  // hides a real failure: two failed attempts still fail the job.
+  // CI retries a failure once. A retry that passes is reported in the job
+  // summary (tests/e2e/support/flaky-reporter.ts) and never hides a real
+  // failure: two failed attempts still fail the job.
   retries: ci ? 1 : 0,
-  reporter: ci ? [["list"], ["./tests/e2e/flaky-reporter.ts"]] : [["list"]],
+  reporter: ci ? [["list"], ["./tests/e2e/support/flaky-reporter.ts"]] : [["list"]],
   // A hung run must still print a report and fail before the job's limit.
   globalTimeout: 15 * 60_000,
   use: {
     baseURL: serverUrl,
     channel: "chrome",
     trace: "on-first-retry",
+    // One zone for every run, so days and routine times never depend on the
+    // machine. The account records it at sign-in (PRD 9.2).
+    timezoneId: "Africa/Lagos",
+    locale: "en-GB",
   },
   webServer: {
     command: "node scripts/e2e-server.mjs",
@@ -57,6 +63,7 @@ export default defineConfig({
     // developer's .env.local says, so fixtures can read what it wrote. Its
     // emulator hosts follow the ports `firebase emulators:exec` exported.
     env: {
+      ...e2eDeveloperSettings,
       VITE_USE_EMULATORS: "true",
       VITE_FIREBASE_PROJECT_ID: emulatorProject,
       VITE_AUTH_EMULATOR_HOST: authEmulatorHost,
