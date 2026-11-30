@@ -65,7 +65,7 @@ export const SESSION_TIPS = {
     ],
   },
   share: {
-    text: "Chrome will ask what to share. Choose Entire screen: Buddy can't work from a window or a tab. Your screen is read on this computer and never leaves it.",
+    text: "Chrome will ask what to share. Choose Entire screen: Buddy can't work from a window or a tab. Your screen is read on this computer, and no picture of it is ever sent.",
   },
   watchingFor: {
     text: "Words Buddy looks for on your screen to tell if you're on task, made from your goal.",

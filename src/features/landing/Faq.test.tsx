@@ -62,7 +62,7 @@ describe("Faq Eri", () => {
     await user.click(eri);
     await user.click(screen.getByRole("button", { name: "Does Buddy see my screen?" }));
     expect(
-      await screen.findByText(/^Only while you share\. Only on your laptop\.$/),
+      await screen.findByText(/^Only while you share\. Pictures stay on your laptop\.$/),
     ).toBeInTheDocument();
   });
 });

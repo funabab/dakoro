@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { createModelLoader, type ModelLoader, type ModelStatus } from "~/lib/models/loader";
-import { appNano, appVoiceModel } from "~/lib/models/shared";
+import { readerRoute } from "~/lib/models/route";
+import { appNano, appOcr, appVoiceModel } from "~/lib/models/shared";
 import type { Settings } from "../settings/settings";
 
 export type { ModelStatus } from "~/lib/models/loader";
@@ -14,7 +15,13 @@ let loader: ModelLoader | null = null;
 
 export function appModelLoader(): ModelLoader {
   loader ??= createModelLoader({
-    loadNano: () => appNano().ensureLoaded(),
+    // The reader this device uses (TECH-STACK 7.4): Gemini Nano, or the
+    // on-device text reader when the browser has no Nano.
+    loadNano: () => (readerRoute() === "cloud" ? appOcr().load() : appNano().ensureLoaded()),
+    unloadReader: () => {
+      // Chrome owns Nano's memory; the text reader's worker is ours to stop.
+      if (readerRoute() === "cloud") appOcr().unload();
+    },
     loadVoice: () => appVoiceModel().load(),
     unloadVoice: () => appVoiceModel().unload(),
   });

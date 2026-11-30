@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  CLOUD_LIMIT_END_LINE,
   INTERRUPTED_LINE,
   NO_NETWORK_LINE,
   OFFLINE_ASK_LINE,
@@ -122,14 +123,15 @@ export function endTurn(context: SessionContext, online: boolean): Turn | null {
 }
 
 /** Buddy's last line once the outcome is settled. */
-export function outcomeLine(context: SessionContext): string | null {
+export function outcomeLine(context: SessionContext, cloudLimited = false): string | null {
   switch (context.outcome) {
     case "completed":
       return context.congratulation ?? FALLBACK_REPLIES.congratulation;
     case "not-completed":
       return closingLine(context);
     case "interrupted":
-      return INTERRUPTED_LINE;
+      // Nobody failed to answer here: the cloud model's limit stopped it.
+      return cloudLimited ? CLOUD_LIMIT_END_LINE : INTERRUPTED_LINE;
     case "technical-issue":
       return TECHNICAL_LINE;
     case "cancelled":

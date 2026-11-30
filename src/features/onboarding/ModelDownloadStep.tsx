@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { DownloadStep } from "./DownloadStep";
+import { type DownloadModel, DownloadStep } from "./DownloadStep";
 import type { FrameStepId } from "./OnboardingFrame";
 import type { DeviceDownload } from "./steps";
 import { useModelDownload } from "./useModelDownload";
 
 export interface ModelDownloadStepProps {
-  model: "nano" | "voice";
+  model: DownloadModel;
   onComplete: () => void;
   download: DeviceDownload;
   /**

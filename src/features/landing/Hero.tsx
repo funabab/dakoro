@@ -404,7 +404,7 @@ export function Hero() {
               you drift, and checks in at the end.
             </p>
             <p className="t-scribble col-span-12 mt-4 -rotate-[5deg] md:col-span-6 md:col-start-1 md:row-start-1 md:mt-0">
-              your screen never leaves your laptop
+              screenshots never leave your laptop
             </p>
           </motion.div>
         </div>

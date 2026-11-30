@@ -87,6 +87,7 @@
 @import "../features/session/styles/stage.css";
 @import "../features/session/styles/buddy-window.css";
 @import "../features/session/styles/awards.css";
+@import "../features/session/styles/limit-dialog.css";
 
 @layer components {
   :root {

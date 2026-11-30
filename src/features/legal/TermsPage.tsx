@@ -11,8 +11,10 @@ export function TermsPage() {
       <h2>What Dakoro is</h2>
       <p>
         A web page where an AI partner called Buddy sits with you while you do a task, notices when
-        you drift, and checks in at the end. On-screen sessions are read on your device; only a
-        short text note goes to a cloud model for the final “did you finish?” call.
+        you drift, and checks in at the end. On-screen sessions are read on your device; a short
+        text note goes to a cloud model for the final “did you finish?” call. On a computer that
+        can&apos;t run Chrome&apos;s built-in AI, the words on your screen also go to that model
+        during the session, with private details removed; no picture of your screen is sent.
       </p>
 
       <h2>Use it at your own risk</h2>

@@ -15,6 +15,13 @@ const banned = [
   /from\s+["']@testing-library\//,
   /from\s+["']@playwright\//,
 ];
+// Dev-only modules (`*.dev.ts`, the local stand-in for the cloud model,
+// TECH-STACK 7.5) may be reached in exactly one way: a dynamic import inside
+// the `import.meta.env.DEV` branch of src/lib/cloud-ai/index.ts, which a
+// build removes. A static import, or one from anywhere else, would ship it.
+const devModule = /["'][^"']*\.dev(?:\.ts)?["']/;
+const devImportAllowedIn = "src/lib/cloud-ai/index.ts";
+const isDevModule = (path) => /\.dev\.ts$/.test(path);
 const isTestFile = (path) => /\.(test|browser\.test)\.(ts|tsx)$/.test(path);
 
 async function* walk(directory) {
@@ -32,6 +39,11 @@ for await (const path of walk(root)) {
   lines.forEach((line, index) => {
     if (banned.some((pattern) => pattern.test(line))) {
       found.push(`${path}:${index + 1}: ${line.trim()}`);
+    }
+    if (devModule.test(line) && /\b(?:import|from)\b/.test(line) && !isDevModule(path)) {
+      const allowed =
+        path.split("\\").join("/") === devImportAllowedIn && /await import\(/.test(line);
+      if (!allowed) found.push(`${path}:${index + 1}: ${line.trim()} (dev-only module)`);
     }
   });
 }

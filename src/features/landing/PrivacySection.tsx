@@ -7,13 +7,13 @@ import { RiseText } from "./RiseText";
 const FACTS = [
   {
     title: "Read on your device",
-    body: "Buddy reads your screen with the AI built into Chrome. Screenshots never leave your computer.",
+    body: "Buddy reads your screen on your computer, with the AI built into Chrome where it can run. Screenshots never leave it.",
     tilt: -2,
     tint: "bg-[var(--surface)]",
   },
   {
-    title: "Only a short note goes out",
-    body: "At the end, a text note of what Buddy saw is sent to check whether you finished. It's never stored.",
+    title: "Only text goes out",
+    body: "At the end, a short text note checks whether you finished. Where Chrome's AI can't run, the words on your screen go too, with private details taken out. None of it is stored.",
     tilt: 1.5,
     tint: "bg-[var(--accent-soft)]",
   },

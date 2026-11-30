@@ -8,6 +8,7 @@ import {
   READ_FRAME_JPEG_QUALITY,
   READ_FRAME_MAX_SIDE,
   type SmallFrame,
+  TEXT_FRAME_MAX_SIDE,
 } from "./frames";
 
 /**
@@ -58,12 +59,24 @@ export type GetDisplayMedia = (
 ) => Promise<MediaStreamLike>;
 
 export interface CapturedImage {
-  /** JPEG bytes, base64, without a data: prefix. */
+  /**
+   * JPEG bytes, base64, without a data: prefix. Empty when the frame was
+   * captured as a bitmap: that route never encodes the screen at all.
+   */
   readonly data: string;
   readonly mimeType: "image/jpeg";
   readonly width: number;
   readonly height: number;
+  /** The frame as a bitmap, for the on-device text reader (`read: "bitmap"`). */
+  readonly bitmap?: ImageBitmap;
 }
+
+/**
+ * What a read frame is. `"jpeg"` is the 1024 px image Gemini Nano reads.
+ * `"bitmap"` is for a device without Nano: a 1536 px bitmap whose text is
+ * read on the device, with no JPEG made (TECH-STACK 7.4).
+ */
+export type ReadFrameKind = "jpeg" | "bitmap";
 
 export interface CapturedFrame extends CapturedImage {
   /** Whether the screen changed since the last frame reached Nano. */
@@ -110,6 +123,8 @@ export interface ScreenCapture {
 
 export interface ScreenCaptureOptions {
   config: CaptureConfig;
+  /** What each read frame is; `"jpeg"` unless this device has no Nano. */
+  read?: ReadFrameKind;
   getDisplayMedia?: GetDisplayMedia;
   createFrameSource?: (stream: MediaStreamLike) => FrameSource;
   createTicker?: () => CaptureTicker;
@@ -257,7 +272,10 @@ function isEnded(track: ShareTrackLike | null): boolean {
 export function createScreenCapture(options: ScreenCaptureOptions): ScreenCapture {
   const config = options.config;
   const getDisplayMedia = options.getDisplayMedia ?? defaultGetDisplayMedia;
-  const createFrameSource = options.createFrameSource ?? createVideoFrameSource;
+  const readKind = options.read ?? "jpeg";
+  const createFrameSource =
+    options.createFrameSource ??
+    ((shared: MediaStreamLike) => createVideoFrameSource(shared, {}, readKind));
   const createTicker = options.createTicker ?? (() => createWorkerTicker());
   const now = options.now ?? (() => performance.now());
 
@@ -357,7 +375,10 @@ export function createScreenCapture(options: ScreenCaptureOptions): ScreenCaptur
       // needs the frame that was already being read. A read that has not
       // started yet is not part of the end flow.
       const image = (await source?.grabJpeg()) ?? null;
-      if (image === null || paused || onFrame === null || stream === null) return;
+      if (image === null || paused || onFrame === null || stream === null) {
+        image?.bitmap?.close();
+        return;
+      }
 
       const changed = pendingChanged || lastReadAt === null;
       pendingChanged = false;
@@ -516,6 +537,11 @@ export interface VideoLike {
 export interface FrameSourceEnvironment {
   createVideo?: () => VideoLike;
   createCanvas?: (width: number, height: number) => CanvasLike;
+  createBitmap?: (canvas: CanvasLike) => Promise<ImageBitmap>;
+}
+
+function defaultBitmap(canvas: CanvasLike): Promise<ImageBitmap> {
+  return createImageBitmap(canvas as unknown as ImageBitmapSource);
 }
 
 function defaultVideo(): VideoLike {
@@ -565,9 +591,11 @@ async function blobToBase64(blob: Blob): Promise<string> {
 export function createVideoFrameSource(
   stream: MediaStreamLike,
   environment: FrameSourceEnvironment = {},
+  read: ReadFrameKind = "jpeg",
 ): FrameSource {
   const createVideo = environment.createVideo ?? defaultVideo;
   const createCanvas = environment.createCanvas ?? defaultCanvas;
+  const createBitmap = environment.createBitmap ?? defaultBitmap;
   const video = createVideo();
   video.srcObject = stream;
   void video.play().catch(() => undefined);
@@ -620,6 +648,22 @@ export function createVideoFrameSource(
     },
 
     async grabJpeg() {
+      if (read === "bitmap") {
+        // No Nano on this device: the frame is only ever a bitmap for the
+        // on-device text reader. Nothing is encoded, so there is no image
+        // that could be sent anywhere.
+        const size = downscaleSize(video.videoWidth, video.videoHeight, TEXT_FRAME_MAX_SIDE);
+        if (size.width === 0) return null;
+        const drawn = draw("read", size.width, size.height);
+        if (!drawn) return null;
+        return {
+          data: "",
+          mimeType: "image/jpeg",
+          width: size.width,
+          height: size.height,
+          bitmap: await createBitmap(drawn.canvas),
+        };
+      }
       const size = downscaleSize(video.videoWidth, video.videoHeight, READ_FRAME_MAX_SIDE);
       if (size.width === 0) return null;
       const drawn = draw("read", size.width, size.height);

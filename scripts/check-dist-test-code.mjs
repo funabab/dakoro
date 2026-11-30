@@ -21,6 +21,13 @@ const markers = [
   "@testing-library",
   "vitest",
   "playwright",
+  // The local stand-in for the cloud model (src/lib/cloud-ai/opencode.dev.ts,
+  // TECH-STACK 7.5). It is for a dev server only: a build must drop it, so
+  // neither its name nor its endpoint may appear in the output.
+  "opencode",
+  "OpenCode",
+  "experimental/generate",
+  "dakoro-local",
   // The switches and bridges an earlier build had; they must never come back.
   "__E2E_FAKES__",
   "__sessionFake",

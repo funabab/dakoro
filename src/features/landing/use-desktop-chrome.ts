@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isDesktopChrome } from "./is-desktop-chrome";
+import { isDesktopChrome } from "~/lib/device/desktop-chrome";
 
 interface NavigatorWithUserAgentData extends Navigator {
   readonly userAgentData?: {

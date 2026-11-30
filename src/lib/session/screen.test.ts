@@ -589,3 +589,26 @@ describe("the video frame source", () => {
     expect(environment.createCanvas).not.toHaveBeenCalled();
   });
 });
+
+describe("the frame source on a device without Gemini Nano", () => {
+  it("hands back a 1536 px bitmap and never encodes the screen", async () => {
+    const environment = fakeCanvasEnvironment();
+    const video = fakeVideo();
+    video.videoWidth = 3072;
+    video.videoHeight = 1920;
+    const bitmap = { width: 1536, height: 960, close: vi.fn() } as unknown as ImageBitmap;
+    const createBitmap = vi.fn(async () => bitmap);
+    const source = createVideoFrameSource(
+      fakeStream(fakeTrack("monitor")),
+      { createVideo: () => video, createCanvas: environment.createCanvas, createBitmap },
+      "bitmap",
+    );
+
+    const image = await source.grabJpeg();
+
+    expect(image).toEqual({ data: "", mimeType: "image/jpeg", width: 1536, height: 960, bitmap });
+    expect(environment.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 1536, 960);
+    expect(createBitmap).toHaveBeenCalledOnce();
+    expect(environment.convertToBlob).not.toHaveBeenCalled();
+  });
+});

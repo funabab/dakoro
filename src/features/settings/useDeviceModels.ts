@@ -3,6 +3,8 @@ import { createPromptApiAdapter } from "~/lib/device/prompt-api";
 import { speechCheck } from "~/lib/device/speech";
 import { isVoiceModelReady } from "~/lib/device/voice";
 import { setVoiceInputOff } from "~/lib/device/voice-input";
+import { type ReaderRoute, readerRoute } from "~/lib/models/route";
+import { isTextReaderReady } from "~/lib/ocr/download";
 import type { OnboardingDeviceActions } from "../onboarding/steps";
 import type { ModelState } from "./types";
 
@@ -30,11 +32,27 @@ const realProbes: ModelProbes = {
   },
 };
 
-const MODELS: readonly Pick<ModelState, "id" | "name" | "use">[] = [
-  { id: "nano", name: "Gemini Nano", use: "Buddy's thinking" },
+const SHARED_MODELS: readonly Pick<ModelState, "id" | "name" | "use">[] = [
   { id: "voice", name: "Phonon", use: "Buddy's voice" },
   { id: "speech", name: "Chrome's speech pack", use: "Your voice" },
 ];
+
+/**
+ * The first row is the reader this device uses (PRD 8.2): Gemini Nano, or on
+ * a device without it the on-device text reader, whose words then go to the
+ * cloud. The row keeps the `nano` slot so the rest of Settings is unchanged.
+ */
+const MODELS: Record<ReaderRoute, readonly Pick<ModelState, "id" | "name" | "use">[]> = {
+  device: [{ id: "nano", name: "Gemini Nano", use: "Buddy's thinking" }, ...SHARED_MODELS],
+  cloud: [{ id: "nano", name: "Text reader", use: "Reads your screen" }, ...SHARED_MODELS],
+};
+
+const cloudProbes: ModelProbes = {
+  ...realProbes,
+  async nano() {
+    return isTextReaderReady() ? "ready" : "missing";
+  },
+};
 
 type Statuses = Record<ModelId, Pick<ModelState, "status" | "fraction">>;
 
@@ -60,7 +78,8 @@ export function useDeviceModels({
   voiceInput,
   onVoiceInput,
   onChanged,
-  probes = realProbes,
+  reader = readerRoute(),
+  probes = reader === "cloud" ? cloudProbes : realProbes,
 }: {
   actions: OnboardingDeviceActions;
   /** The account's voice input choice (PRD 9.15). */
@@ -68,6 +87,8 @@ export function useDeviceModels({
   onVoiceInput: (choice: "on" | "off") => void;
   /** A model arrived: the gate's own checks should be read again. */
   onChanged?: () => void;
+  /** Which reader this device uses; the app's own unless a test says. */
+  reader?: ReaderRoute;
   probes?: ModelProbes;
 }) {
   const [statuses, setStatuses] = useState<Statuses>(CHECKING);
@@ -112,7 +133,9 @@ export function useDeviceModels({
       };
       const run =
         id === "nano"
-          ? actions.downloadNano(onProgress, controller.signal)
+          ? reader === "cloud"
+            ? actions.downloadTextReader(onProgress, controller.signal)
+            : actions.downloadNano(onProgress, controller.signal)
           : id === "voice"
             ? actions.downloadVoiceModel(onProgress, controller.signal)
             : actions.installSpeechPack().then((installed) => {
@@ -136,10 +159,10 @@ export function useDeviceModels({
         },
       );
     },
-    [actions, onChanged, onVoiceInput, set, statuses.speech.status],
+    [actions, onChanged, onVoiceInput, reader, set, statuses.speech.status],
   );
 
-  const models: ModelState[] = MODELS.map((model) => {
+  const models: ModelState[] = MODELS[reader].map((model) => {
     const state = statuses[model.id];
     // The pack is here, but the user turned voice input off (a Skip).
     const off = model.id === "speech" && state.status === "ready" && voiceInput === "off";

@@ -9,6 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { acknowledgeCloudNotice, isCloudNoticeAcknowledged } from "~/lib/device/cloud-notice";
+import { setReaderRoute } from "~/lib/models/route";
 import type { ZoneChange } from "~/lib/progress/dates";
 import { zoneAt } from "~/lib/progress/dates";
 import { appClock } from "../../lib/clock";
@@ -130,6 +132,11 @@ export interface AppGateValue {
   completeStep(step: OnboardingStepId): void;
   /** Writes Buddy's profile to `users/{uid}` and completes the step. */
   saveBuddy(profile: BuddyProfile): Promise<void>;
+  /**
+   * Records that this account has read the cloud reader's notice in this
+   * browser, and completes the step (PRD 9.1, a device without Gemini Nano).
+   */
+  acknowledgeCloudNotice(): void;
   /** Reads the device checks again without the splash (a model was downloaded). */
   recheck(): void;
   /** Whether this app open has reminded a guest to sign in (PRD 9.2). */
@@ -223,6 +230,9 @@ export function AppGateProvider({
     ])
       .then(([promptApi, deviceMissing, account]) => {
         if (cancelled) return;
+        // Which reader this browser uses is decided here, before any screen
+        // that could use a model opens (PRD 8.2, TECH-STACK 7.4).
+        setReaderRoute(promptApi.kind === "cloud" ? "cloud" : "device");
         setChecking(false);
         setState({
           status: "ready",
@@ -261,6 +271,11 @@ export function AppGateProvider({
     },
     [uid],
   );
+
+  const acknowledgeNotice = useCallback(() => {
+    if (uid) acknowledgeCloudNotice(uid);
+    completeStep("cloud-notice");
+  }, [uid, completeStep]);
 
   const retryChecks = useCallback(() => {
     setChecking(true);
@@ -393,7 +408,11 @@ export function AppGateProvider({
   // step stays away on every device until voice input is turned on again.
   const missing = ready
     ? ready.missing.filter(
-        (step) => !sessionSteps.has(step) && !(step === "speech" && settings.voiceInput === "off"),
+        (step) =>
+          !sessionSteps.has(step) &&
+          !(step === "speech" && settings.voiceInput === "off") &&
+          // The notice is acknowledged once per account in this browser.
+          !(step === "cloud-notice" && isCloudNoticeAcknowledged(uid)),
       )
     : [];
   const storedZone = ready?.timeZone ?? detectTimeZone();
@@ -428,6 +447,7 @@ export function AppGateProvider({
         device: checks,
         completeStep,
         saveBuddy,
+        acknowledgeCloudNotice: acknowledgeNotice,
         retryChecks,
       }}
     >

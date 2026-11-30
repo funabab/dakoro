@@ -9,10 +9,11 @@ export function PrivacyPage() {
 
       <h2>What stays on your device</h2>
       <p>
-        Screenshots of your screen and your answer to “What got in the way?” never leave your
-        computer. The screenshots are read on your device by the AI built into Chrome, and Buddy
-        talks with you using that same on-device AI. Your plan and the text log of what Buddy saw
-        are held in memory only for the length of your session and are never stored.
+        Screenshots of your screen never leave your computer, on any device. Where Chrome&apos;s
+        built-in AI can run, it reads them there, and Buddy talks with you using that same on-device
+        AI: your plan and your answer to “What got in the way?” stay on your computer too. Your plan
+        and the text log of what Buddy saw are held in memory only for the length of your session
+        and are never stored.
       </p>
 
       <h2>What goes to Google&apos;s Gemini</h2>
@@ -22,6 +23,32 @@ export function PrivacyPage() {
         finished. No screenshot is ever sent, and none of it is stored anywhere. If you open the
         film on this page, the YouTube player loads only after you press play — nothing goes to
         YouTube before that click.
+      </p>
+
+      <h2>If your computer can&apos;t run Chrome&apos;s built-in AI</h2>
+      <p>
+        Dakoro still works, in a different way, and tells you so before your first session. A small
+        text reader on your computer reads the words on your screen. Dakoro takes out the private
+        details it can recognise, and sends the rest, as text, to Google&apos;s Gemini during the
+        session to check you&apos;re on task. Your goal and the short labels made from it are sent
+        with it. No picture of your screen is sent, and nothing sent is stored.
+      </p>
+      <p>
+        Taken out before sending: email addresses, phone numbers, card, bank and ID numbers,
+        passwords, one-time codes, keys and tokens, street addresses, licence plates, dates of
+        birth, IP addresses, the private parts of links, amounts beside a balance or salary label,
+        and the personal names it recognises: those after a title, a greeting or a label such as
+        “From:”, and those in a built-in list of common names.
+      </p>
+      <p>
+        Not taken out, because nothing marks them as private: what you are reading or writing, names
+        it doesn&apos;t recognise (the built-in list knows fewer names from some parts of the world
+        than others), amounts with no label, and anything a pattern can&apos;t recognise. If that is
+        on your screen during a session, it is sent as it appears.
+      </p>
+      <p>
+        On these computers Buddy doesn&apos;t chat: it doesn&apos;t ask for your plan or what got in
+        the way, so nothing you say or type to Buddy is sent anywhere.
       </p>
 
       <h2>What Dakoro stores in Firebase</h2>
@@ -45,7 +72,8 @@ export function PrivacyPage() {
 
       <h2>Downloads</h2>
       <p>
-        Chrome&apos;s on-device AI (a few gigabytes, downloaded once) and Buddy&apos;s voice model
+        Chrome&apos;s on-device AI (a few gigabytes, downloaded once), or the text reader (about 15
+        MB, from Dakoro&apos;s own site) where that AI can&apos;t run, and Buddy&apos;s voice model
         (about 66 MB, from Hugging Face) live in your browser. They belong to the browser, so
         deleting your Dakoro data leaves them in place.
       </p>
@@ -59,7 +87,7 @@ export function PrivacyPage() {
       <h2>Contact</h2>
       <p>Questions about privacy: hello@devfunsho.me.</p>
 
-      <p className="text-small text-[var(--muted)]">Last updated 28 November 2026.</p>
+      <p className="text-small text-[var(--muted)]">Last updated 30 November 2026.</p>
     </LandingPageShell>
   );
 }

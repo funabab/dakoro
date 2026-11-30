@@ -45,8 +45,8 @@ export function GetLinkPanel() {
           <strong className="font-display text-h3 block leading-tight">
             Dakoro runs in Chrome on a computer.
           </strong>
-          It uses the AI built into desktop Chrome, so your screen never leaves your machine. Open
-          this page there to start.
+          It reads your screen on your own machine, and no screenshot ever leaves it. Open this page
+          there to start.
         </p>
       </div>
       <Button

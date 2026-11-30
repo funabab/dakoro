@@ -7,6 +7,13 @@
 /** The long side of the image Nano reads. Small enough for its input budget. */
 export const READ_FRAME_MAX_SIDE = 1024;
 
+/**
+ * The long side of the frame whose text is read on a device without Gemini
+ * Nano. The text reader is not bound by Nano's input budget, and body text
+ * that comes out misspelt at 1024 px is nearly clean at this size.
+ */
+export const TEXT_FRAME_MAX_SIDE = 1536;
+
 /** The long side of the frame compared every change-check interval. */
 export const CHANGE_FRAME_MAX_SIDE = 160;
 

@@ -1,24 +1,47 @@
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
+import { readerRoute, subscribeReaderRoute } from "~/lib/models/route";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import { Eri, type EriPose } from "../../shared/Eri";
 import type { OnboardingStepId } from "./steps";
 
-/** The onboarding steps shown in the step frame, in order. */
-export const ONBOARDING_FRAME_STEPS = [
-  { id: "nano-download", label: "Gemini Nano" },
+interface FrameStep {
+  readonly id: "nano-download" | "reader-download" | "voice-download" | "speech" | "buddy-setup";
+  readonly label: string;
+  readonly optional?: true;
+}
+
+const SHARED_FRAME_STEPS: readonly FrameStep[] = [
   { id: "voice-download", label: "Voice" },
   { id: "speech", label: "Speech" },
   { id: "buddy-setup", label: "Buddy", optional: true },
-] as const;
+];
 
-export type FrameStepId = (typeof ONBOARDING_FRAME_STEPS)[number]["id"];
+/** The onboarding steps shown in the step frame, in order, with Gemini Nano. */
+export const ONBOARDING_FRAME_STEPS: readonly FrameStep[] = [
+  { id: "nano-download", label: "Gemini Nano" },
+  ...SHARED_FRAME_STEPS,
+];
+
+/**
+ * The same four on a device without Gemini Nano: its first download is the
+ * text reader instead (PRD 9.1). The notice before it is not a numbered step.
+ */
+export const CLOUD_FRAME_STEPS: readonly FrameStep[] = [
+  { id: "reader-download", label: "Text reader" },
+  ...SHARED_FRAME_STEPS,
+];
+
+export type FrameStepId = FrameStep["id"];
 
 /** The tracker's finished ticks: every setup step the gate no longer reports as missing. */
 export function frameDoneSteps(missing: readonly OnboardingStepId[]): FrameStepId[] {
-  return ONBOARDING_FRAME_STEPS.filter((step) => !missing.includes(step.id)).map((step) => step.id);
+  const ids = new Set<FrameStepId>(
+    [...ONBOARDING_FRAME_STEPS, ...CLOUD_FRAME_STEPS].map((step) => step.id),
+  );
+  return [...ids].filter((id) => !missing.includes(id));
 }
 
 /**
@@ -56,16 +79,23 @@ export function OnboardingFrame({
 }
 
 function StepTracker({ current, done }: { current: FrameStepId; done: readonly FrameStepId[] }) {
-  const index = ONBOARDING_FRAME_STEPS.findIndex((step) => step.id === current);
-  const step = ONBOARDING_FRAME_STEPS[index];
+  // Which first step this device has is the gate's decision (PRD 8.2); the
+  // step being shown always wins, so a screen rendered on its own is right.
+  const route = useSyncExternalStore(subscribeReaderRoute, readerRoute, () => "device" as const);
+  const steps =
+    current === "reader-download" || (route === "cloud" && current !== "nano-download")
+      ? CLOUD_FRAME_STEPS
+      : ONBOARDING_FRAME_STEPS;
+  const index = steps.findIndex((step) => step.id === current);
+  const step = steps[index];
   return (
     <nav aria-label="Setup progress" className="app-steps">
       <p className="app-steps__count">
-        Step {index + 1} of {ONBOARDING_FRAME_STEPS.length}
+        Step {index + 1} of {steps.length}
         <span className="app-steps__current-name"> · {step?.label}</span>
       </p>
       <ol className="app-steps__list">
-        {ONBOARDING_FRAME_STEPS.map((item, i) => {
+        {steps.map((item, i) => {
           const isDone = done.includes(item.id);
           const isCurrent = item.id === current;
           return (
@@ -81,9 +111,7 @@ function StepTracker({ current, done }: { current: FrameStepId; done: readonly F
               </span>
               <span className="app-steps__label">
                 {item.label}
-                {"optional" in item ? (
-                  <span className="app-steps__optional"> (optional)</span>
-                ) : null}
+                {item.optional ? <span className="app-steps__optional"> (optional)</span> : null}
                 {isDone ? <span className="sr-only"> (done)</span> : null}
               </span>
             </li>

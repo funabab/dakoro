@@ -8,6 +8,7 @@ import {
   Note01Icon,
   Notification03Icon,
   SecurityCheckIcon,
+  TextIcon,
   Tick02Icon,
   UserCircleIcon,
   VolumeHighIcon,
@@ -20,7 +21,7 @@ import { GoogleG } from "../auth/GoogleG";
 import { Segmented, SettingGroup, SettingRow, Toggle } from "./parts";
 import type { SectionProps } from "./sections-you";
 import { UNLOAD_AFTER_MINUTES_MAX } from "./settings";
-import { SETTINGS_TIPS } from "./tips";
+import { READER_TIPS, SETTINGS_TIPS } from "./tips";
 import type { Account, ModelState, NotificationStatus } from "./types";
 
 const NOTIFY: Record<
@@ -278,13 +279,50 @@ function ModelSlot({
   );
 }
 
-/** What leaves the device (PRD 9.15), as four facts: what, and where it goes. */
-const LEAVES: readonly {
+interface Leaves {
   icon: IconSvgElement;
   what: string;
   where: string;
   tone: "stays" | "sent" | "saved";
-}[] = [
+}
+
+/**
+ * The same facts on a device without Gemini Nano (PRD 8.2): the words on the
+ * screen do leave, redacted, and nothing is said to Buddy to begin with.
+ */
+const LEAVES_CLOUD: readonly Leaves[] = [
+  { icon: Image01Icon, what: "Screenshots", where: "Stay on this device", tone: "stays" },
+  {
+    icon: TextIcon,
+    what: "The words on your screen",
+    where: "Sent to Gemini with private details removed, never stored",
+    tone: "sent",
+  },
+  {
+    icon: CloudUploadIcon,
+    what: "The text activity log",
+    where: "Sent to the judge, never stored",
+    tone: "sent",
+  },
+  {
+    icon: SecurityCheckIcon,
+    what: "Goal, verdict and summary",
+    where: "Saved to your account",
+    tone: "saved",
+  },
+];
+
+/** How this device reads the screen, in one line each (PRD 9.15). */
+const READERS: Record<"device" | "cloud", { name: string; hint: string }> = {
+  device: { name: "Gemini Nano", hint: "Your screen is read on this device" },
+  cloud: {
+    name: "Text reader and Gemini",
+    hint: "The words are read here, then checked in the cloud",
+  },
+};
+
+/** What leaves the device (PRD 9.15), as four facts: what, and where it goes. */
+const LEAVES: readonly Leaves[] = [
   { icon: Image01Icon, what: "Screenshots", where: "Stay on this device", tone: "stays" },
   {
     icon: CloudUploadIcon,
@@ -317,11 +355,14 @@ export function AccountSection({
   deleting: busy = false,
   signingIn = false,
   offline = false,
+  reader = "device",
   onSignIn,
   onSignOut,
   onDelete,
 }: {
   account: Account;
+  /** Which reader this device uses: Gemini Nano, or the text reader and the cloud. */
+  reader?: "device" | "cloud";
   deleteError?: string;
   /** The deletion is running. */
   deleting?: boolean;
@@ -351,10 +392,17 @@ export function AccountSection({
           </Button>
         </SettingRow>
       )}
+      <SettingRow
+        hint={READERS[reader].hint}
+        label="How Buddy reads your screen"
+        tip={READER_TIPS[reader]}
+      >
+        <span className="set-value">{READERS[reader].name}</span>
+      </SettingRow>
       <div className="set-row set-leaves">
         <span className="set-row__label">What leaves your device</span>
         <ul>
-          {LEAVES.map((item) => (
+          {(reader === "cloud" ? LEAVES_CLOUD : LEAVES).map((item) => (
             <li data-tone={item.tone} key={item.what}>
               <HugeiconsIcon aria-hidden="true" icon={item.icon} size={20} strokeWidth={1.8} />
               <span>{item.what}</span>

@@ -47,6 +47,18 @@ export interface BrowserStubOptions {
   buddyReply: string;
   /** The key names Nano prepares from a goal. */
   keyNames: string[];
+  /**
+   * Whether the browser reports itself as desktop Chrome. A browser without
+   * Gemini Nano only gets the cloud reader when it is; anything else keeps
+   * the block screen (PRD 9.1). The test browser is desktop Chrome, so
+   * `false` reports another Chromium browser's brand instead.
+   */
+  desktopChrome: boolean;
+  /**
+   * What Nano answers when it stands in for the cloud judge (PRD 9.7), or
+   * null to answer with Buddy's words, which is not a verdict.
+   */
+  nanoJudge: { verdict: "done" | "not-done" | "unclear"; summary: string } | null;
 }
 
 export const DEFAULT_BROWSER: BrowserStubOptions = {
@@ -63,6 +75,8 @@ export const DEFAULT_BROWSER: BrowserStubOptions = {
   reading: "on-task",
   buddyReply: "Sounds like a plan. I'm right here.",
   keyNames: ["electricity bill", "billing page"],
+  desktopChrome: true,
+  nanoJudge: null,
 };
 
 /** What a spec can read and change while the page runs. */
@@ -83,6 +97,8 @@ export interface DakoroTestBrowser {
   /** Chrome's "Stop sharing" bar. */
   stopSharing(): void;
   shares(): number;
+  /** Whether any shared screen is still being captured. */
+  sharing(): boolean;
   /** Notifications the page has shown, oldest first. */
   notifications(): { title: string; body: string; tag: string; silent: boolean }[];
   /** Clicks the newest notification. */
@@ -162,6 +178,21 @@ export function installBrowserStubs(options: BrowserStubOptions): void {
     },
   };
 
+  // ------------------------------------------------------------ Browser brand
+  if (!options.desktopChrome) {
+    Object.defineProperty(navigator, "userAgentData", {
+      configurable: true,
+      value: {
+        brands: [
+          { brand: "Chromium", version: "158" },
+          { brand: "Microsoft Edge", version: "158" },
+        ],
+        mobile: false,
+        platform: "Windows",
+      },
+    });
+  }
+
   // ---------------------------------------------------------------- Workers
   if (!options.workers) {
     // The session's timers and the screen ticker fall back to page timers
@@ -209,6 +240,9 @@ export function installBrowserStubs(options: BrowserStubOptions): void {
         (promptOptions as { responseConstraint?: unknown } | undefined)?.responseConstraint ?? "",
       );
       if (constraint.includes("keyNames")) return JSON.stringify({ keyNames: options.keyNames });
+      if (constraint.includes("not-done")) {
+        return options.nanoJudge ? JSON.stringify(options.nanoJudge) : state.buddyReply;
+      }
       if (constraint.includes("on-task")) {
         state.frames += 1;
         return JSON.stringify({ verdict: state.reading });
@@ -463,6 +497,7 @@ export function installBrowserStubs(options: BrowserStubOptions): void {
       state.tracks.length = 0;
     },
     shares: () => state.shares,
+    sharing: () => state.tracks.some((track) => track.readyState === "live"),
     notifications: () =>
       state.notifications.map(({ title, body, tag, silent }) => ({ title, body, tag, silent })),
     clickNotification() {

@@ -36,6 +36,16 @@ export const SETTINGS_TIPS = {
   },
 } as const satisfies Record<string, InfoTipContent>;
 
+/** How this device reads the screen (PRD 8.2), for the row that names it. */
+export const READER_TIPS = {
+  device: {
+    text: "Chrome's built-in AI, Gemini Nano, reads your screen on this computer. Screenshots never leave it; only a short text log goes to check the session at the end.",
+  },
+  cloud: {
+    text: "This browser can't run Chrome's built-in AI. A text reader reads the words on your screen here, private details are taken out, and the rest goes to Google's Gemini as text. No picture is ever sent.",
+  },
+} as const satisfies Record<"device" | "cloud", InfoTipContent>;
+
 /** The time zone's tip names the developers' change interval (PRD 9.15). */
 export function timeZoneTip(intervalDays: number): InfoTipContent {
   const every = intervalDays === 1 ? "once a day" : `once every ${intervalDays} days`;

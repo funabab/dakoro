@@ -104,7 +104,11 @@ The open-source software Dakoro runs on.
 | [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | Luca Bosin |  | [MIT](https://opensource.org/license/mit) |
 | [XState](https://stately.ai/docs/xstate) | Stately | The session's steps | [MIT](https://opensource.org/license/mit) |
 | [Zod](https://zod.dev) | Colin McDonnell |  | [MIT](https://opensource.org/license/mit) |
-| [Firebase JavaScript SDK](https://firebase.google.com) | Google | Sign-in, storage and the cloud judge | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| [PaddleOCR.js and the PP-OCRv6 tiny models](https://github.com/PaddlePaddle/PaddleOCR/tree/main/paddleocr-js) | PaddlePaddle Authors | Reads the words on your screen, on your computer, where Chrome's AI can't run | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| [compromise](https://github.com/spencermountain/compromise) | Spencer Kelly and contributors | Finds names on your computer, so they can be taken out before any text is sent | [MIT](https://opensource.org/license/mit) |
+| [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) | Microsoft | Runs the text reader | [MIT](https://opensource.org/license/mit) |
+| [OpenCV.js](https://github.com/TechStark/opencv-js) | OpenCV team, packaged by TechStark | Prepares each frame for the text reader; it comes inside PaddleOCR.js | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| [Firebase JavaScript SDK](https://firebase.google.com) | Google | Sign-in, storage and the cloud model | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [date-fns and @date-fns/tz](https://date-fns.org) | Sasha Koss and contributors |  | [MIT](https://opensource.org/license/mit) |
 | [rrule](https://github.com/jkbrzt/rrule) | Jakub Roztocil, Lars Schöning and contributors | Routine schedules | [BSD 3-Clause](https://opensource.org/license/bsd-3-clause) |
 | [ics](https://github.com/adamgibbons/ics) | Adam Gibbons | Calendar files | [ISC](https://opensource.org/license/isc-license-txt) |

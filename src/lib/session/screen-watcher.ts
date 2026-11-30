@@ -4,6 +4,7 @@ import type {
   SessionDeps,
   SessionScreenEvent,
 } from "~/features/session/machine/types";
+import { isQuotaError } from "~/lib/cloud-ai/types";
 import type { FrameReader } from "./frame-reader";
 import { modelLostReason } from "./nano";
 import type { CapturedFrame, ScreenCapture } from "./screen";
@@ -11,6 +12,8 @@ import type { CapturedFrame, ScreenCapture } from "./screen";
 export interface ScreenWatcherOptions {
   capture: ScreenCapture;
   readFrame: FrameReader["read"];
+  /** Called when a reading is refused for the cloud's limit, before the event. */
+  onCloudLimit?: () => void;
 }
 
 export type ScreenWatcher = Pick<
@@ -49,16 +52,30 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
   function startRead(frame: CapturedFrame): void {
     const run = (async () => {
       try {
-        if (setup === null) return;
+        if (setup === null) {
+          frame.bitmap?.close();
+          return;
+        }
         const reading = await readFrame({
           goal: setup.goal,
           keyNames: setup.keyNames,
           image: { mimeType: frame.mimeType, data: frame.data },
+          ...(frame.bitmap ? { bitmap: frame.bitmap } : {}),
         });
         deliverFrame(reading.verdict, frame.changed, reading.note);
       } catch (error) {
         const reason = modelLostReason(error);
-        if (reason !== null) {
+        if (isQuotaError(error)) {
+          // The cloud model's limit (a device without Gemini Nano): there is
+          // nothing to reload. Stop reading and tell the machine, which ends
+          // the session as Interrupted (PRD 9.6).
+          if (!modelLost) {
+            modelLost = true;
+            capture.pause();
+            options.onCloudLimit?.();
+            send?.({ type: "CLOUD_LIMIT" });
+          }
+        } else if (reason !== null) {
           if (!modelLost) {
             modelLost = true;
             capture.pause();
@@ -83,8 +100,13 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
   }
 
   function accept(frame: CapturedFrame): void {
-    if (send === null || settling || modelLost) return;
+    if (send === null || settling || modelLost) {
+      frame.bitmap?.close();
+      return;
+    }
     if (inFlight !== null) {
+      // A replaced frame was never read: free its bitmap.
+      waiting?.bitmap?.close();
       waiting = frame;
       return;
     }

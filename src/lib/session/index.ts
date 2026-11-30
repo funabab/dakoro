@@ -11,7 +11,12 @@ export {
   sessionStartData,
 } from "./firestore-sessions";
 export { createFrameReader, type FrameReader, type FrameReading } from "./frame-reader";
-export { createFirebaseJudgeModel, createJudge, type JudgeAdapter } from "./judge";
+export {
+  createCloudJudgeModel,
+  createJudge,
+  createNanoJudgeModel,
+  type JudgeAdapter,
+} from "./judge";
 export {
   cleanKeyNames,
   createKeyNamesAdapter,

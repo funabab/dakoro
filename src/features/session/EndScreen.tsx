@@ -71,6 +71,8 @@ export interface EndScreenProps {
   onGuestLater(): void;
   onBack(): void;
   onRetrySave(): void;
+  /** The cloud model's limit stopped the watching (PRD 9.6): the end line says so. */
+  cloudLimited?: boolean;
 }
 
 /**
@@ -107,6 +109,7 @@ export function EndScreen({
   onGuestLater,
   onBack,
   onRetrySave,
+  cloudLimited = false,
 }: EndScreenProps) {
   // The guest reminder signs in through the same upgrade seam as the
   // sidebar card, so the anonymous user is linked and never replaced.
@@ -180,7 +183,7 @@ export function EndScreen({
         ? { id: "caption", who: "buddy" as const, text: caption }
         : phase === "congratulating" || waiting
           ? null
-          : outcomeTurn(context, online, saving);
+          : outcomeTurn(context, online, saving, cloudLimited);
   const turns: Turn[] = turn ? [turn] : [];
   const completed = context.outcome === "completed";
   // The celebrating face waits until the words are done, as it did while
@@ -248,8 +251,13 @@ export function EndScreen({
 }
 
 /** The end message, with the save state when it did not go through. */
-function outcomeTurn(context: SessionContext, online: boolean, saving: boolean): Turn | null {
-  const line = outcomeLine(context);
+function outcomeTurn(
+  context: SessionContext,
+  online: boolean,
+  saving: boolean,
+  cloudLimited: boolean,
+): Turn | null {
+  const line = outcomeLine(context, cloudLimited);
   if (!line) return null;
   const save =
     context.saveError === null ? "" : ` ${online ? SAVE_FAILED_LINE : SAVED_OFFLINE_LINE}`;

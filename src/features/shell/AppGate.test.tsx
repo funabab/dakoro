@@ -140,6 +140,7 @@ function checks(overrides: Partial<OnboardingChecks> = {}): OnboardingChecks {
     promptApi: async () => ({ kind: "ok", downloading: false }),
     missingSteps: async () => [],
     downloadNano: async () => undefined,
+    downloadTextReader: async () => undefined,
     downloadVoiceModel: async () => undefined,
     installSpeechPack: async () => true,
     ...overrides,

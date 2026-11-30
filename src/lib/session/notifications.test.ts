@@ -150,3 +150,13 @@ describe("session notifications", () => {
     );
   });
 });
+
+describe("a nudge with its own words", () => {
+  it("uses them as the title, for a device where Buddy does not ask", () => {
+    const line = "I noticed you've drifted. Come back to it when you're ready, or end here.";
+    expect(notificationCopy({ kind: "nudge", nudge: "off-task", line }).title).toBe(line);
+    expect(notificationCopy({ kind: "nudge", nudge: "off-task" }).title).toBe(
+      "Looks like you've drifted. Still on it?",
+    );
+  });
+});

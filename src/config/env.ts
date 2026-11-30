@@ -53,6 +53,11 @@ export const envSchema = z.object({
   VITE_CHANGE_CHECK_INTERVAL_MS: positiveInt(1000),
   VITE_CHANGE_THRESHOLD_PERCENT: z.coerce.number().positive().max(100).default(2),
 
+  // The cloud reader, on a device without Gemini Nano (TECH-STACK 7.4). The
+  // project's quota is small, so cloud reads are spaced and capped.
+  VITE_CLOUD_READ_MIN_SECONDS: positiveInt(6),
+  VITE_CLOUD_READS_PER_SESSION: positiveInt(120),
+
   // Session length and end-of-session timing.
   VITE_MAX_SESSION_MINUTES: positiveInt(180),
   VITE_SESSION_CAP_MINUTES: positiveInt(240),

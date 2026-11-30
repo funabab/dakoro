@@ -1,6 +1,9 @@
+import { cloudAi } from "~/lib/cloud-ai";
 import { isVoiceModelReady } from "~/lib/device/voice";
 import { VOICE_LOAD_OPTIONS } from "~/lib/device/voice-options";
 import { type CatalogVoice, catalogVoiceUrl, VOICE_CATALOG } from "~/lib/models/voice-catalog";
+import { createOcrEngine, type OcrEngine } from "~/lib/ocr/engine";
+import { createCloudKeyNames } from "~/lib/session/cloud-text";
 import { createNanoClient, type NanoClient } from "~/lib/session/nano";
 import type { VoiceModelLike } from "~/lib/session/voice";
 
@@ -18,6 +21,26 @@ let nano: NanoClient | null = null;
 export function appNano(): NanoClient {
   nano ??= createNanoClient();
   return nano;
+}
+
+/**
+ * The app's one on-device text reader, for a device without Gemini Nano
+ * (TECH-STACK 7.4). Its worker holds the models, so the model loader and the
+ * session share this instance. Nothing is fetched until `load()`.
+ */
+let ocr: OcrEngine | null = null;
+
+export function appOcr(): OcrEngine {
+  ocr ??= createOcrEngine();
+  return ocr;
+}
+
+/** The key names for a device without Gemini Nano: one cache for the page. */
+let cloudKeyNames: ReturnType<typeof createCloudKeyNames> | null = null;
+
+export function appCloudKeyNames(): ReturnType<typeof createCloudKeyNames> {
+  cloudKeyNames ??= createCloudKeyNames(cloudAi);
+  return cloudKeyNames;
 }
 
 export interface SharedVoiceModel {

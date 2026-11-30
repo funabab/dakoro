@@ -37,6 +37,8 @@ export interface ModelLoaderDeps {
   loadVoice: () => Promise<unknown>;
   /** Frees the voice model's worker and memory. */
   unloadVoice: () => void;
+  /** Frees the screen reader when the app owns its memory (the text reader). */
+  unloadReader?: () => void;
   setTimer?: (callback: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
   /**
@@ -105,6 +107,7 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
     cancelUnload();
     generation += 1;
     deps.unloadVoice();
+    deps.unloadReader?.();
     setStatus("idle");
   }
 

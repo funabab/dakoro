@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { env } from "~/config/runtime";
+import { readerRoute } from "~/lib/models/route";
 import { appClock } from "../../lib/clock";
 import { useOnline } from "../../shared/hooks/useOnline";
 import {
@@ -266,6 +267,7 @@ export function SettingsScreen({
           deleteError={deleteError}
           deleting={deleting}
           offline={!online}
+          reader={readerRoute()}
           onDelete={() => void removeAccount()}
           onSignIn={signIn.start}
           onSignOut={signOut}

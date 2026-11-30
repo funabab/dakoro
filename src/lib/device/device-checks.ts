@@ -1,4 +1,10 @@
-import type { OnboardingChecks, OnboardingStepId } from "~/features/onboarding/steps";
+import type {
+  OnboardingChecks,
+  OnboardingStepId,
+  PromptApiStatus,
+} from "~/features/onboarding/steps";
+import { createTextReaderAdapter, type TextReaderAdapter } from "~/lib/ocr/download";
+import { isDesktopChrome } from "./desktop-chrome";
 import { createPromptApiAdapter, type PromptApiAdapter, type PromptApiCheck } from "./prompt-api";
 import { createSpeechAdapter, type SpeechAdapter } from "./speech";
 import { createVoiceModelAdapter, type VoiceModelAdapter } from "./voice";
@@ -8,6 +14,30 @@ export interface DeviceCheckAdapters {
   promptApi?: PromptApiAdapter;
   voiceModel?: VoiceModelAdapter;
   speech?: SpeechAdapter;
+  textReader?: TextReaderAdapter;
+  /**
+   * Whether this browser can use the cloud reader when it has no Gemini
+   * Nano. Defaults to "is this desktop Chrome": the rest of the app (whole-
+   * screen sharing, Buddy's window) needs it either way.
+   */
+  cloudReader?: () => boolean;
+}
+
+interface NavigatorWithUserAgentData extends Navigator {
+  readonly userAgentData?: {
+    readonly brands?: readonly { readonly brand: string }[];
+    readonly mobile?: boolean;
+  };
+}
+
+function isThisDesktopChrome(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const { userAgentData, userAgent } = navigator as NavigatorWithUserAgentData;
+  return isDesktopChrome({
+    brands: userAgentData?.brands,
+    mobile: userAgentData?.mobile,
+    userAgent,
+  });
 }
 
 /**
@@ -17,24 +47,38 @@ export interface DeviceCheckAdapters {
  * optional step appears is the caller's decision.
  *
  * `missingSteps()` runs on every app open. It returns only the steps whose
- * device state has gone missing, in onboarding order. When the Prompt API is
- * missing or the device cannot run Nano, that is the one blocking step and the
- * rest are not worth checking.
+ * device state has gone missing, in onboarding order.
+ *
+ * A browser without Gemini Nano (no Prompt API, or Chrome says the model
+ * can't run) is not blocked when it is desktop Chrome: it reads the screen's
+ * text on the device and sends the redacted text to the cloud (PRD 8.2). Its
+ * steps are the notice and the text reader's download instead of Nano's.
+ * Any other browser without Nano keeps the one blocking step, and the rest
+ * are not worth checking.
  */
 export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): OnboardingChecks {
   const promptApi = adapters.promptApi ?? createPromptApiAdapter();
   const voiceModel = adapters.voiceModel ?? createVoiceModelAdapter();
   const speech = adapters.speech ?? createSpeechAdapter();
+  const textReader = adapters.textReader ?? createTextReaderAdapter();
+  const cloudReader = adapters.cloudReader ?? isThisDesktopChrome;
+
+  /** Nano's own answer, or `cloud` where the fallback can stand in for it. */
+  function withFallback(status: PromptApiStatus): PromptApiStatus {
+    if (status.kind === "ok" || !cloudReader()) return status;
+    return { kind: "cloud" };
+  }
 
   return {
     async promptApi() {
-      return (await promptApi.check()).status;
+      return withFallback((await promptApi.check()).status);
     },
 
     // The screens call these straight from a click, so Chrome's transient
     // activation is still live when a download or install starts (TECH-STACK
     // 7.2). Each adapter owns the error messages the screens show.
     downloadNano: (onProgress, signal) => promptApi.download(onProgress, signal),
+    downloadTextReader: (onProgress, signal) => textReader.download(onProgress, signal),
     downloadVoiceModel: (onProgress, signal) => voiceModel.download(onProgress, signal),
     installSpeechPack: () => speech.install(),
 
@@ -47,10 +91,24 @@ export function createDeviceChecks(adapters: DeviceCheckAdapters = {}): Onboardi
         // show the blocking step instead of letting onboarding crash.
         return ["prompt-api"];
       }
-      if (check.status.kind !== "ok") return ["prompt-api"];
+      const status = withFallback(check.status);
+      if (status.kind !== "ok" && status.kind !== "cloud") return ["prompt-api"];
 
       const steps: OnboardingStepId[] = [];
-      if (check.needsDownload) steps.push("nano-download");
+      if (status.kind === "cloud") {
+        // The notice belongs to the person, not the browser: the gate takes
+        // it out for an account that has acknowledged it here.
+        steps.push("cloud-notice");
+        let readerReady = false;
+        try {
+          readerReady = await textReader.isReady();
+        } catch {
+          readerReady = false;
+        }
+        if (!readerReady) steps.push("reader-download");
+      } else if (check.needsDownload) {
+        steps.push("nano-download");
+      }
 
       let voiceReady = false;
       try {

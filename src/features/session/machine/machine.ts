@@ -9,7 +9,16 @@ import {
   minutesToMs,
   modeNudges,
 } from "./config";
-import { COULD_NOT_CONFIRM_LINE, FALLBACK_REPLIES, NUDGE_LINES, QUESTION_LINES } from "./messages";
+import {
+  ALL_QUIET_NUDGE_LINES,
+  CLOUD_LIMIT_LINE,
+  COULD_NOT_CONFIRM_LINE,
+  FALLBACK_REPLIES,
+  NUDGE_LINES,
+  nudgeLine,
+  nudgeTurn,
+  QUESTION_LINES,
+} from "./messages";
 import { toSessionRecord, toSessionStartRecord } from "./record";
 import { judgeResultSchema } from "./schemas";
 import type {
@@ -187,12 +196,24 @@ function initialContext(input: SessionInput): SessionContext {
  * user's settings arrive as the actor's input.
  */
 export function createSessionMachine(deps: SessionDeps) {
-  const playNudgeEffects = (context: SessionContext, effects: NudgeEffect[]) => {
+  const playNudgeEffects = (
+    context: SessionContext,
+    effects: NudgeEffect[],
+    watch: SessionContext["watch"],
+  ) => {
     for (const effect of effects) {
       if (effect.line === null) continue;
-      if (context.settings.speaksAloud) deps.voice.speak(effect.line);
+      // The watching rules decide when; the words depend on whether Buddy
+      // converses on this device (PRD 9.6).
+      const conversation = context.settings.conversation;
+      const line = nudgeLine(effect.nudge, conversation, nudgeTurn(watch));
+      if (context.settings.speaksAloud) deps.voice.speak(line);
       if (!context.attention.pipOpen) {
-        deps.notifications.send({ kind: "nudge", nudge: effect.nudge });
+        deps.notifications.send(
+          conversation
+            ? { kind: "nudge", nudge: effect.nudge }
+            : { kind: "nudge", nudge: effect.nudge, line },
+        );
       }
     }
   };
@@ -243,7 +264,19 @@ export function createSessionMachine(deps: SessionDeps) {
       modelReloaded: ({ event }) => outputOf<boolean>(event) === true,
       judgeDone: ({ event }) => outputOf<JudgeResult>(event).verdict === "done",
       judgeUnclear: ({ event }) => outputOf<JudgeResult>(event).verdict === "unclear",
-      planNotBlank: ({ event }) => (event as EventOf<"SUBMIT_PLAN">).plan.trim().length > 0,
+      planNotBlank: ({ context, event }) =>
+        context.settings.conversation && (event as EventOf<"SUBMIT_PLAN">).plan.trim().length > 0,
+      // A device without Gemini Nano: nothing a person says to Buddy may go
+      // to the cloud, so Buddy asks nothing that needs an answer in words.
+      noConversation: ({ context }) => !context.settings.conversation,
+      didFinishNoQuiet: ({ context, event }) =>
+        !context.settings.conversation &&
+        context.question === "did-finish" &&
+        !(event as EventOf<"DID_FINISH">).finished,
+      finishedAnywayNoQuiet: ({ context, event }) =>
+        !context.settings.conversation &&
+        context.question === "did-i-get-it-wrong" &&
+        !(event as EventOf<"FINISHED_ANYWAY">).finishedAnyway,
       didFinishYes: ({ context, event }) =>
         context.question === "did-finish" && (event as EventOf<"DID_FINISH">).finished,
       didFinishNo: ({ context, event }) =>
@@ -255,6 +288,7 @@ export function createSessionMachine(deps: SessionDeps) {
         context.question === "did-i-get-it-wrong" &&
         !(event as EventOf<"FINISHED_ANYWAY">).finishedAnyway,
       whatGotInTheWayAnswer: ({ context, event }) =>
+        context.settings.conversation &&
         context.question === "what-got-in-the-way" &&
         (event as EventOf<"WHAT_GOT_IN_THE_WAY">).answer.trim().length > 0,
       extensionOffered: ({ context, event }) => {
@@ -402,8 +436,9 @@ export function createSessionMachine(deps: SessionDeps) {
       speakBuddyReply: ({ context, event }) => {
         if (context.settings.speaksAloud) deps.voice.speak(outputOf<string>(event));
       },
-      prepareNudgeAudio: () => {
-        void Promise.resolve(deps.voice.prepareNudgeLines(ALL_NUDGE_LINES)).catch(() => undefined);
+      prepareNudgeAudio: ({ context }) => {
+        const lines = context.settings.conversation ? ALL_NUDGE_LINES : [...ALL_QUIET_NUDGE_LINES];
+        void Promise.resolve(deps.voice.prepareNudgeLines(lines)).catch(() => undefined);
       },
       createSessionIdentity: enqueueActions(({ context, enqueue }) => {
         const startedAt = deps.now();
@@ -601,7 +636,7 @@ export function createSessionMachine(deps: SessionDeps) {
           mode: context.mode,
           config: context.config,
         });
-        playNudgeEffects(context, update.effects);
+        playNudgeEffects(context, update.effects, update.watch);
         enqueue.assign({ watch: update.watch, log: update.log });
       }),
       beginIdle: enqueueActions(({ context, enqueue }) => {
@@ -611,7 +646,7 @@ export function createSessionMachine(deps: SessionDeps) {
           now: deps.now(),
           mode: context.mode,
         });
-        playNudgeEffects(context, update.effects);
+        playNudgeEffects(context, update.effects, update.watch);
         enqueue.assign({ watch: update.watch, log: update.log });
       }),
       repeatIdle: enqueueActions(({ context, enqueue }) => {
@@ -621,7 +656,7 @@ export function createSessionMachine(deps: SessionDeps) {
           now: deps.now(),
           mode: context.mode,
         });
-        playNudgeEffects(context, update.effects);
+        playNudgeEffects(context, update.effects, update.watch);
         enqueue.assign({ watch: update.watch, log: update.log });
       }),
       leaveIdleAndHandleFrame: enqueueActions(({ context, event: rawEvent, enqueue }) => {
@@ -641,7 +676,7 @@ export function createSessionMachine(deps: SessionDeps) {
           mode: context.mode,
           config: context.config,
         });
-        playNudgeEffects(context, update.effects);
+        playNudgeEffects(context, update.effects, update.watch);
         enqueue.assign({ watch: update.watch, log: update.log });
       }),
       notifyTimeUpIfUnattended: ({ context }) => {
@@ -760,6 +795,12 @@ export function createSessionMachine(deps: SessionDeps) {
           activeSince: null,
         };
       }),
+      // The cloud model's limit: Buddy says so at once, over anything queued.
+      sayCloudLimit: ({ context }) => {
+        if (!context.settings.speaksAloud) return;
+        deps.voice.stop();
+        deps.voice.speak(CLOUD_LIMIT_LINE);
+      },
       technicalIssue: assign(({ context }) => {
         const at = deps.now();
         const elapsed = context.activeSince === null ? 0 : at - context.activeSince;
@@ -954,6 +995,10 @@ export function createSessionMachine(deps: SessionDeps) {
                 initial: "greeting",
                 states: {
                   greeting: {
+                    // Without a conversation Buddy asks for no plan: its
+                    // hello ends with "start when you're ready", and the
+                    // next screen (Share, or Start offline) is that click.
+                    always: [{ guard: "noConversation", target: "done", actions: "skipPlan" }],
                     on: {
                       SUBMIT_PLAN: {
                         guard: "planNotBlank",
@@ -1106,6 +1151,14 @@ export function createSessionMachine(deps: SessionDeps) {
                     actions: ["shareStopped", "stopShare"],
                   },
                   MODEL_LOST: { target: ".issue", actions: "modelLost" },
+                  // PRD 9.6: the cloud model refused a reading for its limit.
+                  // Nothing here can be retried into working, so the share
+                  // stops at once and the session is Interrupted: the neutral
+                  // outcome, which never counts for or against the person.
+                  CLOUD_LIMIT: {
+                    target: "#session.saving",
+                    actions: ["sayCloudLimit", "stopShare", "interruptSession", "stopWatching"],
+                  },
                 },
                 states: {
                   active: {
@@ -1327,6 +1380,10 @@ export function createSessionMachine(deps: SessionDeps) {
                           target: "congratulating",
                           actions: "completeByUser",
                         },
+                        // No conversation: Buddy doesn't ask what got in the
+                        // way. It encourages with a fixed line and goes
+                        // straight to the next step's choices.
+                        { guard: "didFinishNoQuiet", target: "encouraging" },
                         {
                           guard: "didFinishNo",
                           target: "awaiting",
@@ -1340,6 +1397,7 @@ export function createSessionMachine(deps: SessionDeps) {
                           target: "congratulating",
                           actions: "completeByUser",
                         },
+                        { guard: "finishedAnywayNoQuiet", target: "encouraging" },
                         {
                           guard: "finishedAnywayNo",
                           target: "awaiting",

@@ -229,8 +229,8 @@ export function getFirebaseAI(): Promise<AI> {
 /**
  * The cloud judge (PRD 9.7): ONLY_IN_CLOUD, text only. With a hybrid mode set,
  * the SDK ignores top-level model settings, so the model goes in inCloudParams.
- * On-device (Gemini Nano) models follow TECH-STACK 7.1 and are added with the
- * screen-reading work. The generation settings make the verdict the same for
+ * It is asked through the cloud provider seam (`src/lib/cloud-ai`, TECH-STACK
+ * 7.5), which is the only caller. The generation settings make the verdict the same for
  * the same log (`judge-config.ts`); like the model, they must be in
  * inCloudParams to be sent at all.
  */

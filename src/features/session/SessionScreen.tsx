@@ -11,9 +11,11 @@ import {
 } from "react";
 import { createActor } from "xstate";
 import { env } from "~/config/runtime";
+import { cloudAi } from "~/lib/cloud-ai";
 import { type SpeechQuality, speechCheck } from "~/lib/device/speech";
 import { isVoiceInputOff } from "~/lib/device/voice-input";
-import { appNano, appVoiceModel } from "~/lib/models/shared";
+import { type ReaderRoute, readerRoute } from "~/lib/models/route";
+import { appCloudKeyNames, appNano, appOcr, appVoiceModel } from "~/lib/models/shared";
 import type { CaptionSnapshot } from "~/lib/session/captions";
 import { createSessionDeps, type SessionEnvironment } from "~/lib/session/create-session-deps";
 import { createFirestoreSessionStore } from "~/lib/session/firestore-sessions";
@@ -28,7 +30,8 @@ import { rememberFreshAwards } from "../awards/fresh";
 import type { SessionHandoff } from "../session-setup/handoff";
 import { DEFAULT_SETTINGS, type Settings, VOICE_SPEED_RATE } from "../settings/settings";
 import { appModelLoader, useModelStatus } from "../shell/model-status";
-import { BuddyWindow, ISSUE_TEXT, NUDGE_TEXT } from "./BuddyWindow";
+import { BuddyWindow, ISSUE_TEXT, type NUDGE_TEXT } from "./BuddyWindow";
+import { CloudLimitDialog } from "./CloudLimitDialog";
 import {
   buddyIntro,
   CANCELLED_LINE,
@@ -45,6 +48,7 @@ import { type EndPhase, EndScreen } from "./EndScreen";
 import type { EndStep } from "./end";
 import { DEFAULT_SESSION_SETTINGS, sessionConfigFromEnv } from "./machine/config";
 import { createSessionMachine } from "./machine/machine";
+import { nudgeLine, nudgeTurn } from "./machine/messages";
 import type {
   NudgeKind,
   RoutineSessionSetup,
@@ -344,6 +348,8 @@ export interface SessionScreenProps {
   config?: SessionConfig;
   /** Test seam: the user's settings snapshot. */
   settings?: SessionSettings;
+  /** Test seam: which reader the device uses; the app reads `readerRoute()`. */
+  reader?: ReaderRoute;
   /**
    * The account's settings (PRD 9.15). They are read once, when the session
    * starts, and stay fixed for it: a change made during the session applies
@@ -369,6 +375,8 @@ interface ScreenRun {
   events: EventQueue;
   config: SessionConfig;
   settings: SessionSettings;
+  /** Gemini Nano on the device, or the text reader and the cloud without it. */
+  reader: ReaderRoute;
   input: SessionInput;
   /** The account's settings as they were when the session started. */
   account: Settings;
@@ -394,6 +402,9 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
         ? false
         : account.voiceInput === "off" || isVoiceInputOff();
   const quality: { current: SpeechQuality | undefined } = { current: undefined };
+  // Which reader this device uses is fixed for the session, like the
+  // settings. Without Gemini Nano there is no conversation with Buddy.
+  const reader: ReaderRoute = props.reader ?? readerRoute();
   const settings: SessionSettings = {
     ...DEFAULT_SESSION_SETTINGS,
     defaultExtensionMinutes: account.extensionMinutes,
@@ -401,6 +412,7 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
     speaksAloud: account.speaksAloud,
     buddyVoice: account.voice,
     musicTrack: account.musicTrack,
+    conversation: reader === "device",
     ...props.settings,
     defaultDurationMinutes: setup.minutes,
     defaultMode: setup.mode ?? "relaxed",
@@ -418,8 +430,23 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
         heartbeatTimeoutMs: env.VITE_HEARTBEAT_TIMEOUT_SECONDS * 1000,
       },
       // The app's one Nano client and one voice model (TECH-STACK 7.1): the
-      // model loader has usually loaded both already (PRD 9.10).
-      nano: appNano(),
+      // model loader has usually loaded both already (PRD 9.10). A device
+      // without Nano gets the on-device text reader and the cloud instead
+      // (TECH-STACK 7.4), and never creates a Nano client.
+      ...(reader === "cloud"
+        ? {
+            reader,
+            ocr: appOcr(),
+            cloud: cloudAi,
+            cloudKeyNames: appCloudKeyNames(),
+            cloudReads: {
+              minIntervalMs: env.VITE_CLOUD_READ_MIN_SECONDS * 1000,
+              sameScreenMs: env.VITE_STILL_FRAME_INTERVAL_SECONDS * 1000,
+              backoffMs: env.VITE_STILL_FRAME_INTERVAL_SECONDS * 1000,
+              maxCallsPerSession: env.VITE_CLOUD_READS_PER_SESSION,
+            },
+          }
+        : { nano: appNano() }),
       voice: createSessionVoice({
         load: () => appVoiceModel().load(),
         sharedModel: true,
@@ -438,6 +465,7 @@ function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun
     events,
     config,
     settings,
+    reader,
     account,
     input: {
       config,
@@ -787,6 +815,17 @@ function SessionRunner({
     if (!leaveConfirmed) focusAfterPhase(phase);
   }, [blocker.status, leaveConfirmed, phase]);
 
+  // Why Buddy stopped, when the cloud model's limit was the reason. The
+  // explanation waits for the session to be closed (or for the judge's
+  // question to be up), so it is never shown over a screen still changing.
+  const limits = run.environment.cloudLimit;
+  const cloudLimit = useSyncExternalStore(limits.subscribe, limits.get, () => null);
+  const [limitRead, setLimitRead] = useState(false);
+  const limitShown =
+    cloudLimit !== null &&
+    !limitRead &&
+    (cloudLimit === "judge" ? phase === "ending" : phase === "finished" || phase === "saving");
+
   const send = (event: SessionEvent) => {
     // End and Skip stop the reply and the voice at the click, not when the
     // screen finally unmounts (PRD 9.9).
@@ -797,22 +836,46 @@ function SessionRunner({
     actor.send(event);
   };
   const leaveDialog = (
-    <LeaveSessionDialog
-      open={blocker.status === "blocked" && !leaveConfirmed && !endingByItself}
-      onEnd={() => {
-        setLeaveConfirmed(true);
-        send({ type: "END" });
-      }}
-      onKeepGoing={() => blocker.status === "blocked" && blocker.reset()}
-    />
+    <>
+      <LeaveSessionDialog
+        open={blocker.status === "blocked" && !leaveConfirmed && !endingByItself}
+        onEnd={() => {
+          setLeaveConfirmed(true);
+          send({ type: "END" });
+        }}
+        onKeepGoing={() => blocker.status === "blocked" && blocker.reset()}
+      />
+      {/* PRD 9.6, 9.7: the cloud model's limit stopped the watching, or the
+          judge. The session's own screen stays behind it: closed as
+          Interrupted, or asking "Did you finish?". */}
+      <CloudLimitDialog
+        kind={limitShown ? cloudLimit : null}
+        onClose={() => setLimitRead(true)}
+        onPrimary={() => {
+          setLimitRead(true);
+          if (cloudLimit === "watching") void navigate({ to: "/app/dashboard" });
+        }}
+        withoutNano={run.reader === "cloud"}
+      />
+    </>
   );
   const goal = context.goal || setup.goal;
   const keyNames = context.keyNames.length > 0 ? context.keyNames : setup.keyNames;
   const nudge = phase === "watching" || phase === "issue" ? context.watch.nudge : null;
+  // A question where Buddy converses; a statement on a device without Nano.
+  const nudgeWords = nudge
+    ? nudgeLine(nudge, run.settings.conversation, nudgeTurn(context.watch))
+    : undefined;
   const introTurn: Turn = {
     id: "hello",
     who: "buddy",
-    text: buddyIntro(setup, voiceReady, run.notifyOff, run.config.focusedOffTaskSeconds),
+    text: buddyIntro(
+      setup,
+      voiceReady,
+      run.notifyOff,
+      run.config.focusedOffTaskSeconds,
+      run.reader,
+    ),
   };
   // "Show Buddy's words while it speaks" (PRD 9.9): with it off, the words
   // wait until Buddy has said them. With speech off they are the only way to
@@ -856,10 +919,14 @@ function SessionRunner({
   } else if (inIntroOrShare) {
     turns.push(introTurn);
     if (replyTurn) turns.push(replyTurn);
-    if (phase === "ready" && !replyTurn) {
+    // Without Gemini Nano there is no plan turn: Buddy's hello is the whole
+    // intro and already ends with "whenever you're ready" (PRD 9.4), so it
+    // stays up beside Share or Start instead of being replaced.
+    const helloStands = run.reader === "cloud";
+    if (phase === "ready" && !replyTurn && !helloStands) {
       turns.push({ id: "ready", who: "buddy", text: READY_FOR_START_LINE });
     }
-    if (phase === "share" && !replyTurn && !modelLoading) {
+    if (phase === "share" && !replyTurn && !modelLoading && !helloStands) {
       // The plan was skipped: the intro's "What's your plan?" must not stay
       // beside the Share screen button.
       turns.push({ id: "share", who: "buddy", text: READY_TO_SHARE_LINE });
@@ -876,7 +943,7 @@ function SessionRunner({
       });
     }
   } else if (phase === "watching" || phase === "offline-watching") {
-    if (nudge) turns.push({ id: "nudge", who: "buddy", text: NUDGE_TEXT[nudgeKey(nudge)] });
+    if (nudge) turns.push({ id: "nudge", who: "buddy", text: nudgeWords ?? "" });
   } else if (phase === "issue") {
     turns.push({ id: "issue", who: "buddy", text: ISSUE_TEXT });
   }
@@ -956,6 +1023,7 @@ function SessionRunner({
         goal={goal}
         look={buddy}
         nudge={nudge ? nudgeKey(nudge) : undefined}
+        nudgeText={nudgeWords}
         onEnd={() => send({ type: "END" })}
         status={status}
       />
@@ -1039,6 +1107,7 @@ function SessionRunner({
           caption={liveReply ?? undefined}
           captionWaiting={replyWaiting}
           clock={clock}
+          cloudLimited={cloudLimit === "watching"}
           context={context}
           look={buddy}
           onAwardsContinue={afterAwards}

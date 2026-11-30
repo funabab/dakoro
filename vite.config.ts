@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
+import { ocrAssets } from "./scripts/ocr-assets.ts";
 import { SHIP_CC_BY_AVATAR_STYLES } from "./src/config/credit-styles.ts";
 import { parseEnv } from "./src/config/env.ts";
 import { prerenderedPages, spaMaskPath, spaShellPath } from "./src/config/prerender.ts";
@@ -56,6 +57,9 @@ export default defineConfig(({ mode }) => {
       }),
       viteReact(),
       tailwindcss(),
+      // The text reader for devices without Gemini Nano: its worker and wasm
+      // are copied into public/ocr before anything reads it (TECH-STACK 7.4).
+      ocrAssets(),
     ],
   };
 });

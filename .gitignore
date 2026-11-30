@@ -7,6 +7,9 @@ dist/
 .vinxi/
 .tanstack/
 
+# The text reader's runtime, copied from node_modules (scripts/ocr-assets.ts)
+public/ocr/runtime-*/
+
 # Environment files (keep examples)
 .env
 .env.*

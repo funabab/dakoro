@@ -125,6 +125,13 @@ export interface SessionSettings {
   autoOpenPip: boolean;
   speaksAloud: boolean;
   voiceInputAvailable: boolean;
+  /**
+   * Whether Buddy converses (asks for the plan, asks what got in the way).
+   * True on a device with Gemini Nano, where the conversation stays on the
+   * device. False without Nano: Buddy's lines are fixed then, and nothing a
+   * person says or types to Buddy is sent anywhere (PRD 9.4, 9.7).
+   */
+  conversation: boolean;
   /** Kept here so a settings change can be shown to leave it untouched. */
   buddyVoice: string;
   /** Which of the three calming tracks plays (PRD 9.15); Lounge by default. */
@@ -277,6 +284,8 @@ export type SessionEvent =
   // Watching (PRD 9.6)
   | { type: "FRAME_READ"; verdict: FrameVerdict; changed: boolean; note?: string }
   | { type: "MODEL_LOST"; reason: string }
+  /** A frame reading was refused for the cloud model's limit (PRD 9.6). */
+  | { type: "CLOUD_LIMIT" }
   // Both modes during the session
   | { type: "END" }
   | { type: "ATTENTION_CHANGED"; tabVisible?: boolean; pipOpen?: boolean }
@@ -298,14 +307,19 @@ export type SessionEvent =
 /** Events the injected screen watcher sends to the machine. */
 export type SessionScreenEvent = Extract<
   SessionEvent,
-  { type: "FRAME_READ" } | { type: "MODEL_LOST" }
+  { type: "FRAME_READ" } | { type: "MODEL_LOST" } | { type: "CLOUD_LIMIT" }
 >;
 
 /** A notification the open tab sends (PRD 9.5-9.7). */
 export type SessionNotification =
   | { kind: "time-up" }
   | { kind: "end-prompt-reminder"; question: SessionQuestion }
-  | { kind: "nudge"; nudge: NudgeKind };
+  | {
+      kind: "nudge";
+      nudge: NudgeKind;
+      /** The words, when they are not the usual ones (no conversation, PRD 9.6). */
+      line?: string;
+    };
 
 /** The judge's structured input. All of it is data, never instructions. */
 export interface JudgeInput {

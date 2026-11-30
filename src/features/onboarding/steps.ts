@@ -14,6 +14,8 @@ import type { AuthState } from "../auth/auth-state";
 
 export type OnboardingStepId =
   | "prompt-api"
+  | "cloud-notice"
+  | "reader-download"
   | "nano-download"
   | "voice-download"
   | "speech"
@@ -29,11 +31,23 @@ export const BUDDY_SETUP_STEP = "buddy-setup" as const satisfies OnboardingStepI
  * already has that download running: a reload mid-download cannot re-attach
  * its monitor, so the screen asks for a click and calls the download again
  * instead of starting it on its own (TECH-STACK 7.2).
+ *
+ * `cloud` is desktop Chrome without Gemini Nano (no Prompt API, or Chrome
+ * says the model can't run here). The app still works there: the screen's
+ * text is read and redacted on the device and sent to the cloud (PRD 8.2).
+ * `unsupported` and `cannot-run` are left for browsers that can't run the
+ * app at all, which still get the block screen.
  */
 export type PromptApiStatus =
   | { kind: "unsupported" }
   | { kind: "cannot-run"; reasons: string[] }
+  | { kind: "cloud" }
   | { kind: "ok"; downloading: boolean };
+
+/** Whether a device with this status gets past the first check. */
+export function canRunApp(status: PromptApiStatus): boolean {
+  return status.kind === "ok" || status.kind === "cloud";
+}
 
 /** One model download: 0–1 fractions, abortable when the screen unmounts. */
 export type DeviceDownload = (
@@ -48,6 +62,8 @@ export type DeviceDownload = (
  */
 export interface OnboardingDeviceActions {
   downloadNano: DeviceDownload;
+  /** The on-device text reader, on a device without Gemini Nano. */
+  downloadTextReader: DeviceDownload;
   downloadVoiceModel: DeviceDownload;
   /** Ask Chrome to install its on-device speech pack at the settled quality. */
   installSpeechPack(): Promise<boolean>;
@@ -68,6 +84,10 @@ export interface OnboardingChecks extends OnboardingDeviceActions {
  * result arrives through `promptApi()` and is handled before everything else.
  */
 export const ONBOARDING_STEP_ORDER = [
+  // A device without Gemini Nano: the notice, then the text reader. A device
+  // with Nano never has these two; a device without it never has the next.
+  "cloud-notice",
+  "reader-download",
   "nano-download",
   "voice-download",
   "speech",
@@ -117,7 +137,7 @@ export function resolveAppStep({ auth, promptApi, missing }: GateInput): AppStep
   if (auth === "loading") return { kind: "splash" };
 
   // The Prompt API check runs first and silently, and blocks everything else.
-  if (promptApi.kind !== "ok") return { kind: "onboarding", step: "prompt-api" };
+  if (!canRunApp(promptApi)) return { kind: "onboarding", step: "prompt-api" };
 
   // Sign-in comes before the device setup steps (owner 2026-11-29).
   if (auth === "signed-out") return { kind: "sign-in" };
@@ -168,6 +188,8 @@ export function appPathTarget(path: AppStepPath): AppStepTarget {
 export function isOnboardingStepId(value: string): value is OnboardingStepId {
   return (
     value === "prompt-api" ||
+    value === "cloud-notice" ||
+    value === "reader-download" ||
     value === "nano-download" ||
     value === "voice-download" ||
     value === "speech" ||

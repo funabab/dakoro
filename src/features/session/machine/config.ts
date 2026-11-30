@@ -51,6 +51,7 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   autoOpenPip: true,
   speaksAloud: true,
   voiceInputAvailable: true,
+  conversation: true,
   buddyVoice: "default",
   musicTrack: DEFAULT_MUSIC_PRESET,
 };

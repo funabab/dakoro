@@ -198,6 +198,7 @@ function EditorForm({
             <div className="setup-row" data-watching>
               {onDevice && goal.length > 2 ? (
                 <WatchingLine
+                  limited={keys.limited}
                   names={names}
                   onChange={(next) => {
                     setSavedNames(undefined);

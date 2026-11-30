@@ -1,6 +1,7 @@
 import { useAppGate } from "../shell/AppGate";
 import { BuddySetupStep } from "./BuddySetupStep";
 import { CannotRunNanoStep } from "./CannotRunNanoStep";
+import { CloudNoticeStep } from "./CloudNoticeStep";
 import { ModelDownloadStep } from "./ModelDownloadStep";
 import { frameDoneSteps } from "./OnboardingFrame";
 import { PromptApiMissingStep } from "./PromptApiMissingStep";
@@ -24,7 +25,8 @@ export function OnboardingStep({ step }: { step: string }) {
 
   switch (step) {
     case "prompt-api":
-      if (!gate.promptApi || gate.promptApi.kind === "ok") return null;
+      if (!gate.promptApi) return null;
+      if (gate.promptApi.kind === "ok" || gate.promptApi.kind === "cloud") return null;
       return gate.promptApi.kind === "unsupported" ? (
         <PromptApiMissingStep checking={gate.checking} onCheckAgain={gate.retryChecks} />
       ) : (
@@ -32,6 +34,17 @@ export function OnboardingStep({ step }: { step: string }) {
           checking={gate.checking}
           onCheckAgain={gate.retryChecks}
           reasons={gate.promptApi.reasons}
+        />
+      );
+    case "cloud-notice":
+      return <CloudNoticeStep onAcknowledge={gate.acknowledgeCloudNotice} />;
+    case "reader-download":
+      return (
+        <ModelDownloadStep
+          done={done}
+          download={gate.device.downloadTextReader}
+          model="reader"
+          onComplete={() => gate.completeStep("reader-download")}
         />
       );
     case "nano-download":
