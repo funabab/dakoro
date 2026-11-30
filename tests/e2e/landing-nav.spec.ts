@@ -1,6 +1,6 @@
 import { devices, expect, test } from "@playwright/test";
 
-test("the paper menu traps focus, locks scroll, and restores focus on close or Escape", async ({
+test("@landing the paper menu traps focus, locks scroll, and restores focus on close or Escape", async ({
   page,
 }) => {
   await page.goto("/");
@@ -33,7 +33,7 @@ test("the paper menu traps focus, locks scroll, and restores focus on close or E
   await expect(trigger).toBeFocused();
 });
 
-test("follows the system scheme and clears the old toggle's choice", async ({ page }) => {
+test("@landing follows the system scheme and clears the old toggle's choice", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.addInitScript(() => {
     localStorage.setItem("heroui-theme", "dark");
@@ -48,7 +48,9 @@ test("follows the system scheme and clears the old toggle's choice", async ({ pa
   await expect(html).toHaveAttribute("data-theme", "dark");
 });
 
-test("a section link closes the menu, scrolls, and focuses its destination", async ({ page }) => {
+test("@landing a section link closes the menu, scrolls, and focuses its destination", async ({
+  page,
+}) => {
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Open menu" });
   const dialog = page.getByRole("dialog", { name: "Menu", exact: true });
@@ -70,7 +72,9 @@ test("a section link closes the menu, scrolls, and focuses its destination", asy
   );
 });
 
-test("reduced motion disables the wipe, staged reveals, and magnetic pull", async ({ page }) => {
+test("@landing reduced motion disables the wipe, staged reveals, and magnetic pull", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Open menu" });
@@ -93,7 +97,7 @@ test.describe("phone navigation", () => {
     viewport: { width: 390, height: 844 },
   });
 
-  test("keeps the phone CTA and close control within the menu", async ({ page }) => {
+  test("@landing keeps the phone CTA and close control within the menu", async ({ page }) => {
     await page.goto("/");
     await expect(
       page.getByRole("banner").getByRole("button", { name: "Get the link" }),
@@ -113,7 +117,7 @@ test.describe("phone navigation", () => {
   });
 });
 
-test("the legal-page menu links to the landing page sections", async ({ page }) => {
+test("@landing the legal-page menu links to the landing page sections", async ({ page }) => {
   await page.goto("/terms");
   await page.getByRole("button", { name: "Open menu" }).click();
   const dialog = page.getByRole("dialog", { name: "Menu", exact: true });

@@ -82,7 +82,7 @@ for (const viewport of [
   { width: 390, height: 844 },
   { width: 360, height: 800 },
 ] as const) {
-  test(`no line ends on one word at ${viewport.width}`, async ({ page }) => {
+  test(`@layout no line ends on one word at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
 
     // The landing page: hero, sections, FAQ and footer.

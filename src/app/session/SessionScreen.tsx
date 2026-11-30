@@ -343,7 +343,7 @@ export interface SessionScreenProps {
   config?: SessionConfig;
   /** Test seam: the user's settings snapshot. */
   settings?: SessionSettings;
-  /** Development scenario; only reachable with `?fakeSession=` in DEV. */
+  /** Development scenario; only reachable with `?fakeSession=` when the fakes are on. */
   scenario?: FakeSessionScenario | null;
   /** Fake scenario input, for tests. */
   anotherSessionActive?: boolean;
@@ -375,7 +375,8 @@ interface ScreenRun {
 function buildRun(props: SessionScreenProps, handoff: SessionHandoff): ScreenRun {
   const setup = handoff.setup;
   const base = props.config ?? sessionConfigFromEnv(env);
-  const fake = props.scenario ? createFakeSessionRun(props.scenario, setup, base) : null;
+  const fake =
+    __E2E_FAKES__ && props.scenario ? createFakeSessionRun(props.scenario, setup, base) : null;
   const config = fake?.config ?? base;
   const voiceInputOff =
     props.voiceAvailable === false
@@ -877,7 +878,7 @@ function SessionRunner({
 
   // The browser tests drive frames, the share's end and the slot by hand.
   useEffect(() => {
-    if (!run.fake) return;
+    if (!__E2E_FAKES__ || !run.fake) return;
     window.__sessionFake = createFakeSessionBridge(
       run.fake.environment,
       () => actor.getSnapshot().value,

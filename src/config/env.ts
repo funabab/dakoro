@@ -41,6 +41,11 @@ export const envSchema = z.object({
   VITE_AUTH_EMULATOR_HOST: hostPort("127.0.0.1:9099"),
   VITE_FIRESTORE_EMULATOR_HOST: hostPort("127.0.0.1:8080"),
 
+  // Build-time switch for the deterministic e2e fakes (?fakeChecks=,
+  // ?fakeSession=, ...). Development and tests always have them; a
+  // production build must never set it, and CI checks its dist for them.
+  VITE_E2E_FAKES: flag(false),
+
   // Cloud judge model (the on-device model, Gemini Nano, is fixed).
   VITE_JUDGE_MODEL: required.default("gemini-3.5-flash-lite"),
 
