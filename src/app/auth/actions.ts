@@ -1,7 +1,6 @@
 import {
   type AuthCredential,
   type AuthError,
-  deleteUser,
   GoogleAuthProvider,
   linkWithPopup,
   signInAnonymously,
@@ -11,7 +10,7 @@ import {
 } from "firebase/auth";
 import { clearFirestoreAccountCache, getFirebase } from "~/lib/firebase";
 import { deleteUserRecords } from "./delete-user-data";
-import { authErrorCode } from "./errors";
+import { authErrorCode, GUEST_SIGN_IN_AFTER_DELETE } from "./errors";
 import { reloadApp } from "./reload";
 
 /**
@@ -84,15 +83,27 @@ export async function upgradeGuestToGoogle(): Promise<GuestUpgrade> {
 }
 
 /**
- * Switches a guest to a Google account that already exists (PRD 9.2). The
- * guest's records and anonymous user are deleted while the guest is still
- * signed in, because the security rules allow those deletes only then and
- * only with the account's deletion marker (TECH-STACK 6). The Firestore
- * cache is cleared before the credential signs in, so the new account never
- * reads the guest's records from this browser.
+ * Switches a guest to a Google account that already exists (PRD 9.2).
  *
- * If the switch is retried after a partial run, the guest may already be
- * gone: the remaining records are then simply skipped and the credential
+ * The guest's records are deleted while the guest is still signed in, because
+ * the security rules allow those deletes only then and only with the account's
+ * deletion marker (TECH-STACK 6). Then the credential signs in, which replaces
+ * the anonymous session, and the page reloads. Nothing after the deletion is
+ * allowed to fail the switch permanently: a sign-in failure leaves the guest
+ * signed in with no records and reports a tagged error, so the dialog can say
+ * the data is gone and offer the retry that is all that is left.
+ *
+ * The anonymous Auth user is deliberately not deleted. `deleteUser()` is a
+ * sensitive operation that fails with `auth/requires-recent-login` once the
+ * anonymous sign-in is older than a few minutes, and an anonymous user cannot
+ * reauthenticate. Calling it after the records were gone would strand the
+ * person with no data and no way to reach the account. An orphaned anonymous
+ * user with no records can't read anything; Firebase's automatic cleanup of
+ * anonymous accounts (Identity Platform) or a later admin job can remove it
+ * (open question, TECH-STACK 6).
+ *
+ * If the switch is retried, the deletion is idempotent: the marker is stamped
+ * again and the remaining records, if any, are deleted before the credential
  * signs in. The existing account's own time zone and records are untouched.
  */
 export async function switchToExistingAccount(credential: AuthCredential): Promise<void> {
@@ -101,7 +112,6 @@ export async function switchToExistingAccount(credential: AuthCredential): Promi
 
   if (guest?.isAnonymous) {
     await deleteUserRecords(guest.uid);
-    await deleteUser(guest);
     try {
       await clearFirestoreAccountCache();
     } catch (error) {
@@ -111,8 +121,29 @@ export async function switchToExistingAccount(credential: AuthCredential): Promi
     }
   }
 
-  await signInWithCredential(auth, credential);
+  try {
+    await signInWithCredential(auth, credential);
+  } catch (error) {
+    if (guest?.isAnonymous) throw new GuestSignInAfterDelete(error);
+    throw error;
+  }
   reloadApp();
+}
+
+/**
+ * The sign-in step failed after the guest's records were deleted. The cause is
+ * kept for the console; the code is what the dialog reads so it can tell the
+ * person the data is gone and a retry is safe.
+ */
+class GuestSignInAfterDelete extends Error {
+  readonly code = GUEST_SIGN_IN_AFTER_DELETE;
+
+  constructor(cause: unknown) {
+    super("The guest's records were deleted, but the account switch didn't finish.", {
+      cause,
+    });
+    this.name = "GuestSignInAfterDelete";
+  }
 }
 
 /**

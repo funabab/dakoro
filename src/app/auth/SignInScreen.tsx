@@ -37,8 +37,14 @@ export function SignInScreen({
         setStatus({ kind: "idle" });
         return;
       }
+      // The sign-in screen never runs the account switch, so "after-delete"
+      // can't reach it; it falls back to the retry message like anything else.
       const reason: "popup-blocked" | "network" | "unknown" =
-        problem.kind === "blocked" ? "popup-blocked" : problem.kind;
+        problem.kind === "blocked"
+          ? "popup-blocked"
+          : problem.kind === "network"
+            ? "network"
+            : "unknown";
       setStatus({ kind: "error", reason });
     }
   }

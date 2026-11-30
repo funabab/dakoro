@@ -6,7 +6,7 @@ import {
   switchToExistingAccount,
   upgradeGuestToGoogle,
 } from "./actions";
-import { describeSignInError } from "./errors";
+import { describeSignInError, GUEST_SIGN_IN_AFTER_DELETE } from "./errors";
 
 const mocks = vi.hoisted(() => {
   const GoogleAuthProvider = Object.assign(vi.fn(), {
@@ -145,21 +145,36 @@ describe("switchToExistingAccount", () => {
     toJSON: () => ({}),
   };
 
-  it("deletes the guest's records and user before signing in, then reloads", async () => {
+  it("deletes the guest's records and clears the cache before signing in, then reloads", async () => {
     await switchToExistingAccount(credential);
 
     expect(mocks.deleteUserRecords).toHaveBeenCalledWith("guest-1");
-    expect(mocks.deleteUser).toHaveBeenCalledWith(mocks.auth.currentUser);
     expect(mocks.signInWithCredential).toHaveBeenCalledWith(mocks.auth, credential);
     expect(mocks.reloadApp).toHaveBeenCalledTimes(1);
 
     const order = [
       mocks.deleteUserRecords.mock.invocationCallOrder[0],
-      mocks.deleteUser.mock.invocationCallOrder[0],
       mocks.clearFirestoreAccountCache.mock.invocationCallOrder[0],
       mocks.signInWithCredential.mock.invocationCallOrder[0],
+      mocks.reloadApp.mock.invocationCallOrder[0],
     ];
     expect(order).toEqual([...order].sort((a, b) => (a ?? 0) - (b ?? 0)));
+  });
+
+  it("never deletes the anonymous user, which an old guest can't reauthenticate for", async () => {
+    // In production `deleteUser()` rejects with auth/requires-recent-login
+    // once the anonymous sign-in is more than a few minutes old, which is the
+    // normal case. It must not be part of the switch at all: after the records
+    // are gone, that failure would leave the person with nothing and no way
+    // to reach their Google account.
+    mocks.deleteUser.mockRejectedValueOnce({ code: "auth/requires-recent-login" });
+
+    await expect(switchToExistingAccount(credential)).resolves.toBeUndefined();
+
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+    expect(mocks.deleteUserRecords).toHaveBeenCalledWith("guest-1");
+    expect(mocks.signInWithCredential).toHaveBeenCalledWith(mocks.auth, credential);
+    expect(mocks.reloadApp).toHaveBeenCalledTimes(1);
   });
 
   it("skips the deletion when the guest is already gone (a retried switch)", async () => {
@@ -193,14 +208,26 @@ describe("switchToExistingAccount", () => {
     expect(mocks.reloadApp).not.toHaveBeenCalled();
   });
 
-  it("passes a sign-in failure on after the guest is gone", async () => {
-    mocks.signInWithCredential.mockRejectedValueOnce({ code: "auth/network-request-failed" });
+  it("explains a sign-in failure that happened after the guest's records were deleted", async () => {
+    const cause = { code: "auth/network-request-failed" };
+    mocks.signInWithCredential.mockRejectedValueOnce(cause);
 
-    await expect(switchToExistingAccount(credential)).rejects.toEqual({
-      code: "auth/network-request-failed",
+    await expect(switchToExistingAccount(credential)).rejects.toMatchObject({
+      code: GUEST_SIGN_IN_AFTER_DELETE,
+      cause,
     });
     expect(mocks.deleteUserRecords).toHaveBeenCalledTimes(1);
+    expect(mocks.signInWithCredential).toHaveBeenCalledTimes(1);
     expect(mocks.reloadApp).not.toHaveBeenCalled();
+  });
+
+  it("passes a sign-in failure straight through when no guest was deleted", async () => {
+    mocks.auth.currentUser = null;
+    mocks.signInWithCredential.mockRejectedValueOnce({ code: "auth/invalid-credential" });
+
+    await expect(switchToExistingAccount(credential)).rejects.toEqual({
+      code: "auth/invalid-credential",
+    });
   });
 });
 
@@ -256,6 +283,12 @@ describe("describeSignInError", () => {
     const problem = describeSignInError({ code: "auth/network-request-failed" });
     expect(problem.kind).toBe("network");
     if (problem.kind !== "quiet") expect(problem.message).toMatch(/connection/i);
+  });
+
+  it("says the guest's data is gone when the switch's sign-in fails", () => {
+    const problem = describeSignInError({ code: GUEST_SIGN_IN_AFTER_DELETE });
+    expect(problem.kind).toBe("after-delete");
+    if (problem.kind !== "quiet") expect(problem.message).toMatch(/records are gone/i);
   });
 
   it("falls back to a retry message for anything else", () => {

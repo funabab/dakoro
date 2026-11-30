@@ -197,5 +197,6 @@ function GuestSignInDialogs({
 function errorTitle(problem: GuestSignInProblem | null): string {
   if (problem?.kind === "blocked") return "Your browser blocked the Google window";
   if (problem?.kind === "network") return "Couldn't reach Google";
+  if (problem?.kind === "after-delete") return "Your guest data was deleted";
   return "Sign-in didn't finish";
 }
