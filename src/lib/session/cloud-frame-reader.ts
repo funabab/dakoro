@@ -2,6 +2,7 @@ import type { CloudAi } from "~/lib/cloud-ai";
 import { CloudAiError, isQuotaError } from "~/lib/cloud-ai";
 import type { OcrEngine } from "~/lib/ocr/engine";
 import type { FrameReader, FrameReading } from "./frame-reader";
+import { loadNameFinder, type NameFinder } from "./name-finder";
 import {
   buildOcrFramePrompt,
   buildPayload,
@@ -61,6 +62,12 @@ export interface CloudFrameReaderOptions {
   sameScreenSimilarity?: number;
   now?: () => number;
   wait?: (ms: number) => Promise<void>;
+  /**
+   * Loads the on-device name tagger. Defaults to the app's own
+   * (`name-finder.ts`); if it can't load, frames are still read and the
+   * redactor's own patterns still run.
+   */
+  names?: () => Promise<NameFinder>;
 }
 
 export interface CloudFrameReader extends FrameReader {
@@ -133,10 +140,14 @@ export function createCloudFrameReader(options: CloudFrameReaderOptions): CloudF
       // An OCR failure is the reader itself being lost: it is thrown, and the
       // watcher turns it into the reload path.
       const read = await options.ocr.read(frame);
-      const payload = buildPayload(read.items, read.width, read.height, [
-        input.goal,
-        ...input.keyNames,
-      ]);
+      const findNames = await (options.names ?? loadNameFinder)().catch(() => undefined);
+      const payload = buildPayload(
+        read.items,
+        read.width,
+        read.height,
+        [input.goal, ...input.keyNames],
+        findNames,
+      );
       if (payload.lines.length === 0) return UNSURE;
 
       const text = payloadText(payload);

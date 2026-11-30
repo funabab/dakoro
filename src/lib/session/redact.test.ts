@@ -326,7 +326,23 @@ const MORE: [name: string, input: string, expected: Expectation][] = [
   ["net pay", "Net pay £2,310.55", { gone: ["2,310.55"], kinds: ["amount"] }],
   ["negative balance", "Overdraft -$642.18", { gone: ["642.18"], kinds: ["amount"] }],
 
+  // licence plates
+  [
+    "nigerian plate",
+    "Parked car KJA-123-AB outside",
+    { gone: ["KJA-123-AB"], kinds: ["plate"], keep: ["Parked car", "outside"] },
+  ],
+  ["nigerian plate, spaced", "Plate: ABC 123 DE", { gone: ["ABC 123 DE"], kinds: ["plate"] }],
+  [
+    "uk plate",
+    "Reg AB12 CDE taxed until May",
+    { gone: ["AB12 CDE"], kinds: ["plate"], keep: ["taxed until May"] },
+  ],
+
   // --- must stay readable ---
+  ["a product code", "Model XPS-9320 laptop", { same: true }],
+  ["a flight number", "Flight BA 2490 to Lagos", { same: true }],
+  ["a course code", "MTH 201 Linear Algebra", { same: true }],
   ["price of the thing being bought", "Solid oak bookshelf £60", { same: true }],
   ["amount due on the bill", "Amount due: $84.20 · Due Dec 5, 2026", { same: true }],
   ["an ordinary date", "Statement date: Nov 18, 2026", { same: true }],
@@ -347,7 +363,7 @@ const MORE: [name: string, input: string, expected: Expectation][] = [
   // --- still not caught: documented, so a later fix shows up here ---
   ["MISS name in running text", "Lunch with Adaeze Okafor on Friday", { same: true }],
   ["MISS amount with no label", "Transferred $3,218.44 yesterday", { same: true }],
-  ["MISS licence plate", "Parked car KJA-123-AB outside", { same: true }],
+
   ["MISS date of birth with no label", "04/12/1991", { same: true }],
 ];
 

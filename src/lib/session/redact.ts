@@ -8,10 +8,11 @@
  * of that kind was there. The rule when in doubt is to redact: a wrong
  * redaction costs a little evidence; a miss sends private text off the device.
  *
- * It removes patterns, not meaning. It catches a name only where something
- * marks it as one (a title, a greeting, a field label); a name in running
- * text, the body of a message or a document, an amount with no label and
- * anything in a picture are not patterns, and stay. The notice a person
+ * It removes patterns, not meaning. By itself it catches a name only where
+ * something marks it as one (a title, a greeting, a field label); the cloud
+ * reader also passes in the names an on-device tagger found, which covers
+ * most names in running text. The body of a message or a document, an amount
+ * with no label and anything in a picture are not patterns, and stay. The notice a person
  * acknowledges before their first session says so.
  */
 
@@ -34,7 +35,8 @@ export type RedactionKind =
   | "ip"
   | "mac"
   | "link"
-  | "wallet";
+  | "wallet"
+  | "plate";
 
 export interface RedactOptions {
   /**
@@ -44,6 +46,14 @@ export interface RedactOptions {
    * Only names are spared this way; every other kind is always redacted.
    */
   readonly keep?: readonly string[];
+  /**
+   * Names an on-device tagger found in a line (`name-finder.ts`). The
+   * patterns here only catch a name that something marks as one; a tagger
+   * also finds them in running text. Optional, so this file stays pure: the
+   * caller loads the tagger and passes what it found. The `keep` rule
+   * applies to these too.
+   */
+  readonly findNames?: (text: string) => readonly string[];
 }
 
 export interface RedactedText {
@@ -183,7 +193,14 @@ const LABELLED_NAME = new RegExp(
 const NOT_A_NAME =
   /^(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Required|Optional|None|Unknown|Me|All|Team|Everyone|There|Sir|Madam|Customer|Support|Sales|Hiring|Admin|You|Again|God|So|For|In|On|To|The|And|Me|Us|Inbox|Sent|Drafts)\b/;
 
-function collect(text: string, keep: readonly string[]): Span[] {
+/** Nigerian plates (KJA-123-AB, ABC 123 DE) and the current UK shape (AB12 CDE). */
+const PLATE = /\b(?:[A-Z]{3}[ -]?\d{3}[ -]?[A-Z]{2}|[A-Z]{2}\d{2}[ ][A-Z]{3})\b/g;
+
+function collect(
+  text: string,
+  keep: readonly string[],
+  findNames?: (text: string) => readonly string[],
+): Span[] {
   const spans: Span[] = [];
   const add = (start: number, end: number, kind: RedactionKind, rank: number) => {
     if (end > start) spans.push({ start, end, kind, rank });
@@ -292,6 +309,27 @@ function collect(text: string, keep: readonly string[]): Span[] {
     const [a] = groupSpan(m, 1);
     add(a, a + value.length, "name", 7);
   };
+  each(PLATE, (m) => add(m.index, m.index + m[0].length, "plate", 7));
+  // names a tagger found anywhere in the line, under the same keep rule
+  for (const found of findNames?.(text) ?? []) {
+    if (found.length < 3 || NOT_A_NAME.test(found)) continue;
+    const lower = found.toLowerCase();
+    const parts = lower.split(/\s+/).filter((part) => part.length > 1 && !part.endsWith("."));
+    if (
+      lowerKeep.some(
+        (entry) =>
+          entry.includes(lower) ||
+          parts.some((part) =>
+            new RegExp(`\\b${part.replace(/[^\p{L}]/gu, "")}\\b`, "u").test(entry),
+          ),
+      )
+    ) {
+      continue;
+    }
+    for (let at = text.indexOf(found); at !== -1; at = text.indexOf(found, at + found.length)) {
+      add(at, at + found.length, "name", 7);
+    }
+  }
   each(TITLED_NAME, name);
   each(GREETED_NAME, name);
   each(SIGNED_NAME, name);
@@ -311,7 +349,7 @@ function collect(text: string, keep: readonly string[]): Span[] {
 export function redactText(text: string, options: RedactOptions = {}): RedactedText {
   // an earlier pass's placeholders are never re-read
   if (!text) return { text, counts: {} };
-  const spans = collect(text, options.keep ?? []).sort(
+  const spans = collect(text, options.keep ?? [], options.findNames).sort(
     (a, b) => a.rank - b.rank || a.start - b.start || b.end - a.end,
   );
   const kept: Span[] = [];

@@ -79,6 +79,7 @@
     "@tanstack/react-start": "^1.169.7",
     "@xstate/react": "^6.1.0",
     "canvas-confetti": "1.9.4",
+    "compromise": "14.21.0",
     "date-fns": "^4.4.0",
     "firebase": "13.4.0",
     "ics": "^3.12.1",

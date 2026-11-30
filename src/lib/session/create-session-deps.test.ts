@@ -382,6 +382,8 @@ describe("the reader a device uses", () => {
       keyNames: [],
     });
     capture.emitFrame(frame({ bitmap }));
+    // The name tagger is fetched on the first frame; wait for the reading.
+    await vi.waitFor(() => expect(generate).toHaveBeenCalled(), { timeout: 5000 });
     await settle(30);
 
     expect(ocr.read).toHaveBeenCalledWith(bitmap);

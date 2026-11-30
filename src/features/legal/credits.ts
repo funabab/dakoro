@@ -382,6 +382,14 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
         source: "https://github.com/PaddlePaddle/PaddleOCR",
       },
       {
+        name: "compromise",
+        by: "Spencer Kelly and contributors",
+        use: "Finds names on your computer, so they can be taken out before any text is sent",
+        licence: "MIT",
+        licenceUrl: MIT,
+        source: "https://github.com/spencermountain/compromise",
+      },
+      {
         name: "ONNX Runtime Web",
         by: "Microsoft",
         use: "Runs the text reader",

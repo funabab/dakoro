@@ -35,14 +35,16 @@ export function PrivacyPage() {
       </p>
       <p>
         Taken out before sending: email addresses, phone numbers, card, bank and ID numbers,
-        passwords, one-time codes, keys and tokens, street addresses, dates of birth, IP addresses,
-        the private parts of links, amounts beside a balance or salary label, and names that follow
-        a title, a greeting or a label such as “From:”.
+        passwords, one-time codes, keys and tokens, street addresses, licence plates, dates of
+        birth, IP addresses, the private parts of links, amounts beside a balance or salary label,
+        and the personal names it recognises: those after a title, a greeting or a label such as
+        “From:”, and those in a built-in list of common names.
       </p>
       <p>
         Not taken out, because nothing marks them as private: what you are reading or writing, names
-        in the middle of a sentence, amounts with no label, and anything a pattern can&apos;t
-        recognise. If that is on your screen during a session, it is sent as it appears.
+        it doesn&apos;t recognise (the built-in list knows fewer names from some parts of the world
+        than others), amounts with no label, and anything a pattern can&apos;t recognise. If that is
+        on your screen during a session, it is sent as it appears.
       </p>
       <p>
         On these computers Buddy doesn&apos;t chat: it doesn&apos;t ask for your plan or what got in

@@ -90,7 +90,7 @@ describe("a session at the cloud's limit", () => {
     await environment.share.request();
     environment.screen.watch((event) => events.push(event), { goal: "g", keyNames: [] });
     capture.emitFrame(frame());
-    await settle();
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(0), { timeout: 5000 });
     capture.emitFrame(frame());
     await settle();
 
@@ -106,7 +106,7 @@ describe("a session at the cloud's limit", () => {
     await environment.share.request();
     environment.screen.watch((event) => events.push(event), { goal: "g", keyNames: [] });
     capture.emitFrame(frame());
-    await settle();
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(0), { timeout: 5000 });
 
     expect(events).toEqual([{ type: "FRAME_READ", verdict: "unsure", changed: true }]);
     expect(environment.cloudLimit.get()).toBeNull();

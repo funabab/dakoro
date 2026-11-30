@@ -100,8 +100,10 @@ export function buildPayload(
   height: number,
   /** The goal and key names: a name they carry is not redacted (redact.ts). */
   keep: readonly string[] = [],
+  /** Names an on-device tagger finds in a line (`name-finder.ts`). */
+  findNames?: (text: string) => readonly string[],
 ): ScreenPayload {
-  const { lines, counts } = redactLines(toLines(items), { keep });
+  const { lines, counts } = redactLines(toLines(items), findNames ? { keep, findNames } : { keep });
   return {
     width,
     height,
