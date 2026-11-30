@@ -1,4 +1,4 @@
-import { Card } from "@heroui/react";
+import { Button, Card, Spinner } from "@heroui/react";
 import { Emoji } from "../../design-system/Emoji";
 import { InfoTip } from "../InfoTip";
 import { EriEmpty } from "./EriEmpty";
@@ -45,7 +45,12 @@ export function StreakCard({
   doneToday,
   checkIns,
   today,
+  status = "ready",
+  onRetry,
 }: {
+  /** The first read is running, or it failed (PRD 9.3). */
+  status?: "loading" | "ready" | "error";
+  onRetry?: () => void;
   streak: number;
   doneToday: boolean;
   checkIns: readonly number[];
@@ -55,6 +60,7 @@ export function StreakCard({
   const sessions = checkIns.reduce((sum, count) => sum + count, 0);
   const days = checkIns.filter((count) => count > 0).length;
   const empty = sessions === 0;
+  const settled = status === "ready";
   return (
     <Card className="dash-streak" id="check-ins" tabIndex={-1}>
       <Card.Header className="dash-card__head">
@@ -69,7 +75,7 @@ export function StreakCard({
             />
           </span>
         </Card.Title>
-        {empty ? null : (
+        {empty || !settled ? null : (
           <p className="dash-streak__count">
             <Emoji name="fire" size={24} />
             <strong>{streak}</strong> day streak
@@ -77,7 +83,26 @@ export function StreakCard({
         )}
       </Card.Header>
       <Card.Content>
-        {empty ? (
+        {status === "loading" ? (
+          <p className="dash-wait" role="status">
+            <Spinner color="current" size="sm" />
+            Getting your check-ins…
+          </p>
+        ) : status === "error" ? (
+          <div role="alert">
+            <EriEmpty
+              action={
+                <Button onPress={onRetry} size="sm" variant="secondary">
+                  Try again
+                </Button>
+              }
+              pose="oops"
+              title="Couldn't load your check-ins"
+            >
+              Check your connection and try again.
+            </EriEmpty>
+          </div>
+        ) : empty ? (
           <EriEmpty pose="sleep" title="Your first square is waiting">
             Finish a session and today lights up.
           </EriEmpty>
@@ -90,9 +115,11 @@ export function StreakCard({
         )}
         <div
           aria-label={
-            empty
-              ? `Check-in graph for the last ${WEEKS} weeks: no completed sessions yet.`
-              : `Check-in graph for the last ${WEEKS} weeks: ${sessions} completed sessions on ${days} days.`
+            !settled
+              ? "Check-in graph"
+              : empty
+                ? `Check-in graph for the last ${WEEKS} weeks: no completed sessions yet.`
+                : `Check-in graph for the last ${WEEKS} weeks: ${sessions} completed sessions on ${days} days.`
           }
           className="graph"
           role="img"

@@ -1,4 +1,5 @@
-import type { IconSvgElement } from "@hugeicons/react";
+import type { ActivityKind } from "~/lib/progress";
+import type { RoutineOccurrence } from "~/lib/routines/occurrences";
 import type { EarnedAward } from "../awards/AwardBadge";
 import type { BuddyAvatarChoice } from "../buddy/avatar";
 import type { NotificationChoice } from "../notifications";
@@ -42,13 +43,17 @@ export interface Occurrence {
   due?: boolean;
   /** Minutes left in the join window, when due. */
   closesIn?: number;
+  /** The engine's occurrence, which Join and Skip act on. */
+  source?: RoutineOccurrence;
 }
 
 /** One activity log entry (PRD 9.12). */
 export interface ActivityEntry {
   id: string;
-  icon: IconSvgElement;
+  kind: ActivityKind;
   tone: "done" | "award" | "neutral" | "missed";
+  /** The award an award entry is about, for its badge icon. */
+  awardId?: string;
   title: string;
   detail?: string;
   when: string;

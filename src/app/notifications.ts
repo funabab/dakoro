@@ -20,29 +20,29 @@ export function notificationsSupported(): boolean {
   return typeof Notification !== "undefined";
 }
 
-/** A dismissed prompt would otherwise ask again on every visit. */
-const ASKED_KEY = "dakoro.notifications-asked";
+/** The page asks at most once, whatever the account record says. */
 let askedThisPage = false;
 
 /**
  * PRD 9.3: the first dashboard visit asks for notification permission on its
- * own, once. A browser that has already answered needs no ask, and a dismissed
- * prompt is remembered here so the next visit only shows the notice and its
- * button. Development and tests get a clean slate from their own storage.
+ * own, once. A browser that has already answered needs no ask. That the
+ * account has been asked is an account setting (`notificationsAsked`, PRD
+ * 9.15), so a dismissed prompt is remembered wherever the user signs in and
+ * later visits only show the notice and its button.
  */
-export async function askOnFirstDashboardVisit(): Promise<NotificationChoice> {
+export async function askOnFirstDashboardVisit(account: {
+  /** The account has already been asked. */
+  asked: boolean;
+  /** Records that it has now been asked. */
+  remember: () => Promise<unknown>;
+}): Promise<NotificationChoice> {
   if (!notificationsSupported() || Notification.permission !== "default") {
     return notificationChoice();
   }
-  try {
-    if (window.localStorage.getItem(ASKED_KEY)) return notificationChoice();
-    window.localStorage.setItem(ASKED_KEY, "true");
-  } catch {
-    // Storage blocked: this page still asks only once; a dismissed prompt may
-    // come back next visit, which is the best the browser allows.
-    if (askedThisPage) return notificationChoice();
-    askedThisPage = true;
-  }
+  if (account.asked || askedThisPage) return notificationChoice();
+  askedThisPage = true;
+  // A failed save only means the next visit may ask once more.
+  void account.remember().catch(() => undefined);
   return askForNotifications();
 }
 

@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { askForNotifications, askOnFirstDashboardVisit, notificationChoice } from "./notifications";
+
+// The module remembers that this page has asked, so each test loads its own
+// copy: every test is a new page load.
+type Notifications = typeof import("./notifications");
+let askForNotifications: Notifications["askForNotifications"];
+let askOnFirstDashboardVisit: Notifications["askOnFirstDashboardVisit"];
+let notificationChoice: Notifications["notificationChoice"];
 
 /** Stubs the Notifications API with a permission and a prompt answer. */
 function browser(permission: NotificationPermission, answer: NotificationPermission = permission) {
@@ -8,8 +14,11 @@ function browser(permission: NotificationPermission, answer: NotificationPermiss
   return requestPermission;
 }
 
-beforeEach(() => {
-  window.localStorage.clear();
+beforeEach(async () => {
+  vi.resetModules();
+  ({ askForNotifications, askOnFirstDashboardVisit, notificationChoice } = await import(
+    "./notifications"
+  ));
 });
 
 afterEach(() => {
@@ -57,28 +66,47 @@ describe("the dashboard's notification state", () => {
     expect(await askForNotifications()).toBe("off");
   });
 
-  it("asks on the first dashboard visit, then only shows the notice", async () => {
+  it("asks on the first dashboard visit and records it on the account", async () => {
     const requestPermission = browser("default", "granted");
-    expect(await askOnFirstDashboardVisit()).toBe("granted");
+    const remember = vi.fn(async () => undefined);
+    expect(await askOnFirstDashboardVisit({ asked: false, remember })).toBe("granted");
     expect(requestPermission).toHaveBeenCalledTimes(1);
-    // A dismissed prompt leaves the permission at default; it must not ask
-    // again on the next visit.
-    expect(await askOnFirstDashboardVisit()).toBe("off");
+    expect(remember).toHaveBeenCalledTimes(1);
+  });
+
+  it("never asks an account that was already asked, here or on another device", async () => {
+    // A dismissed prompt leaves the permission at default; the account
+    // remembers it, so the visit only shows the notice.
+    const requestPermission = browser("default", "granted");
+    const remember = vi.fn(async () => undefined);
+    expect(await askOnFirstDashboardVisit({ asked: true, remember })).toBe("off");
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(remember).not.toHaveBeenCalled();
+  });
+
+  it("asks once per page even if the account save is slow", async () => {
+    const requestPermission = browser("default", "default");
+    const remember = vi.fn(async () => undefined);
+    expect(await askOnFirstDashboardVisit({ asked: false, remember })).toBe("off");
+    expect(await askOnFirstDashboardVisit({ asked: false, remember })).toBe("off");
     expect(requestPermission).toHaveBeenCalledTimes(1);
   });
 
   it("does not ask when the browser has already answered", async () => {
+    const remember = vi.fn(async () => undefined);
     const granted = browser("granted");
-    expect(await askOnFirstDashboardVisit()).toBe("granted");
+    expect(await askOnFirstDashboardVisit({ asked: false, remember })).toBe("granted");
     expect(granted).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
     const denied = browser("denied");
-    expect(await askOnFirstDashboardVisit()).toBe("denied");
+    expect(await askOnFirstDashboardVisit({ asked: false, remember })).toBe("denied");
     expect(denied).not.toHaveBeenCalled();
+    expect(remember).not.toHaveBeenCalled();
   });
 
   it("does not ask a browser without the API", async () => {
     vi.stubGlobal("Notification", undefined);
-    expect(await askOnFirstDashboardVisit()).toBe("off");
+    const remember = vi.fn(async () => undefined);
+    expect(await askOnFirstDashboardVisit({ asked: false, remember })).toBe("off");
   });
 });

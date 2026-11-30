@@ -111,35 +111,6 @@
     margin-top: 8px;
   }
 
-  /* A page of the app this slice doesn't design. */
-  .dash-later {
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 8px;
-    min-height: min(70svh, 560px);
-    padding: 24px;
-    text-align: center;
-  }
-
-  .dash-later h1 {
-    font: 800 var(--text-h2) / 1 var(--font-display);
-  }
-
-  .dash-later__code {
-    margin-top: 12px;
-    padding: 14px 18px;
-    border-radius: var(--radius-control-lg);
-    background: var(--surface);
-    font-size: var(--text-small);
-    text-align: left;
-  }
-
-  .dash-later p {
-    max-width: 26rem;
-    color: var(--muted);
-  }
-
   /* ---------- Narrower ---------- */
 
   @media (max-width: 1080px) {
@@ -200,5 +171,29 @@
     .rows__time {
       display: none;
     }
+  }
+}
+
+/* Loading: a quiet line with a spinner, as tall as the empty state it
+   replaces, so the first answer doesn't move the cards below. */
+@layer components {
+  .dash-wait {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 100px;
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .up-row--wait {
+    gap: 10px;
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .up__error {
+    color: var(--danger);
+    font-size: var(--text-small);
   }
 }

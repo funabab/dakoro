@@ -2,6 +2,7 @@ import { Alert, Button } from "@heroui/react";
 import { Activity01Icon, CalendarCheckIn01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "~/design-system/motion";
 import lockupDark from "../../assets/brand/logo-lockup-dark.svg";
 import lockupLight from "../../assets/brand/logo-lockup-light.svg";
 import { Emoji } from "../../design-system/Emoji";
@@ -14,7 +15,7 @@ import { SetupComposer } from "../session-setup/SetupComposer";
 import { DEFAULT_SETUP, type SetupDraft } from "../session-setup/setup";
 import { ActivityCard } from "./ActivityCard";
 import { AgainList } from "./AgainList";
-import { GuestReminder } from "./GuestReminder";
+import { GuestReminder, type GuestReminderState } from "./GuestReminder";
 import { StreakCard } from "./StreakCard";
 import type { DashboardData, Occurrence, RecentSession, SessionSetup } from "./types";
 import { Upcoming } from "./Upcoming";
@@ -42,9 +43,16 @@ export function Dashboard({
   example,
   composerRef,
   asking = false,
-  guest = false,
+  guest,
+  status = "ready",
+  skipping,
+  routineError,
+  upcomingWeeks,
+  onRetry,
+  onSetupOpen,
   onStart,
   onJoin,
+  onSkip,
   onSeeActivity,
   onNewRoutine,
   onEnableNotifications,
@@ -69,10 +77,25 @@ export function Dashboard({
   composerRef?: RefObject<HTMLTextAreaElement | null>;
   /** The browser is asking for notification permission. */
   asking?: boolean;
-  /** The account is a guest: show the return-visit sign-in reminder (PRD 9.2). */
-  guest?: boolean;
+  /**
+   * The account is a guest: show the return-visit sign-in reminder, once per
+   * app open (PRD 9.2). The state says whether this open has shown it.
+   */
+  guest?: GuestReminderState;
+  /** The first read of the account's data is running, or it failed. */
+  status?: "loading" | "ready" | "error";
+  /** The occurrence whose skip is being recorded. */
+  skipping?: string;
+  /** A join or a skip was refused. */
+  routineError?: string | null;
+  /** How many weeks of occurrences were loaded. */
+  upcomingWeeks?: number;
+  onRetry?: () => void;
+  /** The user has begun setting a session up: load the models (PRD 9.10). */
+  onSetupOpen?: () => void;
   onStart?: (setup: SessionSetup) => void;
   onJoin?: (occurrence: Occurrence) => void;
+  onSkip?: (occurrence: Occurrence) => void;
   onSeeActivity?: () => void;
   onNewRoutine?: () => void;
   /** Asks the browser for the Notifications permission (PRD 9.3). */
@@ -154,7 +177,7 @@ export function Dashboard({
   }
 
   function jumpToCheckIns() {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     const target = document.getElementById("check-ins");
     target?.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "center" });
     target?.focus({ preventScroll: true });
@@ -227,7 +250,7 @@ export function Dashboard({
         </Alert>
       )}
 
-      {guest ? <GuestReminder /> : null}
+      {guest ? <GuestReminder state={guest} /> : null}
 
       <div className="dash-hero">
         <p className="dash-hero__hello">
@@ -246,7 +269,10 @@ export function Dashboard({
           inputRef={fieldRef}
           maxMinutes={maxMinutes}
           offline={offline}
-          onDraftChange={setDraft}
+          onDraftChange={(next) => {
+            if (next.goal !== "" && draft.goal === "") onSetupOpen?.();
+            setDraft(next);
+          }}
           onStart={(session) => onStart?.(session)}
           running={running}
         />
@@ -256,10 +282,16 @@ export function Dashboard({
       </div>
 
       <Upcoming
+        error={routineError}
         locked={Boolean(running)}
         offline={offline}
         onJoin={onJoin}
         onNewRoutine={onNewRoutine}
+        onRetry={onRetry}
+        onSkip={onSkip}
+        skipping={skipping}
+        status={status}
+        weeks={upcomingWeeks}
         today={data.today}
         upcoming={data.upcoming}
       />
@@ -268,10 +300,17 @@ export function Dashboard({
         <StreakCard
           checkIns={data.checkIns}
           doneToday={data.doneToday}
+          onRetry={onRetry}
+          status={status}
           streak={data.streak}
           today={data.today}
         />
-        <ActivityCard activity={data.activity} onSeeAll={onSeeActivity} />
+        <ActivityCard
+          activity={data.activity}
+          onRetry={onRetry}
+          onSeeAll={onSeeActivity}
+          status={status}
+        />
       </div>
 
       {awards.length > 0 ? (

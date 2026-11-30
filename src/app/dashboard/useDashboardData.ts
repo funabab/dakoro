@@ -1,57 +1,116 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { env } from "~/config/runtime";
+import { todayIn } from "~/lib/progress";
+import { ensureAppOpen, useAppOpenVersion } from "../app-open";
 import { type AwardEngine, createDefaultAwardEngine } from "../awards/engine";
-import { type DashboardSnapshot, EMPTY_SNAPSHOT, loadDashboard } from "./data";
+import { appClock, appProgressApi } from "../clock";
+import { createAppRoutineApi } from "../routines/data";
+import {
+  type DashboardSnapshot,
+  type DashboardSources,
+  emptySnapshot,
+  loadDashboard,
+} from "./data";
 
 /** One stable default engine, so the effect never re-runs on a new object. */
 const DEFAULT_AWARDS = createDefaultAwardEngine();
 
+export type DashboardStatus = "loading" | "ready" | "error";
+
 interface DashboardState {
   uid: string | null;
-  today: string;
-  snapshot: DashboardSnapshot;
+  status: DashboardStatus;
+  snapshot: DashboardSnapshot | null;
+}
+
+export interface DashboardDataOptions {
+  uid: string | null;
+  /** The user's recorded IANA zone (PRD 9.2). */
+  timeZone: string;
+  awards?: AwardEngine;
+  /** Test seam: the sources and the app-open wait, already built. */
+  sources?: DashboardSources;
+  whenOpened?: () => Promise<unknown>;
 }
 
 /**
- * The dashboard's data for one account and day (PRD 9.3). Each source is a
- * small typed read in `data.ts`; until those stores exist they answer with
- * nothing, so the empty states are honest rather than mocked.
+ * The dashboard's data for one account (PRD 9.3). It waits for the app-open
+ * sequence (missed occurrences, then awards), so the unseen awards it reads
+ * include the ones that open just earned, then loads every source together.
  *
- * A failed read shows the empty snapshot and logs the problem; the screen
- * shows its empty states rather than a dead page, and never the previous
- * account's or day's numbers. A late answer for those is dropped.
+ * `loading` is the first read; a later read (a skip, the connection coming
+ * back, a new award check) keeps what is on screen until its answer lands.
+ * `error` means the read failed: the screen says so and offers a retry, and
+ * never shows another account's numbers. A late answer for an account that
+ * has since changed is dropped.
  */
-export function useDashboardData(
-  uid: string | null,
-  today: string,
-  awards: AwardEngine = DEFAULT_AWARDS,
-) {
-  const [state, setState] = useState<DashboardState>({
-    uid,
-    today,
-    snapshot: EMPTY_SNAPSHOT,
-  });
+export function useDashboardData({
+  uid,
+  timeZone,
+  awards = DEFAULT_AWARDS,
+  sources: injected,
+  whenOpened,
+}: DashboardDataOptions) {
+  const [state, setState] = useState<DashboardState>({ uid, status: "loading", snapshot: null });
+  const [attempt, setAttempt] = useState(0);
+  const opened = useAppOpenVersion();
+  // The latest wait is used, but its identity never restarts the read.
+  const wait = useRef(whenOpened);
+  wait.current = whenOpened;
 
+  const sources = useMemo<DashboardSources | null>(() => {
+    if (injected) return injected;
+    if (!uid) return null;
+    return {
+      progress: appProgressApi(),
+      routines: createAppRoutineApi(uid, timeZone),
+      awards,
+      now: appClock.now,
+      timeZone,
+      joinWindowMinutes: env.VITE_JOIN_WINDOW_MINUTES,
+    };
+  }, [injected, uid, timeZone, awards]);
+
+  // `attempt` and `opened` hold no value in the body: they re-run the read.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload triggers
   useEffect(() => {
-    if (!uid) {
-      setState({ uid: null, today, snapshot: EMPTY_SNAPSHOT });
+    if (!uid || !sources) {
+      setState({ uid: null, status: "ready", snapshot: null });
       return;
     }
     let live = true;
-    loadDashboard(uid, today, awards).then(
-      (snapshot) => {
-        if (live) setState({ uid, today, snapshot });
-      },
-      (error: unknown) => {
-        console.error("Dakoro couldn't load the dashboard.", error);
-        if (live) setState({ uid, today, snapshot: EMPTY_SNAPSHOT });
-      },
+    setState((previous) =>
+      previous.uid === uid && previous.snapshot
+        ? previous
+        : { uid, status: "loading", snapshot: null },
     );
+    const opening = wait.current ?? (() => ensureAppOpen(uid, timeZone));
+    Promise.resolve()
+      .then(opening)
+      .catch(() => undefined)
+      .then(() => loadDashboard(uid, sources))
+      .then(
+        (snapshot) => {
+          if (live) setState({ uid, status: "ready", snapshot });
+        },
+        (error: unknown) => {
+          console.error("Dakoro couldn't load the dashboard.", error);
+          if (live) setState({ uid, status: "error", snapshot: null });
+        },
+      );
     return () => {
       live = false;
     };
-  }, [uid, today, awards]);
+  }, [uid, timeZone, sources, attempt, opened]);
 
-  // A state from another account or day is loading: never show its numbers.
-  const fresh = state.uid === uid && state.today === today;
-  return { snapshot: fresh ? state.snapshot : EMPTY_SNAPSHOT };
+  const reload = useCallback(() => setAttempt((count) => count + 1), []);
+
+  // A state from another account is loading: never show its numbers.
+  const fresh = state.uid === uid;
+  const today = todayIn(sources?.now() ?? appClock.now(), timeZone);
+  return {
+    status: fresh ? state.status : ("loading" as const),
+    snapshot: (fresh ? state.snapshot : null) ?? emptySnapshot(today),
+    reload,
+  };
 }

@@ -2,30 +2,23 @@ import { TZDate } from "@date-fns/tz";
 import { env } from "~/config/runtime";
 import { createRoutineApi, type RoutineApi } from "~/lib/routines/api";
 import { createFirestoreRoutineStore } from "~/lib/routines/firestore-routines";
-import { createTrustedClock } from "~/lib/session";
+import { appClock } from "../clock";
 
 /**
  * What the routines screen needs from the app around it: the typed API over
  * Firestore (PRD 9.11), the trusted clock (TECH-STACK 8.1) and today's day
  * in the user's recorded zone.
  *
- * `now` is the trusted clock, never the device's. It decides which occurrence
- * is due and which day a new routine starts; stored times still come from
- * Firestore's servers. The clock is one per page: its first sync costs three
- * HEAD requests, so the dashboard, the session and this screen don't each
- * pay for their own.
+ * `now` is the app's trusted clock, never the device's. It decides which
+ * occurrence is due and which day a new routine starts; stored times still
+ * come from Firestore's servers.
  */
-const clock = createTrustedClock();
-
-export const routinesClock = {
-  now: () => clock.now(),
-  sync: () => clock.sync(),
-};
+export const routinesClock = appClock;
 
 export function createAppRoutineApi(uid: string, timeZone: string): RoutineApi {
   return createRoutineApi({
     store: createFirestoreRoutineStore({ getUserId: () => uid }),
-    now: clock.now,
+    now: appClock.now,
     timeZone,
     joinWindowMinutes: env.VITE_JOIN_WINDOW_MINUTES,
     maxSessionMinutes: env.VITE_MAX_SESSION_MINUTES,

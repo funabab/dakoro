@@ -32,7 +32,7 @@ export function RoutinesScreen() {
       offline={!online}
       onJoined={(handoff) => {
         rememberRoutineSession(handoff);
-        void navigate({ to: "/app/session", search: true });
+        void navigate({ to: "/app/session" });
       }}
       syncClock={routinesClock.sync}
       timeZone={timeZone}

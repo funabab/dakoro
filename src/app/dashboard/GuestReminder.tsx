@@ -8,12 +8,23 @@ import { useGuestSignIn } from "../auth/GuestSignIn";
  * again" (PRD 9.2). The dashboard unmounts when the guest navigates away,
  * and coming back in the same open does not repeat the nudge; the sidebar's
  * standing card stays visible either way.
+ *
+ * The app gate keeps one of these for as long as the app is open, so "once
+ * per open" belongs to the app's own lifetime rather than to a module.
  */
-let shownThisOpen = false;
+export interface GuestReminderState {
+  shown(): boolean;
+  mark(): void;
+}
 
-/** Test seam: starts a new app open. */
-export function resetGuestReminderForTests(): void {
-  shownThisOpen = false;
+export function createGuestReminderState(): GuestReminderState {
+  let shown = false;
+  return {
+    shown: () => shown,
+    mark() {
+      shown = true;
+    },
+  };
 }
 
 /**
@@ -22,13 +33,13 @@ export function resetGuestReminderForTests(): void {
  * the guest in place, through the same warning and error dialogs as the
  * sidebar card.
  */
-export function GuestReminder() {
+export function GuestReminder({ state }: { state: GuestReminderState }) {
   const signIn = useGuestSignIn();
-  const [show] = useState(() => !shownThisOpen);
+  const [show] = useState(() => !state.shown());
 
   useEffect(() => {
-    shownThisOpen = true;
-  }, []);
+    state.mark();
+  }, [state]);
 
   if (!show) return null;
 

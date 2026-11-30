@@ -1,15 +1,5 @@
 import { Button, Spinner } from "@heroui/react";
-import {
-  Alert02Icon,
-  ArrowRight01Icon,
-  Calendar03Icon,
-  CancelCircleIcon,
-  CheckmarkCircle02Icon,
-  Clock01Icon,
-  Forward01Icon,
-  HourglassIcon,
-  PauseCircleIcon,
-} from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, Calendar03Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMemo, useState } from "react";
 import {
@@ -19,7 +9,6 @@ import {
   type ProgressSession,
 } from "~/lib/progress";
 import { Emoji } from "../../design-system/Emoji";
-import { AwardIcon } from "../achievements/Badge";
 import type { BuddyAvatarChoice } from "../buddy/avatar";
 import { EriEmpty } from "../dashboard/EriEmpty";
 import { Eri } from "../Eri";
@@ -35,25 +24,9 @@ import {
   rowFor,
   sinceLabel,
 } from "./log";
+import { RowIcon } from "./RowIcon";
 import { SessionDetail } from "./SessionDetail";
 import { ACTIVITY_TIPS } from "./tips";
-
-/**
- * The icon a log row shows, by the kind of entry. Award rows use the badge's
- * own centre icon instead (PRD B.10).
- */
-const ROW_ICON = {
-  "session-completed": CheckmarkCircle02Icon,
-  "session-not-completed": CancelCircleIcon,
-  "session-interrupted": PauseCircleIcon,
-  "session-technical-issue": Alert02Icon,
-  "session-extended": HourglassIcon,
-  "routine-missed": Clock01Icon,
-  "routine-skipped": Forward01Icon,
-  "routine-created": Calendar03Icon,
-  "routine-changed": Calendar03Icon,
-  "routine-deleted": Calendar03Icon,
-} as const;
 
 /**
  * The activity log (PRD 9.12): everything the user has done, newest first,
@@ -112,7 +85,9 @@ export function ActivityPage({
     [items, sessionsById, timeZone],
   );
   const matching = rowItems.filter(({ item }) => matches(item, filter)).map(({ row }) => row);
-  const days = groupByDay(matching, timeZone);
+  // Days are counted in the zone that was in force then (PRD 9.15).
+  const zones = summary?.zones ?? timeZone;
+  const days = groupByDay(matching, zones);
   const oldest = items[items.length - 1];
   const open = rowItems.find(({ row }) => row.id === openId);
   const openItem = open?.item;
@@ -218,7 +193,7 @@ export function ActivityPage({
                 Show earlier
               </Button>
             ) : oldest ? (
-              <span>That&apos;s everything since {sinceLabel(isoDay(oldest.at, timeZone))}.</span>
+              <span>That&apos;s everything since {sinceLabel(isoDay(oldest.at, zones))}.</span>
             ) : null}
             {loadMoreFailed ? (
               <span className="act__more-error" role="alert">
@@ -254,16 +229,9 @@ function StreakIcon({ streak }: { streak: number }) {
 
 /** One log row. Rows that open something are buttons; the rest are plain. */
 function LogRow({ row, onOpen }: { row: ReturnType<typeof rowFor>; onOpen: () => void }) {
-  const icon = ROW_ICON[row.kind as keyof typeof ROW_ICON];
   const body = (
     <>
-      <span aria-hidden="true" className="rows__icon" data-tone={row.tone}>
-        {row.kind === "award" && row.awardId ? (
-          <AwardIcon id={row.awardId} size={28} />
-        ) : icon ? (
-          <HugeiconsIcon icon={icon} size={18} strokeWidth={1.9} />
-        ) : null}
-      </span>
+      <RowIcon row={row} />
       <span className="rows__main">
         <strong>{row.title}</strong>
         {row.detail ? <small>{row.detail}</small> : null}

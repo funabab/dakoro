@@ -1,10 +1,9 @@
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SAMPLE_AWARDS } from "../awards/engine";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SAMPLE_AWARDS } from "#test/award-fakes";
 import { Dashboard } from "./Dashboard";
-import { resetGuestReminderForTests } from "./GuestReminder";
+import { createGuestReminderState } from "./GuestReminder";
 import type { DashboardData, Occurrence, RecentSession } from "./types";
 
 afterEach(() => {
@@ -187,7 +186,7 @@ describe("Dashboard (with data)", () => {
     activity: [
       {
         id: "a1",
-        icon: CheckmarkCircle02Icon,
+        kind: "session-completed",
         tone: "done",
         title: "Completed “Thesis chapter 3”",
         detail: "45 min · Buddy saw you finish",
@@ -272,18 +271,70 @@ describe("Dashboard composer growth", () => {
   });
 });
 
-describe("the guest reminder", () => {
-  beforeEach(() => resetGuestReminderForTests());
+describe("Dashboard while its data loads or fails (PRD 9.3)", () => {
+  it("says it is getting each list, instead of showing an empty state that isn't true", () => {
+    render(<Dashboard data={EMPTY} hour={19} status="loading" />);
+    expect(screen.getByText("Getting your routines…")).toBeInTheDocument();
+    expect(screen.getByText("Getting your check-ins…")).toBeInTheDocument();
+    expect(screen.getByText("Getting your activity…")).toBeInTheDocument();
+    expect(screen.queryByText("No routines yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing here yet")).not.toBeInTheDocument();
+    // The composer never waits for the lists.
+    expect(screen.getByRole("textbox", { name: "What are you trying to get done?" })).toBeEnabled();
+  });
 
+  it("says when the read failed and retries all of it from any one button", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    render(<Dashboard data={EMPTY} hour={19} onRetry={onRetry} status="error" />);
+    expect(screen.getByText("Couldn't load your routines")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load your check-ins")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load your activity")).toBeInTheDocument();
+
+    const retries = screen.getAllByRole("button", { name: "Try again" });
+    expect(retries).toHaveLength(3);
+    await user.click(retries[0] as HTMLElement);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips an upcoming occurrence from its row and says when a skip is refused", async () => {
+    const user = userEvent.setup();
+    const onSkip = vi.fn();
+    const later: Occurrence = { ...DUE, id: "later", due: false, closesIn: undefined };
+    const { rerender } = render(
+      <Dashboard data={{ ...EMPTY, upcoming: [later] }} hour={19} onSkip={onSkip} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Skip Evening reading, 19:00" }));
+    expect(onSkip).toHaveBeenCalledWith(later);
+
+    rerender(
+      <Dashboard
+        data={{ ...EMPTY, upcoming: [later] }}
+        hour={19}
+        routineError="Couldn't skip Evening reading. It may have already started."
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't skip Evening reading");
+  });
+});
+
+describe("the guest reminder", () => {
   it("reminds a guest once per app open, with a way to sign in", () => {
-    const first = render(<Dashboard data={EMPTY} guest hour={19} />);
+    const open = createGuestReminderState();
+    const first = render(<Dashboard data={EMPTY} guest={open} hour={19} />);
     expect(screen.getByText("You're working as a guest")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeInTheDocument();
 
     // Coming back to the dashboard in the same app open doesn't repeat it.
     first.unmount();
-    render(<Dashboard data={EMPTY} guest hour={19} />);
+    render(<Dashboard data={EMPTY} guest={open} hour={19} />);
     expect(screen.queryByText("You're working as a guest")).not.toBeInTheDocument();
+  });
+
+  it("reminds again on the next app open", () => {
+    render(<Dashboard data={EMPTY} guest={createGuestReminderState()} hour={19} />).unmount();
+    render(<Dashboard data={EMPTY} guest={createGuestReminderState()} hour={19} />);
+    expect(screen.getByText("You're working as a guest")).toBeInTheDocument();
   });
 
   it("does not remind a signed-in account", () => {

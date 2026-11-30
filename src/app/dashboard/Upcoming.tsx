@@ -1,4 +1,4 @@
-import { Button, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import { Button, Spinner, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import {
   Add01Icon,
   ArrowLeft01Icon,
@@ -43,16 +43,32 @@ export function Upcoming({
   today,
   offline = false,
   locked = false,
+  status = "ready",
+  weeks = 4,
+  skipping,
+  error,
   onJoin,
+  onSkip,
+  onRetry,
   onNewRoutine,
 }: {
   upcoming: readonly Occurrence[];
+  /** The first read is running, or it failed (PRD 9.3). */
+  status?: "loading" | "ready" | "error";
+  /** How many weeks of occurrences were loaded; the strip pages no further. */
+  weeks?: number;
+  /** The occurrence whose skip is being recorded. */
+  skipping?: string;
+  /** A join or a skip was refused. */
+  error?: string | null;
   /** Today, as an ISO date in the user's recorded time zone. */
   today: string;
   offline?: boolean;
   /** A session is in progress: nothing can be joined. */
   locked?: boolean;
   onJoin?: (occurrence: Occurrence) => void;
+  onSkip?: (occurrence: Occurrence) => void;
+  onRetry?: () => void;
   onNewRoutine?: () => void;
 }) {
   const [week, setWeek] = useState(0);
@@ -84,7 +100,7 @@ export function Upcoming({
             />
           </span>
         </h2>
-        {upcoming.length > 0 ? (
+        {status === "ready" && upcoming.length > 0 ? (
           <div className="up__week">
             <Button
               aria-label="Earlier days"
@@ -127,6 +143,7 @@ export function Upcoming({
             </ToggleButtonGroup>
             <Button
               aria-label="Later days"
+              isDisabled={week >= weeks - 1}
               isIconOnly
               onPress={() => move(1)}
               size="sm"
@@ -137,7 +154,23 @@ export function Upcoming({
           </div>
         ) : null}
       </header>
-      {upcoming.length === 0 ? (
+      {status === "loading" ? (
+        <p className="up-row up-row--quiet up-row--wait" role="status">
+          <Spinner color="current" size="sm" />
+          <span>Getting your routines…</span>
+        </p>
+      ) : status === "error" ? (
+        <div className="up-row up-row--empty" role="alert">
+          <Eri flip pose="oops" size={72} />
+          <p className="up-row__main">
+            <strong>Couldn&apos;t load your routines</strong>
+            <span>Check your connection and try again.</span>
+          </p>
+          <Button onPress={onRetry} variant="secondary">
+            Try again
+          </Button>
+        </div>
+      ) : upcoming.length === 0 ? (
         <div className="up-row up-row--empty">
           <Eri flip pose="point" size={72} />
           <p className="up-row__main">
@@ -179,7 +212,9 @@ export function Upcoming({
               ) : (
                 <Button
                   aria-label={`Skip ${item.name}, ${item.start}`}
-                  isDisabled={offline}
+                  isDisabled={offline || skipping !== undefined}
+                  isPending={skipping === item.id}
+                  onPress={() => onSkip?.(item)}
                   variant="ghost"
                 >
                   Skip
@@ -192,6 +227,11 @@ export function Upcoming({
               <p className="up-row__main">
                 <span>Nothing scheduled</span>
               </p>
+            </li>
+          ) : null}
+          {error ? (
+            <li className="up__error" role="alert">
+              {error}
             </li>
           ) : null}
           <li>

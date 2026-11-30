@@ -1,15 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { env } from "~/config/runtime";
+import { hourOfDay } from "~/lib/progress";
 import { useAuth } from "../auth/AuthProvider";
 import { ERI_AVATAR } from "../auth/buddy-profile";
-import {
-  type AwardEngine,
-  createDefaultAwardEngine,
-  createFakeAwardEngine,
-  SAMPLE_AWARDS,
-} from "../awards/engine";
+import { type AwardEngine, createDefaultAwardEngine } from "../awards/engine";
 import { buddyAvatarFromProfile } from "../buddy/avatar";
+import { appClock } from "../clock";
 import { useAppGate } from "../gate/AppGate";
 import { useModelStatus } from "../model-status";
 import {
@@ -19,63 +16,82 @@ import {
   notificationChoice,
   notificationsSupported,
 } from "../notifications";
+import { createAppRoutineApi } from "../routines/data";
+import { occurrenceSetup } from "../routines/rows";
+import { rememberRoutineSession } from "../session-setup/handoff";
 import { useStartSession } from "../session-setup/useStartSession";
 import { useOnline } from "../shell/useOnline";
 import { Dashboard } from "./Dashboard";
-import type { DashboardData } from "./types";
+import { occurrenceRow, UPCOMING_WEEKS } from "./data";
+import type { DashboardData, Occurrence } from "./types";
 import { useDashboardData } from "./useDashboardData";
 
-/** Today's date in the user's own zone, as the check-in graph expects it. */
-function localToday(now: Date) {
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
-
-/** `?fakeAwards=one|many` for screenshots and the e2e (test builds only). */
-function devAwards(): AwardEngine | null {
-  if (!__E2E_FAKES__) return null;
-  const value = new URLSearchParams(window.location.search).get("fakeAwards");
-  if (value === null) return null;
-  return createFakeAwardEngine({
-    unseen: value === "many" ? SAMPLE_AWARDS : SAMPLE_AWARDS.slice(0, 1),
-  });
-}
+/** How often a page left open re-derives "Now" and the minutes left. */
+const DUE_TICK_MS = 15_000;
 
 /**
  * The dashboard (PRD 9.3): the composer, Again, upcoming routine
  * occurrences, check-ins and recent activity. The account's Buddy profile
- * sets the greeting and the avatar; every other number comes from the small
- * typed reads in `data.ts`, which answer with nothing until the session,
- * routine and activity stores exist.
+ * sets the greeting and the avatar; every other number comes from the typed
+ * reads in `data.ts`, over the routines and progress engines.
  */
 export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
-  const { buddy } = useAppGate();
+  const gate = useAppGate();
+  const { buddy, timeZone } = gate;
   const auth = useAuth();
   const online = useOnline();
   const model = useModelStatus();
   const navigate = useNavigate();
-  const { start, busy } = useStartSession();
-  const [engine] = useState(() => awards ?? devAwards() ?? createDefaultAwardEngine());
-  const [now] = useState(() => new Date());
-  const today = localToday(now);
-  const { snapshot } = useDashboardData(auth.user?.uid ?? null, today, engine);
+  const { start, busy, prepare } = useStartSession();
+  const uid = auth.user?.uid ?? null;
+  const [engine] = useState(() => awards ?? createDefaultAwardEngine());
+  const { status, snapshot, reload } = useDashboardData({ uid, timeZone, awards: engine });
+  const [now, setNow] = useState(() => appClock.now());
   const [notifications, setNotifications] = useState<NotificationChoice>(notificationChoice);
   const [asking, setAsking] = useState(false);
+  const [skipping, setSkipping] = useState<string>();
+  const [routineError, setRoutineError] = useState<string | null>(null);
+  const routines = useMemo(
+    () => (uid ? createAppRoutineApi(uid, timeZone) : null),
+    [uid, timeZone],
+  );
 
   // PRD 9.3: the first dashboard visit asks for notification permission
-  // itself, once. Asking again is the browser's call; a dismissed prompt is
-  // remembered so later visits only show the notice.
+  // itself, once per account. Asking again is the browser's call; a
+  // dismissed prompt is remembered so later visits only show the notice.
+  const asked = gate.settings.notificationsAsked;
+  const saveSettings = gate.saveSettings;
   useEffect(() => {
     if (!notificationsSupported() || Notification.permission !== "default") return;
     let live = true;
-    void askOnFirstDashboardVisit().then((choice) => {
+    void askOnFirstDashboardVisit({
+      asked,
+      remember: () => saveSettings({ notificationsAsked: true }),
+    }).then((choice) => {
       if (live) setNotifications(choice);
     });
     return () => {
       live = false;
     };
+  }, [asked, saveSettings]);
+
+  // "Now" and the minutes left are worked out from the trusted clock while
+  // the page stays open, and a join window that closes reads the list again.
+  const upcoming = useMemo(
+    () =>
+      snapshot.upcoming
+        .map((item) => (item.source ? occurrenceRow(item.source, now, timeZone) : item))
+        .filter((item) => !item.source || now < item.source.joinUntil),
+    [snapshot.upcoming, now, timeZone],
+  );
+  const closed = snapshot.upcoming.length - upcoming.length;
+  useEffect(() => {
+    const timer = setInterval(() => setNow(appClock.now()), DUE_TICK_MS);
+    return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (closed > 0) reload();
+  }, [closed, reload]);
 
   const data: DashboardData = {
     name: buddy?.userName ?? "Friend",
@@ -83,8 +99,8 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
     streak: snapshot.checkIns.streak,
     doneToday: snapshot.checkIns.doneToday,
     checkIns: snapshot.checkIns.checkIns,
-    today,
-    upcoming: snapshot.upcoming,
+    today: snapshot.today,
+    upcoming,
     activity: snapshot.activity,
     recent: snapshot.recent,
     // A browser without the Notifications API gets no notice: there is
@@ -99,20 +115,59 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
     setAsking(false);
   }
 
+  function join(occurrence: Occurrence) {
+    const source = occurrence.source;
+    if (!source || !routines) return;
+    if (!routines.canJoin(source, appClock.now())) {
+      setRoutineError("That session's join window has closed.");
+      reload();
+      return;
+    }
+    rememberRoutineSession({
+      occurrenceId: source.id,
+      name: source.name,
+      setup: occurrenceSetup(source),
+    });
+    void navigate({ to: "/app/session" });
+  }
+
+  async function skip(occurrence: Occurrence) {
+    const source = occurrence.source;
+    if (!source || !routines) return;
+    setSkipping(occurrence.id);
+    setRoutineError(null);
+    try {
+      await appClock.sync();
+      await routines.skip(source);
+    } catch (error) {
+      console.warn("Dakoro couldn't skip the occurrence.", error);
+      setRoutineError(`Couldn't skip ${occurrence.name}. It may have already started.`);
+    } finally {
+      setSkipping(undefined);
+      reload();
+    }
+  }
+
   return (
     <Dashboard
       asking={asking}
       busy={busy || model === "loading"}
       data={data}
-      guest={auth.state === "guest"}
-      hour={now.getHours()}
+      defaults={{
+        where: "device",
+        minutes: gate.settings.defaultMinutes,
+        mode: gate.settings.defaultMode,
+      }}
+      guest={auth.state === "guest" ? gate.guestReminder : undefined}
+      hour={hourOfDay(now, timeZone)}
+      maxMinutes={env.VITE_MAX_SESSION_MINUTES}
       offline={!online}
-      onEnableNotifications={() => void enableNotifications()}
-      onNewRoutine={() => void navigate({ to: "/app/routines", search: true })}
-      onSeeActivity={() => void navigate({ to: "/app/activity", search: true })}
       onAwardsSeen={(list) => {
         void engine.markSeen(list.map((award) => award.id ?? award.title));
       }}
+      onEnableNotifications={() => void enableNotifications()}
+      onJoin={join}
+      onNewRoutine={() => void navigate({ to: "/app/routines" })}
       onOpenAchievements={(list) =>
         void navigate({
           to: "/app/achievements",
@@ -121,8 +176,15 @@ export function DashboardScreen({ awards }: { awards?: AwardEngine } = {}) {
           search: { fresh: list.map((award) => award.id).join(",") },
         })
       }
-      maxMinutes={env.VITE_MAX_SESSION_MINUTES}
+      onRetry={reload}
+      onSeeActivity={() => void navigate({ to: "/app/activity" })}
+      onSetupOpen={prepare}
+      onSkip={(occurrence) => void skip(occurrence)}
       onStart={start}
+      routineError={routineError}
+      skipping={skipping}
+      status={status}
+      upcomingWeeks={UPCOMING_WEEKS}
     />
   );
 }
